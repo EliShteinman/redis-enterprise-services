@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from redis import Redis
 from redis.exceptions import RedisError
 
-from redis_enterprise_services.config.settings import Settings, load_settings
+from redis_enterprise_services.config.service_config import ServiceConfig, load_service_config
 from redis_enterprise_services.state.redis_client import build_redis_client
 from redis_enterprise_services.state.redis_keys import RedisKeys
 
@@ -21,15 +21,15 @@ def itest_lock_keys(*, trace_id: str) -> list[str]:
 
 
 @pytest.fixture(scope="session")
-def settings(config_dir: Path) -> Settings:
+def settings(config_dir: Path) -> ServiceConfig:
     try:
-        return load_settings(config_dir=config_dir)
+        return load_service_config(config_dir=config_dir)
     except ValidationError as error:
         pytest.skip(reason=f"the settings cannot be loaded: {error}")
 
 
 @pytest.fixture(scope="session")
-def client(settings: Settings) -> Iterator[Redis]:
+def client(settings: ServiceConfig) -> Iterator[Redis]:
     redis_client: Redis = build_redis_client(settings=settings.state)
     try:
         redis_client.exists(f"{settings.state.key_prefix}{ITEST_KEY_PREFIX}probe")
@@ -40,7 +40,7 @@ def client(settings: Settings) -> Iterator[Redis]:
 
 
 @pytest.fixture(scope="session")
-def keys(settings: Settings) -> RedisKeys:
+def keys(settings: ServiceConfig) -> RedisKeys:
     return RedisKeys(key_prefix=settings.state.key_prefix + ITEST_KEY_PREFIX)
 
 

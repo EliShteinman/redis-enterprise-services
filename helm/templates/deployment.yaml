@@ -95,8 +95,6 @@ spec:
               value: {{ .Values.mounts.config | quote }}
             - name: RES_SERVER__PORT
               value: {{ .Values.containerPort | quote }}
-            - name: RES_API__LIVENESS_PATH
-              value: {{ .Values.livenessPath | quote }}
             - name: RES_LOG__FILE__PATH
               value: {{ printf "%s/app.log" .Values.mounts.logs | quote }}
           {{- if .Values.collector.enabled }}
@@ -111,11 +109,11 @@ spec:
           {{- end }}
           livenessProbe:
             httpGet:
-              path: {{ .Values.livenessPath }}
+              path: /health
               port: http
           readinessProbe:
             httpGet:
-              path: {{ .Values.livenessPath }}
+              path: /health
               port: http
           resources:
             {{- toYaml .Values.resources | nindent 12 }}

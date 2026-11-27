@@ -75,10 +75,10 @@ chart sets to the directory it mounts the files into (`mounts.config`).
 |---|---|---|
 | `helm/files/clusters.yaml` | the clusters, as a tree of environment, network, site and cluster, with their admin users and the settings of each level | a cluster, site or network is added, or a value differs for one place |
 | `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the naming rules | the defaults change |
-| `helm/files/service.yaml` | how the service runs: server, API, logs, telemetry, relay, saga state, errors | the service is tuned |
-| `helm/files/redis_api.yaml` | how the Redis Enterprise REST API is called: paths, fields, waits | Redis changes its API |
+| `helm/files/service.yaml` | how the service runs: server, logs, telemetry, relay, saga state | the service is tuned |
+| `helm/files/redis_api.yaml` | the cluster API scheme, how long to wait for the cluster, default database tags | the waits are tuned |
 
-Each top-level key in a file is one settings topic. Any value can also be overridden by an environment variable with
+Each top-level key in a file is one settings topic; an unknown key is refused when the service starts. Facts about Redis, the relay and the public contract are in the code, not here. Any value can also be overridden by an environment variable with
 the `RES_` prefix and `__` between levels, for example:
 
 ```bash
@@ -138,7 +138,7 @@ Git holds only `helm/files/clusters.example.yaml`, an example with placeholders.
 Traces and metrics are sent over OTLP when `telemetry.export_enabled` is true, to `telemetry.otlp_endpoint`.
 
 Logs go to the console, as lines or JSON (`log.console_format`). With `log.file.enabled` they also go to a rotating
-file (`log.file`, JSON by default). Requests to `api.liveness_path` (`/health`) are left out of the logs below
+file (`log.file`, JSON by default). Requests to `/health` are left out of the logs below
 `log.quiet_kept_level` (WARNING), and out of the traces and metrics.
 
 ## Deployment (Helm)
@@ -203,8 +203,7 @@ environment's clusters file and a `helm upgrade`, with no new image.
   `logs-redis_enterprise_services.otel-default`, `traces-redis_enterprise_services.otel-default` and
   `metrics-redis_enterprise_services.otel-default`. The Elastic user needs to write to them.
   The collector keeps its read position in the log file on a volume limited to `collector.stateSizeLimit` (64Mi).
-- The liveness and readiness probes call `livenessPath` (`/health`, the `api.liveness_path` of `service.yaml`). The
-  chart passes the same value to the service as `RES_API__LIVENESS_PATH`, so the two cannot differ.
+- The liveness and readiness probes call `/health`, the liveness route of the service.
 
 ## Tests, lint and type check
 

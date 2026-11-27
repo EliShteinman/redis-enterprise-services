@@ -7,7 +7,8 @@ from typing import Any
 import pytest
 import yaml
 
-from redis_enterprise_services.config.config_location import CONFIG_FILE_NAMES
+from redis_enterprise_services.api.routes.liveness_route import LIVENESS_PATH
+from redis_enterprise_services.config.config_files import CONFIG_FILE_NAMES
 
 CHART_DIR: Path = Path(__file__).parent.parent.parent.parent / "helm"
 EXAMPLE_VALUES_FILE: str = "my-values.yaml"
@@ -128,19 +129,11 @@ def test_the_config_dir_variable_is_the_mount_path_of_the_config_volume(service_
     assert environment_value(container=service_container, name="RES_CONFIG_DIR") == mount_path
 
 
-def test_the_probes_call_the_liveness_path_of_the_shipped_config(service_container: Manifest) -> None:
-    service_config: Manifest = yaml.safe_load(
-        stream=(CHART_DIR / "files" / "service.yaml").read_text(encoding="utf-8")
-    )
+def test_the_probes_call_the_liveness_path_of_the_service(service_container: Manifest) -> None:
     probe_paths: set[str] = {
         service_container[probe]["httpGet"]["path"] for probe in ("livenessProbe", "readinessProbe")
     }
-    assert probe_paths == {service_config["api"]["liveness_path"]}
-
-
-def test_the_service_is_given_the_liveness_path_the_probes_call(service_container: Manifest) -> None:
-    liveness_path: str = environment_value(container=service_container, name="RES_API__LIVENESS_PATH")
-    assert liveness_path == service_container["livenessProbe"]["httpGet"]["path"]
+    assert probe_paths == {LIVENESS_PATH}
 
 
 @pytest.mark.parametrize("value", REQUIRED_VALUES)

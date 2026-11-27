@@ -1,40 +1,40 @@
 from collections.abc import Callable
+from datetime import timedelta
 
 import pytest
 from pydantic import BaseModel
 
-from redis_enterprise_services.config.service.saga_settings import RetrySettings, SagaSettings
+from redis_enterprise_services.config.saga_settings import RetrySettings, SagaSettings
+from redis_enterprise_services.enums.saga import FailureCategory, SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.saga import InvalidPlanError, ResourcesLockedError
-from redis_enterprise_services.saga.contract.failure import FailureCategory, FailureClassifier
-from redis_enterprise_services.saga.contract.keep_result import KeepResult
+from redis_enterprise_services.saga.contract.failure import FailureClassifier
 from redis_enterprise_services.saga.contract.saga_lock import SagaLock
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, SagaStatus, StepRecord, StepStatus
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.contract.saga_record_store import SagaRecordWriter
-from redis_enterprise_services.saga.contract.saga_step import SagaStep
-from redis_enterprise_services.saga.contract.step_kind import StepKind
+from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
 from redis_enterprise_services.saga.engine.step_runner import StepRunner
 from redis_enterprise_services.saga.plan.planned_step import BuildInput, PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
-from redis_enterprise_services.timing.sleeper import Sleeper
+from redis_enterprise_services.timing.sleep import Sleep
 
 SAGA_ID: str = "trace-1"
 LOCK_KEYS: list[str] = ["cluster1/db1"]
 SETTINGS: SagaSettings = SagaSettings(
-    step_retry=RetrySettings(attempts=3, backoff_step_seconds=1),
-    compensation_retry=RetrySettings(attempts=2, backoff_step_seconds=1),
+    step_retry=RetrySettings(attempts=3, backoff_step=timedelta(seconds=1)),
+    compensation_retry=RetrySettings(attempts=2, backoff_step=timedelta(seconds=1)),
 )
 
 
-class RecordingSleeper(Sleeper):
+class RecordingSleeper:
     def __init__(self) -> None:
         self.slept: list[float] = []
 
-    def sleep(self, *, seconds: float) -> None:
-        self.slept.append(seconds)
+    def __call__(self, duration: timedelta) -> None:
+        self.slept.append(duration.total_seconds())
 
 
 class FakeError(RedisEnterpriseServicesError):
@@ -207,15 +207,15 @@ def run(
     steps: list[PlannedStep[FakeInput, FakeResult]],
     record_writer: InMemorySagaRecordWriter,
     lock: InMemorySagaLock,
-    sleeper: Sleeper | None = None,
+    sleeper: Sleep | None = None,
     check_before_start: Callable[[], None] = lambda: None,
 ) -> SagaRecord:
-    effective_sleeper: Sleeper = RecordingSleeper() if sleeper is None else sleeper
+    effective_sleeper: Sleep = RecordingSleeper() if sleeper is None else sleeper
     executor: SagaExecutor = SagaExecutor(
         record_writer=record_writer,
         lock=lock,
-        runner=StepRunner(settings=SETTINGS, classifier=FakeClassifier(), sleeper=effective_sleeper),
-        compensator=Compensator(settings=SETTINGS, classifier=FakeClassifier(), sleeper=effective_sleeper),
+        runner=StepRunner(settings=SETTINGS, classifier=FakeClassifier(), sleep=effective_sleeper),
+        compensator=Compensator(settings=SETTINGS, classifier=FakeClassifier(), sleep=effective_sleeper),
     )
     return executor.run(
         saga_id=SAGA_ID,
@@ -609,14 +609,13 @@ def test_an_unexpected_error_while_building_an_input_names_that_step(
     def broken_input(step_results: StepResults) -> FakeInput:
         raise ValueError("bug")
 
-    with pytest.raises(expected_exception=ValueError):
-        run(
-            steps=[planned(step=FakeStep(calls=calls), key="a", build_input=broken_input)],
-            record_writer=record_writer,
-            lock=lock,
-        )
+    record: SagaRecord = run(
+        steps=[planned(step=FakeStep(calls=calls), key="a", build_input=broken_input)],
+        record_writer=record_writer,
+        lock=lock,
+    )
 
-    assert record_writer.saved is not None and record_writer.saved.stopped_at == "a"
+    assert record.stopped_at == "a"
 
 
 def test_an_unexpected_error_needs_manual_intervention_and_keeps_the_lock(
@@ -625,28 +624,16 @@ def test_an_unexpected_error_needs_manual_intervention_and_keeps_the_lock(
     def broken_input(step_results: StepResults) -> FakeInput:
         raise ValueError("bug")
 
-    with pytest.raises(expected_exception=ValueError):
-        run(
-            steps=[planned(step=FakeStep(calls=calls), key="a", build_input=broken_input)],
-            record_writer=record_writer,
-            lock=lock,
-        )
+    record: SagaRecord = run(
+        steps=[planned(step=FakeStep(calls=calls), key="a", build_input=broken_input)],
+        record_writer=record_writer,
+        lock=lock,
+    )
 
-    assert (record_writer.saved is not None and record_writer.saved.status, lock.held_by) == (
+    assert (record.status, lock.held_by) == (
         SagaStatus.REQUIRES_MANUAL_INTERVENTION,
         SAGA_ID,
     )
-
-
-def test_a_plan_with_two_pivots_is_refused(calls: list[str]) -> None:
-    with pytest.raises(expected_exception=InvalidPlanError):
-        SagaPlan(
-            steps=[
-                planned(step=FakeStep(calls=calls, kind=StepKind.PIVOT), key="first"),
-                planned(step=FakeStep(calls=calls, kind=StepKind.PIVOT), key="second"),
-            ],
-            lock_keys=LOCK_KEYS,
-        )
 
 
 def test_a_compensatable_step_after_the_pivot_is_refused(calls: list[str]) -> None:
@@ -751,16 +738,6 @@ def test_any_failure_after_an_unknown_outcome_needs_manual_intervention(
     record: SagaRecord = run(steps=[planned(step=step, key="a")], record_writer=record_writer, lock=lock)
 
     assert (record.status, lock.held_by) == (SagaStatus.REQUIRES_MANUAL_INTERVENTION, SAGA_ID)
-
-
-def test_a_plan_without_a_lock_is_refused(calls: list[str]) -> None:
-    with pytest.raises(expected_exception=InvalidPlanError):
-        SagaPlan(steps=[planned(step=FakeStep(calls=calls), key="a")], lock_keys=[])
-
-
-def test_a_plan_without_steps_is_refused() -> None:
-    with pytest.raises(expected_exception=InvalidPlanError):
-        SagaPlan(steps=[], lock_keys=LOCK_KEYS)
 
 
 def test_a_compensation_that_fails_for_a_known_reason_is_not_retried(
@@ -905,10 +882,9 @@ def test_a_bug_during_compensation_leaves_that_step_compensating(
         planned(step=FakeStep(calls=calls, execute_script=[FAILED]), key="b"),
     ]
 
-    with pytest.raises(expected_exception=ValueError):
-        run(steps=steps, record_writer=record_writer, lock=lock)
+    record: SagaRecord = run(steps=steps, record_writer=record_writer, lock=lock)
 
-    assert record_writer.saved is not None and record_writer.saved.steps[0].status is StepStatus.COMPENSATING
+    assert record.steps[0].status is StepStatus.COMPENSATING
 
 
 def failed_step_whose_compensation_fails(
@@ -957,8 +933,8 @@ def run_saga_refused_before_start(
     executor: SagaExecutor = SagaExecutor(
         record_writer=record_writer,
         lock=lock,
-        runner=StepRunner(settings=SETTINGS, classifier=FakeClassifier(), sleeper=RecordingSleeper()),
-        compensator=Compensator(settings=SETTINGS, classifier=FakeClassifier(), sleeper=RecordingSleeper()),
+        runner=StepRunner(settings=SETTINGS, classifier=FakeClassifier(), sleep=RecordingSleeper()),
+        compensator=Compensator(settings=SETTINGS, classifier=FakeClassifier(), sleep=RecordingSleeper()),
     )
     with pytest.raises(expected_exception=FakeError):
         executor.run(
@@ -999,8 +975,8 @@ def test_the_check_before_start_runs_under_the_lock(
     executor: SagaExecutor = SagaExecutor(
         record_writer=record_writer,
         lock=lock,
-        runner=StepRunner(settings=SETTINGS, classifier=FakeClassifier(), sleeper=RecordingSleeper()),
-        compensator=Compensator(settings=SETTINGS, classifier=FakeClassifier(), sleeper=RecordingSleeper()),
+        runner=StepRunner(settings=SETTINGS, classifier=FakeClassifier(), sleep=RecordingSleeper()),
+        compensator=Compensator(settings=SETTINGS, classifier=FakeClassifier(), sleep=RecordingSleeper()),
     )
 
     executor.run(

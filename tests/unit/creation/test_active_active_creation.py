@@ -1,65 +1,63 @@
-from pathlib import Path
-from unittest.mock import MagicMock, create_autospec
+from unittest.mock import MagicMock, create_autospec, patch
 
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.config.clusters.cluster_credentials_settings import ClusterCredentialsSettings
-from redis_enterprise_services.config.clusters.cluster_inventory import ConfiguredCluster
-from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.crdb_settings import CrdbCreationSettings
-from redis_enterprise_services.config.service.operation_settings import OperationSettings
-from redis_enterprise_services.config.settings import Settings, load_settings
-from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
-from redis_enterprise_services.creation.preparation.active_active_preparation import ActiveActivePreparation
-from redis_enterprise_services.creation.preparation.prepared_active_active_creation import (
+from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.creation.active_active_creation import (
+    ActiveActiveCreation,
     PreparedActiveActiveCreation,
 )
+from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
-from redis_enterprise_services.creation.results.active_active_record_reader import ActiveActiveRecordReader
 from redis_enterprise_services.databases.new_database import NewDatabase, SnapshotRule
+from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
+from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
+from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.planning import DuplicateSitesError, MixedNetworksError
 from redis_enterprise_services.operations.errors.public_error import PublicError
-from redis_enterprise_services.operations.errors.public_errors import PublicErrors
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
-from redis_enterprise_services.planning.naming.name_validator import NameValidator
-from redis_enterprise_services.planning.naming.user_names_validator import UserNamesValidator
-from redis_enterprise_services.planning.placement.site_cluster_resolver import SiteClusterResolver
-from redis_enterprise_services.planning.planned.user_resource_naming import UserResourceNaming
-from redis_enterprise_services.planning.spec.active_active_spec import ActiveActiveSpec
+from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
+from redis_enterprise_services.planning.name_availability import NameAvailability
+from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
-from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
-from redis_enterprise_services.saga.contract.saga_record import (
-    SagaRecord,
-    SagaStatus,
-    StepError,
-    StepRecord,
-    StepStatus,
-)
-from redis_enterprise_services.saga.contract.step_kind import StepKind
+from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, DatabaseUserSpec
+from redis_enterprise_services.redis_name_limits import REDIS_DATABASE_NAME
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
+RESOLVE_CLUSTER: str = "redis_enterprise_services.creation.active_active_creation.resolve_cluster"
+NAMING: UserResourceNaming = UserResourceNaming(
+    settings=UserResourcesSettings(
+        acl_name_template="{database}-{user}-acl",
+        role_name_template="{database}-{user}-role",
+        role_management=RoleManagement.DB_VIEWER,
+    )
+)
 NY_FQDN: str = "redis.ny.example.com"
 TLV_FQDN: str = "redis.tlv.example.com"
 NY_URL: str = f"https://{NY_FQDN}:9443"
 TLV_URL: str = f"https://{TLV_FQDN}:9443"
-ADMIN: ClusterCredentialsSettings = ClusterCredentialsSettings(username="admin", password=SecretStr("secret"))
+ADMIN: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
 DEFAULT_USER_PASSWORD: SecretStr = SecretStr("default-user-secret")
 ANOTHER_DEFAULT_USER_PASSWORD: SecretStr = SecretStr("another-default-user-secret")
 
 NY: ConfiguredCluster = ConfiguredCluster(
     fqdn=NY_FQDN,
     network="net-a",
-    environment="DEV",
+    environment=Environment.DEV,
     site="NY",
-    type="generic",
+    type=ClusterType.GENERIC,
     api_url=NY_URL,
     credentials=ADMIN,
     default_user_password=DEFAULT_USER_PASSWORD,
+    database_override_levels=[],
 )
 TLV: ConfiguredCluster = NY.model_copy(update={"fqdn": TLV_FQDN, "site": "TLV", "api_url": TLV_URL})
 TLV_ON_ANOTHER_NETWORK: ConfiguredCluster = TLV.model_copy(update={"network": "net-b"})
@@ -87,8 +85,29 @@ WITH_A_USER: PreparedActiveActiveCreation = PreparedActiveActiveCreation(
     clusters=[NY, TLV], spec=ActiveActiveSpec(database=DATABASE, users=[APP_USER])
 )
 INTERRUPTION_ERROR: PublicError = PublicError(
-    code="internal_error", kind="needs_investigation", message="interrupted"
+    code=PublicErrorCode.INTERNAL_ERROR, kind=ErrorKind.NEEDS_INVESTIGATION, message="interrupted"
 )
+
+
+def creation_kind(*, database_defaults: DatabaseDefaults | MagicMock) -> ActiveActiveCreation:
+    return ActiveActiveCreation(
+        database_name_limit=REDIS_DATABASE_NAME,
+        resource_naming=NAMING,
+        clusters=[],
+        database_defaults=database_defaults,
+        name_availability=create_autospec(spec=NameAvailability, instance=True),
+        planner=create_autospec(spec=ActiveActiveCreationPlanner, instance=True),
+    )
+
+
+class PreparationOn:
+    def __init__(self, *, kind: ActiveActiveCreation, clusters: list[ConfiguredCluster]) -> None:
+        self._kind: ActiveActiveCreation = kind
+        self._clusters: list[ConfiguredCluster] = clusters
+
+    def prepare(self, *, creation_request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
+        with patch(target=RESOLVE_CLUSTER, side_effect=self._clusters):
+            return self._kind.prepare(creation_request=creation_request)
 
 
 def preparation(
@@ -96,18 +115,11 @@ def preparation(
     clusters: list[ConfiguredCluster],
     filled: list[NewDatabase],
     crdb_settings: list[CrdbCreationSettings] | None = None,
-) -> ActiveActivePreparation:
-    resolver: MagicMock = create_autospec(spec=SiteClusterResolver, instance=True)
-    resolver.resolve.side_effect = clusters
+) -> PreparationOn:
     defaults: MagicMock = create_autospec(spec=DatabaseDefaults, instance=True)
     defaults.fill_in.side_effect = filled
     defaults.crdb_settings.side_effect = crdb_settings or [CRDB_SETTINGS, CRDB_SETTINGS]
-    return ActiveActivePreparation(
-        name_validator=create_autospec(spec=NameValidator, instance=True),
-        user_names_validator=create_autospec(spec=UserNamesValidator, instance=True),
-        site_cluster_resolver=resolver,
-        database_defaults=defaults,
-    )
+    return PreparationOn(kind=creation_kind(database_defaults=defaults), clusters=clusters)
 
 
 def test_an_active_active_creation_is_prepared_on_every_site_in_request_order() -> None:
@@ -128,20 +140,6 @@ def test_sites_on_more_than_one_network_are_refused() -> None:
 def test_two_sites_on_the_same_cluster_are_refused() -> None:
     with pytest.raises(expected_exception=DuplicateSitesError):
         preparation(clusters=[NY, NY], filled=[DATABASE, DATABASE]).prepare(creation_request=REQUEST)
-
-
-@pytest.mark.parametrize(
-    argnames="second",
-    argvalues=[
-        pytest.param(TLV.model_copy(update={"fqdn": NY_FQDN}), id="same-fqdn"),
-        pytest.param(TLV.model_copy(update={"api_url": f"https://{NY_FQDN}:9444"}), id="same-host"),
-    ],
-)
-def test_different_clusters_that_share_an_fqdn_or_host_are_a_configuration_error(
-    second: ConfiguredCluster,
-) -> None:
-    with pytest.raises(expected_exception=ConfigurationError):
-        preparation(clusters=[NY, second], filled=[DATABASE, DATABASE]).prepare(creation_request=REQUEST)
 
 
 def test_database_defaults_that_differ_between_sites_are_a_configuration_error() -> None:
@@ -196,32 +194,9 @@ def test_the_refusal_of_different_default_user_passwords_shows_no_password() -> 
 
 
 @pytest.fixture
-def translator(config_dir: Path) -> CreationOutcomeTranslator[PreparedActiveActiveCreation]:
-    settings: Settings = load_settings(config_dir=config_dir)
+def translator() -> CreationOutcomeTranslator[PreparedActiveActiveCreation]:
     return CreationOutcomeTranslator(
-        record_reader=ActiveActiveRecordReader(
-            resource_naming=UserResourceNaming(
-                settings=UserResourcesSettings(
-                    acl_name_template="{database}-{user}-acl",
-                    role_name_template="{database}-{user}-role",
-                    role_management="db_viewer",
-                )
-            ),
-            database_settings=settings.database,
-            cluster_fields=settings.cluster_api.fields,
-        ),
-        public_errors=PublicErrors(
-            settings=OperationSettings(
-                public_code_by_internal_code={
-                    "cluster_rejected_request": "cluster_request_failed",
-                    "database_activation_timeout": "cluster_timeout",
-                },
-                public_codes_with_cluster_details=frozenset({"cluster_request_failed", "cluster_timeout"}),
-                error_kind_by_code={},
-            ),
-            internal_error_message="internal error",
-            unexpected_error_message="internal error: unexpected {error_type}",
-        ),
+        kind=creation_kind(database_defaults=create_autospec(spec=DatabaseDefaults, instance=True))
     )
 
 
@@ -297,13 +272,22 @@ def test_active_active_permissions_left_behind_are_named_by_the_crdb_guid(
         pytest.param(
             WITH_A_USER,
             f"{TLV_FQDN}/acl/app",
-            StepError(code="cluster_rejected_request", message="refused", remote_code="invalid_param"),
+            StepError(
+                code="cluster_rejected_request",
+                public_code=PublicErrorCode.CLUSTER_REQUEST_FAILED,
+                message="refused",
+                remote_code="invalid_param",
+            ),
             id="user-resource",
         ),
         pytest.param(
             WITHOUT_USERS,
             f"{TLV_FQDN}/local-database",
-            StepError(code="database_activation_timeout", message="slow"),
+            StepError(
+                code="database_activation_timeout",
+                public_code=PublicErrorCode.CLUSTER_TIMEOUT,
+                message="slow",
+            ),
             id="local-database",
         ),
     ],

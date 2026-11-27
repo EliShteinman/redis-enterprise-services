@@ -3,12 +3,12 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ConfiguredCredentialsTargetResolver
+from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster_access.cluster_credentials import ClusterCredentials
-from redis_enterprise_services.config.redis_api.crdb_settings import CrdbCreationSettings
+from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.crdbs.models import Crdb
-from redis_enterprise_services.crdbs.repository import CrdbRepository
+from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, ReadCrdbInput, ReadCrdbStep
 
@@ -48,19 +48,16 @@ def crdb_with(*, default_db_config: dict[str, JsonValue], settings: dict[str, Js
 def read_with(
     *, stored: dict[str, JsonValue], settings: dict[str, JsonValue] = STORED_SETTINGS
 ) -> CrdbConfigSnapshot:
-    repository: MagicMock = create_autospec(spec=CrdbRepository, instance=True)
+    repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.return_value = crdb_with(default_db_config=stored, settings=settings)
     kept: list[CrdbConfigSnapshot] = []
     ReadCrdbStep(
         repository=repository,
-        target_resolver=ConfiguredCredentialsTargetResolver(
+        target_resolver=ClusterTargetResolver(
             credentials_by_api_url={
                 "https://cluster-a:9443": ClusterCredentials(username="admin", password=SecretStr("secret"))
             },
         ),
-        secret_fields=frozenset({"authentication_redis_pass"}),
-        order_insensitive_fields=frozenset(),
-        cluster_added_item_fields=frozenset({"isSystem"}),
     ).execute(
         step_input=ReadCrdbInput(
             coordinator=ClusterAddress(network="net-a", api_url="https://cluster-a:9443"),
