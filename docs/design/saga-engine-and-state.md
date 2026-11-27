@@ -21,10 +21,10 @@
 ## 2. החוזה של צעד
 
 ```python
-class StepKind(StrEnum):
-    COMPENSATABLE = "compensatable"
-    PIVOT = "pivot"
-    RETRIABLE = "retriable"
+class StepKind(IntEnum):
+    COMPENSATABLE = 0
+    PIVOT = 1
+    RETRIABLE = 2
 
 
 class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
@@ -65,13 +65,11 @@ class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
 
 **הצעדים שקיימים:**
 
-![steps ומשאבים](../diagrams/07-layer-steps-resources.drawio.svg)
-
 | צעד | `result` | `find_outcome` | `compensate` |
 |---|---|---|---|
 | `CreateResourceStep` (DB, ACL, role, user) | `CreatedResource`: `uid`, `name`, `action_uid`, ו-`fields`: כל התשובה בלי `secret_fields`. שדה שנשלח וחזר בלי ערך ⇐ `IncompleteClusterObjectError` (כישלון ודאי) אחרי שהתוצאה נשמרה, כך שהביטול מוחק גם אותו | יש תוצאה שמורה ⇐ קריאה מלאה מחדש לפי ה-uid ובדיקת שלמות, והמתנה לסיום עם ה-`action_uid` השמור. אחרת חיפוש לפי שם וקריאה מלאה לפי uid; יותר ממשאב אחד ⇐ `DuplicateResourceNameError`. ACL, role או user שנמצאו לפי שם אין להם `action_uid`, ולכן לא ממתינים להם | `DELETE`, והמתנה ל-`action_uid` אם יש. ב-DB המתנה ל-404 |
-| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד (ה-DB נקרא מלא). שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`, כי אין מה להחזיר. ה-`PUT` נשלח עם `cluster-state-id`, ואחריו המתנה ל-`active` | הערכים בקלאסטר שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד מהשניים ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית), כדי שניסיון חוזר לא ידרוס את ה-snapshot. סדר ברשימה נבדק, חוץ משדות ב-`database.order_insensitive_fields` | `PUT` של ה-snapshot. אם ה-DB כבר בערכים הישנים, לא עושה כלום. אם הוא לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, והצעד `compensation_failed` (התערבות ידנית) |
-| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`. כל שדה של מודל היצירה ו-`required_fields` חייב ערך; כל endpoint חייב `dns_name`, `port` ו-`addr` לא ריקים; `expected_values` (ההרשאות שנקבעו) חייבים להיות ב-DB, בלי חשיבות לסדר. אחרת `IncompleteClusterObjectError` (כישלון ודאי) | יש תוצאה שמורה ⇐ היא. אחרת קריאה ובדיקה כמו ב-execute, ושמירה | אין מה לבטל |
+| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד (ה-DB נקרא מלא). שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`, כי אין מה להחזיר. ה-`PUT` נשלח עם `cluster-state-id`, ואחריו המתנה ל-`active` | הערכים בקלאסטר שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד מהשניים ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית), כדי שניסיון חוזר לא ידרוס את ה-snapshot. סדר ברשימה נבדק, חוץ משדות ב-`ORDER_INSENSITIVE_FIELDS` | `PUT` של ה-snapshot. אם ה-DB כבר בערכים הישנים, לא עושה כלום. אם הוא לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, והצעד `compensation_failed` (התערבות ידנית) |
+| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`. כל שדה של מודל היצירה ו-`REQUIRED_FIELDS` חייב ערך; כל endpoint חייב `dns_name`, `port` ו-`addr` לא ריקים; `expected_values` (ההרשאות שנקבעו) חייבים להיות ב-DB, בלי חשיבות לסדר. אחרת `IncompleteClusterObjectError` (כישלון ודאי) | יש תוצאה שמורה ⇐ היא. אחרת קריאה ובדיקה כמו ב-execute, ושמירה | אין מה לבטל |
 
 ---
 
@@ -121,8 +119,6 @@ PlannedStep(
 
 ## 5. מיון כשלים
 
-![מיון כשלים](../diagrams/14-flow-failure-classification.drawio.svg)
-
 המנוע לא מכיר את השגיאות של הקלאסטר. `FailureClassifier` ממיין כל שגיאה לאחת מארבע קטגוריות. המימוש לקלאסטר הוא
 `ClusterFailureClassifier` (`steps/failure_classifier.py`):
 
@@ -153,8 +149,6 @@ PlannedStep(
 
 ### מחזור החיים של צעד
 
-![סטטוס של צעד](../diagrams/15-state-step.drawio.svg)
-
 צעד שנשאר `compensating` כשה-Saga נעצר: ייתכן שהביטול שלו בוצע בחלקו. זה שונה מ-`unresolved`, שבו ייתכן שהצעד
 עצמו לא רץ.
 
@@ -180,8 +174,6 @@ PlannedStep(
 ---
 
 ## 7. Redis
-
-![מפתחות ב-Redis](../diagrams/18-redis-keys.drawio.svg)
 
 ה-Redis של המצב הוא Redis Enterprise של צוות אחר, ונחשב זמין. אין טיפול בנפילה שלו.
 
@@ -218,8 +210,6 @@ PlannedStep(
 
 ## 8. רשומת הפעולה
 
-![סטטוס של פעולה](../diagrams/16-state-operation.drawio.svg)
-
 הפעולה (`operations/`) נפרדת מה-saga record. `rejected` (לפני שה-Saga התחיל) ועץ ה-DB הם לא מושגים של ה-Saga, וכך
 המנוע נשאר גנרי.
 
@@ -252,8 +242,6 @@ PlannedStep(
 ---
 
 ## 9. heartbeat וזיהוי קריסה
-
-![זיהוי קריסה](../diagrams/17-flow-heartbeat-and-abandoned-sweep.drawio.svg)
 
 **heartbeat.** סקריפט ההתחלה של פעולה כותב גם `heartbeat:{trace_id}`, כך שאין רגע שבו פעולה פתוחה בלי heartbeat, גם
 כשהיא מחכה בתור. `InProcessOperationHeartbeats` (`liveness/`, ש-`OperationStarter` תלוי בו) רושם את הפעולה של ה-pod, ו-thread אחד (`PeriodicThread`) מחדש את המפתחות של
@@ -307,10 +295,6 @@ record שהשתנה בינתיים ⇐ WARNING, והסריקה הבאה תבדו
 ---
 
 ## 11. מבנה הקוד
-
-![שכבת saga](../diagrams/06-layer-saga.drawio.svg)
-
-![state, liveness, recovery](../diagrams/09-layer-state-liveness-recovery.drawio.svg)
 
 | תיקייה | מה יש בה | מייבאת |
 |---|---|---|
