@@ -2,8 +2,11 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from redis_enterprise_services.saga.contract.keep_result import KeepResult
-from redis_enterprise_services.saga.contract.step_kind import StepKind
+from redis_enterprise_services.enums.saga import StepKind
+
+
+class KeepResult[TResult](Protocol):
+    def __call__(self, *, result: TResult) -> None: ...
 
 
 class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
