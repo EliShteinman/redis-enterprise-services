@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from redis_enterprise_services.telemetry.excluded_urls import excluded_urls
+from redis_enterprise_services.app import excluded_urls
 
 
 @pytest.mark.parametrize(

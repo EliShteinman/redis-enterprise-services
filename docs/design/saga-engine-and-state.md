@@ -48,7 +48,7 @@ class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
 - **`step_input` ו-`result` הם מודלי Pydantic,** ועותק שלהם נשמר ב-record. המנוע מחזיק את האובייקטים בזיכרון; ה-record
   לא נקרא בחזרה כדי להמשיך ריצה.
 - **`step_input` מחזיק רק כתובת קלאסטר** (רשת ו-URL), בלי פרטי גישה. הצעד מקבל אותם בזמן הריצה מ-
-  `ClusterTargetResolver`, ולכן הם לא מגיעים ל-record. `ConfiguredCredentialsTargetResolver` נותן לכל קלאסטר את
+  `ClusterTargetResolver`, ולכן הם לא מגיעים ל-record. `ClusterTargetResolver` נותן לכל קלאסטר את
   המשתמש המנהל שלו מ-`helm/files/clusters.yaml`.
 - **`keep_result`** נקרא ברגע שהתוצאה ידועה, לפני ההמתנה לסיום הפעולה בקלאסטר. צעד שיש לו תוצאה מבוטל גם אם לא הגיע
   ל-`done`. בתוך ניסיון נשמרת רק התוצאה הראשונה, כך ש-`find_outcome` לא מחליף את מה ש-`execute` שמר. ניסיון חוזר
@@ -233,7 +233,7 @@ PlannedStep(
 1. חיפוש לפי trace. קיימת ⇐ שום דבר לא מתחיל, והפקודה עונה `202` כמו בפעם הראשונה.
 2. ההכנה של הפקודה, בלי שינוי בקלאסטר. נכשלה ⇐ תשובה מיידית, ושום דבר לא נשמר.
 3. התחלה אטומית (Lua). רשומה שנוצרה בינתיים ⇐ שום דבר לא נשלח לרקע.
-4. העברה ל-`BackgroundTaskRunner`. נכשלה ⇐ הפעולה נשמרת `rejected` עם `internal_error`.
+4. העברה ל-`ThreadPoolTaskRunner`. נכשלה ⇐ הפעולה נשמרת `rejected` עם `internal_error`.
 
 הפעולה נשמרת כ-`running` לפני ההעברה לרקע, כך ששאילתת הסטטוס מוצאת אותה מיד, וריצה מהירה לא נדרסת.
 
@@ -246,7 +246,7 @@ PlannedStep(
 **הרצה ברקע:** `ThreadPoolTaskRunner`, בגודל `background.max_workers`. מעביר את ה-context (ה-trace ממשיך בלוגים ובקריאות
 לשירות הקצה), ורושם `CRITICAL` על כל שגיאה שיצאה ממשימה. בכיבוי מחכה לריצות שהתחילו ומבטל את אלה שבתור. משימה
 שבוטלה לפני שהתחילה מפעילה את ה-`on_cancelled` ש-`OperationStarter` מסר איתה: הפעולה נשמרת מיד `rejected` עם
-`internal_error`, וה-heartbeat שלה נעצר. את סדר הכיבוי מחזיקים `AppWiring.stop` ו-`BackgroundWiring.stop`: הסריקה נעצרת, ההרצה ברקע מחכה לריצות שהתחילו,
+`internal_error`, וה-heartbeat שלה נעצר. את סדר הכיבוי מחזיק `ServiceWiring.stop`: הסריקה נעצרת, ההרצה ברקע מחכה לריצות שהתחילו,
 ורק אז ה-heartbeat נעצר והחיבור ל-Redis נסגר, כדי שריצה שעוד רצה לא תיראה כמו pod שמת.
 
 ---
@@ -256,7 +256,7 @@ PlannedStep(
 ![זיהוי קריסה](../diagrams/17-flow-heartbeat-and-abandoned-sweep.drawio.svg)
 
 **heartbeat.** סקריפט ההתחלה של פעולה כותב גם `heartbeat:{trace_id}`, כך שאין רגע שבו פעולה פתוחה בלי heartbeat, גם
-כשהיא מחכה בתור. `InProcessOperationHeartbeats` (`liveness/`, מממש את הממשק `OperationHeartbeats` ש-`OperationStarter` תלוי בו) רושם את הפעולה של ה-pod, ו-thread אחד (`PeriodicThread`) מחדש את המפתחות של
+כשהיא מחכה בתור. `InProcessOperationHeartbeats` (`liveness/`, ש-`OperationStarter` תלוי בו) רושם את הפעולה של ה-pod, ו-thread אחד (`PeriodicThread`) מחדש את המפתחות של
 כל הפעולות שלו בסקריפט אחד. כשהמשימה מסתיימת, גם בשגיאה, המפתח נמחק. החידוש והמחיקה רצים תחת אותה נעילה, כך שחידוש
 לא מחזיר מפתח שנמחק.
 
@@ -314,11 +314,11 @@ record שהשתנה בינתיים ⇐ WARNING, והסריקה הבאה תבדו
 
 | תיקייה | מה יש בה | מייבאת |
 |---|---|---|
-| `saga/contract/` | `SagaStep`, `StepKind`, `KeepResult`, `FailureCategory`, `FailureClassifier`, `SagaLock`, `SagaRecordWriter`, `SagaRecordReader`, ה-record | כלום מתוך `plan` או `engine` |
-| `saga/plan/` | `SagaPlan`, `PlannedStep`, `PreparableStep`/`PreparedStep`, `StepResults` | `contract` |
+| `saga/contract/` | `SagaStep`, `StepKind`, `KeepResult`, `FailureCategory`, `FailureClassifier`, `SagaLock`, `SagaRecordWriter`, ה-record | כלום מתוך `plan` או `engine` |
+| `saga/plan/` | `SagaPlan`, `PlannedStep`, `PreparedSagaStep`, `StepResults` | `contract` |
 | `saga/engine/` | `SagaExecutor`, `StepRunner`, `Compensator`, `StepRecorder` | `contract`, `plan` |
-| `operations/` | `Operation`, `OperationStore`, `OperationStarter`, `PublicErrors` | |
-| `liveness/` | `OperationHeartbeats`, `InProcessOperationHeartbeats`, `HeartbeatStore` | |
+| `operations/` | `Operation`, `OperationStore`, `OperationStarter`, הפונקציות של `public_errors` | |
+| `liveness/` | `InProcessOperationHeartbeats`, `HeartbeatStore` | |
 | `recovery/` | `AbandonedSweep`, `AbandonedStore` | |
 | `state/` | המימושים ב-Redis של כל הממשקים | |
 
