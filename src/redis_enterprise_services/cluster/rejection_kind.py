@@ -1,6 +1,20 @@
 from http import HTTPStatus
 
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.exceptions.edge import (
+    EdgeConnectionFailedError,
+    EdgeOutcomeUnknownError,
+    EdgeRejectedResponseError,
+    EdgeUnreachableError,
+)
+
+TRANSIENT_ERROR_CODES: frozenset[str] = frozenset({"busy", "db_busy", "wrong_cluster_state_id"})
+EDGE_ERRORS_SAFE_TO_READ_AGAIN: tuple[type[RedisEnterpriseServicesError], ...] = (
+    EdgeUnreachableError,
+    EdgeConnectionFailedError,
+    EdgeOutcomeUnknownError,
+)
 
 
 def is_server_failure(*, error: ClusterRejectedRequestError) -> bool:
@@ -11,7 +25,18 @@ def is_not_found(*, error: ClusterRejectedRequestError) -> bool:
     return error.cluster_status_code == HTTPStatus.NOT_FOUND
 
 
-def has_transient_error_code(
-    *, error: ClusterRejectedRequestError, transient_error_codes: frozenset[str]
-) -> bool:
-    return error.cluster_error_code in transient_error_codes
+def has_transient_error_code(*, error: ClusterRejectedRequestError) -> bool:
+    return error.cluster_error_code in TRANSIENT_ERROR_CODES
+
+
+def is_cluster_refusal(*, error: EdgeRejectedResponseError) -> bool:
+    status: int | None = error.cluster_status_code
+    return status is not None and HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+def is_safe_to_read_again(*, error: RedisEnterpriseServicesError) -> bool:
+    if isinstance(error, EDGE_ERRORS_SAFE_TO_READ_AGAIN):
+        return True
+    if isinstance(error, ClusterRejectedRequestError):
+        return is_server_failure(error=error) or has_transient_error_code(error=error)
+    return False

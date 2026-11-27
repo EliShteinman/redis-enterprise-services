@@ -3,14 +3,14 @@ from typing import Annotated, ClassVar
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.config.defaults.user_resources_settings import NAME_SEPARATOR
+from redis_enterprise_services.config.user_resources_settings import NAME_SEPARATOR
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.planning.spec.acl_rule_syntax import (
     ACL_RULE_PATTERN,
     REDIS_MIN_PASSWORD_LENGTH,
     reject_invalid_acl_rule,
 )
-from redis_enterprise_services.sequences.repeated_values import repeated_values
+from redis_enterprise_services.repeated_values import reject_repeated
 
 USER_NAME_PATTERN: str = f"^[^{re.escape(NAME_SEPARATOR)}]+$"
 USER_NAME_REGEX: re.Pattern[str] = re.compile(USER_NAME_PATTERN)
@@ -51,10 +51,7 @@ class DatabaseUserSpec(BaseModel):
 
 
 def reject_repeated_users(users: list[DatabaseUserSpec]) -> list[DatabaseUserSpec]:
-    names: list[str] = [user.name for user in users]
-    repeated: set[str] = repeated_values(values=names)
-    if repeated:
-        raise ValueError(f"users requested more than once: {sorted(repeated)}")
+    reject_repeated(what="user names", values=[user.name for user in users])
     return users
 
 

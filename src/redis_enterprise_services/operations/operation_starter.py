@@ -2,9 +2,9 @@ import logging
 from collections.abc import Callable
 from functools import partial
 
-from redis_enterprise_services.background.background_task_runner import BackgroundTaskRunner
-from redis_enterprise_services.liveness.operation_heartbeats import OperationHeartbeats
-from redis_enterprise_services.operations.errors.public_errors import PublicErrors
+from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
+from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
+from redis_enterprise_services.operations.errors.public_errors import internal_error
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
 from redis_enterprise_services.operations.prepared_run import PreparedRun
@@ -17,14 +17,12 @@ class OperationStarter:
         self,
         *,
         store: OperationStore,
-        task_runner: BackgroundTaskRunner,
-        operation_heartbeats: OperationHeartbeats,
-        public_errors: PublicErrors,
+        task_runner: ThreadPoolTaskRunner,
+        operation_heartbeats: InProcessOperationHeartbeats,
     ) -> None:
         self._store: OperationStore = store
-        self._task_runner: BackgroundTaskRunner = task_runner
-        self._operation_heartbeats: OperationHeartbeats = operation_heartbeats
-        self._public_errors: PublicErrors = public_errors
+        self._task_runner: ThreadPoolTaskRunner = task_runner
+        self._operation_heartbeats: InProcessOperationHeartbeats = operation_heartbeats
 
     def start_once(self, *, trace_id: str, prepare_run: Callable[[], PreparedRun]) -> None:
         existing: Operation | None = self._store.find(trace_id=trace_id)
@@ -63,9 +61,7 @@ class OperationStarter:
         self._reject_never_run(trace_id=trace_id)
 
     def _reject_never_run(self, *, trace_id: str) -> None:
-        self._store.save(
-            operation=Operation.rejected(trace_id=trace_id, error=self._public_errors.internal_error())
-        )
+        self._store.save(operation=Operation.rejected(trace_id=trace_id, error=internal_error()))
         self._operation_heartbeats.stop_heartbeat(trace_id=trace_id)
 
 
