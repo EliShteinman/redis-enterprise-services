@@ -1,7 +1,7 @@
 from opentelemetry import trace
 from opentelemetry.trace import SpanContext, format_trace_id
 
-from redis_enterprise_services.exceptions.telemetry import NoActiveTraceError
+from redis_enterprise_services.exceptions.operation import NoActiveTraceError
 
 
 def current_trace_id() -> str:

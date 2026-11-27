@@ -2,8 +2,9 @@ import logging
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 
+from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.saga.contract.saga_lock import SagaLock
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, SagaStatus
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.contract.saga_record_store import SagaRecordWriter
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.point_of_no_return import (
@@ -11,10 +12,8 @@ from redis_enterprise_services.saga.engine.point_of_no_return import (
     has_passed_point_of_no_return,
 )
 from redis_enterprise_services.saga.engine.step_recorder import StepRecorder
-from redis_enterprise_services.saga.engine.step_runner import StepOutcome, StepRunner
-from redis_enterprise_services.saga.plan.new_saga_record import new_saga_record
-from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
-from redis_enterprise_services.saga.plan.step_protocols import PreparableStep, PreparedStep
+from redis_enterprise_services.saga.engine.step_runner import AnyPreparedStep, StepOutcome, StepRunner
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -46,7 +45,7 @@ class SagaExecutor:
         with self._lock_released_on_failure(lock_keys=plan.lock_keys, saga_id=saga_id):
             check_before_start()
             self._lock.raise_unless_held(lock_keys=plan.lock_keys, owner=saga_id)
-            record: SagaRecord = new_saga_record(saga_id=saga_id, plan=plan)
+            record: SagaRecord = plan.new_record(saga_id=saga_id)
             self._record_writer.save(record=record)
             return record
 
@@ -62,8 +61,11 @@ class SagaExecutor:
     def _run_to_end(self, *, record: SagaRecord, plan: SagaPlan) -> None:
         try:
             record.status = self._run_steps(plan=plan, record=record)
+        except Exception:
+            logger.exception(msg=f"saga {record.saga_id} stopped on an unexpected error")
+            record.mark_interrupted()
         except BaseException:
-            logger.error(msg=f"saga {record.saga_id} stopped on an unexpected error", exc_info=True)
+            logger.error(msg=f"saga {record.saga_id} was interrupted", exc_info=True)
             record.mark_interrupted()
             raise
         finally:
@@ -71,13 +73,13 @@ class SagaExecutor:
 
     def _run_steps(self, *, plan: SagaPlan, record: SagaRecord) -> SagaStatus:
         step_results: StepResults = StepResults()
-        prepared_steps: list[tuple[PreparedStep, StepRecorder]] = []
+        prepared_steps: list[tuple[AnyPreparedStep, StepRecorder]] = []
         for position, (step, step_record) in enumerate(zip(plan.steps, record.steps, strict=True)):
             recorder: StepRecorder = StepRecorder(
                 record_writer=self._record_writer, record=record, step_record=step_record
             )
             outcome: StepOutcome
-            prepared: PreparedStep | None
+            prepared: AnyPreparedStep | None
             outcome, prepared = self._run_step(step=step, step_results=step_results, recorder=recorder)
             if prepared is not None:
                 prepared_steps.append((prepared, recorder))
@@ -92,9 +94,9 @@ class SagaExecutor:
         return SagaStatus.SUCCEEDED
 
     def _run_step(
-        self, *, step: PreparableStep, step_results: StepResults, recorder: StepRecorder
-    ) -> tuple[StepOutcome, PreparedStep | None]:
-        prepared: PreparedStep | None = self._runner.start(
+        self, *, step: AnyPlannedStep, step_results: StepResults, recorder: StepRecorder
+    ) -> tuple[StepOutcome, AnyPreparedStep | None]:
+        prepared: AnyPreparedStep | None = self._runner.start(
             step=step, step_results=step_results, recorder=recorder
         )
         if prepared is None:
@@ -106,7 +108,7 @@ class SagaExecutor:
         *,
         outcome: StepOutcome,
         passed_point_of_no_return: bool,
-        prepared_steps: list[tuple[PreparedStep, StepRecorder]],
+        prepared_steps: list[tuple[AnyPreparedStep, StepRecorder]],
     ) -> SagaStatus:
         if not compensation_allowed(outcome=outcome, passed_point_of_no_return=passed_point_of_no_return):
             return SagaStatus.REQUIRES_MANUAL_INTERVENTION

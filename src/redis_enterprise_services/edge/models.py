@@ -1,9 +1,10 @@
+from datetime import timedelta
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from redis_enterprise_services.cluster_access.cluster_credentials import ClusterCredentials
-from redis_enterprise_services.cluster_access.http_method import HttpMethod
+from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.enums.cluster import HttpMethod
 
 
 class ClusterRequest(BaseModel):
@@ -15,7 +16,7 @@ class ClusterRequest(BaseModel):
     body: JsonValue | None = None
     cluster_state_id: int | None = None
     crdb_task_id: str | None = None
-    result_ttl_seconds: int | None = None
+    result_ttl: timedelta | None = None
 
 
 class ClusterResponse(BaseModel):

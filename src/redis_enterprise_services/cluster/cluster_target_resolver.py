@@ -1,18 +1,13 @@
 import logging
-from typing import Protocol
 
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.cluster_access.cluster_credentials import ClusterCredentials
+from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
-class ClusterTargetResolver(Protocol):
-    def target_for(self, *, address: ClusterAddress) -> ClusterTarget: ...
-
-
-class ConfiguredCredentialsTargetResolver(ClusterTargetResolver):
+class ClusterTargetResolver:
     def __init__(self, *, credentials_by_api_url: dict[str, ClusterCredentials]) -> None:
         self._credentials_by_api_url: dict[str, ClusterCredentials] = credentials_by_api_url
 
