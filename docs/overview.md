@@ -95,8 +95,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 ![שכבות הקוד](diagrams/01-layers.drawio.svg)
 
 `src/redis_enterprise_services/`. כיווני הייבוא נאכפים ב-`import-linter` (`pyproject.toml`), מלמעלה למטה. כל שורה
-בטבלה מקבצת כמה שכבות. הסדר המדויק בתוך שורה (למשל `recovery` מתחת ל-`steps` ו-`state`, ו-`resources` מתחת לחמש
-חבילות המשאבים) נמצא ב-`pyproject.toml`.
+בטבלה מקבצת כמה שכבות. הסדר המדויק בתוך שורה (למשל `recovery` מתחת ל-`steps` ו-`state`) נמצא ב-`pyproject.toml`.
 
 | שכבה | חבילות | מה יש בה |
 |---|---|---|
@@ -105,11 +104,11 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | פקודות | `creation` | הכנה, ריצה ברקע, תרגום התוצאה |
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
 | צעדים, מצב וזיהוי קריסה | `steps`, `state`, `recovery` | צעדי ה-Saga מול הקלאסטר; המימושים ב-Redis; זיהוי קריסה |
-| משאבים | `databases`, `crdbs`, `acls`, `roles`, `users`, `resources` | repository לכל סוג משאב |
-| תעבורה | `cluster`, `edge`, `cluster_access` | קריאה ל-REST של הקלאסטר דרך cluster-relay |
+| משאבים | `crdbs`, `databases`, `resources` | ה-CRDB; ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי `ResourceApi` |
+| תעבורה | `cluster`, `edge` | קריאה ל-REST של הקלאסטר דרך cluster-relay |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
 | תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
-| עזר | `sequences` | פונקציות טהורות על רשימות (`repeated_values`), בלי תלות באף חבילה אחרת |
+| בסיס | `configured_cluster`, `contract`, `urls`, `repeated_values`, `redis_name_limits`, `enums` | הקלאסטר מהקונפיג, טבלת קודי השגיאה הציבוריים, כתובות, כללי השמות של Redis וה-enums |
 
 - המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או שירות קצה.
 - המשאבים והתעבורה לא מכירים את ה-Saga.
@@ -139,14 +138,3 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 |---|---|
 | `01-layers` | כל השכבות, מלמעלה למטה, והגורמים החיצוניים |
 | `02-context` | הארכיטקטורה ברמת השירותים, מלמעלה למטה: מי קורא למי, והטלמטריה. נקודת ההתחלה לכל סוכן חדש |
-| `03`–`09` `layer-*` | כל שכבה מבפנים: מי משתמש בה, מה יש בה, ובמה היא משתמשת |
-| `10-seq-create-single-site`, `11-seq-rollback-single-site` | יצירה מוצלחת, וביטול אחרי כישלון |
-| `12-flow-find-or-start` | קבלה, trace חוזר, נעילה ובדיקת שמות |
-| `13-flow-cluster-and-defaults` | מציאת הקלאסטר וברירות המחדל |
-| `14-flow-failure-classification` | מה המנוע עושה בכל סוג כישלון |
-| `15-state-step`, `16-state-operation` | הסטטוסים של צעד ושל פעולה |
-| `17-flow-heartbeat-and-abandoned-sweep` | heartbeat וזיהוי קריסה |
-| `18-redis-keys` | המפתחות ב-Redis |
-| `19-api-models-create` | מודלי הבקשה והתוצאה |
-| `20-seq-create-active-active` | יצירת Active-Active |
-| `planned/p2`–`p6` | העיצוב של מה שעוד לא בנוי: מחיקה, עריכה |
