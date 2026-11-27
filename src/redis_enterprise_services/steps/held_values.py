@@ -1,15 +1,7 @@
-from enum import StrEnum
-
 from pydantic import JsonValue
 
+from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.steps.same_values import same_values
-
-
-class HeldValues(StrEnum):
-    NEW = "new"
-    OLD = "old"
-    BOTH = "both"
-    NEITHER = "neither"
 
 
 def held_values(

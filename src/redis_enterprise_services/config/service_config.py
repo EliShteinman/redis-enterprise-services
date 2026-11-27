@@ -1,0 +1,79 @@
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
+
+from redis_enterprise_services.config.background_settings import BackgroundSettings
+from redis_enterprise_services.config.cluster_tree import ClusterTree, configured_clusters
+from redis_enterprise_services.config.config_files import (
+    ConfigSections,
+    read_config_files,
+    reject_unknown_sections,
+)
+from redis_enterprise_services.config.database_defaults_settings import DatabaseDefaultsSettings
+from redis_enterprise_services.config.edge_settings import EdgeSettings
+from redis_enterprise_services.config.liveness_settings import LivenessSettings
+from redis_enterprise_services.config.log_settings import LogSettings
+from redis_enterprise_services.config.naming_settings import NamingSettings
+from redis_enterprise_services.config.redis_api_settings import (
+    ActionSettings,
+    ClusterApiSettings,
+    DatabaseSettings,
+)
+from redis_enterprise_services.config.saga_settings import SagaSettings
+from redis_enterprise_services.config.server_settings import ServerSettings
+from redis_enterprise_services.config.state_settings import StateSettings
+from redis_enterprise_services.config.telemetry_settings import TelemetrySettings
+from redis_enterprise_services.config.topic_settings import TopicSettings
+from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.configured_cluster import ConfiguredCluster
+
+
+class ServiceConfig(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    log: LogSettings
+    server: ServerSettings
+    telemetry: TelemetrySettings
+    edge: EdgeSettings
+    state: StateSettings
+    saga: SagaSettings
+    background: BackgroundSettings
+    liveness: LivenessSettings
+    cluster_api: ClusterApiSettings
+    action: ActionSettings
+    database: DatabaseSettings
+    database_defaults: DatabaseDefaultsSettings
+    naming: NamingSettings
+    user_resources: UserResourcesSettings
+    clusters: list[ConfiguredCluster]
+
+
+def load_topic[T: TopicSettings](topic: type[T], *, sections: ConfigSections) -> T:
+    values: JsonValue = sections.get(topic.section) or {}
+    if not isinstance(values, dict):
+        raise ValueError(f"config section {topic.section} is not a mapping")
+    return topic(**values)
+
+
+def load_service_config(*, config_dir: Path) -> ServiceConfig:
+    sections: ConfigSections = read_config_files(config_dir=config_dir)
+    reject_unknown_sections(sections=sections, known=set(ServiceConfig.model_fields))
+    cluster_api: ClusterApiSettings = load_topic(ClusterApiSettings, sections=sections)
+    tree: ClusterTree = TypeAdapter(ClusterTree).validate_python(sections.get("clusters"))
+    return ServiceConfig(
+        log=load_topic(LogSettings, sections=sections),
+        server=load_topic(ServerSettings, sections=sections),
+        telemetry=load_topic(TelemetrySettings, sections=sections),
+        edge=load_topic(EdgeSettings, sections=sections),
+        state=load_topic(StateSettings, sections=sections),
+        saga=load_topic(SagaSettings, sections=sections),
+        background=load_topic(BackgroundSettings, sections=sections),
+        liveness=load_topic(LivenessSettings, sections=sections),
+        cluster_api=cluster_api,
+        action=load_topic(ActionSettings, sections=sections),
+        database=load_topic(DatabaseSettings, sections=sections),
+        database_defaults=load_topic(DatabaseDefaultsSettings, sections=sections),
+        naming=load_topic(NamingSettings, sections=sections),
+        user_resources=load_topic(UserResourcesSettings, sections=sections),
+        clusters=configured_clusters(tree=tree, api_scheme=cluster_api.scheme),
+    )

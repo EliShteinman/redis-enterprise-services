@@ -1,3 +1,5 @@
+import time
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, create_autospec
 
@@ -7,22 +9,20 @@ from pydantic import SecretStr
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
-from redis_enterprise_services.cluster_access.cluster_credentials import ClusterCredentials
-from redis_enterprise_services.config.redis_api.database_settings import DatabaseSettings
-from redis_enterprise_services.config.redis_api.wait_settings import WaitSettings
-from redis_enterprise_services.config.settings import Settings, load_settings
-from redis_enterprise_services.databases.database_fields_repository import DatabaseFieldsReader
+from redis_enterprise_services.config.redis_api_settings import DatabaseSettings, WaitSettings
+from redis_enterprise_services.config.service_config import ServiceConfig, load_service_config
+from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     DatabaseActivationTimeoutError,
     DatabaseCreationFailedError,
     UnreadableClusterResponseError,
 )
-from redis_enterprise_services.timing.clock import MonotonicClock
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
-from redis_enterprise_services.timing.sleeper import SystemSleeper
+from redis_enterprise_services.timing.sleep import sleep_for
 
 TARGET: ClusterTarget = ClusterTarget(
     network="local",
@@ -33,24 +33,23 @@ TARGET: ClusterTarget = ClusterTarget(
 
 @pytest.fixture
 def fields_reader() -> MagicMock:
-    return create_autospec(spec=DatabaseFieldsReader, instance=True)
+    return create_autospec(spec=RestDatabaseFieldsRepository, instance=True)
 
 
 @pytest.fixture
 def waiter(fields_reader: MagicMock, config_dir: Path) -> PollingDatabaseWaiter:
-    settings: Settings = load_settings(config_dir=config_dir)
-    short_wait: WaitSettings = WaitSettings(poll_interval_seconds=0.001, timeout_seconds=0.05)
+    settings: ServiceConfig = load_service_config(config_dir=config_dir)
+    short_wait: WaitSettings = WaitSettings(
+        poll_interval=timedelta(milliseconds=1), timeout=timedelta(milliseconds=50)
+    )
     database_settings: DatabaseSettings = settings.database.model_copy(update={"wait": short_wait})
     read_again_polling: ReadAgainPolling = ReadAgainPolling(
-        deadline_polling=DeadlinePolling(clock=MonotonicClock(), sleeper=SystemSleeper()),
-        transient_error_codes=settings.cluster_api.transient_error_codes,
+        deadline_polling=DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for)
     )
     return PollingDatabaseWaiter(
         fields_reader=fields_reader,
         read_again_polling=read_again_polling,
-        status_polling=StatusPolling(
-            read_again_polling=read_again_polling, status_field=settings.cluster_api.fields.status
-        ),
+        status_polling=StatusPolling(read_again_polling=read_again_polling),
         settings=database_settings,
     )
 

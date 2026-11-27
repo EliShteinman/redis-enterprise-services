@@ -1,0 +1,24 @@
+from typing import ClassVar
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from redis_enterprise_services.config.field_types import Duration, PositiveDuration, RedisConnectionUrl
+from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
+
+
+class LockSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    wait_timeout: Duration
+    poll_interval: PositiveDuration
+
+
+class StateSettings(TopicSettings):
+    section: ClassVar[str] = "state"
+    model_config = topic_config(section=section)
+
+    url: RedisConnectionUrl
+    key_prefix: str = Field(min_length=1)
+    socket_timeout: PositiveDuration
+    finished_ttl: PositiveDuration
+    lock: LockSettings
