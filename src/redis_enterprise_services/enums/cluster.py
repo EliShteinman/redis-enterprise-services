@@ -20,3 +20,11 @@ class ClusterApiScheme(StrEnum):
 class RoleManagement(StrEnum):
     DB_VIEWER = "db_viewer"
     DB_MEMBER = "db_member"
+
+
+class HttpMethod(StrEnum):
+    GET = "GET"
+    POST = "POST"
+    PUT = "PUT"
+    PATCH = "PATCH"
+    DELETE = "DELETE"
