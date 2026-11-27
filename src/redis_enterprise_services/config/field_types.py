@@ -1,11 +1,32 @@
+import re
+from datetime import timedelta
 from typing import Annotated
 from urllib.parse import SplitResult, urlsplit
 
-from pydantic import AfterValidator, Field, SecretStr
+from pydantic import AfterValidator, BeforeValidator, Field, SecretStr
 
 REDIS_SCHEMES: tuple[str, ...] = ("redis", "rediss")
 
 type Port = Annotated[int, Field(gt=0, le=65535)]
+
+DURATION_UNITS: dict[str, timedelta] = {
+    "ms": timedelta(milliseconds=1),
+    "s": timedelta(seconds=1),
+    "m": timedelta(minutes=1),
+    "h": timedelta(hours=1),
+    "d": timedelta(days=1),
+}
+DURATION_PATTERN: re.Pattern[str] = re.compile(r"(\d+(?:\.\d+)?)(ms|s|m|h|d)")
+
+
+def parse_duration(value: object) -> object:
+    if isinstance(value, str) and (match := DURATION_PATTERN.fullmatch(value.strip())):
+        return float(match[1]) * DURATION_UNITS[match[2]]
+    return value
+
+
+type Duration = Annotated[timedelta, BeforeValidator(parse_duration), Field(ge=timedelta(0))]
+type PositiveDuration = Annotated[timedelta, BeforeValidator(parse_duration), Field(gt=timedelta(0))]
 
 
 def reject_a_non_redis_url(url: SecretStr) -> SecretStr:

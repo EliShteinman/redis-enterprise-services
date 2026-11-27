@@ -1,7 +1,8 @@
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, NonNegativeFloat, PositiveInt
+from pydantic import BaseModel, ConfigDict, PositiveInt
 
+from redis_enterprise_services.config.field_types import Duration
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
 
 
@@ -9,7 +10,7 @@ class RetrySettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     attempts: PositiveInt
-    backoff_step_seconds: NonNegativeFloat
+    backoff_step: Duration
 
 
 class SagaSettings(TopicSettings):
