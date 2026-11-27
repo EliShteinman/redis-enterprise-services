@@ -29,8 +29,6 @@
 
 ## 2. איך פקודה רצה
 
-![שכבת api](../diagrams/03-layer-api.drawio.svg)
-
 1. **בדיקות מקומיות**, בלי פנייה לקלאסטר: מבנה הגוף, כללי שם ה-DB, ושהיעד מתאים לקלאסטר בקונפיג. כשל ⇐ תשובה
    מיידית עם קוד HTTP (סעיף 6).
 2. **קבלה:** `202` עם `{"trace_id"}`. הפעולה רצה ברקע. הפקודה לא מחזירה מצב או תוצאה.
@@ -235,8 +233,6 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 
 ## 4. התשובה
 
-![מודלי ה-API](../diagrams/19-api-models-create.drawio.svg)
-
 ### קבלה (`202`)
 
 ```json
@@ -393,7 +389,7 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 **`error.message`:** טקסט של השירות, לא גוף גולמי ממי שמתחת. השגיאות שהשירות מכיר מקבלות הודעה קבועה שאומרת מה נכשל
 ואיפה, למשל `POST <url> was refused with status 409 (name_already_exists)`. הגוף המלא של הריליי, של הקלאסטר ושל
 action שנכשל נרשם בלוג של השירות תחת ה-trace. שגיאה לא צפויה, שאף טיפול לא תפס, מתפרסמת עם ההודעה הקבועה ועם סוג
-השגיאה בלבד: `internal error: unexpected <type>` (`api.unexpected_error_message`). הטקסט של השגיאה עצמה לא מתפרסם,
+השגיאה בלבד: `internal error: unexpected <type>` (`UNEXPECTED_ERROR_MESSAGE` ב-`operations/errors/public_errors.py`). הטקסט של השגיאה עצמה לא מתפרסם,
 כי הוא יכול להכיל ערכים. הוא נרשם בלוג עם ה-traceback תחת ה-trace. גם צעד שהקלט שלו לא נבנה מפרסם רק את מיקומי
 השדות השגויים, בלי הערכים שלהם.
 שגיאה בתוך פעולה (ב-`error.message` וב-`last_error` של שאילתת הסטטוס) שומרת על ההודעה המפורטת שלה, גם כשהקוד
@@ -477,7 +473,7 @@ action שנכשל נרשם בלוג של השירות תחת ה-trace. שגיא�
 אלה הקודים היחידים שחוזרים. בסכמה הם רשימות סגורות (`enum`): ב-`error` של הסטטוס `PublicErrorCode`, כלומר כל
 הקודים חוץ מחמשת הקודים של ה-API (`validation_error`, `not_found`, `operation_not_found`, `method_not_allowed`,
 `http_error`); בפועל `invalid_name`, `no_matching_cluster`, `mixed_networks` ו-`duplicate_sites` חוזרים רק מיד. ב-`error` של התשובה המיידית הרשימה כוללת
-את כל הקודים. שגיאה פנימית אחרת חוזרת כ-`internal_error`. המיפוי מהקודים הפנימיים ב-`helm/files/service.yaml`.
+את כל הקודים. שגיאה פנימית אחרת חוזרת כ-`internal_error`. כל חריגה מצהירה על הקוד הציבורי שלה (`public_code`), והטבלה של הקודים ב-`contract/error_codes.py`.
 
 ---
 
