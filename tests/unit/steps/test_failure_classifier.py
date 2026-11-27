@@ -1,5 +1,6 @@
 import pytest
 
+from redis_enterprise_services.enums.saga import FailureCategory
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
@@ -20,10 +21,9 @@ from redis_enterprise_services.exceptions.edge import (
     EdgeRejectedResponseError,
     EdgeUnreachableError,
 )
-from redis_enterprise_services.saga.contract.failure import FailureCategory
 from redis_enterprise_services.steps.failure_classifier import ClusterFailureClassifier
 
-CLASSIFIER: ClusterFailureClassifier = ClusterFailureClassifier(transient_error_codes=frozenset({"busy"}))
+CLASSIFIER: ClusterFailureClassifier = ClusterFailureClassifier()
 
 
 @pytest.mark.parametrize(
@@ -51,6 +51,8 @@ CLASSIFIER: ClusterFailureClassifier = ClusterFailureClassifier(transient_error_
         (EdgeConnectionFailedError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
         (EdgeOutcomeUnknownError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
         (EdgeRejectedResponseError(message="m", cluster_status_code=200), FailureCategory.OUTCOME_UNKNOWN),
+        (EdgeRejectedResponseError(message="m", cluster_status_code=None), FailureCategory.OUTCOME_UNKNOWN),
+        (EdgeRejectedResponseError(message="m", cluster_status_code=409), FailureCategory.FAILED),
         (ClusterActionTimeoutError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
         (DatabaseActivationTimeoutError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
         (DatabaseDeletionTimeoutError(message="m"), FailureCategory.OUTCOME_UNKNOWN),

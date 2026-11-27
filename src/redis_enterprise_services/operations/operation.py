@@ -1,18 +1,15 @@
 from typing import ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.config.public_errors.error_kind import NEEDS_INVESTIGATION
+from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.operations.errors.public_error import PublicError
-from redis_enterprise_services.operations.is_none import is_none
-from redis_enterprise_services.operations.operation_status import (
-    CLEANLY_ENDED_STATUSES,
-    STATUSES_WITH_REMAINING_RESOURCES,
-    STATUSES_WITHOUT_ERROR,
-    OperationStatus,
-)
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.database_result import DatabaseResult
+
+CLEANLY_ENDED_STATUSES: frozenset[OperationStatus] = frozenset(
+    {OperationStatus.SUCCEEDED, OperationStatus.REJECTED, OperationStatus.ROLLED_BACK}
+)
 
 
 class Operation(BaseModel):
@@ -39,23 +36,16 @@ class Operation(BaseModel):
     )
     error: PublicError | None = Field(
         default=None,
-        exclude_if=is_none,
+        exclude_if=lambda value: value is None,
         description="Why the operation did not succeed. Present for every status except running and "
         "succeeded.",
     )
     not_rolled_back: list[RemainingResource] | None = Field(
         default=None,
-        exclude_if=is_none,
+        exclude_if=lambda value: value is None,
         description="What stayed on the clusters when the operation did not succeed. Empty when everything "
         "was undone.",
     )
-
-    @model_validator(mode="after")
-    def reject_fields_that_do_not_fit_the_status(self) -> Self:
-        problem: str | None = status_fields_problem(operation=self)
-        if problem is not None:
-            raise ValueError(f"an operation that is {self.status.value} {problem}")
-        return self
 
     def has_ended_cleanly(self) -> bool:
         return self.status in CLEANLY_ENDED_STATUSES
@@ -89,19 +79,3 @@ def error_fitting_status(*, error: PublicError, status: OperationStatus) -> Publ
     if status is OperationStatus.REQUIRES_MANUAL_INTERVENTION:
         return error.needing_investigation()
     return error
-
-
-def status_fields_problem(*, operation: Operation) -> str | None:
-    if (operation.error is None) != (operation.status in STATUSES_WITHOUT_ERROR):
-        return "must have an error" if operation.error is None else "cannot have an error"
-    if operation.status is OperationStatus.REQUIRES_MANUAL_INTERVENTION and (
-        operation.error is not None and operation.error.kind != NEEDS_INVESTIGATION
-    ):
-        return f"must have an error of kind {NEEDS_INVESTIGATION}"
-    if operation.database is not None and operation.status is not OperationStatus.SUCCEEDED:
-        return "cannot have a database"
-    if operation.not_rolled_back is not None and operation.status not in STATUSES_WITH_REMAINING_RESOURCES:
-        return "cannot list resources that were not rolled back"
-    if operation.status is OperationStatus.ROLLED_BACK and operation.not_rolled_back:
-        return "cannot list resources that were not rolled back"
-    return None

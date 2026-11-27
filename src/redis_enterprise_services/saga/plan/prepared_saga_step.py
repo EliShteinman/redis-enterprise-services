@@ -1,13 +1,17 @@
+from typing import Protocol
+
 from pydantic import BaseModel, JsonValue
 
-from redis_enterprise_services.saga.contract.saga_record import ObtainedBy
+from redis_enterprise_services.enums.saga import ObtainedBy, StepKind
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
-from redis_enterprise_services.saga.contract.step_kind import StepKind
-from redis_enterprise_services.saga.plan.step_protocols import OnResultKept, PreparedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
 
 
-class PreparedSagaStep[TInput: BaseModel, TResult: BaseModel](PreparedStep):
+class OnResultKept(Protocol):
+    def __call__(self, *, result: JsonValue, obtained_by: ObtainedBy) -> None: ...
+
+
+class PreparedSagaStep[TInput: BaseModel, TResult: BaseModel]:
     def __init__(
         self, *, key: str, step: SagaStep[TInput, TResult], step_input: TInput, step_results: StepResults
     ) -> None:
