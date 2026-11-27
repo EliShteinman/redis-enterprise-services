@@ -9,8 +9,6 @@
 
 ## 1. המסלול
 
-![קבלה](../diagrams/12-flow-find-or-start.drawio.svg)
-
 ```
 POST /v1/databases/create
  ├─ ולידציה של הגוף (Pydantic) ו-traceparent           ⇐ 422 מיד
@@ -34,17 +32,11 @@ POST /v1/databases/create
 | `SingleSiteCreationPlanner` | `planning/` | הבקשה ⇐ תוכנית צעדים ומפתחות נעילה |
 | `CreationOutcomeTranslator` | `creation/` | ה-saga record ⇐ הפעולה: עץ ה-DB, או השגיאה ומה שלא בוטל |
 
-![שכבת creation](../diagrams/04-layer-creation.drawio.svg)
-
-![שכבת planning](../diagrams/05-layer-planning.drawio.svg)
-
 **נקודת ההרכבה:** `composition/` (`app_wiring.py`, `cluster/cluster_wiring.py`, `creation/creation_wiring.py`, `state_wiring.py`, `background_wiring.py`, ולצידם ה-builders הקטנים של כל קבוצה) בונה את כל המחלקות הקונקרטיות. רק `app` ו-`server` מעליה.
 
 ---
 
 ## 2. ההכנה (לפני `202`)
-
-![קלאסטר וברירות מחדל](../diagrams/13-flow-cluster-and-defaults.drawio.svg)
 
 1. **שם ה-DB** לפי `helm/files/defaults.yaml`. אחרת `invalid_name`.
 2. **הקלאסטר** (`resolve_cluster`) מתוך `helm/files/clusters.yaml`: עץ של סביבה, רשת, אתר וקלאסטר. הסביבה, הרשת
@@ -122,8 +114,6 @@ POST /v1/databases/create
 
 ## 3. התוכנית
 
-![יצירה](../diagrams/10-seq-create-single-site.drawio.svg)
-
 | # | מפתח | צעד | מה נשלח | ביטול |
 |---|---|---|---|---|
 | 1 | `database` | `CreateResourceStep` | `POST /v1/bdbs`, ואז המתנה ל-`active` | `DELETE`, ואז המתנה ל-404 |
@@ -175,8 +165,6 @@ POST /v1/databases/create
 ---
 
 ## 4. התוצאה
-
-![ביטול](../diagrams/11-seq-rollback-single-site.drawio.svg)
 
 `CreationExecution` מתרגם כל סוף לרשומת פעולה, ושומר אותה:
 
