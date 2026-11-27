@@ -5,17 +5,20 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.redis_api.crdb_settings import CrdbCreationSettings
+from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.crdbs.models import Crdb
-from redis_enterprise_services.crdbs.repository import CrdbRepository
+from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.databases.database_api import ORDER_INSENSITIVE_FIELDS
+from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.resources.cluster_object_body import without_fields
-from redis_enterprise_services.saga.contract.keep_result import KeepResult
-from redis_enterprise_services.saga.contract.saga_step import SagaStep
-from redis_enterprise_services.saga.contract.step_kind import StepKind
+from redis_enterprise_services.resources.resource_api import DATABASE_API
+from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 from redis_enterprise_services.steps.same_values import fields_not_holding
 
 logger: logging.Logger = logging.getLogger(name=__name__)
+
+CLUSTER_ADDED_ITEM_FIELDS: frozenset[str] = frozenset({"isSystem"})
 
 
 class ReadCrdbInput(BaseModel):
@@ -46,17 +49,11 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
     def __init__(
         self,
         *,
-        repository: CrdbRepository,
+        repository: RestCrdbRepository,
         target_resolver: ClusterTargetResolver,
-        secret_fields: frozenset[str],
-        order_insensitive_fields: frozenset[str],
-        cluster_added_item_fields: frozenset[str],
     ) -> None:
-        self._repository: CrdbRepository = repository
+        self._repository: RestCrdbRepository = repository
         self._target_resolver: ClusterTargetResolver = target_resolver
-        self._secret_fields: frozenset[str] = secret_fields
-        self._order_insensitive_fields: frozenset[str] = order_insensitive_fields
-        self._cluster_added_item_fields: frozenset[str] = cluster_added_item_fields
 
     @property
     def kind(self) -> StepKind:
@@ -75,7 +72,6 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
         if kept_result is not None:
             return kept_result
         snapshot: CrdbConfigSnapshot = self._checked_config(step_input=step_input)
-        keep_result_if_none_kept(result=snapshot)
         return snapshot
 
     def compensate(self, *, step_input: ReadCrdbInput, result: CrdbConfigSnapshot) -> None:
@@ -86,7 +82,7 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
             target=self._target_resolver.target_for(address=step_input.coordinator), guid=step_input.guid
         )
         stored: dict[str, JsonValue] = without_fields(
-            fields=crdb.default_db_config, names=self._secret_fields
+            fields=crdb.default_db_config, names=DATABASE_API.secret_fields
         )
         raise_if_differing(
             guid=step_input.guid,
@@ -100,13 +96,15 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
     ) -> list[str]:
         return fields_not_holding(
             current=self._comparable(config=stored),
-            expected=self._comparable(config=without_fields(fields=expected, names=self._secret_fields)),
-            order_insensitive_fields=self._order_insensitive_fields,
+            expected=self._comparable(
+                config=without_fields(fields=expected, names=DATABASE_API.secret_fields)
+            ),
+            order_insensitive_fields=ORDER_INSENSITIVE_FIELDS,
         )
 
     def _comparable(self, *, config: dict[str, JsonValue]) -> dict[str, JsonValue]:
         return {
-            name: without_item_fields(value=value, names=self._cluster_added_item_fields)
+            name: without_item_fields(value=value, names=CLUSTER_ADDED_ITEM_FIELDS)
             for name, value in config.items()
         }
 

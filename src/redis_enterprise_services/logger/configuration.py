@@ -1,8 +1,6 @@
 import logging.config
 
-from pydantic import JsonValue
-
-from redis_enterprise_services.config.service.log_settings import LogFileSettings, LogSettings
+from redis_enterprise_services.config.log_settings import LogFileSettings, LogSettings
 from redis_enterprise_services.logger.json_formatter import JsonFormatter
 from redis_enterprise_services.logger.quiet import QuietRequestFilter
 
@@ -16,8 +14,8 @@ def configure_logging(*, settings: LogSettings) -> None:
     logging.config.dictConfig(config=build_logging_dict_config(settings=settings))
 
 
-def build_logging_dict_config(*, settings: LogSettings) -> dict[str, JsonValue]:
-    handlers: dict[str, JsonValue] = {"console": console_handler(settings=settings)}
+def build_logging_dict_config(*, settings: LogSettings) -> dict[str, object]:
+    handlers: dict[str, object] = {"console": console_handler(settings=settings)}
     if settings.file.enabled:
         handlers["file"] = file_handler(settings=settings.file)
     return {
@@ -30,13 +28,13 @@ def build_logging_dict_config(*, settings: LogSettings) -> dict[str, JsonValue]:
                 "defaults": dict(settings.line_format_defaults),
             },
             "json": {
-                "()": f"{JsonFormatter.__module__}.{JsonFormatter.__qualname__}",
+                "()": JsonFormatter,
                 "dropped_fields": list(settings.json_dropped_fields),
             },
         },
         "filters": {
             "quiet": {
-                "()": f"{QuietRequestFilter.__module__}.{QuietRequestFilter.__qualname__}",
+                "()": QuietRequestFilter,
                 "kept_level": settings.quiet_kept_level,
             }
         },
@@ -49,7 +47,7 @@ def build_logging_dict_config(*, settings: LogSettings) -> dict[str, JsonValue]:
     }
 
 
-def console_handler(*, settings: LogSettings) -> dict[str, JsonValue]:
+def console_handler(*, settings: LogSettings) -> dict[str, object]:
     return {
         "class": STREAM_HANDLER_CLASS,
         "formatter": settings.console_format.value,
@@ -58,7 +56,7 @@ def console_handler(*, settings: LogSettings) -> dict[str, JsonValue]:
     }
 
 
-def file_handler(*, settings: LogFileSettings) -> dict[str, JsonValue]:
+def file_handler(*, settings: LogFileSettings) -> dict[str, object]:
     return {
         "class": FILE_HANDLER_CLASS,
         "formatter": settings.format.value,

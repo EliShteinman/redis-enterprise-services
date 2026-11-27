@@ -9,84 +9,58 @@ from starlette.exceptions import HTTPException
 
 from redis_enterprise_services.api.rejections.internal_error_report import report_internal_error
 from redis_enterprise_services.api.rejections.rejection_error import FieldError, RejectionError
-from redis_enterprise_services.api.rejections.rejection_error_code import (
-    API_ERROR_CODE_BY_HTTP_STATUS,
-    API_ERROR_CODE_BY_INTERNAL_CODE,
-    UNKNOWN_HTTP_ERROR_CODE,
-    VALIDATION_ERROR_CODE,
-    RejectionErrorCode,
-)
 from redis_enterprise_services.api.rejections.rejection_response import rejection_response
-from redis_enterprise_services.api.rejections.service_rejection import ServiceRejection, service_rejection
-from redis_enterprise_services.config.service.api_settings import ApiSettings
+from redis_enterprise_services.contract.error_codes import ERROR_CODE_RULES, ErrorCode, ErrorCodeRule
+from redis_enterprise_services.enums.errors import ApiErrorCode, PublicErrorCode
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
-from redis_enterprise_services.operations.errors.public_errors import PublicErrors
+from redis_enterprise_services.operations.errors.public_errors import INTERNAL_ERROR_MESSAGE
 
 LOCATION_SEPARATOR: str = "."
+VALIDATION_ERROR_MESSAGE: str = "the request does not match the contract"
+API_ERROR_CODE_BY_HTTP_STATUS: dict[int, ApiErrorCode] = {
+    HTTPStatus.NOT_FOUND: ApiErrorCode.NOT_FOUND,
+    HTTPStatus.METHOD_NOT_ALLOWED: ApiErrorCode.METHOD_NOT_ALLOWED,
+}
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
-def dotted_location(*, location: tuple[int | str, ...]) -> str:
-    return LOCATION_SEPARATOR.join(str(part) for part in location)
+async def service_error_handler(request: Request, error: RedisEnterpriseServicesError) -> Response:
+    code: ErrorCode = error.public_code
+    rule: ErrorCodeRule = ERROR_CODE_RULES[code]
+    message: str = INTERNAL_ERROR_MESSAGE if code is PublicErrorCode.INTERNAL_ERROR else error.message
+    log_service_error(error=error, status_code=rule.http_status)
+    return rejection_response(
+        request=request,
+        status_code=rule.http_status,
+        error=RejectionError(code=code, kind=rule.kind, message=message),
+    )
 
 
-class ServiceErrorHandler:
-    def __init__(self, *, public_errors: PublicErrors) -> None:
-        self._public_errors: PublicErrors = public_errors
-
-    async def __call__(self, request: Request, error: RedisEnterpriseServicesError) -> Response:
-        public_code: RejectionErrorCode = self._public_code(internal_code=error.code)
-        rejection: ServiceRejection = service_rejection(
-            error=error,
-            public_code=public_code,
-            kind=self._public_errors.kind_of(code=public_code),
-            internal_error_message=self._public_errors.internal_error().message,
-        )
-        log_service_error(error=error, status_code=rejection.status_code)
-        return rejection_response(request=request, status_code=rejection.status_code, error=rejection.error)
-
-    def _public_code(self, *, internal_code: str) -> RejectionErrorCode:
-        return API_ERROR_CODE_BY_INTERNAL_CODE.get(internal_code) or self._public_errors.public_code(
-            internal_code=internal_code
-        )
+async def validation_error_handler(request: Request, error: RequestValidationError) -> Response:
+    field_errors: list[FieldError] = field_errors_from(error_details=error.errors())
+    logger.info(msg=f"{ApiErrorCode.VALIDATION_ERROR}: {[detail.location for detail in field_errors]}")
+    return rejection_response(
+        request=request,
+        status_code=HTTPStatus.UNPROCESSABLE_CONTENT,
+        error=RejectionError(
+            code=ApiErrorCode.VALIDATION_ERROR,
+            kind=ERROR_CODE_RULES[ApiErrorCode.VALIDATION_ERROR].kind,
+            message=VALIDATION_ERROR_MESSAGE,
+            details=field_errors,
+        ),
+    )
 
 
-class ValidationErrorHandler:
-    def __init__(self, *, settings: ApiSettings, public_errors: PublicErrors) -> None:
-        self._settings: ApiSettings = settings
-        self._public_errors: PublicErrors = public_errors
-
-    async def __call__(self, request: Request, error: RequestValidationError) -> Response:
-        field_errors: list[FieldError] = field_errors_from(error_details=error.errors())
-        logger.info(msg=f"{VALIDATION_ERROR_CODE}: {[detail.location for detail in field_errors]}")
-        return rejection_response(
-            request=request,
-            status_code=HTTPStatus.UNPROCESSABLE_CONTENT,
-            error=RejectionError(
-                code=VALIDATION_ERROR_CODE,
-                kind=self._public_errors.kind_of(code=VALIDATION_ERROR_CODE),
-                message=self._settings.validation_error_message,
-                details=field_errors,
-            ),
-        )
-
-
-class HttpErrorHandler:
-    def __init__(self, *, public_errors: PublicErrors) -> None:
-        self._public_errors: PublicErrors = public_errors
-
-    async def __call__(self, request: Request, error: HTTPException) -> Response:
-        code: RejectionErrorCode = http_error_code(status_code=error.status_code)
-        logger.info(msg=f"{code}: {request.method} {request.url.path}")
-        return rejection_response(
-            request=request,
-            status_code=error.status_code,
-            error=RejectionError(
-                code=code, kind=self._public_errors.kind_of(code=code), message=str(error.detail)
-            ),
-            headers=error.headers,
-        )
+async def http_error_handler(request: Request, error: HTTPException) -> Response:
+    code: ApiErrorCode = API_ERROR_CODE_BY_HTTP_STATUS.get(error.status_code, ApiErrorCode.HTTP_ERROR)
+    logger.info(msg=f"{code}: {request.method} {request.url.path}")
+    return rejection_response(
+        request=request,
+        status_code=error.status_code,
+        error=RejectionError(code=code, kind=ERROR_CODE_RULES[code].kind, message=str(error.detail)),
+        headers=error.headers,
+    )
 
 
 def log_service_error(*, error: RedisEnterpriseServicesError, status_code: int) -> None:
@@ -96,12 +70,10 @@ def log_service_error(*, error: RedisEnterpriseServicesError, status_code: int) 
     report_internal_error(error=error, message=error.coded_message())
 
 
-def http_error_code(*, status_code: int) -> RejectionErrorCode:
-    return API_ERROR_CODE_BY_HTTP_STATUS.get(status_code, UNKNOWN_HTTP_ERROR_CODE)
-
-
 def field_errors_from(*, error_details: Sequence[ErrorDetails]) -> list[FieldError]:
     return [
-        FieldError(location=dotted_location(location=detail["loc"]), message=detail["msg"])
+        FieldError(
+            location=LOCATION_SEPARATOR.join(str(part) for part in detail["loc"]), message=detail["msg"]
+        )
         for detail in error_details
     ]

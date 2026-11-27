@@ -1,0 +1,92 @@
+import logging
+from typing import Any, ClassVar, Protocol
+
+from pydantic import BaseModel, ConfigDict
+
+from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
+from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
+from redis_enterprise_services.exceptions.planning import NameTakenError
+from redis_enterprise_services.planning.placement import address_of
+from redis_enterprise_services.planning.planned import UserResourceNaming, user_resources
+from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
+from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+
+logger: logging.Logger = logging.getLogger(name=__name__)
+
+
+class ListNames(Protocol):
+    def __call__(self, *, target: ClusterTarget) -> set[str]: ...
+
+
+class RequestedName(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    kind: ResourceType
+    name: str
+
+
+class TakenName(RequestedName):
+    cluster_fqdn: str
+
+    def describe(self) -> str:
+        return f"{self.kind} {self.name} exists on {self.cluster_fqdn}"
+
+
+class NameAvailability:
+    def __init__(
+        self, *, list_names_by_kind: dict[ResourceType, ListNames], target_resolver: ClusterTargetResolver
+    ) -> None:
+        self._list_names_by_kind: dict[ResourceType, ListNames] = list_names_by_kind
+        self._target_resolver: ClusterTargetResolver = target_resolver
+
+    def ensure_free(self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]) -> None:
+        taken: list[TakenName] = self.find_taken_names(clusters=clusters, requested_names=requested_names)
+        if taken:
+            message: str = "; ".join(taken_name.describe() for taken_name in taken)
+            logger.warning(msg=message)
+            raise NameTakenError(message=message)
+        logger.info(msg=f"{len(requested_names)} names are free on {[cluster.fqdn for cluster in clusters]}")
+
+    def find_taken_names(
+        self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]
+    ) -> list[TakenName]:
+        names_by_kind: dict[ResourceType, set[str]] = {}
+        for requested in requested_names:
+            names_by_kind.setdefault(requested.kind, set()).add(requested.name)
+        return [
+            TakenName(kind=kind, name=name, cluster_fqdn=cluster.fqdn)
+            for cluster in clusters
+            for kind, names in names_by_kind.items()
+            for name in sorted(self._existing(cluster=cluster, kind=kind, names=names))
+        ]
+
+    def _existing(self, *, cluster: ConfiguredCluster, kind: ResourceType, names: set[str]) -> set[str]:
+        target: ClusterTarget = self._target_resolver.target_for(address=address_of(cluster=cluster))
+        try:
+            return names & self._list_names_by_kind[kind](target=target)
+        except RedisEnterpriseServicesError as error:
+            with_cluster_url(error=error, cluster_url=target.api_url)
+            raise
+
+
+def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:
+    return [
+        RequestedName(kind=ResourceType.DATABASE, name=spec.database.name),
+        *(
+            RequestedName(kind=resource.kind, name=resource.name)
+            for user in spec.users
+            for resource in user_resources(
+                naming=resource_naming, database_name=spec.database.name, user_name=user.name
+            ).in_creation_order()
+        ),
+    ]
+
+
+def names_listed_by(*, repository: RestResourceRepository[Any]) -> ListNames:
+    def list_names(*, target: ClusterTarget) -> set[str]:
+        return {found.name for found in repository.list_objects(target=target)}
+
+    return list_names
