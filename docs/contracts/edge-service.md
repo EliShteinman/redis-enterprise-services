@@ -3,7 +3,7 @@
 מה redis-enterprise-services מצפה לקבל משירות הקצה (cluster-relay): שירות שיושב ברשת של הקלאסטרים, מקבל מאיתנו
 בקשה אחת לכל קריאה ל-REST API של קלאסטר, ומעביר אותה. ההתאמה של שירות הקצה לחוזה באחריות הבעלים שלו.
 
-שמות ה-headers וקודי השגיאה נטענים מ-`helm/files/service.yaml`, ואפשר להחליף אותם בלי שינוי קוד.
+שמות ה-headers וקודי השגיאה הם חלק מהחוזה, ולכן הם קבועים בקוד (`edge/relay_messages.py`).
 
 ---
 
@@ -31,8 +31,6 @@ header של סיסמת ה-DataPower של אותה רשת, ו-header של Host ע
 ---
 
 ## 2. הבקשה
-
-![cluster, edge, connection](../diagrams/08-layer-transport.drawio.svg)
 
 ```
 POST <edge.url>                                     (ה-NGINX)
