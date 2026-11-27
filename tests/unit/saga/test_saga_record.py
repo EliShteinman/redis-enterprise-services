@@ -1,14 +1,8 @@
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from redis_enterprise_services.saga.contract.saga_record import (
-    SagaRecord,
-    SagaStatus,
-    StepError,
-    StepRecord,
-    StepStatus,
-)
-from redis_enterprise_services.saga.contract.step_kind import StepKind
+from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
 
 def running_record() -> SagaRecord:
@@ -73,3 +67,9 @@ def test_an_input_validation_error_names_the_invalid_fields_without_their_values
     step_error: StepError = StepError.from_input_validation_error(error=raised.value)
 
     assert step_error.message == "cannot build the input: invalid fields ['port']"
+
+
+def test_a_step_kind_is_stored_by_its_name_and_read_back() -> None:
+    stored: str = StepRecord(key="database", kind=StepKind.PIVOT).model_dump_json()
+
+    assert ('"kind":"PIVOT"' in stored, StepRecord.model_validate_json(stored).kind) == (True, StepKind.PIVOT)

@@ -3,9 +3,9 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ConfiguredCredentialsTargetResolver
+from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.cluster_access.cluster_credentials import ClusterCredentials
+from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     ClusterActionTimeoutError,
@@ -18,11 +18,11 @@ from redis_enterprise_services.resources.models import (
     CreateResourceInput,
     DeletionStarted,
     NamedResource,
+    NewUser,
 )
-from redis_enterprise_services.resources.repository import ResourceRepository
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
+from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
-from redis_enterprise_services.users.models import NewUser
 
 CREDENTIALS: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
@@ -48,14 +48,12 @@ def unchanged(*, created: CreatedResource) -> CreatedResource:
 
 @pytest.fixture
 def repository() -> MagicMock:
-    repository: MagicMock = create_autospec(spec=ResourceRepository, instance=True)
+    repository: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
     repository.start_creation.return_value = CREATED
     repository.read_created.return_value = READ_BACK
     repository.missing_fields.return_value = []
     repository.without_secrets.side_effect = unchanged
-    repository.start_deletion.return_value = DeletionStarted(
-        action_uid=DELETE_ACTION_UID, fields={"action_uid": DELETE_ACTION_UID}
-    )
+    repository.start_deletion.return_value = DeletionStarted(action_uid=DELETE_ACTION_UID)
     return repository
 
 
@@ -69,9 +67,7 @@ def step(repository: MagicMock, completion_waiter: MagicMock) -> CreateResourceS
     return CreateResourceStep(
         repository=repository,
         completion_waiter=completion_waiter,
-        target_resolver=ConfiguredCredentialsTargetResolver(
-            credentials_by_api_url={ADDRESS.api_url: CREDENTIALS}
-        ),
+        target_resolver=ClusterTargetResolver(credentials_by_api_url={ADDRESS.api_url: CREDENTIALS}),
     )
 
 

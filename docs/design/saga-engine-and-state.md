@@ -48,7 +48,7 @@ class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
 - **`step_input` ו-`result` הם מודלי Pydantic,** ועותק שלהם נשמר ב-record. המנוע מחזיק את האובייקטים בזיכרון; ה-record
   לא נקרא בחזרה כדי להמשיך ריצה.
 - **`step_input` מחזיק רק כתובת קלאסטר** (רשת ו-URL), בלי פרטי גישה. הצעד מקבל אותם בזמן הריצה מ-
-  `ClusterTargetResolver`, ולכן הם לא מגיעים ל-record. `ConfiguredCredentialsTargetResolver` נותן לכל קלאסטר את
+  `ClusterTargetResolver`, ולכן הם לא מגיעים ל-record. `ClusterTargetResolver` נותן לכל קלאסטר את
   המשתמש המנהל שלו מ-`helm/files/clusters.yaml`.
 - **`keep_result`** נקרא ברגע שהתוצאה ידועה, לפני ההמתנה לסיום הפעולה בקלאסטר. צעד שיש לו תוצאה מבוטל גם אם לא הגיע
   ל-`done`. בתוך ניסיון נשמרת רק התוצאה הראשונה, כך ש-`find_outcome` לא מחליף את מה ש-`execute` שמר. ניסיון חוזר
@@ -97,7 +97,7 @@ PlannedStep(
 
 `SagaExecutor.run(saga_id, plan, check_before_start)`:
 
-1. **נועל** את כל מפתחות הנעילה של התוכנית (סעיף 7). תפוס ⇐ מחכה עד `state.lock.wait_timeout_seconds` (30), ואז
+1. **נועל** את כל מפתחות הנעילה של התוכנית (סעיף 7). תפוס ⇐ מחכה עד `state.lock.wait_timeout` (30), ואז
    `ResourcesLockedError`.
 2. **`check_before_start`:** בדיקה שהקורא מעביר, אחרי הנעילה ולפני שה-record נשמר. נכשלה ⇐ הנעילה משתחררת והשגיאה עולה,
    ושום צעד לא רץ. ביצירה זו בדיקת השמות הפנויים.
@@ -128,12 +128,12 @@ PlannedStep(
 
 | קטגוריה | שגיאות | המנוע |
 |---|---|---|
-| **זמנית** | שגיאת קלאסטר עם `error_code` מ-`cluster_api.transient_error_codes` (`busy`, `db_busy`, `wrong_cluster_state_id`); NGINX שהשירות לא הצליח להתחבר אליו (`EdgeUnreachableError`), כי הבקשה לא יצאה מהשירות | ניסיון חוזר. אם יש תוצאה שמורה, קודם `find_outcome`: נמצא ⇐ `done`. לא נמצא ⇐ צעד הפיך רץ שוב בלי התוצאה (בניסיון האחרון התוצאה נשארת ומבוטלת), וצעד שאינו הפיך ⇐ התערבות ידנית |
+| **זמנית** | שגיאת קלאסטר עם קוד שגיאה זמני של Redis (`busy`, `db_busy`, `wrong_cluster_state_id`); NGINX שהשירות לא הצליח להתחבר אליו (`EdgeUnreachableError`), כי הבקשה לא יצאה מהשירות | ניסיון חוזר. אם יש תוצאה שמורה, קודם `find_outcome`: נמצא ⇐ `done`. לא נמצא ⇐ צעד הפיך רץ שוב בלי התוצאה (בניסיון האחרון התוצאה נשארת ומבוטלת), וצעד שאינו הפיך ⇐ התערבות ידנית |
 | **נכשלה** | כל שגיאת 4xx אחרת של הקלאסטר; `invalid_request` של שירות הקצה; DB ב-`creation-failed`; action שהסתיים ב-`failed`, `cancelled` או `aborted`; כל שגיאה אחרת של הפרויקט | הצעד `failed` ⇐ ביטול. אם הצעד כבר שמר תוצאה: `find_outcome` קודם. נמצא ⇐ `done`. לא נמצא ⇐ `failed` |
 | **לא ידועה** | שגיאת 5xx של הקלאסטר, כי ייתכן שהפעולה בוצעה; כל שגיאה אחרת של שירות הקצה או של התקשורת אליו; timeout של המתנה; תשובה שלא נקראת | `find_outcome` (שגיאה זמנית שלו ⇐ רץ שוב, ראו למטה). נמצא ⇐ `done`. לא נמצא, אין תוצאה שמורה ונשארו ניסיונות ⇐ ניסיון חוזר אחד, וכל כישלון אחריו ⇐ התערבות ידנית. לא נמצא ויש תוצאה שמורה, או שזה היה הניסיון האחרון ⇐ התערבות ידנית |
 | **ידנית** | `DuplicateResourceNameError`: כמה משאבים באותו שם; `UpdateOutcomeUnclearError`: ה-DB לא בערכים הישנים ולא בחדשים | התערבות ידנית מיד, בלי ביטול |
 
-- **שגיאה מתוך `find_outcome`** ממוינת אחרת (`classify_find_outcome_error`): רק action שנכשל או DB ב-`creation-failed` הם "נכשלה", ו-`DuplicateResourceNameError` ו-`UpdateOutcomeUnclearError` ידניות. שגיאה זמנית של הבדיקה עצמה (קוד מ-`transient_error_codes`, 5xx של הקלאסטר, שירות קצה שלא התחבר או לא ענה) ⇐ הבדיקה רצה שוב, עם הניסיונות וההמתנה של `step_retry`, כי היא רק קוראת. כל השאר, וגם בדיקה שנכשלה בכל הניסיונות, ⇐ התערבות ידנית, כי ייתכן שהפעולה בוצעה.
+- **שגיאה מתוך `find_outcome`** ממוינת אחרת (`classify_find_outcome_error`): רק action שנכשל או DB ב-`creation-failed` הם "נכשלה", ו-`DuplicateResourceNameError` ו-`UpdateOutcomeUnclearError` ידניות. שגיאה זמנית של הבדיקה עצמה (קוד שגיאה זמני של Redis, 5xx של הקלאסטר, שירות קצה שלא התחבר או לא ענה) ⇐ הבדיקה רצה שוב, עם הניסיונות וההמתנה של `step_retry`, כי היא רק קוראת. כל השאר, וגם בדיקה שנכשלה בכל הניסיונות, ⇐ התערבות ידנית, כי ייתכן שהפעולה בוצעה.
 - **אחרי תוצאה לא ידועה, כל מה שאינו הצלחה ⇐ התערבות ידנית.** הבקשה הראשונה אולי עוד תגיע לקלאסטר.
 - **רק "השירות לא התחבר ל-NGINX" הוא שגיאה זמנית.** `EdgeUnreachableError` עולה רק כשהחיבור של השירות ל-NGINX לא
   נפתח (חיבור שנדחה, DNS, timeout בהתחברות): הבקשה לא יצאה מהשירות, ולכן הצעד מנסה שוב בלי לבדוק בקלאסטר. שגיאת TLS,
@@ -144,7 +144,7 @@ PlannedStep(
   יכול לכתוב record. הן עולות, וה-Saga נעצר.
 
 **ניסיונות חוזרים** (`helm/files/service.yaml`): `step_retry` (3 ניסיונות) לצעדים, `compensation_retry` (5) לביטולים. בין ניסיון
-לניסיון יש המתנה של `backoff_step_seconds` (2) כפול מספר הניסיון שנכשל: בצעד 2 ואז 4 שניות, ובביטול 2, 4, 6 ו-8 שניות.
+לניסיון יש המתנה של `backoff_step` (2) כפול מספר הניסיון שנכשל: בצעד 2 ואז 4 שניות, ובביטול 2, 4, 6 ו-8 שניות.
 ביטול מנסה שוב רק על שגיאה זמנית או לא ידועה. ביטול שנכשל ⇐ `compensation_failed`, והמנוע ממשיך לבטל את השאר, כי כל
 ביטול שמצליח מצמצם את מה שנשאר. בסוף: `requires_manual_intervention` ולוג `CRITICAL`.
 
@@ -233,7 +233,7 @@ PlannedStep(
 1. חיפוש לפי trace. קיימת ⇐ שום דבר לא מתחיל, והפקודה עונה `202` כמו בפעם הראשונה.
 2. ההכנה של הפקודה, בלי שינוי בקלאסטר. נכשלה ⇐ תשובה מיידית, ושום דבר לא נשמר.
 3. התחלה אטומית (Lua). רשומה שנוצרה בינתיים ⇐ שום דבר לא נשלח לרקע.
-4. העברה ל-`BackgroundTaskRunner`. נכשלה ⇐ הפעולה נשמרת `rejected` עם `internal_error`.
+4. העברה ל-`ThreadPoolTaskRunner`. נכשלה ⇐ הפעולה נשמרת `rejected` עם `internal_error`.
 
 הפעולה נשמרת כ-`running` לפני ההעברה לרקע, כך ששאילתת הסטטוס מוצאת אותה מיד, וריצה מהירה לא נדרסת.
 
@@ -246,7 +246,7 @@ PlannedStep(
 **הרצה ברקע:** `ThreadPoolTaskRunner`, בגודל `background.max_workers`. מעביר את ה-context (ה-trace ממשיך בלוגים ובקריאות
 לשירות הקצה), ורושם `CRITICAL` על כל שגיאה שיצאה ממשימה. בכיבוי מחכה לריצות שהתחילו ומבטל את אלה שבתור. משימה
 שבוטלה לפני שהתחילה מפעילה את ה-`on_cancelled` ש-`OperationStarter` מסר איתה: הפעולה נשמרת מיד `rejected` עם
-`internal_error`, וה-heartbeat שלה נעצר. את סדר הכיבוי מחזיקים `AppWiring.stop` ו-`BackgroundWiring.stop`: הסריקה נעצרת, ההרצה ברקע מחכה לריצות שהתחילו,
+`internal_error`, וה-heartbeat שלה נעצר. את סדר הכיבוי מחזיק `ServiceWiring.stop`: הסריקה נעצרת, ההרצה ברקע מחכה לריצות שהתחילו,
 ורק אז ה-heartbeat נעצר והחיבור ל-Redis נסגר, כדי שריצה שעוד רצה לא תיראה כמו pod שמת.
 
 ---
@@ -256,11 +256,11 @@ PlannedStep(
 ![זיהוי קריסה](../diagrams/17-flow-heartbeat-and-abandoned-sweep.drawio.svg)
 
 **heartbeat.** סקריפט ההתחלה של פעולה כותב גם `heartbeat:{trace_id}`, כך שאין רגע שבו פעולה פתוחה בלי heartbeat, גם
-כשהיא מחכה בתור. `InProcessOperationHeartbeats` (`liveness/`, מממש את הממשק `OperationHeartbeats` ש-`OperationStarter` תלוי בו) רושם את הפעולה של ה-pod, ו-thread אחד (`PeriodicThread`) מחדש את המפתחות של
+כשהיא מחכה בתור. `InProcessOperationHeartbeats` (`liveness/`, ש-`OperationStarter` תלוי בו) רושם את הפעולה של ה-pod, ו-thread אחד (`PeriodicThread`) מחדש את המפתחות של
 כל הפעולות שלו בסקריפט אחד. כשהמשימה מסתיימת, גם בשגיאה, המפתח נמחק. החידוש והמחיקה רצים תחת אותה נעילה, כך שחידוש
-לא מחזיר מפתח שנמחק. הקונפיג (`helm/files/service.yaml`) דורש לפחות `min_heartbeats_per_ttl` (3) חידושים בתוך TTL אחד.
+לא מחזיר מפתח שנמחק.
 
-**הסריקה.** כל pod מריץ `AbandonedSweep` (`recovery/`) כל `abandoned_sweep_interval_seconds` (60). הסריקה הראשונה רצה אחרי
+**הסריקה.** כל pod מריץ `AbandonedSweep` (`recovery/`) כל `abandoned_sweep_interval` (60). הסריקה הראשונה רצה אחרי
 מרווח אחד, לא בעלייה. היא לוקחת מ-`operations:open` פעולות ב-`running` בלי heartbeat, קוראת את ה-saga record של כל
 אחת, ומסמנת אותה בסקריפט אחד. הסקריפט כותב רק אם ה-heartbeat עדיין חסר, הפעולה עדיין `running`, וה-record עדיין
 אותה מחרוזת בדיוק שנקראה. השוואה למחרוזת הגולמית, ולא ל-record שנבנה ממנה, כדי ש-record מגרסה קודמת לא ייתקע.
@@ -277,7 +277,7 @@ record שהשתנה בינתיים ⇐ WARNING, והסריקה הבאה תבדו
 כל סימון מוציא את הפעולה מ-`operations:open`, גם כשהיא `requires_manual_intervention` ונשמרת בלי TTL.
 
 **מקרים ידועים:**
-- **אין saga record = ה-Saga לא התחיל.** record של Saga שהסתיים נמחק אחרי 7 ימים (`state.finished_ttl_seconds`). אם
+- **אין saga record = ה-Saga לא התחיל.** record של Saga שהסתיים נמחק אחרי 7 ימים (`state.finished_ttl`). אם
   ה-pod נפל לפני ששמר את הפעולה, ואף סריקה לא רצה 7 ימים (השירות כולו למטה), הסריקה הבאה תסמן `rejected` אף שה-DB
   קיים. השירות לא אמור להיות למטה כל כך הרבה זמן, ולכן אין לזה מנגנון.
 - **pod שנעצר יותר מ-60 שניות ואז ממשיך** (GC, הקפאת מכונה): מסומן כאילו מת.
@@ -297,7 +297,7 @@ record שהשתנה בינתיים ⇐ WARNING, והסריקה הבאה תבדו
 1. קוראים את `res:saga:{saga_id}`: אילו צעדים `done`, איזה `unresolved` או `compensation_failed`, ומה הקלט
    והתוצאה שלהם. את הפעולות שמחכות מוצאים לפי ה-`trace_id` שבלוג או בשאילתת הסטטוס: `operations:open` מחזיק רק
    פעולות ב-`running`. כשה-Saga עצמו הסתיים (`succeeded` או `rolled_back`) ורק הפעולה סומנה ידנית, ה-record נמחק
-   אחרי 7 ימים (`state.finished_ttl_seconds`), ואחר כך נשארת רק רשומת הפעולה.
+   אחרי 7 ימים (`state.finished_ttl`), ואחר כך נשארת רק רשומת הפעולה.
 2. בודקים בקלאסטר מה קיים לפי השמות שבקלט, ומשלימים או מוחקים ידנית.
 3. מוחקים את מפתחות הנעילה של ה-`saga_id` (הרשימה ב-`locks:{saga_id}`) ואת ה-set, רק כשהקלאסטר במצב נקי או מלא.
 4. מעדכנים את `operation:{trace_id}` לתוצאה.
@@ -314,11 +314,11 @@ record שהשתנה בינתיים ⇐ WARNING, והסריקה הבאה תבדו
 
 | תיקייה | מה יש בה | מייבאת |
 |---|---|---|
-| `saga/contract/` | `SagaStep`, `StepKind`, `KeepResult`, `FailureCategory`, `FailureClassifier`, `SagaLock`, `SagaRecordWriter`, `SagaRecordReader`, ה-record | כלום מתוך `plan` או `engine` |
-| `saga/plan/` | `SagaPlan`, `PlannedStep`, `PreparableStep`/`PreparedStep`, `StepResults` | `contract` |
+| `saga/contract/` | `SagaStep`, `StepKind`, `KeepResult`, `FailureCategory`, `FailureClassifier`, `SagaLock`, `SagaRecordWriter`, ה-record | כלום מתוך `plan` או `engine` |
+| `saga/plan/` | `SagaPlan`, `PlannedStep`, `PreparedSagaStep`, `StepResults` | `contract` |
 | `saga/engine/` | `SagaExecutor`, `StepRunner`, `Compensator`, `StepRecorder` | `contract`, `plan` |
-| `operations/` | `Operation`, `OperationStore`, `OperationStarter`, `PublicErrors` | |
-| `liveness/` | `OperationHeartbeats`, `InProcessOperationHeartbeats`, `HeartbeatStore` | |
+| `operations/` | `Operation`, `OperationStore`, `OperationStarter`, הפונקציות של `public_errors` | |
+| `liveness/` | `InProcessOperationHeartbeats`, `HeartbeatStore` | |
 | `recovery/` | `AbandonedSweep`, `AbandonedStore` | |
 | `state/` | המימושים ב-Redis של כל הממשקים | |
 

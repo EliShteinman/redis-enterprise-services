@@ -1,33 +1,27 @@
+from datetime import timedelta
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from redis import Redis
 
-from redis_enterprise_services.config.service.state_settings import LockSettings
+from redis_enterprise_services.config.state_settings import LockSettings
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
 from redis_enterprise_services.state.redis_keys import RedisKeys
 from redis_enterprise_services.state.redis_saga_lock import RedisSagaLock
-from redis_enterprise_services.timing.clock import Clock
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
-from redis_enterprise_services.timing.sleeper import Sleeper
 
-SETTINGS: LockSettings = LockSettings(wait_timeout_seconds=10, poll_interval_seconds=2)
+SETTINGS: LockSettings = LockSettings(wait_timeout=timedelta(seconds=10), poll_interval=timedelta(seconds=2))
 
 
-class ManualClock(Clock):
+class ManualClock:
     def __init__(self) -> None:
         self.time: float = 0
 
-    def monotonic_seconds(self) -> float:
+    def monotonic(self) -> float:
         return self.time
 
-
-class AdvancingSleeper(Sleeper):
-    def __init__(self, *, clock: ManualClock) -> None:
-        self._clock: ManualClock = clock
-
-    def sleep(self, *, seconds: float) -> None:
-        self._clock.time += seconds
+    def sleep(self, duration: timedelta) -> None:
+        self.time += duration.total_seconds()
 
 
 def lock_with(*, acquire_all_or_return_holder: MagicMock) -> RedisSagaLock:
@@ -38,7 +32,7 @@ def lock_with(*, acquire_all_or_return_holder: MagicMock) -> RedisSagaLock:
         client=client,
         keys=RedisKeys(key_prefix="res:"),
         settings=SETTINGS,
-        deadline_polling=DeadlinePolling(clock=clock, sleeper=AdvancingSleeper(clock=clock)),
+        deadline_polling=DeadlinePolling(monotonic=clock.monotonic, sleep=clock.sleep),
     )
 
 
