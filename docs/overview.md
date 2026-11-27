@@ -89,8 +89,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 ![שכבות הקוד](diagrams/01-layers.drawio.svg)
 
 `src/redis_enterprise_services/`. כיווני הייבוא נאכפים ב-`import-linter` (`pyproject.toml`), מלמעלה למטה. כל שורה
-בטבלה מקבצת כמה שכבות. הסדר המדויק בתוך שורה (למשל `recovery` מתחת ל-`steps` ו-`state`, ו-`resources` מתחת לארבע
-חבילות המשאבים) נמצא ב-`pyproject.toml`.
+בטבלה מקבצת כמה שכבות. הסדר המדויק בתוך שורה (למשל `recovery` מתחת ל-`steps` ו-`state`) נמצא ב-`pyproject.toml`.
 
 | שכבה | חבילות | מה יש בה |
 |---|---|---|
@@ -99,11 +98,11 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | פקודות | `creation` | הכנה, ריצה ברקע, תרגום התוצאה |
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
 | צעדים, מצב וזיהוי קריסה | `steps`, `state`, `recovery` | צעדי ה-Saga מול הקלאסטר; המימושים ב-Redis; זיהוי קריסה |
-| משאבים | `databases`, `acls`, `roles`, `users`, `resources` | repository לכל סוג משאב |
-| תעבורה | `cluster`, `edge`, `cluster_access` | קריאה ל-REST של הקלאסטר דרך cluster-relay |
+| משאבים | `databases`, `resources` | ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי `ResourceApi` |
+| תעבורה | `cluster`, `edge` | קריאה ל-REST של הקלאסטר דרך cluster-relay |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
 | תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
-| עזר | `sequences` | פונקציות טהורות על רשימות (`repeated_values`), בלי תלות באף חבילה אחרת |
+| בסיס | `configured_cluster`, `contract`, `urls`, `repeated_values`, `redis_name_limits`, `enums` | הקלאסטר מהקונפיג, טבלת קודי השגיאה הציבוריים, כתובות, כללי השמות של Redis וה-enums |
 
 - המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או שירות קצה.
 - המשאבים והתעבורה לא מכירים את ה-Saga.

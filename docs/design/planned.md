@@ -28,7 +28,7 @@
 - **אין מתאים** ⇐ `rejected` עם קוד חדש, `insufficient_resources`.
 - **מרוץ:** בקשה אחרת יכולה לתפוס את המקום בין הבדיקה ליצירה. צעד היצירה ייכשל ב-`insufficient_resources`, וה-Saga
   יבוטל כרגיל.
-- `ClusterChooser.choose` יקבל גם את ה-DB המבוקש, כדי להריץ את ה-dry_run.
+- `resolve_cluster` יקבל גם את ה-DB המבוקש, כדי להריץ את ה-dry_run.
 
 ## 2. הזדהות
 
@@ -120,7 +120,7 @@
 
 - רשימת השדות שאי אפשר להחזיר תהיה בקונפיג. ידוע היום: הגדלת `shards_count`.
 - הקלאסטר דוחה שינויים שהוא לא תומך בהם (למשל הקטנת `shards_count`), והשגיאה שלו חוזרת.
-- `UpdateDatabaseStep` משווה את הערכים בקלאסטר לערכים שנשלחו בשוויון מלא (רק סדר ברשימות ב-`order_insensitive_fields`
+- `UpdateDatabaseStep` משווה את הערכים בקלאסטר לערכים שנשלחו בשוויון מלא (רק סדר ברשימות ב-`ORDER_INSENSITIVE_FIELDS`
   לא משנה). שדה שהקלאסטר מנרמל, למשל `tags` שמקבל `isSystem: false`, לא ייראה כמו הערך החדש, ו-`find_outcome` יחזיר
   `UpdateOutcomeUnclearError`. לפני שעורכים שדות כאלה צריך כלל השוואה בקונפיג. היום הצעד משמש רק ל-`roles_permissions`.
 - **AA:** `PATCH /v1/crdbs/{guid}` אחד עם `default_db_config`. לפני כן בודקים שאין override באתר לשדות האלה.

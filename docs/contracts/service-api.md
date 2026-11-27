@@ -261,7 +261,7 @@
 **`error.message`:** טקסט של השירות, לא גוף גולמי ממי שמתחת. השגיאות שהשירות מכיר מקבלות הודעה קבועה שאומרת מה נכשל
 ואיפה, למשל `POST <url> was refused with status 409 (name_already_exists)`. הגוף המלא של הריליי, של הקלאסטר ושל
 action שנכשל נרשם בלוג של השירות תחת ה-trace. שגיאה לא צפויה, שאף טיפול לא תפס, מתפרסמת עם ההודעה הקבועה ועם סוג
-השגיאה בלבד: `internal error: unexpected <type>` (`api.unexpected_error_message`). הטקסט של השגיאה עצמה לא מתפרסם,
+השגיאה בלבד: `internal error: unexpected <type>` (`UNEXPECTED_ERROR_MESSAGE` ב-`operations/errors/public_errors.py`). הטקסט של השגיאה עצמה לא מתפרסם,
 כי הוא יכול להכיל ערכים. הוא נרשם בלוג עם ה-traceback תחת ה-trace. גם צעד שהקלט שלו לא נבנה מפרסם רק את מיקומי
 השדות השגויים, בלי הערכים שלהם.
 שגיאה בתוך פעולה (ב-`error.message` וב-`last_error` של שאילתת הסטטוס) שומרת על ההודעה המפורטת שלה, גם כשהקוד
@@ -342,7 +342,7 @@ action שנכשל נרשם בלוג של השירות תחת ה-trace. שגיא�
 אלה הקודים היחידים שחוזרים. בסכמה הם רשימות סגורות (`enum`): ב-`error` של הסטטוס `PublicErrorCode`, כלומר כל
 הקודים חוץ מחמשת הקודים של ה-API (`validation_error`, `not_found`, `operation_not_found`, `method_not_allowed`,
 `http_error`); בפועל `invalid_name` ו-`no_matching_cluster` חוזרים רק מיד. ב-`error` של התשובה המיידית הרשימה כוללת
-את כל הקודים. שגיאה פנימית אחרת חוזרת כ-`internal_error`. המיפוי מהקודים הפנימיים ב-`helm/files/service.yaml`.
+את כל הקודים. שגיאה פנימית אחרת חוזרת כ-`internal_error`. כל חריגה מצהירה על הקוד הציבורי שלה (`public_code`), והטבלה של הקודים ב-`contract/error_codes.py`.
 
 ---
 
