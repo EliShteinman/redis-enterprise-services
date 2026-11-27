@@ -1,0 +1,71 @@
+import logging
+from typing import ClassVar
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.enums.cluster import ClusterType, Environment
+from redis_enterprise_services.exceptions.configuration import ConfigurationError
+from redis_enterprise_services.exceptions.planning import NoMatchingClusterError
+
+logger: logging.Logger = logging.getLogger(name=__name__)
+
+
+class SitePlacement(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", frozen=True)
+
+    environment: Environment = Field(description="The environment of the cluster.", examples=["PROD"])
+    network: str = Field(
+        description="The network the cluster is in, as named in the service configuration.",
+        examples=["net-a"],
+    )
+    site: str = Field(
+        description="The site of the cluster, as named in the service configuration.",
+        examples=["NY"],
+    )
+    cluster: str = Field(
+        min_length=1,
+        description="generic: the service picks a generic cluster at the site. "
+        "Any other value: the FQDN of a dedicated cluster, as written in the service configuration.",
+        examples=["generic"],
+    )
+
+    def describe(self) -> str:
+        return f"{self.environment}/{self.network}/{self.site}/{self.cluster}"
+
+
+def resolve_cluster(*, clusters: list[ConfiguredCluster], placement: SitePlacement) -> ConfiguredCluster:
+    candidates: list[ConfiguredCluster] = [
+        cluster for cluster in clusters if fits_placement(cluster=cluster, placement=placement)
+    ]
+    if not candidates:
+        message: str = f"no cluster is configured for {placement.describe()}"
+        logger.warning(msg=message)
+        raise NoMatchingClusterError(message=message)
+    if len(candidates) > 1:
+        fqdns: list[str] = [candidate.fqdn for candidate in candidates]
+        message = f"{placement.describe()} has several generic clusters {fqdns}, and no way to choose"
+        logger.error(msg=message)
+        raise ConfigurationError(message=message)
+    logger.info(msg=f"{placement.describe()} resolves to cluster {candidates[0].fqdn}")
+    return candidates[0]
+
+
+def fits_placement(*, cluster: ConfiguredCluster, placement: SitePlacement) -> bool:
+    at_site: bool = (
+        cluster.environment == placement.environment
+        and cluster.network == placement.network
+        and cluster.site == placement.site
+    )
+    if placement.cluster == ClusterType.GENERIC:
+        return at_site and cluster.type is ClusterType.GENERIC
+    return at_site and cluster.type is not ClusterType.GENERIC and cluster.fqdn == placement.cluster
+
+
+def coordinator_of(*, clusters: list[ConfiguredCluster]) -> ConfiguredCluster:
+    return clusters[0]
+
+
+def address_of(*, cluster: ConfiguredCluster) -> ClusterAddress:
+    return ClusterAddress(network=cluster.network, api_url=cluster.api_url)

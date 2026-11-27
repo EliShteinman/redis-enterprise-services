@@ -1,53 +1,39 @@
 import logging
-from typing import cast
+from datetime import timedelta
 
-from pydantic import ValidationError
 from redis import Redis
 
-from redis_enterprise_services.exceptions.saga import UnreadableSagaRecordError
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
-from redis_enterprise_services.saga.contract.saga_record_store import SagaRecordReader, SagaRecordWriter
-from redis_enterprise_services.state.record_expiry import NO_EXPIRY, finished_ttl_or_no_expiry
+from redis_enterprise_services.saga.contract.saga_record_store import SagaRecordWriter
+from redis_enterprise_services.state.record_expiry import finished_ttl
 from redis_enterprise_services.state.redis_keys import RedisKeys
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
-class RedisSagaRecordStore(SagaRecordWriter, SagaRecordReader):
-    def __init__(self, *, client: Redis, keys: RedisKeys, finished_ttl_seconds: int) -> None:
+class RedisSagaRecordStore(SagaRecordWriter):
+    def __init__(self, *, client: Redis, keys: RedisKeys, finished_ttl: timedelta) -> None:
         self._client: Redis = client
         self._keys: RedisKeys = keys
-        self._finished_ttl_seconds: int = finished_ttl_seconds
+        self._finished_ttl: timedelta = finished_ttl
 
     def save(self, *, record: SagaRecord) -> None:
-        self._write(record=record, ttl_seconds=NO_EXPIRY)
+        self._write(record=record, ttl=None)
         logger.debug(msg=f"saga {record.saga_id} saved")
 
     def save_final(self, *, record: SagaRecord) -> None:
         ended_cleanly: bool = record.has_ended_cleanly()
         self._write(
             record=record,
-            ttl_seconds=finished_ttl_or_no_expiry(
-                has_ended_cleanly=ended_cleanly, finished_ttl_seconds=self._finished_ttl_seconds
-            ),
+            ttl=finished_ttl(has_ended_cleanly=ended_cleanly, ttl=self._finished_ttl),
         )
         log_final_save(record=record, ended_cleanly=ended_cleanly)
 
-    def find(self, *, saga_id: str) -> SagaRecord | None:
-        stored: str | None = cast(str | None, self._client.get(name=self._keys.saga_record(saga_id=saga_id)))
-        if stored is None:
-            logger.debug(msg=f"saga {saga_id} is not stored")
-            return None
-        try:
-            return SagaRecord.model_validate_json(json_data=stored)
-        except ValidationError as error:
-            raise UnreadableSagaRecordError(message=f"the record of saga {saga_id} cannot be read") from error
-
-    def _write(self, *, record: SagaRecord, ttl_seconds: int) -> None:
+    def _write(self, *, record: SagaRecord, ttl: timedelta | None) -> None:
         self._client.set(
             name=self._keys.saga_record(saga_id=record.saga_id),
             value=record.model_dump_json(),
-            ex=None if ttl_seconds == NO_EXPIRY else ttl_seconds,
+            ex=ttl,
         )
 
 

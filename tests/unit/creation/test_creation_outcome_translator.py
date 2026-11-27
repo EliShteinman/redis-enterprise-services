@@ -1,65 +1,46 @@
-from pathlib import Path
+from unittest.mock import create_autospec
 
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.config.clusters.cluster_credentials_settings import ClusterCredentialsSettings
-from redis_enterprise_services.config.clusters.cluster_inventory import ConfiguredCluster
-from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.service.operation_settings import OperationSettings
-from redis_enterprise_services.config.settings import Settings, load_settings
+from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
-from redis_enterprise_services.creation.preparation.prepared_creation import PreparedCreation
-from redis_enterprise_services.creation.results.single_site_record_reader import SingleSiteRecordReader
+from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
+from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
+from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.operations.errors.public_error import PublicError
-from redis_enterprise_services.operations.errors.public_errors import PublicErrors
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
-from redis_enterprise_services.planning.planned.user_resource_naming import UserResourceNaming
-from redis_enterprise_services.planning.spec.database_spec import (
-    DatabaseSpec,
-    DatabaseUserSpec,
-)
-from redis_enterprise_services.saga.contract.saga_record import (
-    SagaRecord,
-    SagaStatus,
-    StepError,
-    StepRecord,
-    StepStatus,
-)
-from redis_enterprise_services.saga.contract.step_kind import StepKind
+from redis_enterprise_services.planning.name_availability import NameAvailability
+from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
+from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
+from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
+from redis_enterprise_services.redis_name_limits import REDIS_DATABASE_NAME
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
 USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
     acl_name_template="{database}-{user}-acl",
     role_name_template="{database}-{user}-role",
-    role_management="db_viewer",
+    role_management=RoleManagement.DB_VIEWER,
 )
 
 
 @pytest.fixture
-def translator(config_dir: Path) -> CreationOutcomeTranslator[PreparedCreation]:
-    settings: Settings = load_settings(config_dir=config_dir)
+def translator() -> CreationOutcomeTranslator[PreparedCreation]:
     return CreationOutcomeTranslator(
-        record_reader=SingleSiteRecordReader(
+        kind=SingleSiteCreation(
+            database_name_limit=REDIS_DATABASE_NAME,
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-            database_settings=settings.database,
-            cluster_fields=settings.cluster_api.fields,
-        ),
-        public_errors=PublicErrors(
-            settings=OperationSettings(
-                public_code_by_internal_code={
-                    "cluster_rejected_request": "cluster_request_failed",
-                    "unreadable_cluster_response": "cluster_unavailable",
-                },
-                public_codes_with_cluster_details=frozenset(
-                    {"cluster_request_failed", "cluster_unavailable"}
-                ),
-                error_kind_by_code={"cluster_request_failed": "known_failure"},
-            ),
-            internal_error_message="internal error",
-            unexpected_error_message="internal error: unexpected {error_type}",
-        ),
+            clusters=[],
+            database_defaults=create_autospec(spec=DatabaseDefaults, instance=True),
+            name_availability=create_autospec(spec=NameAvailability, instance=True),
+            planner=create_autospec(spec=SingleSiteCreationPlanner, instance=True),
+        )
     )
 
 
@@ -67,12 +48,13 @@ PREPARED_CREATION: PreparedCreation = PreparedCreation(
     cluster=ConfiguredCluster(
         fqdn="c1",
         network="net-a",
-        environment="DEV",
+        environment=Environment.DEV,
         site="ny",
-        type="generic",
+        type=ClusterType.GENERIC,
         api_url="https://c1:9443",
-        credentials=ClusterCredentialsSettings(username="admin", password=SecretStr("secret")),
+        credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
         default_user_password=SecretStr("default-user-secret"),
+        database_override_levels=[],
     ),
     spec=DatabaseSpec(
         database=NewDatabase(name="orders", memory_size=104857600),
@@ -82,13 +64,18 @@ PREPARED_CREATION: PreparedCreation = PreparedCreation(
 REFUSED: str = "POST https://c1:9443/v1/bdbs was refused with status 400 (invalid_param)"
 REJECTED_BY_CLUSTER: StepError = StepError(
     code="cluster_rejected_request",
+    public_code=PublicErrorCode.CLUSTER_REQUEST_FAILED,
     message=REFUSED,
     remote_code="invalid_param",
 )
 INTERRUPTION_ERROR: PublicError = PublicError(
-    code="internal_error", kind="needs_investigation", message="interrupted"
+    code=PublicErrorCode.INTERNAL_ERROR, kind=ErrorKind.NEEDS_INVESTIGATION, message="interrupted"
 )
-COMPENSATION_ERROR: StepError = StepError(code="unreadable_cluster_response", message="relay is down")
+COMPENSATION_ERROR: StepError = StepError(
+    code="unreadable_cluster_response",
+    public_code=PublicErrorCode.CLUSTER_UNAVAILABLE,
+    message="relay is down",
+)
 
 
 def step_record(
@@ -140,8 +127,8 @@ def test_a_rolled_back_creation_reports_the_cluster_error_of_the_step_that_stopp
 
     assert (operation.error, operation.not_rolled_back) == (
         PublicError(
-            code="cluster_request_failed",
-            kind="known_failure",
+            code=PublicErrorCode.CLUSTER_REQUEST_FAILED,
+            kind=ErrorKind.KNOWN_FAILURE,
             message=REFUSED,
             cluster_url="https://c1:9443",
             cluster_error_code="invalid_param",
@@ -173,11 +160,15 @@ def test_a_creation_that_needs_intervention_lists_what_was_not_rolled_back(
 
     assert operation.not_rolled_back == [
         RemainingResource(
-            cluster_url="https://c1:9443", resource_type="database", name="orders", uid=7, last_error=None
+            cluster_url="https://c1:9443",
+            resource_type=ResourceType.DATABASE,
+            name="orders",
+            uid=7,
+            last_error=None,
         ),
         RemainingResource(
             cluster_url="https://c1:9443",
-            resource_type="acl",
+            resource_type=ResourceType.ACL,
             name="orders-app-acl",
             uid=11,
             last_error="cluster_unavailable: relay is down",

@@ -1,4 +1,10 @@
-from redis_enterprise_services.cluster.rejection_kind import has_transient_error_code, is_server_failure
+from redis_enterprise_services.cluster.rejection_kind import (
+    has_transient_error_code,
+    is_cluster_refusal,
+    is_safe_to_read_again,
+    is_server_failure,
+)
+from redis_enterprise_services.enums.saga import FailureCategory
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
@@ -16,27 +22,26 @@ from redis_enterprise_services.exceptions.cluster import (
     UpdateOutcomeUnclearError,
 )
 from redis_enterprise_services.exceptions.edge import (
-    EdgeConnectionFailedError,
-    EdgeOutcomeUnknownError,
     EdgeRejectedRequestError,
+    EdgeRejectedResponseError,
     EdgeUnansweredError,
     EdgeUnreachableError,
 )
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
-from redis_enterprise_services.saga.contract.failure import FailureCategory, FailureClassifier
+from redis_enterprise_services.saga.contract.failure import FailureClassifier
 
 REQUIRES_MANUAL_INTERVENTION_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (
-    CrdbTaskIdMismatchError,
     DuplicateResourceNameError,
-    StepNeedsManualInterventionError,
     UpdateOutcomeUnclearError,
+    CrdbTaskIdMismatchError,
+    StepNeedsManualInterventionError,
 )
 
 CLUSTER_REPORTED_FAILURE_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (
     ClusterActionFailedError,
-    CrdbTaskFailedError,
     DatabaseCreationFailedError,
     IncompleteClusterObjectError,
+    CrdbTaskFailedError,
 )
 
 FAILED_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (
@@ -45,12 +50,6 @@ FAILED_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (
 )
 
 NEVER_SENT_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (EdgeUnreachableError,)
-
-TRANSIENT_LOOKUP_EDGE_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (
-    EdgeUnreachableError,
-    EdgeConnectionFailedError,
-    EdgeOutcomeUnknownError,
-)
 
 OUTCOME_UNKNOWN_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (
     EdgeUnansweredError,
@@ -63,14 +62,13 @@ OUTCOME_UNKNOWN_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (
 
 
 class ClusterFailureClassifier(FailureClassifier):
-    def __init__(self, *, transient_error_codes: frozenset[str]) -> None:
-        self._transient_error_codes: frozenset[str] = transient_error_codes
-
     def classify_step_error(self, *, error: RedisEnterpriseServicesError) -> FailureCategory:
         if isinstance(error, REQUIRES_MANUAL_INTERVENTION_ERRORS):
             return FailureCategory.REQUIRES_MANUAL_INTERVENTION
         if isinstance(error, ClusterRejectedRequestError):
-            return self._classify_rejection(error=error)
+            return classify_rejection(error=error)
+        if isinstance(error, EdgeRejectedResponseError) and is_cluster_refusal(error=error):
+            return FailureCategory.FAILED
         if isinstance(error, FAILED_ERRORS):
             return FailureCategory.FAILED
         if isinstance(error, NEVER_SENT_ERRORS):
@@ -84,20 +82,14 @@ class ClusterFailureClassifier(FailureClassifier):
             return FailureCategory.REQUIRES_MANUAL_INTERVENTION
         if isinstance(error, CLUSTER_REPORTED_FAILURE_ERRORS):
             return FailureCategory.FAILED
-        if self._is_transient_lookup_error(error=error):
+        if is_safe_to_read_again(error=error):
             return FailureCategory.TRANSIENT
         return FailureCategory.OUTCOME_UNKNOWN
 
-    def _is_transient_lookup_error(self, *, error: RedisEnterpriseServicesError) -> bool:
-        if isinstance(error, ClusterRejectedRequestError):
-            return has_transient_error_code(
-                error=error, transient_error_codes=self._transient_error_codes
-            ) or is_server_failure(error=error)
-        return isinstance(error, TRANSIENT_LOOKUP_EDGE_ERRORS)
 
-    def _classify_rejection(self, *, error: ClusterRejectedRequestError) -> FailureCategory:
-        if has_transient_error_code(error=error, transient_error_codes=self._transient_error_codes):
-            return FailureCategory.TRANSIENT
-        if is_server_failure(error=error):
-            return FailureCategory.OUTCOME_UNKNOWN
-        return FailureCategory.FAILED
+def classify_rejection(*, error: ClusterRejectedRequestError) -> FailureCategory:
+    if has_transient_error_code(error=error):
+        return FailureCategory.TRANSIENT
+    if is_server_failure(error=error):
+        return FailureCategory.OUTCOME_UNKNOWN
+    return FailureCategory.FAILED

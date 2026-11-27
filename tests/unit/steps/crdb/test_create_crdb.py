@@ -1,16 +1,14 @@
-from pathlib import Path
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from pydantic import JsonValue, SecretStr
+from tests.unit.steps.crdb.conftest import CrdbTasksOver
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ConfiguredCredentialsTargetResolver
+from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.waiting.crdb_task_waiter import CrdbTaskWaiter
-from redis_enterprise_services.cluster_access.cluster_credentials import ClusterCredentials
-from redis_enterprise_services.config.redis_api.crdb_settings import CrdbCreationSettings, CrdbTaskSettings
-from redis_enterprise_services.config.settings import load_settings
-from redis_enterprise_services.crdbs.repository import CrdbRepository
+from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
@@ -19,7 +17,6 @@ from redis_enterprise_services.exceptions.cluster import (
     UnreadableClusterResponseError,
 )
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
-from redis_enterprise_services.steps.crdb.crdb_task_tracker import CrdbTaskTracker
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput, CreateCrdbStep, CreatedCrdb
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
@@ -39,22 +36,19 @@ NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
 
 
 class StepHarness:
-    def __init__(self, *, task_settings: CrdbTaskSettings) -> None:
-        self.repository: MagicMock = create_autospec(spec=CrdbRepository, instance=True)
-        self.task_waiter: MagicMock = create_autospec(spec=CrdbTaskWaiter, instance=True)
+    def __init__(self, *, crdb_tasks_over: CrdbTasksOver) -> None:
+        self.repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
+        self.task_waiter: MagicMock = MagicMock()
         self.kept: list[CreatedCrdb] = []
         self.step: CreateCrdbStep = CreateCrdbStep(
             repository=self.repository,
-            task_tracker=CrdbTaskTracker(
-                task_waiter=self.task_waiter, settings=task_settings, status_field="status"
-            ),
-            target_resolver=ConfiguredCredentialsTargetResolver(
+            crdb_tasks=crdb_tasks_over(self.task_waiter),
+            target_resolver=ClusterTargetResolver(
                 credentials_by_api_url={
                     member.api_url: ClusterCredentials(username="admin", password=SecretStr("secret"))
                     for member in STEP_INPUT.members
                 },
             ),
-            guid_field="crdb_guid",
         )
 
     def find_outcome_with_task(self, *, task: JsonValue | Exception) -> CreatedCrdb | None:
@@ -73,8 +67,8 @@ class StepHarness:
 
 
 @pytest.fixture
-def harness(config_dir: Path) -> StepHarness:
-    return StepHarness(task_settings=load_settings(config_dir=config_dir).crdb.task)
+def harness(crdb_tasks_over: CrdbTasksOver) -> StepHarness:
+    return StepHarness(crdb_tasks_over=crdb_tasks_over)
 
 
 def test_a_creation_is_started_with_the_settings_of_its_input(harness: StepHarness) -> None:

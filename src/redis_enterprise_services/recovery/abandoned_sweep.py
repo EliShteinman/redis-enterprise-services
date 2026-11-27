@@ -1,21 +1,18 @@
 import logging
 
-from redis_enterprise_services.operations.errors.public_error import PublicError
-from redis_enterprise_services.operations.errors.public_errors import PublicErrors
+from redis_enterprise_services.enums.operation import FinalizeAbandonedResult, OperationStatus
+from redis_enterprise_services.enums.saga import SagaStatus
+from redis_enterprise_services.operations.errors.public_errors import internal_error
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.operations.operation_status import OperationStatus
-from redis_enterprise_services.recovery.abandoned_store import AbandonedStore
-from redis_enterprise_services.recovery.finalize_abandoned_result import FinalizeAbandonedResult
-from redis_enterprise_services.recovery.stored_saga import StoredSaga
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, SagaStatus
+from redis_enterprise_services.recovery.abandoned_store import AbandonedStore, StoredSaga
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class AbandonedSweep:
-    def __init__(self, *, store: AbandonedStore, public_errors: PublicErrors) -> None:
+    def __init__(self, *, store: AbandonedStore) -> None:
         self._store: AbandonedStore = store
-        self._public_errors: PublicErrors = public_errors
 
     def sweep(self) -> None:
         trace_ids: list[str] = self._store.abandoned_candidate_trace_ids()
@@ -25,9 +22,7 @@ class AbandonedSweep:
 
     def _finalize_abandoned(self, *, trace_id: str) -> None:
         saga: StoredSaga | None = self._store.find_saga(trace_id=trace_id)
-        operation: Operation = operation_after_crash(
-            trace_id=trace_id, saga=saga, error=self._public_errors.internal_error()
-        )
+        operation: Operation = operation_after_crash(trace_id=trace_id, saga=saga)
         result: FinalizeAbandonedResult = self._store.finalize_if_still_abandoned(
             operation=operation,
             expected_saga=saga,
@@ -37,12 +32,12 @@ class AbandonedSweep:
         log_finalize_result(trace_id=trace_id, status=operation.status, result=result)
 
 
-def operation_after_crash(*, trace_id: str, saga: StoredSaga | None, error: PublicError) -> Operation:
+def operation_after_crash(*, trace_id: str, saga: StoredSaga | None) -> Operation:
     status: OperationStatus = status_after_crash(saga=saga)
     return Operation.failed(
         trace_id=trace_id,
         status=status,
-        error=error,
+        error=internal_error(),
         not_rolled_back=[] if status is OperationStatus.ROLLED_BACK else None,
     )
 

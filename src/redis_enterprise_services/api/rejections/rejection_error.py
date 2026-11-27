@@ -1,20 +1,7 @@
 from pydantic import BaseModel, Field
 
-from redis_enterprise_services.api.rejections.rejection_error_code import (
-    API_ERROR_CODE_MEANINGS,
-    RejectionErrorCode,
-)
-from redis_enterprise_services.config.public_errors.error_kind import ErrorKind
-from redis_enterprise_services.operations.errors.code_meanings import code_meanings_description
-from redis_enterprise_services.operations.errors.public_error import (
-    ERROR_KIND_DESCRIPTION,
-    PUBLIC_ERROR_CODE_DESCRIPTION,
-)
-from redis_enterprise_services.operations.is_none import is_none
-
-REJECTION_ERROR_CODE_DESCRIPTION: str = (
-    code_meanings_description(meanings=API_ERROR_CODE_MEANINGS) + ", " + PUBLIC_ERROR_CODE_DESCRIPTION
-)
+from redis_enterprise_services.contract.error_codes import ErrorCode, kinds_description, meanings_description
+from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorKind, PublicErrorCode
 
 
 class FieldError(BaseModel):
@@ -25,12 +12,12 @@ class FieldError(BaseModel):
 
 
 class RejectionError(BaseModel):
-    code: RejectionErrorCode = Field(
-        description="What kind of failure: " + REJECTION_ERROR_CODE_DESCRIPTION + ".",
+    code: ErrorCode = Field(
+        description="What kind of failure: " + meanings_description([*ApiErrorCode, *PublicErrorCode]) + ".",
         examples=["validation_error"],
     )
     kind: ErrorKind = Field(
-        description="What to do with it: " + ERROR_KIND_DESCRIPTION + ". A kind added later should be read "
+        description="What to do with it: " + kinds_description() + ". A kind added later should be read "
         "as needs_investigation.",
         examples=["customer_fixable"],
     )
@@ -40,6 +27,6 @@ class RejectionError(BaseModel):
     )
     details: list[FieldError] | None = Field(
         default=None,
-        exclude_if=is_none,
+        exclude_if=lambda value: value is None,
         description="Only for validation_error: every field that does not match the contract.",
     )

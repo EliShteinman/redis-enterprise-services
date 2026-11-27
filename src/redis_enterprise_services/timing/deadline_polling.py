@@ -1,31 +1,27 @@
 from collections.abc import Callable
+from datetime import timedelta
 
-from redis_enterprise_services.timing.clock import Clock
-from redis_enterprise_services.timing.sleeper import Sleeper
+from redis_enterprise_services.timing.sleep import Monotonic, Sleep
+
+NO_TIME: timedelta = timedelta(0)
 
 
 class DeadlinePolling:
-    def __init__(self, *, clock: Clock, sleeper: Sleeper) -> None:
-        self._clock: Clock = clock
-        self._sleeper: Sleeper = sleeper
+    def __init__(self, *, monotonic: Monotonic, sleep: Sleep) -> None:
+        self._monotonic: Monotonic = monotonic
+        self._sleep: Sleep = sleep
 
     def poll_until(
-        self, *, is_done: Callable[[], bool], timeout_seconds: float, poll_interval_seconds: float
+        self, *, is_done: Callable[[], bool], timeout: timedelta, poll_interval: timedelta
     ) -> bool:
-        deadline: float = self._clock.monotonic_seconds() + timeout_seconds
+        deadline: float = self._monotonic() + timeout.total_seconds()
         while not is_done():
-            wait_seconds: float | None = next_wait_seconds(
-                now=self._clock.monotonic_seconds(),
-                deadline=deadline,
-                poll_interval_seconds=poll_interval_seconds,
-            )
-            if wait_seconds is None:
+            left: timedelta = time_left(now=self._monotonic(), deadline=deadline)
+            if left <= NO_TIME:
                 return False
-            self._sleeper.sleep(seconds=wait_seconds)
+            self._sleep(min(poll_interval, left))
         return True
 
 
-def next_wait_seconds(*, now: float, deadline: float, poll_interval_seconds: float) -> float | None:
-    if now >= deadline:
-        return None
-    return min(poll_interval_seconds, deadline - now)
+def time_left(*, now: float, deadline: float) -> timedelta:
+    return timedelta(seconds=deadline - now)

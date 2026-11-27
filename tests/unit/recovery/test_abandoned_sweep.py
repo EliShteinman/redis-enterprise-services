@@ -1,20 +1,15 @@
 import pytest
 
-from redis_enterprise_services.operations.errors.public_error import PublicError
+from redis_enterprise_services.enums.operation import OperationStatus
+from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.operations.operation_status import OperationStatus
+from redis_enterprise_services.recovery.abandoned_store import StoredSaga
 from redis_enterprise_services.recovery.abandoned_sweep import (
     interrupted_running_saga,
     locks_are_free_after_crash,
     operation_after_crash,
 )
-from redis_enterprise_services.recovery.stored_saga import StoredSaga
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, SagaStatus, StepRecord, StepStatus
-from redis_enterprise_services.saga.contract.step_kind import StepKind
-
-INTERNAL_ERROR: PublicError = PublicError(
-    code="internal_error", kind="needs_investigation", message="internal error"
-)
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 
 
 def stored_saga(*, status: SagaStatus) -> StoredSaga:
@@ -27,7 +22,7 @@ def stored_saga(*, status: SagaStatus) -> StoredSaga:
 
 
 def test_an_operation_whose_saga_never_started_is_rejected() -> None:
-    operation: Operation = operation_after_crash(trace_id="trace-1", saga=None, error=INTERNAL_ERROR)
+    operation: Operation = operation_after_crash(trace_id="trace-1", saga=None)
 
     assert operation.status is OperationStatus.REJECTED
 
@@ -44,16 +39,14 @@ def test_an_operation_whose_saga_never_started_is_rejected() -> None:
 def test_the_saga_status_after_a_crash_sets_the_operation_status(
     saga_status: SagaStatus, operation_status: OperationStatus
 ) -> None:
-    operation: Operation = operation_after_crash(
-        trace_id="trace-1", saga=stored_saga(status=saga_status), error=INTERNAL_ERROR
-    )
+    operation: Operation = operation_after_crash(trace_id="trace-1", saga=stored_saga(status=saga_status))
 
     assert operation.status is operation_status
 
 
 def test_an_operation_whose_saga_rolled_back_lists_nothing_left_behind() -> None:
     operation: Operation = operation_after_crash(
-        trace_id="trace-1", saga=stored_saga(status=SagaStatus.ROLLED_BACK), error=INTERNAL_ERROR
+        trace_id="trace-1", saga=stored_saga(status=SagaStatus.ROLLED_BACK)
     )
 
     assert operation.not_rolled_back == []
@@ -74,7 +67,7 @@ def test_only_a_running_saga_is_interrupted(saga_status: SagaStatus, interrupted
 
 def test_an_unreadable_saga_needs_manual_intervention() -> None:
     operation: Operation = operation_after_crash(
-        trace_id="trace-1", saga=StoredSaga(raw_json="{}", record=None), error=INTERNAL_ERROR
+        trace_id="trace-1", saga=StoredSaga(raw_json="{}", record=None)
     )
 
     assert operation.status is OperationStatus.REQUIRES_MANUAL_INTERVENTION

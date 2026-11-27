@@ -1,19 +1,20 @@
 import logging
+from typing import Any
 
-from redis_enterprise_services.creation.results.created_crdb_guid import created_crdb_guid_or_none
-from redis_enterprise_services.creation.results.created_resources import created_uid_or_none
-from redis_enterprise_services.creation.results.creation_record_reader import CreationRecordReader
+from redis_enterprise_services.creation.creation_kind import CreationKind
+from redis_enterprise_services.creation.creation_result import created_crdb_guid_or_none, created_uid_or_none
+from redis_enterprise_services.enums.operation import OperationStatus
+from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.operations.errors.public_error import PublicError
-from redis_enterprise_services.operations.errors.public_errors import PublicErrors
+from redis_enterprise_services.operations.errors.public_errors import public_error
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.operations.operation_status import OperationStatus
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
 from redis_enterprise_services.operations.results.database_result import DatabaseResult
-from redis_enterprise_services.planning.planned.site_planned_resource import SitePlannedResource
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, SagaStatus, StepError, StepRecord
+from redis_enterprise_services.planning.planned import PlannedResource
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -24,11 +25,8 @@ OPERATION_STATUS_BY_FAILED_SAGA_STATUS: dict[SagaStatus, OperationStatus] = {
 
 
 class CreationOutcomeTranslator[TPrepared]:
-    def __init__(
-        self, *, record_reader: CreationRecordReader[TPrepared], public_errors: PublicErrors
-    ) -> None:
-        self._record_reader: CreationRecordReader[TPrepared] = record_reader
-        self._public_errors: PublicErrors = public_errors
+    def __init__(self, *, kind: CreationKind[Any, TPrepared]) -> None:
+        self._kind: CreationKind[Any, TPrepared] = kind
 
     def operation_from_ended_record(
         self,
@@ -41,25 +39,8 @@ class CreationOutcomeTranslator[TPrepared]:
         if record.status is SagaStatus.SUCCEEDED:
             return succeeded_operation(
                 trace_id=trace_id,
-                database=self._record_reader.database_result(
-                    prepared_creation=prepared_creation, record=record
-                ),
+                database=self._kind.database_result(prepared_creation=prepared_creation, record=record),
             )
-        return self._failed_operation(
-            trace_id=trace_id,
-            prepared_creation=prepared_creation,
-            record=record,
-            interruption_error=interruption_error,
-        )
-
-    def _failed_operation(
-        self,
-        *,
-        trace_id: str,
-        prepared_creation: TPrepared,
-        record: SagaRecord,
-        interruption_error: PublicError,
-    ) -> Operation:
         return Operation.failed(
             trace_id=trace_id,
             status=OPERATION_STATUS_BY_FAILED_SAGA_STATUS[record.status],
@@ -68,6 +49,18 @@ class CreationOutcomeTranslator[TPrepared]:
             ),
             not_rolled_back=self.remaining_resources(prepared_creation=prepared_creation, record=record),
         )
+
+    def remaining_resources(
+        self, *, prepared_creation: TPrepared, record: SagaRecord
+    ) -> list[RemainingResource]:
+        planned_by_step_key: dict[str, PlannedResource] = self._kind.planned_resources(
+            prepared_creation=prepared_creation
+        )
+        return [
+            remaining_resource(planned=planned_by_step_key[step.key], record=record, step=step)
+            for step in record.not_rolled_back_steps()
+            if step.key in planned_by_step_key
+        ]
 
     def _stopped_step_error(
         self, *, prepared_creation: TPrepared, record: SagaRecord, interruption_error: PublicError
@@ -79,43 +72,31 @@ class CreationOutcomeTranslator[TPrepared]:
                 f"(it was interrupted), reported as {interruption_error.code}"
             )
             return interruption_error
-        return self._public_errors.from_code(
-            internal_code=stopped_step.error.code,
+        return public_error(
+            code=stopped_step.error.public_code,
             message=stopped_step.error.message,
-            cluster_url=self._record_reader.cluster_of_step(
+            cluster_url=self._kind.cluster_of_step(
                 prepared_creation=prepared_creation, step_key=stopped_step.key
             ).api_url,
             cluster_error_code=stopped_step.error.remote_code,
         )
 
-    def remaining_resources(
-        self, *, prepared_creation: TPrepared, record: SagaRecord
-    ) -> list[RemainingResource]:
-        planned_by_step_key: dict[str, SitePlannedResource] = self._record_reader.planned_resources(
-            prepared_creation=prepared_creation
-        )
-        return [
-            self._remaining_resource(planned=planned_by_step_key[step.key], record=record, step=step)
-            for step in record.not_rolled_back_steps()
-            if step.key in planned_by_step_key
-        ]
 
-    def _remaining_resource(
-        self, *, planned: SitePlannedResource, record: SagaRecord, step: StepRecord
-    ) -> RemainingResource:
-        return RemainingResource(
-            cluster_url=planned.cluster.api_url,
-            resource_type=planned.resource.resource_type,
-            name=planned.resource.name,
-            uid=created_uid_or_none(record=record, step_key=planned.resource.uid_step_key),
-            crdb_guid=created_crdb_guid_or_none(record=record, planned=planned.resource),
-            last_error=self._public_code_and_message(error=step.last_error()),
-        )
+def remaining_resource(
+    *, planned: PlannedResource, record: SagaRecord, step: StepRecord
+) -> RemainingResource:
+    return RemainingResource(
+        cluster_url=planned.cluster.api_url,
+        resource_type=planned.resource_type,
+        name=planned.name,
+        uid=created_uid_or_none(record=record, step_key=planned.uid_step_key),
+        crdb_guid=created_crdb_guid_or_none(record=record, planned=planned),
+        last_error=public_code_and_message(error=step.last_error()),
+    )
 
-    def _public_code_and_message(self, *, error: StepError | None) -> str | None:
-        if error is None:
-            return None
-        return f"{self._public_errors.public_code(internal_code=error.code)}: {error.message}"
+
+def public_code_and_message(*, error: StepError | None) -> str | None:
+    return None if error is None else f"{error.public_code}: {error.message}"
 
 
 def succeeded_operation(*, trace_id: str, database: DatabaseResult | ActiveActiveDatabaseResult) -> Operation:

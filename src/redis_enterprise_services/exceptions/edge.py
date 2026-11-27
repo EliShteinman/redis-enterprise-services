@@ -1,18 +1,17 @@
 from typing import ClassVar
 
+from redis_enterprise_services.contract.error_codes import ErrorCode
+from redis_enterprise_services.enums.errors import PublicErrorCode
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 
 
-class EdgeError(RedisEnterpriseServicesError):
-    code: ClassVar[str] = "edge_error"
-
-
-class EdgeRejectedRequestError(EdgeError):
+class EdgeRejectedRequestError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "edge_rejected_request"
 
 
-class EdgeUnansweredError(EdgeError):
+class EdgeUnansweredError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "edge_unanswered"
+    public_code: ClassVar[ErrorCode] = PublicErrorCode.CLUSTER_UNAVAILABLE
 
 
 class EdgeUnreachableError(EdgeUnansweredError):

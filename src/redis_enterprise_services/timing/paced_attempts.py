@@ -1,11 +1,11 @@
 from collections.abc import Iterator
 
-from redis_enterprise_services.config.service.saga_settings import RetrySettings
-from redis_enterprise_services.timing.sleeper import Sleeper
+from redis_enterprise_services.config.saga_settings import RetrySettings
+from redis_enterprise_services.timing.sleep import Sleep
 
 
-def paced_attempts(*, retry: RetrySettings, sleeper: Sleeper) -> Iterator[int]:
+def paced_attempts(*, retry: RetrySettings, sleep: Sleep) -> Iterator[int]:
     for attempt in range(1, retry.attempts + 1):
         yield attempt
         if attempt < retry.attempts:
-            sleeper.sleep(seconds=retry.backoff_step_seconds * attempt)
+            sleep(retry.backoff_step * attempt)

@@ -7,12 +7,11 @@ from pydantic import BaseModel, ConfigDict
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.crdbs.models import Crdb, CrdbInstance
-from redis_enterprise_services.crdbs.repository import CrdbRepository
-from redis_enterprise_services.databases.database_activation_waiter import DatabaseActivationWaiter
+from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
-from redis_enterprise_services.saga.contract.keep_result import KeepResult
-from redis_enterprise_services.saga.contract.saga_step import SagaStep
-from redis_enterprise_services.saga.contract.step_kind import StepKind
+from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -33,12 +32,12 @@ class FindLocalCrdbInstanceStep(SagaStep[FindLocalCrdbInstanceInput, LocalCrdbIn
     def __init__(
         self,
         *,
-        repository: CrdbRepository,
-        activation_waiter: DatabaseActivationWaiter,
+        repository: RestCrdbRepository,
+        activation_waiter: PollingDatabaseWaiter,
         target_resolver: ClusterTargetResolver,
     ) -> None:
-        self._repository: CrdbRepository = repository
-        self._activation_waiter: DatabaseActivationWaiter = activation_waiter
+        self._repository: RestCrdbRepository = repository
+        self._activation_waiter: PollingDatabaseWaiter = activation_waiter
         self._target_resolver: ClusterTargetResolver = target_resolver
 
     @property
@@ -60,7 +59,6 @@ class FindLocalCrdbInstanceStep(SagaStep[FindLocalCrdbInstanceInput, LocalCrdbIn
         if kept_result is not None:
             return kept_result
         found: LocalCrdbInstance = self._active_local_instance(step_input=step_input)
-        keep_result_if_none_kept(result=found)
         return found
 
     def compensate(self, *, step_input: FindLocalCrdbInstanceInput, result: LocalCrdbInstance) -> None:

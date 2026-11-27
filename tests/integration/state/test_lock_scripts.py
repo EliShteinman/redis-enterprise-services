@@ -1,13 +1,15 @@
+import time
+from datetime import timedelta
+
 import pytest
 from redis import Redis
 
-from redis_enterprise_services.config.service.state_settings import LockSettings
+from redis_enterprise_services.config.state_settings import LockSettings
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
 from redis_enterprise_services.state.redis_keys import RedisKeys
 from redis_enterprise_services.state.redis_saga_lock import RedisSagaLock
-from redis_enterprise_services.timing.clock import MonotonicClock
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
-from redis_enterprise_services.timing.sleeper import SystemSleeper
+from redis_enterprise_services.timing.sleep import sleep_for
 
 OTHER_OWNER: str = "itest-other-owner"
 
@@ -17,8 +19,8 @@ def lock(client: Redis, keys: RedisKeys) -> RedisSagaLock:
     return RedisSagaLock(
         client=client,
         keys=keys,
-        settings=LockSettings(wait_timeout_seconds=0, poll_interval_seconds=0.01),
-        deadline_polling=DeadlinePolling(clock=MonotonicClock(), sleeper=SystemSleeper()),
+        settings=LockSettings(wait_timeout=timedelta(0), poll_interval=timedelta(milliseconds=10)),
+        deadline_polling=DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for),
     )
 
 

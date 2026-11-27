@@ -6,8 +6,11 @@ from fastapi.routing import APIRoute
 from redis_enterprise_services.api.rejections.rejection_error import RejectionError
 from redis_enterprise_services.api.rejections.rejection_response import rejection_response
 from redis_enterprise_services.api.routes.command_route import COMMAND_ROUTE_TAG
+from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorKind
 
-ERROR: RejectionError = RejectionError(code="validation_error", kind="customer_fixable", message="invalid")
+ERROR: RejectionError = RejectionError(
+    code=ApiErrorCode.VALIDATION_ERROR, kind=ErrorKind.CUSTOMER_FIXABLE, message="invalid"
+)
 
 
 def endpoint() -> None: ...
