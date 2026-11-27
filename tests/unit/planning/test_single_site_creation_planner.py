@@ -1,32 +1,18 @@
 import pytest
 from pydantic import BaseModel, JsonValue, SecretStr
 
-from redis_enterprise_services.config.clusters.cluster_credentials_settings import ClusterCredentialsSettings
-from redis_enterprise_services.config.clusters.cluster_inventory import ConfiguredCluster
-from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.planning.keys.creation_step_keys import READ_DATABASE_STEP_KEY
-from redis_enterprise_services.planning.planned.planned_resources import planned_resources_by_step_key
-from redis_enterprise_services.planning.planned.user_resource_naming import UserResourceNaming
+from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
+from redis_enterprise_services.enums.saga import StepKind
+from redis_enterprise_services.planning.creation_steps import CreationSteps
+from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY
+from redis_enterprise_services.planning.planned import UserResourceNaming, planned_resources_by_step_key
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
-from redis_enterprise_services.planning.spec.database_spec import (
-    DatabaseSpec,
-    DatabaseUserSpec,
-)
-from redis_enterprise_services.planning.step_factories.database_permission_step_factory import (
-    DatabasePermissionStepFactory,
-)
-from redis_enterprise_services.planning.step_factories.database_step_factory import DatabaseStepFactory
-from redis_enterprise_services.planning.step_factories.read_database_step_factory import (
-    ReadDatabaseStepFactory,
-)
-from redis_enterprise_services.planning.step_factories.role_permission_values import RolePermissionValues
-from redis_enterprise_services.planning.step_factories.user_resource_step_factory import (
-    UserResourceStepFactory,
-)
+from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
 from redis_enterprise_services.resources.models import CreatedResource
-from redis_enterprise_services.saga.contract.keep_result import KeepResult
-from redis_enterprise_services.saga.contract.step_kind import StepKind
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 
@@ -55,34 +41,30 @@ class IdleStep[TInput: BaseModel, TResult: BaseModel]:
 USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
     acl_name_template="{database}-{user}-acl",
     role_name_template="{database}-{user}-role",
-    role_management="db_viewer",
+    role_management=RoleManagement.DB_VIEWER,
 )
-PERMISSION_VALUES: RolePermissionValues = RolePermissionValues(roles_permissions_field="roles_permissions")
 PLANNER: SingleSiteCreationPlanner = SingleSiteCreationPlanner(
     resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-    database_steps=DatabaseStepFactory(create_database_step=IdleStep()),
-    user_resource_steps=UserResourceStepFactory(
+    steps=CreationSteps(
+        create_database=IdleStep(),
+        create_acl=IdleStep(),
+        create_role=IdleStep(),
+        create_user=IdleStep(),
+        update_database=IdleStep(),
+        read_database=IdleStep(),
         role_management=USER_RESOURCES.role_management,
-        create_acl_step=IdleStep(),
-        create_role_step=IdleStep(),
-        create_user_step=IdleStep(),
-    ),
-    permission_steps=DatabasePermissionStepFactory(
-        update_database_step=IdleStep(), permission_values=PERMISSION_VALUES
-    ),
-    read_database_steps=ReadDatabaseStepFactory(
-        read_database_step=IdleStep(), permission_values=PERMISSION_VALUES
     ),
 )
 CLUSTER: ConfiguredCluster = ConfiguredCluster(
     fqdn="c1",
     network="net-a",
-    environment="DEV",
+    environment=Environment.DEV,
     site="ny",
-    type="generic",
+    type=ClusterType.GENERIC,
     api_url="https://c1:9443",
-    credentials=ClusterCredentialsSettings(username="admin", password=SecretStr("secret")),
+    credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
     default_user_password=SecretStr("default-user-secret"),
+    database_override_levels=[],
 )
 DATABASE: NewDatabase = NewDatabase(name="orders", memory_size=104857600)
 USERS: list[DatabaseUserSpec] = [

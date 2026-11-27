@@ -1,9 +1,8 @@
 from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.cluster_access.cluster_credentials import ClusterCredentials
-from redis_enterprise_services.resources.models import CreateResourceInput
-from redis_enterprise_services.users.models import NewUser
+from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.resources.models import CreateResourceInput, NewUser
 
 
 def test_a_step_input_keeps_only_the_address_of_a_target_with_credentials() -> None:

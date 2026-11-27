@@ -1,60 +1,58 @@
 import logging
 from enum import StrEnum
+from typing import Any
 
 from pydantic import ValidationError
 
-from redis_enterprise_services.config.service.saga_settings import SagaSettings
+from redis_enterprise_services.config.saga_settings import SagaSettings
+from redis_enterprise_services.enums.saga import FailureCategory, StepKind
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
-from redis_enterprise_services.saga.contract.failure import FailureCategory, FailureClassifier
+from redis_enterprise_services.saga.contract.failure import FailureClassifier
 from redis_enterprise_services.saga.contract.saga_record import StepError
-from redis_enterprise_services.saga.contract.step_kind import StepKind
 from redis_enterprise_services.saga.engine.step_recorder import StepRecorder
-from redis_enterprise_services.saga.plan.step_protocols import PreparableStep, PreparedStep
+from redis_enterprise_services.saga.plan.planned_step import PlannedStep
+from redis_enterprise_services.saga.plan.prepared_saga_step import PreparedSagaStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.timing.paced_attempts import paced_attempts
-from redis_enterprise_services.timing.sleeper import Sleeper
+from redis_enterprise_services.timing.sleep import Sleep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
+
+type AnyPreparedStep = PreparedSagaStep[Any, Any]
 
 
 class StepOutcome(StrEnum):
     DONE = "done"
     FAILED = "failed"
     REQUIRES_MANUAL_INTERVENTION = "requires_manual_intervention"
-
-
-class FindOutcomeVerdict(StrEnum):
-    FOUND = "found"
-    NOT_FOUND = "not_found"
-    FAILED = "failed"
-    REQUIRES_MANUAL_INTERVENTION = "requires_manual_intervention"
-
-
-class NextAfterFailure(StrEnum):
-    REQUIRES_MANUAL_INTERVENTION = "requires_manual_intervention"
-    FAILED = "failed"
     RETRY = "retry"
-    FIND_OUTCOME = "find_outcome"
+    NOT_FOUND = "not_found"
 
 
 FINDINGS_THAT_REPLACE_THE_STEP_ERROR: frozenset[FailureCategory] = frozenset(
     {FailureCategory.FAILED, FailureCategory.REQUIRES_MANUAL_INTERVENTION}
 )
+OUTCOME_OF_FIND_ERROR: dict[FailureCategory, StepOutcome] = {
+    FailureCategory.TRANSIENT: StepOutcome.RETRY,
+    FailureCategory.FAILED: StepOutcome.FAILED,
+    FailureCategory.OUTCOME_UNKNOWN: StepOutcome.REQUIRES_MANUAL_INTERVENTION,
+    FailureCategory.REQUIRES_MANUAL_INTERVENTION: StepOutcome.REQUIRES_MANUAL_INTERVENTION,
+}
 
 
 class StepRunner:
-    def __init__(self, *, settings: SagaSettings, classifier: FailureClassifier, sleeper: Sleeper) -> None:
+    def __init__(self, *, settings: SagaSettings, classifier: FailureClassifier, sleep: Sleep) -> None:
         self._settings: SagaSettings = settings
         self._classifier: FailureClassifier = classifier
-        self._sleeper: Sleeper = sleeper
+        self._sleep: Sleep = sleep
 
     def start(
-        self, *, step: PreparableStep, step_results: StepResults, recorder: StepRecorder
-    ) -> PreparedStep | None:
+        self, *, step: PlannedStep[Any, Any], step_results: StepResults, recorder: StepRecorder
+    ) -> AnyPreparedStep | None:
         logger.info(msg=f"step {step.key} started")
         try:
-            prepared: PreparedStep = step.prepare(step_results=step_results)
+            prepared: AnyPreparedStep = step.prepare(step_results=step_results)
         except RedisEnterpriseServicesError as error:
             mark_input_build_failed(step=step, recorder=recorder, error=StepError.from_exception(error=error))
             return None
@@ -67,7 +65,7 @@ class StepRunner:
         recorder.mark_running(step_input=prepared.step_input)
         return prepared
 
-    def run_to_outcome(self, *, step: PreparedStep, recorder: StepRecorder) -> StepOutcome:
+    def run_to_outcome(self, *, step: AnyPreparedStep, recorder: StepRecorder) -> StepOutcome:
         attempts_outcome: StepOutcome = self._run_with_retries(step=step, recorder=recorder)
         outcome: StepOutcome = escalated_outcome(
             outcome=attempts_outcome, has_result=step.has_result, kind=step.kind
@@ -78,98 +76,101 @@ class StepRunner:
         logger.info(msg=f"step {step.key} ended {outcome.value}")
         return outcome
 
-    def _run_with_retries(self, *, step: PreparedStep, recorder: StepRecorder) -> StepOutcome:
+    def _run_with_retries(self, *, step: AnyPreparedStep, recorder: StepRecorder) -> StepOutcome:
         had_unknown_outcome: bool = False
-        for _attempt in paced_attempts(retry=self._settings.step_retry, sleeper=self._sleeper):
+        for _attempt in paced_attempts(retry=self._settings.step_retry, sleep=self._sleep):
             forget_kept_result(step=step, recorder=recorder)
-            failure: FailureCategory | None = self._execute_once(step=step, recorder=recorder)
-            if failure is None:
+            try:
+                step.execute(on_result_kept=recorder.save_result)
+            except RedisEnterpriseServicesError as error:
+                failure: FailureCategory = self._record_failed_attempt(
+                    step=step, recorder=recorder, error=error
+                )
+            else:
                 return StepOutcome.DONE
-            outcome: StepOutcome | None = self._outcome_after_failure(
+            outcome: StepOutcome = self._outcome_after_failure(
                 step=step, recorder=recorder, failure=failure, had_unknown_outcome=had_unknown_outcome
             )
-            if outcome is not None:
+            if outcome is not StepOutcome.RETRY:
                 return outcome
             had_unknown_outcome = had_unknown_outcome or failure is FailureCategory.OUTCOME_UNKNOWN
         return outcome_when_attempts_run_out(had_unknown_outcome=had_unknown_outcome)
 
+    def _record_failed_attempt(
+        self, *, step: AnyPreparedStep, recorder: StepRecorder, error: RedisEnterpriseServicesError
+    ) -> FailureCategory:
+        logger.warning(msg=f"an attempt of step {step.key} failed: {error.coded_message()}")
+        recorder.save_error(error=StepError.from_exception(error=error))
+        return self._classifier.classify_step_error(error=error)
+
     def _outcome_after_failure(
         self,
         *,
-        step: PreparedStep,
+        step: AnyPreparedStep,
         recorder: StepRecorder,
         failure: FailureCategory,
         had_unknown_outcome: bool,
-    ) -> StepOutcome | None:
-        match next_after_failure(
-            failure=failure, had_unknown_outcome=had_unknown_outcome, has_result=step.has_result
-        ):
-            case NextAfterFailure.REQUIRES_MANUAL_INTERVENTION:
-                return StepOutcome.REQUIRES_MANUAL_INTERVENTION
-            case NextAfterFailure.FAILED:
-                return StepOutcome.FAILED
-            case NextAfterFailure.RETRY:
-                return None
-            case NextAfterFailure.FIND_OUTCOME:
-                return self._outcome_from_finding(step=step, recorder=recorder, failure=failure)
+    ) -> StepOutcome:
+        if failure is FailureCategory.REQUIRES_MANUAL_INTERVENTION or had_unknown_outcome:
+            return StepOutcome.REQUIRES_MANUAL_INTERVENTION
+        if failure is not FailureCategory.OUTCOME_UNKNOWN and not step.has_result:
+            return StepOutcome.FAILED if failure is FailureCategory.FAILED else StepOutcome.RETRY
+        return self._outcome_from_finding(step=step, recorder=recorder, failure=failure)
 
     def _outcome_from_finding(
-        self, *, step: PreparedStep, recorder: StepRecorder, failure: FailureCategory
-    ) -> StepOutcome | None:
-        verdict: FindOutcomeVerdict = self._find_outcome(step=step, recorder=recorder)
-        outcome: StepOutcome | None = outcome_from_verdict(
-            verdict=verdict, failure=failure, has_result=step.has_result, kind=step.kind
+        self, *, step: AnyPreparedStep, recorder: StepRecorder, failure: FailureCategory
+    ) -> StepOutcome:
+        found: StepOutcome = self._find_outcome(step=step, recorder=recorder)
+        if found is not StepOutcome.NOT_FOUND:
+            return found
+        outcome: StepOutcome = outcome_when_not_found(
+            failure=failure, has_result=step.has_result, kind=step.kind
         )
-        if verdict is FindOutcomeVerdict.NOT_FOUND and outcome is StepOutcome.REQUIRES_MANUAL_INTERVENTION:
+        if outcome is StepOutcome.REQUIRES_MANUAL_INTERVENTION:
             logger.error(msg=f"step {step.key} kept a result, and its {failure.value} outcome was not found")
         return outcome
 
-    def _execute_once(self, *, step: PreparedStep, recorder: StepRecorder) -> FailureCategory | None:
-        try:
-            step.execute(on_result_kept=recorder.save_result)
-        except RedisEnterpriseServicesError as error:
-            logger.warning(msg=f"an attempt of step {step.key} failed: {error.coded_message()}")
-            recorder.save_error(error=StepError.from_exception(error=error))
-            return self._classifier.classify_step_error(error=error)
-        return None
-
-    def _find_outcome(self, *, step: PreparedStep, recorder: StepRecorder) -> FindOutcomeVerdict:
-        for _attempt in paced_attempts(retry=self._settings.step_retry, sleeper=self._sleeper):
-            verdict: FindOutcomeVerdict | None = self._find_outcome_once(step=step, recorder=recorder)
-            if verdict is not None:
-                return verdict
+    def _find_outcome(self, *, step: AnyPreparedStep, recorder: StepRecorder) -> StepOutcome:
+        for _attempt in paced_attempts(retry=self._settings.step_retry, sleep=self._sleep):
+            outcome: StepOutcome = self._find_outcome_once(step=step, recorder=recorder)
+            if outcome is not StepOutcome.RETRY:
+                return outcome
         logger.error(msg=f"finding the outcome of step {step.key} kept failing on transient errors")
-        return FindOutcomeVerdict.REQUIRES_MANUAL_INTERVENTION
+        return StepOutcome.REQUIRES_MANUAL_INTERVENTION
 
-    def _find_outcome_once(self, *, step: PreparedStep, recorder: StepRecorder) -> FindOutcomeVerdict | None:
+    def _find_outcome_once(self, *, step: AnyPreparedStep, recorder: StepRecorder) -> StepOutcome:
         try:
-            return (
-                FindOutcomeVerdict.FOUND
-                if step.find_outcome(on_result_kept=recorder.save_result)
-                else FindOutcomeVerdict.NOT_FOUND
-            )
+            found: bool = step.find_outcome(on_result_kept=recorder.save_result)
         except RedisEnterpriseServicesError as error:
-            category: FailureCategory = self._classifier.classify_find_outcome_error(error=error)
-            verdict: FindOutcomeVerdict | None = verdict_after_find_outcome_error(category=category)
-            if category in FINDINGS_THAT_REPLACE_THE_STEP_ERROR:
-                logger.error(
-                    msg=f"finding the outcome of step {step.key} showed {category.value}, which replaces the "
-                    f"step's error: {error.coded_message()}"
-                )
-                recorder.save_error(error=StepError.from_exception(error=error))
-                return verdict
-            logger.log(
-                level=logging.WARNING if verdict is None else logging.ERROR,
-                msg=f"finding the outcome of step {step.key} failed ({category.value}), the step's own "
-                f"error stays: {error.coded_message()}",
+            return self._outcome_of_find_error(step=step, recorder=recorder, error=error)
+        return StepOutcome.DONE if found else StepOutcome.NOT_FOUND
+
+    def _outcome_of_find_error(
+        self, *, step: AnyPreparedStep, recorder: StepRecorder, error: RedisEnterpriseServicesError
+    ) -> StepOutcome:
+        category: FailureCategory = self._classifier.classify_find_outcome_error(error=error)
+        outcome: StepOutcome = OUTCOME_OF_FIND_ERROR[category]
+        if category in FINDINGS_THAT_REPLACE_THE_STEP_ERROR:
+            logger.error(
+                msg=f"finding the outcome of step {step.key} showed {category.value}, which replaces the "
+                f"step's error: {error.coded_message()}"
             )
-            return verdict
+            recorder.save_error(error=StepError.from_exception(error=error))
+            return outcome
+        logger.log(
+            level=logging.WARNING if outcome is StepOutcome.RETRY else logging.ERROR,
+            msg=f"finding the outcome of step {step.key} failed ({category.value}), the step's own "
+            f"error stays: {error.coded_message()}",
+        )
+        return outcome
 
 
-def record_escalation(*, step: PreparedStep, recorder: StepRecorder, attempts_outcome: StepOutcome) -> None:
+def record_escalation(
+    *, step: AnyPreparedStep, recorder: StepRecorder, attempts_outcome: StepOutcome
+) -> None:
     if attempts_outcome is StepOutcome.FAILED:
         logger.error(
-            msg=f"step {step.key} is a {step.kind.value} step that kept a result and then failed, "
+            msg=f"step {step.key} is a {step.kind.name} step that kept a result and then failed, "
             "so the saga cannot compensate it: it needs manual intervention; its own error stays"
         )
         return
@@ -183,22 +184,12 @@ def record_escalation(*, step: PreparedStep, recorder: StepRecorder, attempts_ou
     )
 
 
-def verdict_after_find_outcome_error(*, category: FailureCategory) -> FindOutcomeVerdict | None:
-    match category:
-        case FailureCategory.TRANSIENT:
-            return None
-        case FailureCategory.FAILED:
-            return FindOutcomeVerdict.FAILED
-        case FailureCategory.OUTCOME_UNKNOWN | FailureCategory.REQUIRES_MANUAL_INTERVENTION:
-            return FindOutcomeVerdict.REQUIRES_MANUAL_INTERVENTION
-
-
-def mark_input_build_failed(*, step: PreparableStep, recorder: StepRecorder, error: StepError) -> None:
+def mark_input_build_failed(*, step: PlannedStep[Any, Any], recorder: StepRecorder, error: StepError) -> None:
     logger.error(msg=f"step {step.key} could not start: {error.message}")
     recorder.mark_failed_with_error(error=error)
 
 
-def forget_kept_result(*, step: PreparedStep, recorder: StepRecorder) -> None:
+def forget_kept_result(*, step: AnyPreparedStep, recorder: StepRecorder) -> None:
     if step.has_result:
         logger.warning(msg=f"step {step.key} kept a result that was not found, it runs again without it")
         step.forget_result()
@@ -206,46 +197,21 @@ def forget_kept_result(*, step: PreparedStep, recorder: StepRecorder) -> None:
 
 
 def mark_outcome(*, recorder: StepRecorder, outcome: StepOutcome) -> None:
-    match outcome:
-        case StepOutcome.DONE:
-            recorder.mark_done()
-        case StepOutcome.REQUIRES_MANUAL_INTERVENTION:
-            recorder.mark_unresolved()
-        case StepOutcome.FAILED:
-            recorder.mark_failed()
+    if outcome is StepOutcome.DONE:
+        recorder.mark_done()
+    elif outcome is StepOutcome.REQUIRES_MANUAL_INTERVENTION:
+        recorder.mark_unresolved()
+    else:
+        recorder.mark_failed()
 
 
-def next_after_failure(
-    *, failure: FailureCategory, had_unknown_outcome: bool, has_result: bool
-) -> NextAfterFailure:
-    if failure is FailureCategory.REQUIRES_MANUAL_INTERVENTION or had_unknown_outcome:
-        return NextAfterFailure.REQUIRES_MANUAL_INTERVENTION
-    if failure is not FailureCategory.OUTCOME_UNKNOWN and not has_result:
-        return NextAfterFailure.FAILED if failure is FailureCategory.FAILED else NextAfterFailure.RETRY
-    return NextAfterFailure.FIND_OUTCOME
-
-
-def outcome_from_verdict(
-    *, verdict: FindOutcomeVerdict, failure: FailureCategory, has_result: bool, kind: StepKind
-) -> StepOutcome | None:
-    match verdict:
-        case FindOutcomeVerdict.FOUND:
-            return StepOutcome.DONE
-        case FindOutcomeVerdict.FAILED:
-            return StepOutcome.FAILED
-        case FindOutcomeVerdict.REQUIRES_MANUAL_INTERVENTION:
-            return StepOutcome.REQUIRES_MANUAL_INTERVENTION
-        case FindOutcomeVerdict.NOT_FOUND:
-            return outcome_when_not_found(failure=failure, has_result=has_result, kind=kind)
-
-
-def outcome_when_not_found(
-    *, failure: FailureCategory, has_result: bool, kind: StepKind
-) -> StepOutcome | None:
+def outcome_when_not_found(*, failure: FailureCategory, has_result: bool, kind: StepKind) -> StepOutcome:
     if not has_result:
-        return None
+        return StepOutcome.RETRY
     if failure is FailureCategory.TRANSIENT:
-        return None if kind is StepKind.COMPENSATABLE else StepOutcome.REQUIRES_MANUAL_INTERVENTION
+        return (
+            StepOutcome.RETRY if kind is StepKind.COMPENSATABLE else StepOutcome.REQUIRES_MANUAL_INTERVENTION
+        )
     if failure is FailureCategory.OUTCOME_UNKNOWN:
         return StepOutcome.REQUIRES_MANUAL_INTERVENTION
     return StepOutcome.FAILED

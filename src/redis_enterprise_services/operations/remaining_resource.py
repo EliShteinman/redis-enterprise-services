@@ -1,15 +1,13 @@
-from typing import Literal
-
 from pydantic import BaseModel, Field
 
-type RemainingResourceType = Literal["database", "acl", "role", "user", "permissions"]
+from redis_enterprise_services.enums.operation import ResourceType
 
 
 class RemainingResource(BaseModel):
     cluster_url: str = Field(
         description="The cluster the resource is on.", examples=["https://cluster-a.net-a:9443"]
     )
-    resource_type: RemainingResourceType = Field(
+    resource_type: ResourceType = Field(
         description="permissions are the role-to-ACL links of the database.",
         examples=["acl"],
     )
