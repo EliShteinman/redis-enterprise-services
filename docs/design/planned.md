@@ -18,8 +18,8 @@
 
 ## 1. בחירת קלאסטר
 
-היום `resolve_cluster` (`planning/placement.py`) דורש מועמד `generic` אחד לכל יעד. הבחירה הבאה תחליף את הבדיקה הזו באותה פונקציה
-(`ClusterChooser`):
+היום `resolve_cluster` (`planning/placement.py`) דורש מועמד `generic` אחד לכל יעד. הבחירה הבאה תחליף את הבדיקה הזו באותה
+פונקציה:
 
 - **מתאים:** `POST /v1/bdbs?dry_run=1` עם ה-DB המבוקש, על כל מועמד, עם ברירות המחדל שחושבו עבורו. לא יוצר כלום.
   יש מקום ⇐ `200`. אין זיכרון ⇐ `406 insufficient_resources`. חריגה מה-shards של הרישיון ⇐ `400 invalid_license`.
