@@ -1,0 +1,27 @@
+from enum import StrEnum
+
+
+class PublicErrorCode(StrEnum):
+    NAME_TAKEN = "name_taken"
+    RESOURCES_LOCKED = "resources_locked"
+    INVALID_NAME = "invalid_name"
+    NO_MATCHING_CLUSTER = "no_matching_cluster"
+    CLUSTER_UNAVAILABLE = "cluster_unavailable"
+    CLUSTER_REQUEST_FAILED = "cluster_request_failed"
+    CLUSTER_TIMEOUT = "cluster_timeout"
+    CONFIGURATION_ERROR = "configuration_error"
+    INTERNAL_ERROR = "internal_error"
+
+
+class ApiErrorCode(StrEnum):
+    VALIDATION_ERROR = "validation_error"
+    NOT_FOUND = "not_found"
+    OPERATION_NOT_FOUND = "operation_not_found"
+    METHOD_NOT_ALLOWED = "method_not_allowed"
+    HTTP_ERROR = "http_error"
+
+
+class ErrorKind(StrEnum):
+    CUSTOMER_FIXABLE = "customer_fixable"
+    KNOWN_FAILURE = "known_failure"
+    NEEDS_INVESTIGATION = "needs_investigation"
