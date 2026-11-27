@@ -1,30 +1,12 @@
-from enum import StrEnum
-from typing import ClassVar, Self
+from typing import Annotated, ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
+from pydantic import BaseModel, BeforeValidator, ConfigDict, JsonValue, PlainSerializer, ValidationError
 
+from redis_enterprise_services.contract.error_codes import operation_error_code
+from redis_enterprise_services.enums.errors import PublicErrorCode
+from redis_enterprise_services.enums.saga import ObtainedBy, SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.saga import MissingStepRecordError
-from redis_enterprise_services.saga.contract.step_kind import StepKind
-
-
-class StepStatus(StrEnum):
-    PENDING = "pending"
-    RUNNING = "running"
-    DONE = "done"
-    FAILED = "failed"
-    UNRESOLVED = "unresolved"
-    COMPENSATING = "compensating"
-    COMPENSATED = "compensated"
-    COMPENSATION_FAILED = "compensation_failed"
-
-
-class SagaStatus(StrEnum):
-    RUNNING = "running"
-    SUCCEEDED = "succeeded"
-    ROLLED_BACK = "rolled_back"
-    REQUIRES_MANUAL_INTERVENTION = "requires_manual_intervention"
-
 
 CLEANLY_ENDED_STATUSES: frozenset[SagaStatus] = frozenset({SagaStatus.SUCCEEDED, SagaStatus.ROLLED_BACK})
 
@@ -34,19 +16,29 @@ NOT_ROLLED_BACK_STEP_STATUSES: frozenset[StepStatus] = frozenset(
 )
 
 
-class ObtainedBy(StrEnum):
-    KEPT = "kept"
-    FOUND = "found"
+def step_kind_by_name(value: object) -> object:
+    return StepKind[value] if isinstance(value, str) else value
+
+
+type StoredStepKind = Annotated[
+    StepKind, BeforeValidator(step_kind_by_name), PlainSerializer(lambda kind: kind.name, return_type=str)
+]
 
 
 class StepError(BaseModel):
     code: str
+    public_code: PublicErrorCode = PublicErrorCode.INTERNAL_ERROR
     message: str
     remote_code: str | None = None
 
     @classmethod
     def from_exception(cls, *, error: RedisEnterpriseServicesError) -> Self:
-        return cls(code=error.code, message=error.message, remote_code=error.cluster_error_code)
+        return cls(
+            code=error.code,
+            public_code=operation_error_code(error.public_code),
+            message=error.message,
+            remote_code=error.cluster.error_code if error.cluster else None,
+        )
 
     @classmethod
     def from_input_validation_error(cls, *, error: ValidationError) -> Self:
@@ -64,7 +56,7 @@ class StepRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(hide_input_in_errors=True)
 
     key: str
-    kind: StepKind
+    kind: StoredStepKind
     status: StepStatus = StepStatus.PENDING
     step_input: JsonValue = None
     result: JsonValue = None
