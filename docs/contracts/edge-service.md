@@ -32,8 +32,6 @@ header של סיסמת ה-DataPower של אותה רשת, ו-header של Host ע
 
 ## 2. הבקשה
 
-![cluster, edge, connection](../diagrams/08-layer-transport.drawio.svg)
-
 ```
 POST <edge.url>                                     (ה-NGINX)
 x-network: <רשת>
