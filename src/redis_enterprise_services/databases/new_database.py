@@ -2,7 +2,7 @@ from typing import ClassVar, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 
-from redis_enterprise_services.resources.named_spec import NamedSpec
+from redis_enterprise_services.resources.models import NamedSpec
 
 type DataPersistence = Literal["disabled", "snapshot", "aof"]
 

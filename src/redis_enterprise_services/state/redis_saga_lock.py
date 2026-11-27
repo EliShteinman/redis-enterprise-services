@@ -4,10 +4,9 @@ from typing import cast
 from redis import Redis
 from redis.commands.core import Script
 
-from redis_enterprise_services.config.service.state_settings import LockSettings
+from redis_enterprise_services.config.state_settings import LockSettings
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
 from redis_enterprise_services.saga.contract.saga_lock import SagaLock
-from redis_enterprise_services.state.lock_attempts import LockAttempts
 from redis_enterprise_services.state.redis_keys import RedisKeys
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 
@@ -53,16 +52,23 @@ class RedisSagaLock(SagaLock):
         self._release_owned: Script = client.register_script(script=RELEASE_OWNED)
 
     def acquire(self, *, lock_keys: list[str], owner: str) -> None:
-        attempts: LockAttempts = LockAttempts(
-            lock_keys=lock_keys, try_acquire=lambda: self._try_acquire(lock_keys=lock_keys, owner=owner)
-        )
+        holders: list[str] = []
+
+        def acquired_now() -> bool:
+            holder: str | None = self._try_acquire(lock_keys=lock_keys, owner=owner)
+            if holder is not None and not holders:
+                logger.warning(msg=f"{lock_keys} locked by {holder}, waiting")
+            if holder is not None:
+                holders.append(holder)
+            return holder is None
+
         if not self._deadline_polling.poll_until(
-            is_done=attempts.acquired_now,
-            timeout_seconds=self._settings.wait_timeout_seconds,
-            poll_interval_seconds=self._settings.poll_interval_seconds,
+            is_done=acquired_now,
+            timeout=self._settings.wait_timeout,
+            poll_interval=self._settings.poll_interval,
         ):
-            logger.error(msg=f"{lock_keys} still locked by {attempts.last_holder}")
-            raise ResourcesLockedError(message=f"{lock_keys} locked by {attempts.last_holder}")
+            logger.error(msg=f"{lock_keys} still locked by {holders[-1]}")
+            raise ResourcesLockedError(message=f"{lock_keys} locked by {holders[-1]}")
         logger.info(msg=f"{lock_keys} locked by {owner}")
 
     def raise_unless_held(self, *, lock_keys: list[str], owner: str) -> None:

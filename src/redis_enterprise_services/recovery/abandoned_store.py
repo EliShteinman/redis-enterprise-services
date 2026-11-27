@@ -1,9 +1,15 @@
 from typing import Protocol
 
+from pydantic import BaseModel
+
+from redis_enterprise_services.enums.operation import FinalizeAbandonedResult
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.recovery.finalize_abandoned_result import FinalizeAbandonedResult
-from redis_enterprise_services.recovery.stored_saga import StoredSaga
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
+
+
+class StoredSaga(BaseModel):
+    raw_json: str
+    record: SagaRecord | None
 
 
 class AbandonedStore(Protocol):

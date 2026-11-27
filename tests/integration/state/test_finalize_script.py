@@ -4,17 +4,20 @@ from typing import cast
 import pytest
 from redis import Redis
 
-from redis_enterprise_services.config.settings import Settings
+from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
+from redis_enterprise_services.enums.operation import FinalizeAbandonedResult, OperationStatus
+from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.operations.operation_status import OperationStatus
-from redis_enterprise_services.recovery.finalize_abandoned_result import FinalizeAbandonedResult
-from redis_enterprise_services.recovery.stored_saga import StoredSaga
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, SagaStatus
+from redis_enterprise_services.recovery.abandoned_store import StoredSaga
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.state.redis_abandoned_store import RedisAbandonedStore
 from redis_enterprise_services.state.redis_keys import RedisKeys
 
-ERROR: PublicError = PublicError(code="internal_error", kind="needs_investigation", message="the pod stopped")
+ERROR: PublicError = PublicError(
+    code=PublicErrorCode.INTERNAL_ERROR, kind=ErrorKind.NEEDS_INVESTIGATION, message="the pod stopped"
+)
 
 
 class AbandonedTrace:
@@ -57,10 +60,8 @@ class AbandonedTrace:
 
 
 @pytest.fixture
-def store(client: Redis, keys: RedisKeys, settings: Settings) -> RedisAbandonedStore:
-    return RedisAbandonedStore(
-        client=client, keys=keys, finished_ttl_seconds=settings.state.finished_ttl_seconds
-    )
+def store(client: Redis, keys: RedisKeys, settings: ServiceConfig) -> RedisAbandonedStore:
+    return RedisAbandonedStore(client=client, keys=keys, finished_ttl=settings.state.finished_ttl)
 
 
 @pytest.fixture
