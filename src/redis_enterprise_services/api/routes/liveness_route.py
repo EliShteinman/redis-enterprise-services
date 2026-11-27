@@ -12,7 +12,7 @@ def liveness() -> LivenessStatus:
     return LivenessStatus(status="ok")
 
 
-def liveness_router(*, path: str) -> APIRouter:
-    router: APIRouter = APIRouter()
-    router.get(path=path)(liveness)
-    return router
+LIVENESS_PATH: str = "/health"
+
+router: APIRouter = APIRouter()
+router.get(path=LIVENESS_PATH)(liveness)

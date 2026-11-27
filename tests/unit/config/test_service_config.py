@@ -1,0 +1,41 @@
+import shutil
+from pathlib import Path
+
+import pytest
+
+from redis_enterprise_services.config.service_config import load_service_config
+
+API_PORT_LINE: str = "    api_port: 9443\n"
+
+
+@pytest.fixture
+def editable_config_dir(config_dir: Path, tmp_path: Path) -> Path:
+    directory: Path = tmp_path / "config"
+    shutil.copytree(src=config_dir, dst=directory)
+    return directory
+
+
+def test_the_shipped_config_files_load(config_dir: Path) -> None:
+    assert load_service_config(config_dir=config_dir).clusters
+
+
+def test_a_cluster_that_cannot_be_configured_is_refused_when_the_config_loads(
+    editable_config_dir: Path,
+) -> None:
+    clusters_file: Path = editable_config_dir / "clusters.yaml"
+    clusters_file.write_text(
+        data=clusters_file.read_text(encoding="utf-8").replace(API_PORT_LINE, ""), encoding="utf-8"
+    )
+
+    with pytest.raises(expected_exception=ValueError, match="has no api_port"):
+        load_service_config(config_dir=editable_config_dir)
+
+
+def test_a_misspelled_section_is_refused_when_the_config_loads(editable_config_dir: Path) -> None:
+    service_file: Path = editable_config_dir / "service.yaml"
+    service_file.write_text(
+        data=service_file.read_text(encoding="utf-8").replace("\nlog:", "\nlogs:"), encoding="utf-8"
+    )
+
+    with pytest.raises(expected_exception=ValueError, match="unknown config sections"):
+        load_service_config(config_dir=editable_config_dir)

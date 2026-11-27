@@ -5,14 +5,15 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.databases.database_activation_waiter import DatabaseActivationWaiter
-from redis_enterprise_services.databases.database_fields_repository import DatabaseFieldsRepository
+from redis_enterprise_services.databases.database_api import ORDER_INSENSITIVE_FIELDS
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
+from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
+from redis_enterprise_services.enums.database import HeldValues
+from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UnrestorableFieldsError, UpdateOutcomeUnclearError
-from redis_enterprise_services.saga.contract.keep_result import KeepResult
-from redis_enterprise_services.saga.contract.saga_step import SagaStep
-from redis_enterprise_services.saga.contract.step_kind import StepKind
-from redis_enterprise_services.steps.held_values import HeldValues, held_values
+from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.steps.held_values import held_values
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -29,15 +30,13 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
     def __init__(
         self,
         *,
-        repository: DatabaseFieldsRepository,
-        activation_waiter: DatabaseActivationWaiter,
+        repository: RestDatabaseFieldsRepository,
+        activation_waiter: PollingDatabaseWaiter,
         target_resolver: ClusterTargetResolver,
-        order_insensitive_fields: frozenset[str],
     ) -> None:
-        self._repository: DatabaseFieldsRepository = repository
-        self._activation_waiter: DatabaseActivationWaiter = activation_waiter
+        self._repository: RestDatabaseFieldsRepository = repository
+        self._activation_waiter: PollingDatabaseWaiter = activation_waiter
         self._target_resolver: ClusterTargetResolver = target_resolver
-        self._order_insensitive_fields: frozenset[str] = order_insensitive_fields
 
     @property
     def kind(self) -> StepKind:
@@ -110,7 +109,7 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
             current=current.values,
             new_values=step_input.values,
             old_values=old_values,
-            order_insensitive_fields=self._order_insensitive_fields,
+            order_insensitive_fields=ORDER_INSENSITIVE_FIELDS,
         )
 
     def _read_fields(
