@@ -1,16 +1,21 @@
 import pytest
 from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ConfiguredCredentialsTargetResolver
+from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.cluster_access.cluster_credentials import ClusterCredentials
-from redis_enterprise_services.config.clusters.cluster_credentials_settings import ClusterCredentialsSettings
-from redis_enterprise_services.config.clusters.cluster_inventory import ConfiguredCluster
+from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
+from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.planning import NameTakenError
-from redis_enterprise_services.planning.availability.lookups.listed_name_lookup import ListedNameLookup
-from redis_enterprise_services.planning.availability.lookups.name_lookups_by_kind import NameLookupsByKind
-from redis_enterprise_services.planning.availability.name_availability import NameAvailability
-from redis_enterprise_services.planning.availability.requested_name import RequestedName
+from redis_enterprise_services.planning.name_availability import (
+    NameAvailability,
+    RequestedName,
+    requested_names,
+)
+from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
 from redis_enterprise_services.resources.models import ClusterObject
 
 
@@ -35,38 +40,35 @@ def cluster(*, fqdn: str) -> ConfiguredCluster:
     return ConfiguredCluster(
         fqdn=fqdn,
         network="net-a",
-        environment="PROD",
+        environment=Environment.PROD,
         site="ny",
-        type="generic",
+        type=ClusterType.GENERIC,
         api_url=f"https://{fqdn}",
-        credentials=ClusterCredentialsSettings(username=ADMIN.username, password=ADMIN.password),
+        credentials=ADMIN,
         default_user_password=SecretStr("default-user-secret"),
+        database_override_levels=[],
     )
 
 
 C1: ConfiguredCluster = cluster(fqdn="c1")
 C2: ConfiguredCluster = cluster(fqdn="c2")
 NAMES: list[RequestedName] = [
-    RequestedName(kind="database", name="orders"),
-    RequestedName(kind="user", name="app"),
+    RequestedName(kind=ResourceType.DATABASE, name="orders"),
+    RequestedName(kind=ResourceType.USER, name="app"),
 ]
-
-
-def lookup(*, lister: CountingLister) -> ListedNameLookup:
-    return ListedNameLookup(lister=lister)
 
 
 def availability(
     *, database_url_name_pairs: set[tuple[str, str]], user_lister: CountingLister
 ) -> NameAvailability:
     return NameAvailability(
-        lookups=NameLookupsByKind(
-            database=lookup(lister=CountingLister(url_name_pairs=database_url_name_pairs)),
-            acl=lookup(lister=CountingLister(url_name_pairs=set())),
-            role=lookup(lister=CountingLister(url_name_pairs=set())),
-            user=lookup(lister=user_lister),
-        ),
-        target_resolver=ConfiguredCredentialsTargetResolver(
+        list_objects_by_kind={
+            ResourceType.DATABASE: CountingLister(url_name_pairs=database_url_name_pairs).list_objects,
+            ResourceType.ACL: CountingLister(url_name_pairs=set()).list_objects,
+            ResourceType.ROLE: CountingLister(url_name_pairs=set()).list_objects,
+            ResourceType.USER: user_lister.list_objects,
+        },
+        target_resolver=ClusterTargetResolver(
             credentials_by_api_url={configured.api_url: ADMIN for configured in (C1, C2)}
         ),
     )
@@ -90,16 +92,13 @@ def test_each_taken_name_is_reported_with_its_cluster() -> None:
     assert [
         taken_name.describe()
         for taken_name in name_availability.find_taken_names(clusters=[C1, C2], requested_names=NAMES)
-    ] == [
-        "user app exists on c1",
-        "database orders exists on c2",
-    ]
+    ] == ["user app exists on c1", "database orders exists on c2"]
 
 
 def test_each_kind_is_listed_once_per_cluster() -> None:
     users: CountingLister = CountingLister(url_name_pairs=set())
     names: list[RequestedName] = [
-        RequestedName(kind="user", name=name) for name in ("app", "report", "audit")
+        RequestedName(kind=ResourceType.USER, name=name) for name in ("app", "report", "audit")
     ]
 
     availability(database_url_name_pairs=set(), user_lister=users).find_taken_names(
@@ -123,3 +122,24 @@ def test_a_taken_name_refuses_the_request() -> None:
             database_url_name_pairs={("https://c1", "orders")},
             user_lister=CountingLister(url_name_pairs=set()),
         ).ensure_free(clusters=[C1], requested_names=NAMES)
+
+
+def test_the_requested_names_are_the_database_then_each_users_acl_role_and_user() -> None:
+    naming: UserResourceNaming = UserResourceNaming(
+        settings=UserResourcesSettings(
+            acl_name_template="{database}-{user}-acl",
+            role_name_template="{database}-{user}-role",
+            role_management=RoleManagement.DB_VIEWER,
+        )
+    )
+    spec: DatabaseSpec = DatabaseSpec(
+        database=NewDatabase(name="orders", memory_size=104857600),
+        users=[DatabaseUserSpec(name="app", password="p1-passw0rd", acl_rule="+@all")],
+    )
+
+    assert [(name.kind, name.name) for name in requested_names(spec=spec, resource_naming=naming)] == [
+        ("database", "orders"),
+        ("acl", "orders-app-acl"),
+        ("role", "orders-app-role"),
+        ("user", "app"),
+    ]

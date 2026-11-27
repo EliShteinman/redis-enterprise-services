@@ -1,10 +1,10 @@
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.config.clusters.cluster_credentials_settings import ClusterCredentialsSettings
-from redis_enterprise_services.config.clusters.cluster_inventory import ConfiguredCluster
-from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
+from redis_enterprise_services.config.database_defaults_settings import DatabaseDefaultsSettings
+from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.databases.new_database import NewDatabase, SnapshotRule
+from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_defaults_validation import (
@@ -33,11 +33,11 @@ def cluster(*, database: dict[str, JsonValue] | None = None) -> ConfiguredCluste
     return ConfiguredCluster(
         fqdn="c1",
         network="net-a",
-        environment="PROD",
+        environment=Environment.PROD,
         site="ny",
-        type="generic",
+        type=ClusterType.GENERIC,
         api_url="https://c1:9443",
-        credentials=ClusterCredentialsSettings(username="admin", password=SecretStr("secret")),
+        credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
         default_user_password=SecretStr("default-user-secret"),
         database_override_levels=[database] if database else [],
     )
