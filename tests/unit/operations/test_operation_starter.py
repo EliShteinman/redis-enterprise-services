@@ -2,14 +2,12 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 
-from redis_enterprise_services.background.background_task_runner import BackgroundTaskRunner
-from redis_enterprise_services.config.service.operation_settings import OperationSettings
+from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
+from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.exceptions.planning import InvalidNameError
-from redis_enterprise_services.liveness.operation_heartbeats import OperationHeartbeats
-from redis_enterprise_services.operations.errors.public_errors import PublicErrors
+from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_starter import OperationStarter
-from redis_enterprise_services.operations.operation_status import OperationStatus
 from redis_enterprise_services.operations.operation_store import OperationStore
 from redis_enterprise_services.operations.prepared_run import PreparedRun
 
@@ -21,8 +19,10 @@ class OperationStarterHarness:
         self.store: MagicMock = create_autospec(spec=OperationStore, instance=True)
         self.store.find.return_value = None
         self.store.create_if_absent.return_value = None
-        self.task_runner: MagicMock = create_autospec(spec=BackgroundTaskRunner, instance=True)
-        self.operation_heartbeats: MagicMock = create_autospec(spec=OperationHeartbeats, instance=True)
+        self.task_runner: MagicMock = create_autospec(spec=ThreadPoolTaskRunner, instance=True)
+        self.operation_heartbeats: MagicMock = create_autospec(
+            spec=InProcessOperationHeartbeats, instance=True
+        )
         self.prepare_run: MagicMock = MagicMock(
             return_value=PreparedRun(task_name="creating orders", task=lambda: None)
         )
@@ -30,15 +30,6 @@ class OperationStarterHarness:
             store=self.store,
             task_runner=self.task_runner,
             operation_heartbeats=self.operation_heartbeats,
-            public_errors=PublicErrors(
-                settings=OperationSettings(
-                    public_code_by_internal_code={},
-                    public_codes_with_cluster_details=frozenset(),
-                    error_kind_by_code={},
-                ),
-                internal_error_message="internal error",
-                unexpected_error_message="internal error: unexpected {error_type}",
-            ),
         )
 
     def start_once(self) -> None:
