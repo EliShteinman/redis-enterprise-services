@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from redis_enterprise_services.config.config_location import CONFIG_FILE_NAMES
+from redis_enterprise_services.config.config_files import CONFIG_FILE_NAMES
 
 CONFIG_DIR: Path = Path(__file__).parent.parent / "helm" / "files"
 COMMITTED_SOURCE_BY_CONFIG_FILE: dict[str, str] = {"clusters.yaml": "clusters.example.yaml"}

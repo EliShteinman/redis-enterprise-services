@@ -32,10 +32,11 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 - **השירות לעולם לא פונה ישירות לקלאסטר.** כל קריאה עוברת דרך NGINX ו-cluster-relay של הרשת, וברשתות B ו-C
   גם דרך DataPower (`contracts/edge-service.md`). מזהה ה-trace (`traceparent`) עובר לאורך כל השרשרת.
 - **השירות לא בודק הרשאות עסקיות.** הבקשה כבר אושרה ב-UI.
-- **אין ערכים בקוד.** כל ערך בקונפיג, בארבעה קבצים ב-`helm/files/`: `clusters.yaml` (הקלאסטרים), `defaults.yaml`
-  (`database_defaults`, `naming`, `user_resources`), `service.yaml` (השירות עצמו: `server`, `api`, `log`, `telemetry`, `edge`,
-  `state`, `saga`, `background`, `liveness`, `operation`) ו-`redis_api.yaml` (ה-REST API של הקלאסטר: `cluster_api`,
-  `action`, `database`, `acl`, `role`, `user`). השירות קורא אותם מהתיקייה שמעבירים לו (`RES_CONFIG_DIR` בתמונה,
+- **בקונפיג רק מה שמשתנה בין סביבות או שהשירות בוחר.** עובדות על Redis, על ה-relay ועל החוזה (נתיבי REST, שמות
+  שדות, headers, קודי שגיאה, הכללים של Redis לשמות) כתובות בקוד ליד מי שמשתמש בהן. הקונפיג בארבעה קבצים
+  ב-`helm/files/`: `clusters.yaml` (הקלאסטרים), `defaults.yaml` (`database_defaults`, `naming`, `user_resources`),
+  `service.yaml` (השירות עצמו: `server`, `log`, `telemetry`, `edge`, `state`, `saga`, `background`, `liveness`)
+  ו-`redis_api.yaml` (`cluster_api`, וההמתנות של `action` ו-`database`). השירות קורא אותם מהתיקייה שמעבירים לו (`RES_CONFIG_DIR` בתמונה,
   ו-`run_local.py` מעביר את `helm/files`), ואין תיקיית ברירת מחדל. הסודות של הקלאסטרים ב-`clusters.yaml`, והגישה
   ל-Redis של מצב ה-saga רק ממשתני הסביבה `RES_STATE__URL` ו-`RES_STATE__KEY_PREFIX`.
 
