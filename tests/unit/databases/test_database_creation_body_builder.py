@@ -1,8 +1,8 @@
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.redis_api.database_tag import DatabaseTag
-from redis_enterprise_services.databases.database_creation_body_builder import DatabaseCreationBodyBuilder
+from redis_enterprise_services.config.redis_api_settings import DatabaseTag
+from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.databases.new_database import NewDatabase
 
 CLUSTER_1: ClusterAddress = ClusterAddress(network="net-a", api_url="https://c1:9443")
@@ -18,7 +18,7 @@ DATABASE: NewDatabase = NewDatabase(name="orders", memory_size=104857600, data_p
 
 
 def test_the_creation_body_has_the_default_user_secret_the_default_tags_and_only_set_fields() -> None:
-    body: dict[str, JsonValue] = BUILDER.creation_body(spec=DATABASE, cluster=CLUSTER_1)
+    body: dict[str, JsonValue] = BUILDER(spec=DATABASE, cluster=CLUSTER_1)
 
     assert body == {
         "name": "orders",
@@ -31,6 +31,6 @@ def test_the_creation_body_has_the_default_user_secret_the_default_tags_and_only
 
 
 def test_the_default_user_password_is_the_one_of_the_cluster_the_database_is_created_on() -> None:
-    body: dict[str, JsonValue] = BUILDER.creation_body(spec=DATABASE, cluster=CLUSTER_2)
+    body: dict[str, JsonValue] = BUILDER(spec=DATABASE, cluster=CLUSTER_2)
 
     assert {"authentication_redis_pass": "c2-s3cret"}.items() <= body.items()

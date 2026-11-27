@@ -1,23 +1,24 @@
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.config.clusters.cluster_credentials_settings import ClusterCredentialsSettings
-from redis_enterprise_services.config.clusters.cluster_inventory import ConfiguredCluster
-from redis_enterprise_services.config.defaults.database_defaults_settings import (
+from redis_enterprise_services.config.database_defaults_settings import (
     ActiveActiveDefaults,
+    CrdbCreationSettings,
     DatabaseDefaultsSettings,
     DatabaseKindDefaults,
 )
-from redis_enterprise_services.config.redis_api.crdb_settings import CrdbCreationSettings
+from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.databases.new_database import NewDatabase, SnapshotRule
+from redis_enterprise_services.enums.cluster import ClusterType, Environment
+from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
-from redis_enterprise_services.planning.spec.crdb_spec import CrdbSpec
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_defaults_validation import (
     reject_invalid_defaults_on_any_cluster,
 )
+from redis_enterprise_services.planning.spec.database_spec import CrdbSpec
 
-ADMIN: ClusterCredentialsSettings = ClusterCredentialsSettings(username="admin", password=SecretStr("secret"))
+ADMIN: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
 DEFAULT_USER_PASSWORD: SecretStr = SecretStr("default-user-secret")
 
 PERSISTENCE_VALUES: dict[str, dict[str, JsonValue]] = {
@@ -68,9 +69,9 @@ def cluster(
     return ConfiguredCluster(
         fqdn="c1",
         network="net-a",
-        environment="PROD",
+        environment=Environment.PROD,
         site="ny",
-        type="generic",
+        type=ClusterType.GENERIC,
         api_url="https://c1:9443",
         database_override_levels=[database] if database else [],
         active_active_database_override_levels=[active_active_database] if active_active_database else [],
@@ -81,14 +82,16 @@ def cluster(
 
 
 def test_the_defaults_fill_what_the_request_left_out() -> None:
-    database: NewDatabase = DEFAULTS.fill_in(cluster=cluster(), requested=REQUESTED, active_active=False)
+    database: NewDatabase = DEFAULTS.fill_in(
+        cluster=cluster(), requested=REQUESTED, kind=DatabaseKind.SINGLE_SITE
+    )
 
     assert (database.replication, database.data_persistence) == (True, "aof")
 
 
 def test_a_value_set_on_the_cluster_beats_the_default() -> None:
     filled: NewDatabase = DEFAULTS.fill_in(
-        cluster=cluster(database={"replication": False}), requested=REQUESTED, active_active=False
+        cluster=cluster(database={"replication": False}), requested=REQUESTED, kind=DatabaseKind.SINGLE_SITE
     )
 
     assert filled.replication is False
@@ -99,7 +102,9 @@ def test_the_request_beats_every_default() -> None:
 
     assert (
         DEFAULTS.fill_in(
-            cluster=cluster(database={"replication": False}), requested=requested, active_active=False
+            cluster=cluster(database={"replication": False}),
+            requested=requested,
+            kind=DatabaseKind.SINGLE_SITE,
         ).replication
         is True
     )
@@ -108,14 +113,18 @@ def test_the_request_beats_every_default() -> None:
 def test_a_field_sent_as_null_keeps_the_default() -> None:
     requested: NewDatabase = NewDatabase(name="orders", memory_size=104857600, replication=None)
 
-    assert DEFAULTS.fill_in(cluster=cluster(), requested=requested, active_active=False).replication is True
+    assert (
+        DEFAULTS.fill_in(cluster=cluster(), requested=requested, kind=DatabaseKind.SINGLE_SITE).replication
+        is True
+    )
 
 
 @pytest.mark.parametrize(
-    argnames=("active_active", "eviction_policy"), argvalues=[(False, "volatile-lru"), (True, "noeviction")]
+    argnames=("kind", "eviction_policy"),
+    argvalues=[(DatabaseKind.SINGLE_SITE, "volatile-lru"), (DatabaseKind.ACTIVE_ACTIVE, "noeviction")],
 )
 def test_the_active_active_defaults_apply_only_to_active_active(
-    active_active: bool, eviction_policy: str
+    kind: DatabaseKind, eviction_policy: str
 ) -> None:
     defaults: DatabaseDefaults = DatabaseDefaults(
         settings=defaults_settings(
@@ -124,9 +133,7 @@ def test_the_active_active_defaults_apply_only_to_active_active(
         )
     )
 
-    filled: NewDatabase = defaults.fill_in(
-        cluster=cluster(), requested=REQUESTED, active_active=active_active
-    )
+    filled: NewDatabase = defaults.fill_in(cluster=cluster(), requested=REQUESTED, kind=kind)
 
     assert filled.eviction_policy == eviction_policy
 
@@ -134,7 +141,9 @@ def test_the_active_active_defaults_apply_only_to_active_active(
 def test_a_single_site_default_never_reaches_an_active_active_database() -> None:
     defaults: DatabaseDefaults = DatabaseDefaults(settings=defaults_settings(database={"replication": False}))
 
-    filled: NewDatabase = defaults.fill_in(cluster=cluster(), requested=REQUESTED, active_active=True)
+    filled: NewDatabase = defaults.fill_in(
+        cluster=cluster(), requested=REQUESTED, kind=DatabaseKind.ACTIVE_ACTIVE
+    )
 
     assert filled.replication is None
 
@@ -143,7 +152,7 @@ def test_the_active_active_values_of_the_cluster_apply_to_active_active() -> Non
     filled: NewDatabase = DEFAULTS.fill_in(
         cluster=cluster(active_active_database={"replication": False}),
         requested=REQUESTED,
-        active_active=True,
+        kind=DatabaseKind.ACTIVE_ACTIVE,
     )
 
     assert filled.replication is False
@@ -176,7 +185,9 @@ def test_only_the_settings_of_the_chosen_persistence_mode_are_filled_in(
         obj={"name": "orders", "memory_size": 104857600, "data_persistence": data_persistence}
     )
 
-    filled: NewDatabase = DEFAULTS.fill_in(cluster=cluster(), requested=requested, active_active=False)
+    filled: NewDatabase = DEFAULTS.fill_in(
+        cluster=cluster(), requested=requested, kind=DatabaseKind.SINGLE_SITE
+    )
 
     assert (filled.aof_policy, filled.snapshot_policy) == (aof_policy, snapshot_policy)
 
@@ -191,7 +202,9 @@ def test_a_requested_persistence_setting_beats_the_default_of_its_mode() -> None
         }
     )
 
-    filled: NewDatabase = DEFAULTS.fill_in(cluster=cluster(), requested=requested, active_active=False)
+    filled: NewDatabase = DEFAULTS.fill_in(
+        cluster=cluster(), requested=requested, kind=DatabaseKind.SINGLE_SITE
+    )
 
     assert filled.snapshot_policy == [SnapshotRule(secs=60, writes=100)]
 
@@ -208,7 +221,7 @@ def test_a_cluster_may_set_the_policy_of_the_default_mode() -> None:
     configured: ConfiguredCluster = cluster(database={"aof_policy": "appendfsync-always"})
 
     filled: NewDatabase = defaults_checked_on(configured=configured).fill_in(
-        cluster=configured, requested=REQUESTED, active_active=False
+        cluster=configured, requested=REQUESTED, kind=DatabaseKind.SINGLE_SITE
     )
 
     assert filled.aof_policy == "appendfsync-always"
@@ -244,7 +257,9 @@ def test_a_cluster_that_turns_persistence_off_drops_the_default_policy() -> None
         configured=configured, database={"data_persistence": "aof", "aof_policy": "appendfsync-always"}
     )
 
-    filled: NewDatabase = defaults.fill_in(cluster=configured, requested=REQUESTED, active_active=False)
+    filled: NewDatabase = defaults.fill_in(
+        cluster=configured, requested=REQUESTED, kind=DatabaseKind.SINGLE_SITE
+    )
 
     assert (filled.data_persistence, filled.aof_policy) == ("disabled", None)
 
@@ -282,7 +297,7 @@ def filled(*, request: dict[str, JsonValue], database: dict[str, JsonValue] | No
     requested: NewDatabase = NewDatabase.model_validate(
         obj={"name": "orders", "memory_size": 104857600, **request}
     )
-    return defaults.fill_in(cluster=cluster(), requested=requested, active_active=False)
+    return defaults.fill_in(cluster=cluster(), requested=requested, kind=DatabaseKind.SINGLE_SITE)
 
 
 def sharding_of(database: NewDatabase) -> tuple[object, ...]:
@@ -329,7 +344,9 @@ def test_a_cluster_that_turns_sharding_off_starts_and_drops_the_sharded_defaults
     configured: ConfiguredCluster = cluster(database={"sharding": False})
     defaults: DatabaseDefaults = defaults_checked_on(configured=configured, database=SHARDED)
 
-    assert sharding_of(defaults.fill_in(cluster=configured, requested=REQUESTED, active_active=False)) == (
+    assert sharding_of(
+        defaults.fill_in(cluster=configured, requested=REQUESTED, kind=DatabaseKind.SINGLE_SITE)
+    ) == (
         False,
         1,
         None,
@@ -366,9 +383,9 @@ def test_a_cluster_level_with_several_shards_turns_sharding_on_over_defaults_tha
     configured: ConfiguredCluster = cluster(database={"shards_count": 3})
     defaults: DatabaseDefaults = defaults_checked_on(configured=configured, database=UNSHARDED)
 
-    assert sharding_of(defaults.fill_in(cluster=configured, requested=REQUESTED, active_active=False))[
-        :2
-    ] == (
+    assert sharding_of(
+        defaults.fill_in(cluster=configured, requested=REQUESTED, kind=DatabaseKind.SINGLE_SITE)
+    )[:2] == (
         True,
         3,
     )
@@ -380,7 +397,9 @@ def test_a_lower_tree_level_turns_sharding_off_under_a_higher_level_that_turns_i
     )
     defaults: DatabaseDefaults = defaults_checked_on(configured=configured, database=UNSHARDED)
 
-    assert sharding_of(defaults.fill_in(cluster=configured, requested=REQUESTED, active_active=False)) == (
+    assert sharding_of(
+        defaults.fill_in(cluster=configured, requested=REQUESTED, kind=DatabaseKind.SINGLE_SITE)
+    ) == (
         False,
         1,
         None,
@@ -396,7 +415,7 @@ def filled_on(*, configured: ConfiguredCluster, request: dict[str, JsonValue]) -
     requested: NewDatabase = NewDatabase.model_validate(
         obj={"name": "orders", "memory_size": 104857600, **request}
     )
-    return defaults.fill_in(cluster=configured, requested=requested, active_active=False)
+    return defaults.fill_in(cluster=configured, requested=requested, kind=DatabaseKind.SINGLE_SITE)
 
 
 @pytest.mark.parametrize(
@@ -478,8 +497,8 @@ def test_active_active_sites_resolve_their_sharding_alike_whatever_their_levels_
     requested: NewDatabase = NewDatabase(name="orders", memory_size=104857600, sharding=True)
 
     assert sharding_of(
-        defaults.fill_in(cluster=dropping, requested=requested, active_active=True)
-    ) == sharding_of(defaults.fill_in(cluster=plain, requested=requested, active_active=True))
+        defaults.fill_in(cluster=dropping, requested=requested, kind=DatabaseKind.ACTIVE_ACTIVE)
+    ) == sharding_of(defaults.fill_in(cluster=plain, requested=requested, kind=DatabaseKind.ACTIVE_ACTIVE))
 
 
 @pytest.mark.parametrize(

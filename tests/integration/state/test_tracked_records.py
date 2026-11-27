@@ -1,23 +1,22 @@
 import pytest
 from redis import Redis
 
-from redis_enterprise_services.config.settings import Settings
+from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
+from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.operations.operation_status import OperationStatus
 from redis_enterprise_services.state.redis_keys import RedisKeys
 from redis_enterprise_services.state.redis_operation_store import RedisOperationStore
-from redis_enterprise_services.state.tracked_record_writer import TrackedRecordWriter
 
 
 @pytest.fixture
-def store(client: Redis, keys: RedisKeys, settings: Settings) -> RedisOperationStore:
+def store(client: Redis, keys: RedisKeys, settings: ServiceConfig) -> RedisOperationStore:
     return RedisOperationStore(
         client=client,
         keys=keys,
-        record_writer=TrackedRecordWriter(client=client),
-        finished_ttl_seconds=settings.state.finished_ttl_seconds,
-        heartbeat_ttl_seconds=settings.liveness.heartbeat_ttl_seconds,
+        finished_ttl=settings.state.finished_ttl,
+        heartbeat_ttl=settings.liveness.heartbeat_ttl,
     )
 
 
@@ -85,7 +84,11 @@ def test_an_operation_that_needs_manual_intervention_leaves_the_open_set_and_sta
     store.save(
         operation=Operation.requires_manual_intervention(
             trace_id=trace_id,
-            error=PublicError(code="internal_error", kind="needs_investigation", message="internal error"),
+            error=PublicError(
+                code=PublicErrorCode.INTERNAL_ERROR,
+                kind=ErrorKind.NEEDS_INVESTIGATION,
+                message="internal error",
+            ),
         )
     )
 

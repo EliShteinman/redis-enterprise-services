@@ -1,37 +1,25 @@
 from pydantic import BaseModel, JsonValue, SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.clusters.cluster_credentials_settings import ClusterCredentialsSettings
-from redis_enterprise_services.config.clusters.cluster_inventory import ConfiguredCluster
-from redis_enterprise_services.config.defaults.database_defaults_settings import (
+from redis_enterprise_services.config.database_defaults_settings import (
     ActiveActiveDefaults,
+    CrdbCreationSettings,
     DatabaseDefaultsSettings,
     DatabaseKindDefaults,
 )
-from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.crdb_settings import CrdbCreationSettings
+from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
+from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
-from redis_enterprise_services.planning.planned.user_resource_naming import UserResourceNaming
-from redis_enterprise_services.planning.spec.active_active_spec import ActiveActiveSpec
-from redis_enterprise_services.planning.spec.crdb_spec import CrdbSpec
+from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
+from redis_enterprise_services.planning.creation_steps import CreationSteps
+from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
-from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
-from redis_enterprise_services.planning.step_factories.crdb_permission_step_factory import (
-    CrdbPermissionStepFactory,
-)
-from redis_enterprise_services.planning.step_factories.crdb_step_factory import CrdbStepFactory
-from redis_enterprise_services.planning.step_factories.read_crdb_step_factory import ReadCrdbStepFactory
-from redis_enterprise_services.planning.step_factories.read_database_step_factory import (
-    ReadDatabaseStepFactory,
-)
-from redis_enterprise_services.planning.step_factories.role_permission_values import RolePermissionValues
-from redis_enterprise_services.planning.step_factories.user_resource_step_factory import (
-    UserResourceStepFactory,
-)
+from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec, DatabaseUserSpec
 from redis_enterprise_services.resources.models import CreatedResource
-from redis_enterprise_services.saga.contract.keep_result import KeepResult
-from redis_enterprise_services.saga.contract.step_kind import StepKind
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
@@ -39,7 +27,7 @@ from redis_enterprise_services.steps.crdb.find_local_crdb_instance import LocalC
 
 NY: str = "redis.ny.example.com"
 TLV: str = "redis.tlv.example.com"
-ADMIN: ClusterCredentialsSettings = ClusterCredentialsSettings(username="admin", password=SecretStr("secret"))
+ADMIN: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
 DEFAULT_USER_PASSWORD: SecretStr = SecretStr("default-user-secret")
 
 
@@ -64,17 +52,15 @@ class IdleStep[TInput: BaseModel, TResult: BaseModel]:
         pass
 
 
-class BodyWithSecret:
-    def creation_body(self, *, spec: NewDatabase, cluster: ClusterAddress) -> dict[str, JsonValue]:
-        return {"name": spec.name, "memory_size": spec.memory_size, "authentication_redis_pass": "secret"}
+def body_with_secret(*, spec: NewDatabase, cluster: ClusterAddress) -> dict[str, JsonValue]:
+    return {"name": spec.name, "memory_size": spec.memory_size, "authentication_redis_pass": "secret"}
 
 
 USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
     acl_name_template="{database}-{user}-acl",
     role_name_template="{database}-{user}-role",
-    role_management="db_viewer",
+    role_management=RoleManagement.DB_VIEWER,
 )
-PERMISSION_VALUES: RolePermissionValues = RolePermissionValues(roles_permissions_field="roles_permissions")
 PLANNER: ActiveActiveCreationPlanner = ActiveActiveCreationPlanner(
     resource_naming=UserResourceNaming(settings=USER_RESOURCES),
     database_defaults=DatabaseDefaults(
@@ -88,46 +74,46 @@ PLANNER: ActiveActiveCreationPlanner = ActiveActiveCreationPlanner(
             ),
         )
     ),
-    crdb_steps=CrdbStepFactory(create_crdb_step=IdleStep(), find_local_instance_step=IdleStep()),
-    user_resource_steps=UserResourceStepFactory(
+    steps=CreationSteps(
+        create_database=IdleStep(),
+        create_acl=IdleStep(),
+        create_role=IdleStep(),
+        create_user=IdleStep(),
+        update_database=IdleStep(),
+        read_database=IdleStep(),
         role_management=USER_RESOURCES.role_management,
-        create_acl_step=IdleStep(),
-        create_role_step=IdleStep(),
-        create_user_step=IdleStep(),
     ),
-    permission_steps=CrdbPermissionStepFactory(
-        update_instances_step=IdleStep(), permission_values=PERMISSION_VALUES
-    ),
-    read_database_steps=ReadDatabaseStepFactory(
-        read_database_step=IdleStep(), permission_values=PERMISSION_VALUES
-    ),
-    read_crdb_steps=ReadCrdbStepFactory(
-        read_crdb_step=IdleStep(),
-        database_body_builder=BodyWithSecret(),
-        secret_fields=frozenset({"authentication_redis_pass"}),
+    active_active_steps=ActiveActiveSteps(
+        create_crdb=IdleStep(),
+        find_local_instance=IdleStep(),
+        update_instances=IdleStep(),
+        read_crdb=IdleStep(),
+        database_body_builder=body_with_secret,
     ),
 )
 CLUSTERS: list[ConfiguredCluster] = [
     ConfiguredCluster(
         fqdn=NY,
         network="net-a",
-        environment="DEV",
+        environment=Environment.DEV,
         site="ny",
-        type="generic",
+        type=ClusterType.GENERIC,
         api_url=f"https://{NY}:9443",
         credentials=ADMIN,
         default_user_password=DEFAULT_USER_PASSWORD,
+        database_override_levels=[],
         crdb_overrides={"compression": 6},
     ),
     ConfiguredCluster(
         fqdn=TLV,
         network="net-a",
-        environment="DEV",
+        environment=Environment.DEV,
         site="tlv",
-        type="generic",
+        type=ClusterType.GENERIC,
         api_url=f"https://{TLV}:9443",
         credentials=ADMIN,
         default_user_password=DEFAULT_USER_PASSWORD,
+        database_override_levels=[],
         crdb_overrides={"compression": 1},
     ),
 ]

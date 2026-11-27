@@ -10,14 +10,14 @@ from redis_enterprise_services.api.rejections.rejection_openapi_responses import
 from redis_enterprise_services.api.request_examples.create_database_request_examples import (
     CREATE_DATABASE_REQUEST_EXAMPLES,
 )
-from redis_enterprise_services.api.routes.accepted_operation import AcceptedOperation
-from redis_enterprise_services.api.routes.accepted_operation_openapi_response import (
+from redis_enterprise_services.api.routes.accepted_operation import (
     ACCEPTED_OPERATION_OPENAPI_RESPONSE,
+    AcceptedOperation,
 )
 from redis_enterprise_services.api.routes.command_route import COMMAND_ROUTE_TAG
-from redis_enterprise_services.api.tracing.traceparent_header import require_traceparent
-from redis_enterprise_services.creation.database_creation import DatabaseCreation
+from redis_enterprise_services.api.tracing import require_traceparent
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
+from redis_enterprise_services.creation.single_site_creation import SingleSiteDatabaseCreation
 from redis_enterprise_services.telemetry.trace_id import current_trace_id
 
 router: APIRouter = APIRouter(
@@ -37,7 +37,9 @@ def start_database_creation_once(
     creation_request: Annotated[
         CreateDatabaseRequest, Body(openapi_examples=CREATE_DATABASE_REQUEST_EXAMPLES)
     ],
-    database_creation: Annotated[DatabaseCreation, Depends(dependency=database_creation_from_app_state)],
+    database_creation: Annotated[
+        SingleSiteDatabaseCreation, Depends(dependency=database_creation_from_app_state)
+    ],
 ) -> AcceptedOperation:
     trace_id: str = current_trace_id()
     database_creation.start_once(trace_id=trace_id, creation_request=creation_request)
