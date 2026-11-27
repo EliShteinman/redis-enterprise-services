@@ -133,13 +133,3 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 |---|---|
 | `01-layers` | כל השכבות, מלמעלה למטה, והגורמים החיצוניים |
 | `02-context` | הארכיטקטורה ברמת השירותים, מלמעלה למטה: מי קורא למי, והטלמטריה. נקודת ההתחלה לכל סוכן חדש |
-| `03`–`09` `layer-*` | כל שכבה מבפנים: מי משתמש בה, מה יש בה, ובמה היא משתמשת |
-| `10-seq-create-single-site`, `11-seq-rollback-single-site` | יצירה מוצלחת, וביטול אחרי כישלון |
-| `12-flow-find-or-start` | קבלה, trace חוזר, נעילה ובדיקת שמות |
-| `13-flow-cluster-and-defaults` | מציאת הקלאסטר וברירות המחדל |
-| `14-flow-failure-classification` | מה המנוע עושה בכל סוג כישלון |
-| `15-state-step`, `16-state-operation` | הסטטוסים של צעד ושל פעולה |
-| `17-flow-heartbeat-and-abandoned-sweep` | heartbeat וזיהוי קריסה |
-| `18-redis-keys` | המפתחות ב-Redis |
-| `19-api-models-create` | מודלי הבקשה והתוצאה |
-| `planned/p1`–`p6` | העיצוב של מה שעוד לא בנוי: Active-Active, מחיקה, עריכה |
