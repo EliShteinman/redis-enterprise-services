@@ -29,32 +29,32 @@ telemetry:
   service_name: redis-enterprise-services
   export_enabled: false
   otlp_endpoint: https://fill-in-otlp-host:4318
-  metrics_export_interval_ms: 60000
+  metrics_export_interval: 60s
 
 edge:
   url: https://fill-in-proxy-host/
-  connect_timeout_seconds: 5
-  request_timeout_seconds: 35
+  connect_timeout: 5s
+  request_timeout: 35s
 
 state:
-  socket_timeout_seconds: 5
-  finished_ttl_seconds: 604800
+  socket_timeout: 5s
+  finished_ttl: 7d
   lock:
-    wait_timeout_seconds: 30
-    poll_interval_seconds: 1
+    wait_timeout: 30s
+    poll_interval: 1s
 
 saga:
   step_retry:
     attempts: 3
-    backoff_step_seconds: 2
+    backoff_step: 2s
   compensation_retry:
     attempts: 5
-    backoff_step_seconds: 2
+    backoff_step: 2s
 
 background:
   max_workers: 4
 
 liveness:
-  heartbeat_interval_seconds: 10
-  heartbeat_ttl_seconds: 60
-  abandoned_sweep_interval_seconds: 60
+  heartbeat_interval: 10s
+  heartbeat_ttl: 60s
+  abandoned_sweep_interval: 60s

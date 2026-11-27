@@ -12,3 +12,7 @@ class OperationNotFoundError(RedisEnterpriseServicesError):
 
 class UnreadableOperationRecordError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "unreadable_operation_record"
+
+
+class NoActiveTraceError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "no_active_trace"

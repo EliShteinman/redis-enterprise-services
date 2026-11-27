@@ -3,11 +3,11 @@ cluster_api:
 
 action:
   wait:
-    poll_interval_seconds: 0.5
-    timeout_seconds: 60
+    poll_interval: 500ms
+    timeout: 60s
 
 database:
   default_tags: []
   wait:
-    poll_interval_seconds: 1
-    timeout_seconds: 120
+    poll_interval: 1s
+    timeout: 120s

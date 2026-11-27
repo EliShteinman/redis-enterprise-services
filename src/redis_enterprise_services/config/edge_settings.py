@@ -1,7 +1,6 @@
 from typing import ClassVar
 
-from pydantic import PositiveFloat
-
+from redis_enterprise_services.config.field_types import PositiveDuration
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
 from redis_enterprise_services.urls import RelayUrl
 
@@ -11,5 +10,5 @@ class EdgeSettings(TopicSettings):
     model_config = topic_config(section=section)
 
     url: RelayUrl
-    connect_timeout_seconds: PositiveFloat
-    request_timeout_seconds: PositiveFloat
+    connect_timeout: PositiveDuration
+    request_timeout: PositiveDuration
