@@ -1,9 +1,9 @@
-from redis_enterprise_services.saga.contract.step_kind import StepKind
+from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.saga.engine.step_runner import StepOutcome
-from redis_enterprise_services.saga.plan.step_protocols import PreparableStep
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
 
 
-def has_passed_point_of_no_return(*, steps_before: list[PreparableStep]) -> bool:
+def has_passed_point_of_no_return(*, steps_before: list[AnyPlannedStep]) -> bool:
     return any(step.kind is not StepKind.COMPENSATABLE for step in steps_before)
 
 
