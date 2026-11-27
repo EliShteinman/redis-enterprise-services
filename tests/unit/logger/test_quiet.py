@@ -6,6 +6,7 @@ from contextvars import Token
 import pytest
 from starlette.types import Message, Receive, Scope, Send
 
+from redis_enterprise_services.enums.log import LogLevel
 from redis_enterprise_services.logger.quiet import QuietPathsMiddleware, QuietRequestFilter, quiet_request
 
 QUIET_PATHS: frozenset[str] = frozenset({"/health"})
@@ -13,7 +14,7 @@ INFO_RECORD: logging.LogRecord = logging.makeLogRecord(
     dict={"msg": "GET /health 200", "levelno": logging.INFO}
 )
 WARNING_RECORD: logging.LogRecord = logging.makeLogRecord(dict={"msg": "slow", "levelno": logging.WARNING})
-QUIET_FILTER: QuietRequestFilter = QuietRequestFilter(kept_level="WARNING")
+QUIET_FILTER: QuietRequestFilter = QuietRequestFilter(kept_level=LogLevel.WARNING)
 
 
 async def no_message() -> Message:

@@ -3,6 +3,7 @@ import logging
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.cluster.rejection_kind import is_not_found
+from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     IncompleteClusterObjectError,
@@ -12,14 +13,14 @@ from redis_enterprise_services.resources.models import (
     CreateResourceInput,
     DeletionStarted,
     NamedResource,
+    NamedSpec,
 )
-from redis_enterprise_services.resources.named_spec import NamedSpec
-from redis_enterprise_services.resources.only_one_named import only_one_named
-from redis_enterprise_services.resources.repository import ResourceRepository
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
-from redis_enterprise_services.saga.contract.keep_result import KeepResult
-from redis_enterprise_services.saga.contract.saga_step import SagaStep
-from redis_enterprise_services.saga.contract.step_kind import StepKind
+from redis_enterprise_services.resources.rest_resource_repository import (
+    RestResourceRepository,
+    only_one_named,
+)
+from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -28,11 +29,11 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
     def __init__(
         self,
         *,
-        repository: ResourceRepository[TSpec],
+        repository: RestResourceRepository[TSpec],
         completion_waiter: ResourceCompletionWaiter,
         target_resolver: ClusterTargetResolver,
     ) -> None:
-        self._repository: ResourceRepository[TSpec] = repository
+        self._repository: RestResourceRepository[TSpec] = repository
         self._completion_waiter: ResourceCompletionWaiter = completion_waiter
         self._target_resolver: ClusterTargetResolver = target_resolver
 

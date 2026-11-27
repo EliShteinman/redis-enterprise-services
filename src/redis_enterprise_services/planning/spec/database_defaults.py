@@ -2,13 +2,13 @@ import logging
 
 from pydantic import JsonValue, ValidationError
 
-from redis_enterprise_services.config.clusters.cluster_inventory import ConfiguredCluster
-from redis_enterprise_services.config.defaults.database_defaults_settings import (
+from redis_enterprise_services.config.database_defaults_settings import (
     DatabaseDefaultsSettings,
-    DatabaseKind,
     DatabaseKindDefaults,
 )
+from redis_enterprise_services.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.databases.new_database import PERSISTENCE_MODE_BY_FIELD, NewDatabase
+from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.planning.spec.database_level_values import typed_level_values
 from redis_enterprise_services.planning.spec.sharding_resolution import (
@@ -27,9 +27,8 @@ class DatabaseDefaults:
         self._settings: DatabaseDefaultsSettings = settings
 
     def fill_in(
-        self, *, cluster: ConfiguredCluster, requested: NewDatabase, active_active: bool
+        self, *, cluster: ConfiguredCluster, requested: NewDatabase, kind: DatabaseKind
     ) -> NewDatabase:
-        kind: DatabaseKind = DatabaseKind.of(active_active=active_active)
         defaults: DatabaseKindDefaults = self._settings.of_kind(kind=kind)
         values: dict[str, JsonValue] = merged_default_values(defaults=defaults, kind=kind, cluster=cluster)
         logger.debug(msg=f"database_defaults.{kind} on cluster {cluster.fqdn}: {values}")
@@ -64,7 +63,7 @@ def merged_default_values(
 def override_levels_on_cluster(
     *, cluster: ConfiguredCluster, kind: DatabaseKind
 ) -> list[dict[str, JsonValue]]:
-    if kind == DatabaseKind.ACTIVE_ACTIVE:
+    if kind is DatabaseKind.ACTIVE_ACTIVE:
         return cluster.active_active_database_override_levels
     return cluster.database_override_levels
 

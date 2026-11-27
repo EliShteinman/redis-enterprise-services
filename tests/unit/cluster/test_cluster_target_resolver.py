@@ -1,16 +1,16 @@
 import pytest
 from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ConfiguredCredentialsTargetResolver
+from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster_access.cluster_credentials import ClusterCredentials
+from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 
 C1_ADMIN: ClusterCredentials = ClusterCredentials(username="c1-admin", password=SecretStr("c1-secret"))
 C2_ADMIN: ClusterCredentials = ClusterCredentials(username="c2-admin", password=SecretStr("c2-secret"))
 CLUSTER_1: ClusterAddress = ClusterAddress(network="net-a", api_url="https://c1:9443")
 CLUSTER_2: ClusterAddress = ClusterAddress(network="net-a", api_url="https://c2:9443")
-RESOLVER: ConfiguredCredentialsTargetResolver = ConfiguredCredentialsTargetResolver(
+RESOLVER: ClusterTargetResolver = ClusterTargetResolver(
     credentials_by_api_url={CLUSTER_1.api_url: C1_ADMIN, CLUSTER_2.api_url: C2_ADMIN}
 )
 

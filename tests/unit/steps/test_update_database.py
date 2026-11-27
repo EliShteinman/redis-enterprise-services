@@ -3,12 +3,12 @@ from unittest.mock import MagicMock, call, create_autospec
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ConfiguredCredentialsTargetResolver
+from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.cluster_access.cluster_credentials import ClusterCredentials
-from redis_enterprise_services.databases.database_activation_waiter import DatabaseActivationWaiter
-from redis_enterprise_services.databases.database_fields_repository import DatabaseFieldsRepository
+from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
+from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
 from redis_enterprise_services.exceptions.cluster import UnrestorableFieldsError, UpdateOutcomeUnclearError
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput, UpdateDatabaseStep
 
@@ -31,14 +31,14 @@ def ignore_found(*, result: DatabaseFieldsSnapshot) -> None:
 
 @pytest.fixture
 def repository() -> MagicMock:
-    repository: MagicMock = create_autospec(spec=DatabaseFieldsRepository, instance=True)
+    repository: MagicMock = create_autospec(spec=RestDatabaseFieldsRepository, instance=True)
     repository.read.side_effect = [SNAPSHOT, UPDATED]
     return repository
 
 
 @pytest.fixture
 def activation_waiter() -> MagicMock:
-    return create_autospec(spec=DatabaseActivationWaiter, instance=True)
+    return create_autospec(spec=PollingDatabaseWaiter, instance=True)
 
 
 @pytest.fixture
@@ -46,10 +46,7 @@ def step(repository: MagicMock, activation_waiter: MagicMock) -> UpdateDatabaseS
     return UpdateDatabaseStep(
         repository=repository,
         activation_waiter=activation_waiter,
-        target_resolver=ConfiguredCredentialsTargetResolver(
-            credentials_by_api_url={ADDRESS.api_url: CREDENTIALS}
-        ),
-        order_insensitive_fields=frozenset(),
+        target_resolver=ClusterTargetResolver(credentials_by_api_url={ADDRESS.api_url: CREDENTIALS}),
     )
 
 
