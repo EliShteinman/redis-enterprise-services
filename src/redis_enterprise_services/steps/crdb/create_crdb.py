@@ -4,22 +4,22 @@ from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
-from redis_enterprise_services.cluster.bodies.json_body import required_string_field
+from redis_enterprise_services.cluster.bodies import required_string_field
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.cluster.rejection_kind import is_not_found
-from redis_enterprise_services.config.redis_api.crdb_settings import CrdbCreationSettings
-from redis_enterprise_services.crdbs.repository import CrdbRepository
+from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
+from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
-from redis_enterprise_services.saga.contract.keep_result import KeepResult
-from redis_enterprise_services.saga.contract.saga_step import SagaStep
-from redis_enterprise_services.saga.contract.step_kind import StepKind
-from redis_enterprise_services.steps.crdb.crdb_task_tracker import CrdbTaskTracker
-from redis_enterprise_services.steps.crdb.undo_task_id import undo_task_id
+from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
+
+CRDB_GUID_FIELD: str = "crdb_guid"
 
 
 class CreateCrdbInput(BaseModel):
@@ -46,15 +46,13 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
     def __init__(
         self,
         *,
-        repository: CrdbRepository,
-        task_tracker: CrdbTaskTracker,
+        repository: RestCrdbRepository,
+        crdb_tasks: CrdbTasks,
         target_resolver: ClusterTargetResolver,
-        guid_field: str,
     ) -> None:
-        self._repository: CrdbRepository = repository
-        self._task_tracker: CrdbTaskTracker = task_tracker
+        self._repository: RestCrdbRepository = repository
+        self._crdb_tasks: CrdbTasks = crdb_tasks
         self._target_resolver: ClusterTargetResolver = target_resolver
-        self._guid_field: str = guid_field
 
     @property
     def kind(self) -> StepKind:
@@ -63,7 +61,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
     def execute(self, *, step_input: CreateCrdbInput, keep_result: KeepResult[CreatedCrdb]) -> None:
         coordinator: ClusterTarget = self._target(address=step_input.coordinator)
         members: list[ClusterTarget] = [self._target(address=member) for member in step_input.members]
-        self._task_tracker.send_or_join(
+        self._crdb_tasks.send_or_join(
             send=lambda: self._repository.start_creation(
                 coordinator=coordinator,
                 members=members,
@@ -75,9 +73,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
         )
         task: JsonValue = self._finished_task(
             step_input=step_input,
-            wait=lambda: self._task_tracker.wait_until_finished(
-                target=coordinator, task_id=step_input.task_id
-            ),
+            wait=lambda: self._crdb_tasks.wait_until_finished(target=coordinator, task_id=step_input.task_id),
         )
         keep_result(result=CreatedCrdb(guid=self._guid_of(task=task, task_id=step_input.task_id)))
 
@@ -91,21 +87,18 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
         if kept_result is not None:
             return kept_result if self._exists(step_input=step_input, guid=kept_result.guid) else None
         coordinator: ClusterTarget = self._target(address=step_input.coordinator)
-        task: JsonValue | None = self._task_tracker.task_or_none(
-            target=coordinator, task_id=step_input.task_id
-        )
+        task: JsonValue | None = self._crdb_tasks.task_or_none(target=coordinator, task_id=step_input.task_id)
         if task is None:
             self._reject_a_crdb_left_behind(step_input=step_input, why="is unknown, perhaps expired")
             logger.info(msg=f"CRDB task {step_input.task_id} never ran, which leaves nothing behind")
             return None
         finished: JsonValue = self._finished_task(
             step_input=step_input,
-            wait=lambda: self._task_tracker.finished_task(
+            wait=lambda: self._crdb_tasks.finished_task(
                 target=coordinator, task=task, task_id=step_input.task_id
             ),
         )
         found: CreatedCrdb = CreatedCrdb(guid=self._guid_of(task=finished, task_id=step_input.task_id))
-        keep_result_if_none_kept(result=found)
         return found
 
     def compensate(self, *, step_input: CreateCrdbInput, result: CreatedCrdb) -> None:
@@ -113,7 +106,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
         coordinator: ClusterTarget = self._target(address=step_input.coordinator)
         task_id: str = undo_task_id(task_id=step_input.task_id)
         try:
-            self._task_tracker.send_or_join(
+            self._crdb_tasks.send_or_join(
                 send=lambda: self._repository.start_deletion(
                     target=coordinator, guid=result.guid, task_id=task_id
                 ),
@@ -124,7 +117,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
                 raise
             logger.info(msg=f"CRDB {result.guid} is already gone")
             return
-        self._task_tracker.wait_until_finished(target=coordinator, task_id=task_id)
+        self._crdb_tasks.wait_until_finished(target=coordinator, task_id=task_id)
 
     def _finished_task(self, *, step_input: CreateCrdbInput, wait: Callable[[], JsonValue]) -> JsonValue:
         try:
@@ -153,8 +146,8 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
     def _guid_of(self, *, task: JsonValue, task_id: str) -> str:
         return required_string_field(
             body=task,
-            name=self._guid_field,
-            missing_message=f"CRDB task {task_id} finished without {self._guid_field}",
+            name=CRDB_GUID_FIELD,
+            missing_message=f"CRDB task {task_id} finished without {CRDB_GUID_FIELD}",
         )
 
     def _target(self, *, address: ClusterAddress) -> ClusterTarget:

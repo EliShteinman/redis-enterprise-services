@@ -15,7 +15,7 @@ header של סיסמת ה-DataPower של אותה רשת, ו-header של Host ע
 
 | # | דרישה |
 |---|---|
-| C0a | כל בקשה נשלחת ל-`edge.url` (ה-NGINX), עם שם הרשת של הקלאסטר ב-header `edge.headers.network` (היום `x-network`). הרשתות הן הרמה השנייה בעץ של `helm/files/clusters.yaml`, והשם נשלח כמו שהוא |
+| C0a | כל בקשה נשלחת ל-`edge.url` (ה-NGINX), עם שם הרשת של הקלאסטר ב-header `x-network`. הרשתות הן הרמה השנייה בעץ של `helm/files/clusters.yaml`, והשם נשלח כמו שהוא |
 | C0b | את האימות מול ה-DataPower ואת ה-`authorization` של הגישה ל-cluster-relay מוסיף הפרוקסי (ה-NGINX). השירות לא שולח פרטי גישה לחומת האש או לריליי |
 | C0d | חומת האש לא מחזירה תשובה משלה כשהיא דוחה בקשה: הבקשה פשוט נכשלת. הסיבה בלוגים של חומת האש |
 | C0e | אם הכתובת ב-HTTPS, התעודה נבדקת בבדיקה הרגילה. שגיאת TLS יכולה לקרות גם אחרי שהבקשה נשלחה (חומת האש מפענחת ומצפינה מחדש) |
@@ -55,7 +55,7 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | C3 | `traceparent` ממשיך לקלאסטר | מעקב מקצה לקצה. ה-trace הוא של הבקשה שהגיעה אלינו |
 | C4 | `x-target-cluster-state-id` מועבר לקלאסטר כ-`cluster-state-id`, אם נשלח | עדכון מותנה של DB. היום: עדכון ההרשאות על ה-DB |
 | C5 | `x-target-x-task-id` ו-`x-target-x-result-ttl` מועברים לקלאסטר כ-`x-task-id` ו-`x-result-ttl`, אם נשלחו | ב-Active-Active: מזהה task של CRDB שאנחנו קובעים, וזמן שמירת התוצאה. השירות שולח אותם בכל שינוי של CRDB |
-| C15 | ה-timeout של cluster-relay מול הקלאסטר קצר מה-timeout של ה-NGINX וה-DataPower, וזה קצר מה-timeout שלנו מולם (שלנו: 35 שניות לקריאה, `edge.request_timeout_seconds`, ו-5 שניות להתחברות, `edge.connect_timeout_seconds`) | שירות הקצה עונה ראשון, עם קוד משלו. אחרת ה-`504` של ה-NGINX מסתיר את הקוד של ה-relay, וכל קריאה איטית הופכת לתוצאה לא ידועה. התחברות שלא מצליחה (חומת אש שזורקת בשקט) נכשלת מהר |
+| C15 | ה-timeout של cluster-relay מול הקלאסטר קצר מה-timeout של ה-NGINX וה-DataPower, וזה קצר מה-timeout שלנו מולם (שלנו: 35 שניות לקריאה, `edge.request_timeout`, ו-5 שניות להתחברות, `edge.connect_timeout`) | שירות הקצה עונה ראשון, עם קוד משלו. אחרת ה-`504` של ה-NGINX מסתיר את הקוד של ה-relay, וכל קריאה איטית הופכת לתוצאה לא ידועה. התחברות שלא מצליחה (חומת אש שזורקת בשקט) נכשלת מהר |
 | C16 | תשובה של הקלאסטר שאינה JSON מוחזרת כ-`response_rejected` | השירות שלנו מתייחס לגוף שאינו JSON בלי `x-edge-error` כתוצאה לא ידועה |
 
 ---
