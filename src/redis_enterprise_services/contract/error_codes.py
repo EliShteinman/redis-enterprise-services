@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from http import HTTPStatus
 
 from pydantic import BaseModel, ConfigDict
@@ -89,3 +90,21 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         meaning="another HTTP error, with its own status",
     ),
 }
+
+ERROR_KIND_MEANINGS: dict[ErrorKind, str] = {
+    ErrorKind.CUSTOMER_FIXABLE: "the customer can understand and fix it alone",
+    ErrorKind.KNOWN_FAILURE: "support knows the cause from the code",
+    ErrorKind.NEEDS_INVESTIGATION: "someone has to follow the trace through the chain",
+}
+
+
+def operation_error_code(code: ErrorCode) -> PublicErrorCode:
+    return code if isinstance(code, PublicErrorCode) else PublicErrorCode.INTERNAL_ERROR
+
+
+def meanings_description(codes: Iterable[ErrorCode]) -> str:
+    return ", ".join(f"{code} ({ERROR_CODE_RULES[code].meaning})" for code in codes)
+
+
+def kinds_description() -> str:
+    return ", ".join(f"{kind} ({meaning})" for kind, meaning in ERROR_KIND_MEANINGS.items())
