@@ -63,6 +63,25 @@ class ServiceConfig(BaseModel):
     clusters: list[ConfiguredCluster]
 
     @model_validator(mode="after")
+    def reject_a_shards_count_redis_does_not_allow(self) -> Self:
+        configured: list[JsonValue] = [
+            level.get("shards_count")
+            for level in [
+                self.database_defaults.database,
+                self.database_defaults.sharding_values,
+                *(level for cluster in self.clusters for level in cluster.database_override_levels),
+            ]
+        ]
+        refused: list[JsonValue] = [
+            value
+            for value in configured
+            if isinstance(value, int) and value > self.redis_rules.shards_count_max
+        ]
+        if refused:
+            raise ValueError(f"shards_count {refused} is above redis_rules.shards_count_max")
+        return self
+
+    @model_validator(mode="after")
     def reject_a_name_limit_redis_does_not_allow(self) -> Self:
         redis_limit: int = self.redis_names.database.max_length
         if self.naming.database.max_length > redis_limit:

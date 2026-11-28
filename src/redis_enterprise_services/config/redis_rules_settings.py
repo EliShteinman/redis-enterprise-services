@@ -25,6 +25,7 @@ class RedisRulesSettings(TopicSettings):
         "resetchannels",
     )
     acl_user_flags: tuple[str, ...] = ("on", "off")
+    shards_count_max: PositiveInt = 512
 
     def acl_rule_pattern(self) -> str:
         selector_word: str = "(?:" + "|".join(self.acl_selector_words) + ")"

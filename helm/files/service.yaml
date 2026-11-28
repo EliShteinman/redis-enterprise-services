@@ -33,13 +33,11 @@ log:
 telemetry:
   service_name: redis-enterprise-services
   export_enabled: false
-  otlp_endpoint: https://fill-in-otlp-host:4318
   traces_path: /v1/traces
   metrics_path: /v1/metrics
   metrics_export_interval: 60s
 
 edge:
-  url: https://fill-in-proxy-host/
   connect_timeout: 5s
   request_timeout: 35s
   request_content_type: application/json
