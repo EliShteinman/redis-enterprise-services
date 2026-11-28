@@ -5,7 +5,7 @@ from redis_enterprise_services.config.database_defaults_settings import (
     ActiveActiveDefaults,
     CrdbCreationSettings,
     DatabaseDefaultsSettings,
-    DatabaseKindDefaults,
+    SingleSiteDefaults,
 )
 from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.databases.new_database import NewDatabase, SnapshotRule
@@ -40,7 +40,7 @@ def defaults_settings(
     sharding_values: dict[str, JsonValue] | None = None,
 ) -> DatabaseDefaultsSettings:
     return DatabaseDefaultsSettings(
-        single_site=DatabaseKindDefaults(
+        single_site=SingleSiteDefaults(
             database=database,
             persistence_values=PERSISTENCE_VALUES if persistence_values is None else persistence_values,
             sharding_values=SHARDING_VALUES if sharding_values is None else sharding_values,
