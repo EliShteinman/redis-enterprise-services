@@ -1,9 +1,9 @@
 # יצירת DB: איך בקשה רצה
 
-מה קורה מרגע ש-`POST /v1/databases/create` (אתר אחד) או `POST /v1/crdbs/create` (Active-Active, סעיף 6) מגיע ועד שהתוצאה נשמרת. החוזה עצמו (שדות, קודים): `contracts/service-api.md`.
+מה קורה מרגע ש-`POST /v1/databases/create` (אתר אחד) או `POST /v1/crdbs/create` (Active-Active, סעיף 5) מגיע ועד שהתוצאה נשמרת. החוזה עצמו (שדות, קודים): `contracts/service-api.md`.
 המנוע, ה-Redis וההתאוששות: `saga-engine-and-state.md`.
 
-**בנוי:** יצירה באתר אחד ויצירת Active-Active (סעיף 6). **לא בנוי:** `planned.md`.
+**בנוי:** יצירה באתר אחד ויצירת Active-Active (סעיף 5). **לא בנוי:** `planned.md`.
 
 ---
 
@@ -23,30 +23,9 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
      └─ CreationOutcomeTranslator: התוצאה ⇐ OperationStore
 ```
 
-**סוג אחד לכל סוג DB.** המסלול משותף, ומה שתלוי בסוג נמצא במחלקה אחת שמממשת את `CreationKind`
-(`creation/creation_kind.py`): `prepare`, `task_name`, `plan`, `ensure_names_free`, `fallback_cluster_url`,
-`database_result`, `planned_resources` ו-`cluster_of_step`.
-
-| | אתר אחד | Active-Active | תיקייה |
-|---|---|---|---|
-| נתיב | `POST /v1/databases/create` | `POST /v1/crdbs/create` | |
-| route | `start_database_creation_once` (`creation_route.py`) | `start_crdb_creation_once` (`crdb_creation_route.py`) | `api/routes/` |
-| מודל הבקשה | `CreateDatabaseRequest`: `CreateDatabaseTarget` (`site`) ו-`DatabaseSpec` | `CreateCrdbRequest`: `CreateCrdbTarget` (`sites`) ו-`ActiveActiveSpec` (`DatabaseSpec` ועוד `crdb: CrdbSpec`) | `creation/requests/`, `planning/spec/` |
-| הסוג (`CreationKind`) | `SingleSiteCreation` (`single_site_creation.py`) | `ActiveActiveCreation` (`active_active_creation.py`) | `creation/` |
-| מה שההכנה מחזירה | `PreparedCreation` (`cluster`, `spec`) | `PreparedActiveActiveCreation` (`clusters`, `spec`) | `creation/` |
-| מפרק | `SingleSiteCreationPlanner` | `ActiveActiveCreationPlanner` | `planning/` |
-| עץ ה-DB | `created_database_result` | `created_active_active_result` | `creation/creation_result.py` |
-| מודל התוצאה | `DatabaseResult` | `ActiveActiveDatabaseResult`: `CrdbResult` ו-`ActiveActiveClusterResult` לכל קלאסטר | `operations/results/` |
-
-| רכיב | תיקייה | מה הוא עושה |
-|---|---|---|
-| `DatabaseCreation[TRequest, TPrepared]` | `creation/` | מה שה-route קורא לו, אחד לכל סוג: מעביר ל-`OperationStarter.start_once` את ההכנה, שרצה רק אחרי החיפוש לפי trace |
-| `OperationStarter` | `operations/` | הסדר המשותף לכל פקודה: חיפוש לפי trace, הכנה, התחלה אטומית, העברה לרקע (`saga-engine-and-state.md` סעיף 8) |
-| `CreationExecution[TPrepared]` | `creation/` | הריצה ברקע, עד רשומת הפעולה הסופית. מחלקה אחת לשני הסוגים |
-| `CreationOutcomeTranslator[TPrepared]` | `creation/` | ה-saga record ⇐ הפעולה: עץ ה-DB, או השגיאה ומה שלא בוטל. מחלקה אחת לשני הסוגים |
-
-**נקודת ההרכבה:** `composition/service_wiring.py` (`ServiceWiring`) בונה את כל המחלקות הקונקרטיות, ובהן שני
-`DatabaseCreation`, אחד לכל route. רק `app` ו-`server` מעליה.
+**סוג אחד לכל סוג DB.** המסלול משותף, ומה שתלוי בסוג (הכנה, תוכנית, בדיקת שמות, עץ התוצאה) במחלקה אחת לכל סוג
+שמממשת את `CreationKind`. `OperationStarter` (`operations/`) מחזיק את הסדר המשותף לכל פקודה (`saga-engine-and-state.md`
+סעיף 8), והמחלקות הקונקרטיות נבנות ב-`composition/service_wiring.py`.
 
 ---
 
@@ -54,67 +33,20 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 
 `SingleSiteCreation.prepare` באתר אחד, `ActiveActiveCreation.prepare` ב-Active-Active (שלב 4).
 
-1. **שם ה-DB** לפי `helm/files/defaults.yaml`. אחרת `invalid_name`.
-2. **הקלאסטר** (`resolve_cluster`) מתוך `helm/files/clusters.yaml`: עץ של סביבה, רשת, אתר וקלאסטר. הסביבה, הרשת
-   והאתר של קלאסטר הם המקום שלו בעץ. המפתח של קלאסטר הוא ה-FQDN שלו, ואין לו שם נפרד. כתובת ה-API נבנית ממנו:
-   `https://<FQDN>:<api_port>`, ופורט שכתוב במפתח עצמו (`cluster-a.net-a.example.com:9444`) קודם ל-`api_port`. לקלאסטר
-   יש `type`. הקונפיג נדחה בעלייה אם FQDN חוזר (בכל הקובץ), אם כתובת API חוזרת, או אם ה-FQDN של קלאסטר `dedicated` הוא
-   `generic`. הבקשה שולחת ב-`target.site` אובייקט אחד: `environment`, `network`, `site`, וב-`cluster` את `generic` או FQDN של קלאסטר `dedicated`:
+1. **שם ה-DB** לפי `helm/files/defaults.yaml` (אחרת `invalid_name`), ו-`redis_rules` של `redis_api.yaml` (אורך
+   הסיסמה, המילים של כלל ה-ACL, `shards_count_max`; אחרת `422 validation_error`).
+2. **הקלאסטר** (`resolve_cluster`) מתוך `helm/files/clusters.yaml`, שבו המפתח של קלאסטר הוא ה-FQDN שלו, וכתובת ה-API
+   נבנית ממנו. FQDN או כתובת API שחוזרים בקובץ עוצרים את השירות בעלייה. לפי `target.site`:
    - FQDN: הקלאסטר מסוג `dedicated` עם אותם סביבה, רשת, אתר ו-FQDN.
    - `generic`: כל הקלאסטרים ה-generic באותם סביבה, רשת ואתר הם מועמדים, ו-`resolve_cluster` בוחר. היום
      הפונקציה דורשת מועמד אחד בדיוק. כמה ⇐ `configuration_error`. בחירה בין כמה: `planned.md`.
    - אין קלאסטר מתאים ⇐ `no_matching_cluster`.
-3. **ברירות מחדל** (`DatabaseDefaults`): הבסיס ב-`helm/files/defaults.yaml`, והדריסות לפי מקום ב-`helm/files/clusters.yaml`:
-
-   ```yaml
-   database_defaults:
-     single_site:
-       database: {version: "8.4", replication: true, data_persistence: aof, ...}
-       persistence_values:
-         aof: {aof_policy: appendfsync-every-sec}
-         snapshot: {snapshot_policy: [{secs: 3600, writes: 1}]}
-       sharding_values: {shard_key_regex: [...], shards_count: 2}
-     active_active:
-       database: {version: "8.4", replication: true, eviction_policy: noeviction, ...}
-       persistence_values: {...}
-       sharding_values: {...}
-       crdb: {causal_consistency: false, encryption: false, compression: 3}
-
-   clusters:
-     prod:                                  # סביבה (dev, prod, test)
-       username: admin@example.com          # המשתמש המנהל של הקלאסטרים
-       api_port: 9443
-       default_user_password: <password>    # הסיסמה של default_user בכל DB חדש
-       database: {replication: true}
-       active_active: {database: {replication: true}}
-       networks:
-         net-a:                             # רשת
-           password: <password>             # סיסמת המנהל של הקלאסטרים ברשת הזו
-           active_active: {crdb: {compression: 6}}
-           sites:
-             NY:                            # אתר
-               database: {version: "8.2"}
-               clusters:
-                 cluster-a.net-a.example.com:   # קלאסטר: ה-FQDN שלו
-                   type: generic
-                 orders.net-a.example.com:
-                   type: dedicated
-                   password: <password>     # לקלאסטר הזה סיסמת מנהל משלו
-                   database: {replication: false}
-   ```
-
-   - בכל רמה (סביבה, רשת, אתר, קלאסטר) מותרים `username`, `password`, `default_user_password`, `api_port` ו-`database`.
-     `active_active` (גם `database` וגם `crdb` שלו) מותר רק ברמת סביבה ורשת, לא באתר ולא בקלאסטר בודד: הגדרות ה-DB
+3. **ברירות מחדל** (`DatabaseDefaults`): הבסיס ב-`helm/files/defaults.yaml`, והדריסות לפי מקום ב-`helm/files/clusters.yaml`
+   (המבנה, הרמות ופרטי הגישה: `README.md`, Configuration). הסיסמה של `default_user` היא `default_user_password` של
+   הקלאסטר שעליו ה-DB נוצר.
+   - `active_active` (גם `database` וגם `crdb` שלו) מותר רק ברמת סביבה ורשת, לא באתר ולא בקלאסטר בודד: הגדרות ה-DB
      של Active-Active הן הגדרות ה-CRDB, שפרוס על כמה אתרים באותה רשת, ולכן הן זהות בכל האתרים. `active_active` באתר
-     או בקלאסטר נדחה כבר בטעינת הקונפיג. בכל ערך, הרמה הנמוכה ביותר שכתבה אותו קובעת.
-   - **פרטי גישה לקלאסטר:** כל קלאסטר חייב לצאת עם `username` ו-`password` של המשתמש המנהל, מהרמה שלו או מרמה
-     מעליו (כל אחד מהם בנפרד). הם משמשים לכל קריאה אליו, וגם לפרטים שלו ב-CRDB. אין פרטי גישה כלליים מחוץ לעץ.
-     קלאסטר בלי אחד מהם, בלי `default_user_password` או בלי פורט עוצר את השירות בעלייה, עם שגיאה שנוקבת בקלאסטר
-     ובהגדרה החסרה.
-   - **הסיסמה של `default_user`:** `default_user_password` של הקלאסטר שעליו ה-DB נוצר. ב-Active-Active יש סיסמה אחת
-     לכל ה-CRDB, ולכן הקלאסטרים של אותו DB חייבים באותה סיסמה (אחרת `configuration_error`, בלי הערכים).
-   - **סודות:** הקובץ מחזיק סיסמאות. משתני הסביבה היחידים שהשירות צריך הם הגישה ל-Redis של מצב ה-saga:
-     `RES_STATE__URL` ו-`RES_STATE__KEY_PREFIX`.
+     או בקלאסטר נדחה כבר בטעינת הקונפיג.
    - **שני סוגים נפרדים, זה לצד זה:** בברירות המחדל DB באתר אחד לוקח רק את `single_site`, ו-DB ב-Active-Active רק את
      `active_active`. לכל אחד סט מלא משלו (`database`, `persistence_values`). אין ערך שעובר מסוג לסוג. ערך שצריך
      להשתנות בשני הסוגים משנים בשני הסטים: אין בדיקה שהם נשארים זהים.
@@ -144,8 +76,10 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 
 4. **ב-Active-Active** (`POST /v1/crdbs/create`, `target.sites`, `ActiveActiveCreation.prepare`): כל אתר עובר את שלב 2 לבד. אחר כך, לפני ברירות המחדל: כל האתרים באותה רשת (אחרת
    `mixed_networks`), כל אתר על קלאסטר אחר (אחרת `duplicate_sites`), וכל הקלאסטרים עם אותה
-   `default_user_password` (אחרת `configuration_error`: הקונפיג של הקלאסטרים, לא הבקשה). FQDN או host כפולים כבר נדחים בטעינת הקונפיג. הכללים האלה ב-`reject_clusters_that_cannot_share_a_crdb` (`creation/active_active_creation.py`). רק אז כל אתר עובר את שלב 3,
-   וכל האתרים חייבים לצאת עם אותן הגדרות, של ה-DB ושל ה-CRDB (אחרת `configuration_error`, עם שמות השדות השונים). סעיף 6.
+   `default_user_password` (אחרת `configuration_error`: הקונפיג של הקלאסטרים, לא הבקשה). FQDN או כתובת API כפולים
+   כבר עוצרים את השירות בעלייה. `spec.crdb.compression` נבדק מול `redis_rules.crdb_compression_min` ו-`crdb_compression_max`
+   (אחרת `422 validation_error`). רק אז כל אתר עובר את שלב 3,
+   וכל האתרים חייבים לצאת עם אותן הגדרות, של ה-DB ושל ה-CRDB (אחרת `configuration_error`, עם שמות השדות השונים). סעיף 5.
 
 כל מה שבשלב הזה לא נוגע בקלאסטר, ולכן כשל בו הוא תשובה מיידית, ושום דבר לא נשמר.
 
@@ -163,31 +97,21 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 | 6 | `read-database` | `ReadDatabaseStep` | `GET /v1/bdbs/{uid}`: ה-DB המלא | אין מה לבטל |
 
 - צעדים 2–4 חוזרים לכל יוזר, לפי הסדר בבקשה. צעד 5 אחד לכל היוזרים, ורק כשיש יוזרים. צעד 6 תמיד אחרון.
-- **אובייקט מלא:** כל צעד יצירה שומר את כל מה שהקלאסטר החזיר, חוץ מ-`secret_fields` של המשאב (בפרק שלו ב-`redis_api.yaml`) (ב-DB:
-  `authentication_redis_pass`, `authentication_admin_pass`, `authentication_sasl_pass`), ורק אז בודק שכל שדה שנשלח חזר עם ערך (חוץ מ-
-  `unreturned_fields` בקונפיג, היום סיסמת היוזר). חסר ערך ⇐ `incomplete_cluster_object`, כישלון ודאי: ה-uid כבר שמור,
-  ולכן הביטול מוחק גם את האובייקט הזה וגם כל מה שנוצר לפניו. אובייקט שנמצא לפי שם (תוצאה לא ידועה) נקרא מלא לפי ה-uid.
-- **צעד 6** קורא את ה-DB המלא אחרי שההרשאות עליו. כל שדה של מודל היצירה ו-`required_fields` (`uid`, `status`,
-  `endpoints`) חייב ערך, וכל endpoint חייב `endpoint_fields` (`dns_name`, `port`, `addr`; שניהם ב-`database` של `redis_api.yaml`). בנוסף, `roles_permissions`
-  חייב להכיל כל זוג `{role_uid, redis_acl_uid}` שצעד 5 קבע, בלי חשיבות לסדר. אחרת ⇐ אותו כישלון ודאי, והכל מתבטל.
-- **כל קריאה לקלאסטר מחזירה את האובייקט המלא:** יצירה, קריאה לפי uid, רשימה (בלי `fields`), מחיקה, עדכון DB, קריאת
-  DB, המתנה ל-action (ה-action האחרון) והמתנה ל-DB פעיל (ה-DB האחרון שנקרא). מי שקורא בוחר מה הוא צריך, כך שראוטים
-  אחרים משתמשים באותן קריאות בלי קריאה נוספת. צעד עדכון שומר לביטול רק את השדות שהוא משנה.
-- **התוצאה** (`service-api.md` סעיף 4) נבנית רק מהאובייקטים ששמורים ב-saga record: ה-DB מצעד 6, היוזר, ה-ACL וה-role
-  מתשובות היצירה שלהם. הסיסמה היא זו שהקלאסטר קיבל.
-- כל הצעדים הפיכים. אין pivot, ולכן כשל ודאי בכל שלב מחזיר את הקלאסטר למצב שלפני הבקשה.
-- ה-role נוצר אחרי ה-DB כי `resources` חייב uid של DB קיים, והיוזר אחרי ה-role כי הוא חייב role.
-- ה-uids עוברים בין צעדים דרך ה-`StepResults` (`saga-engine-and-state.md` סעיף 3).
-- שמות ה-ACL וה-role וה-`management` מ-`helm/files/defaults.yaml`.
-- ביצירת ACL, role ו-user, אם התשובה כוללת `action_uid`, הצעד מחכה ל-`/v1/actions/{uid}` עד `completed`.
-- **המתנה בקלאסטר:** כל המתנה קוראת את המצב כל `poll_interval` עד `timeout` (`database.wait`,
-  `action.wait`, `crdb.task.wait`), ובודקת פעם אחרונה בדיוק בסוף הזמן. קריאה שנכשלה בשגיאה שבטוח לקרוא אחריה שוב
-  (שירות קצה שלא התחבר או לא ענה, 5xx של הקלאסטר, או קוד שגיאה זמני של Redis: `busy`, `db_busy`, `wrong_cluster_state_id`) נרשמת כ-WARNING,
-  והקריאה חוזרת. כל שגיאה אחרת עוצרת את ההמתנה. אם הזמן נגמר ⇐ `cluster_action_timeout`,
-  `database_activation_timeout`, `database_deletion_timeout` או `crdb_task_timeout` (בחוזה: `cluster_timeout`). אם אף
-  קריאה לא הצליחה עד סוף הזמן, מדווחת שגיאת הקריאה האחרונה במקום ה-timeout, למשל `cluster_unavailable`.
-- גוף ה-DB כולל גם `default_user: true`, `authentication_redis_pass` (`default_user_password` של הקלאסטר, מ-`helm/files/clusters.yaml`) ו-`tags`
-  (`database.default_tags`). הסיסמה מתווספת רק ברגע השליחה, ולא נכנסת לקלט של הצעד או ל-record.
+- כל הצעדים הפיכים. אין pivot, ולכן כשל ודאי בכל שלב מחזיר את הקלאסטר למצב שלפני הבקשה. ה-role נוצר אחרי ה-DB כי
+  `resources` חייב uid של DB קיים, והיוזר אחרי ה-role כי הוא חייב role.
+- **אובייקט מלא:** כל צעד יצירה שומר את כל מה שהקלאסטר החזיר, חוץ מ-`secret_fields` של המשאב, ורק אז בודק שכל שדה
+  שנשלח חזר עם ערך (חוץ מ-`unreturned_fields`, היום סיסמת היוזר). חסר ערך ⇐ `incomplete_cluster_object`, כישלון
+  ודאי: ה-uid כבר שמור, ולכן הביטול מוחק גם את האובייקט הזה.
+- **צעד 6** קורא את ה-DB המלא: כל שדה של מודל היצירה ו-`required_fields` חייבים ערך, כל endpoint חייב
+  `endpoint_fields`, ו-`roles_permissions` חייב להכיל כל זוג שצעד 5 קבע, בלי חשיבות לסדר. אחרת ⇐ אותו כישלון ודאי.
+- **כל קריאה לקלאסטר מחזירה את האובייקט המלא,** ומי שקורא בוחר מה הוא צריך, כך שראוטים אחרים משתמשים באותן קריאות.
+- **התוצאה** (`service-api.md` סעיף 4) נבנית רק מהאובייקטים ששמורים ב-saga record. הסיסמה היא זו שהקלאסטר קיבל.
+- **המתנה בקלאסטר:** כל המתנה קוראת את המצב כל `poll_interval` עד `timeout` (`database.wait`, `action.wait`,
+  `crdb.task.wait`), ובודקת פעם אחרונה בדיוק בסוף הזמן. שגיאה שבטוח לקרוא אחריה שוב (שירות קצה שלא התחבר או לא ענה,
+  5xx, `busy`, `db_busy`, `wrong_cluster_state_id`) נרשמת כ-WARNING והקריאה חוזרת; כל שגיאה אחרת עוצרת. נגמר הזמן ⇐
+  `cluster_timeout`, או שגיאת הקריאה האחרונה אם אף קריאה לא הצליחה.
+- גוף ה-DB כולל גם `default_user: true`, `authentication_redis_pass` ו-`tags` (`database.default_tags`). הסיסמה
+  מתווספת רק ברגע השליחה, ולא נכנסת לקלט של הצעד או ל-record.
 
 **שמות.** כל ACL ו-role שייכים ליוזר אחד ב-DB אחד. שם יוזר עם `-` נדחה בולידציה, כי אחרת שתי בקשות שונות יכולות לקבל
 אותו שם נגזר (DB `orders` עם יוזר `app-x`, ו-DB `orders-app` עם יוזר `x`).
@@ -209,7 +133,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 
 | מה קרה | הפעולה |
 |---|---|
-| ה-Saga הצליח | `succeeded` עם עץ ה-DB, שה-`database_result` של הסוג בונה (`creation/creation_result.py`). באתר אחד (`created_database_result`): `DatabaseResult` עם `kind: "single_site"` ואובייקט `cluster` אחד: ה-DB מהקריאה האחרונה, היוזר, ה-ACL וה-role מתשובות היצירה שלהם. ב-Active-Active (`created_active_active_result`): `ActiveActiveDatabaseResult`, סעיף 6 |
+| ה-Saga הצליח | `succeeded` עם עץ ה-DB, שה-`database_result` של הסוג בונה (`creation/creation_result.py`). באתר אחד (`created_database_result`): `DatabaseResult` עם `kind: "single_site"` ואובייקט `cluster` אחד: ה-DB מהקריאה האחרונה, היוזר, ה-ACL וה-role מתשובות היצירה שלהם. ב-Active-Active (`created_active_active_result`): `ActiveActiveDatabaseResult`, סעיף 5 |
 | ה-Saga `rolled_back` או `requires_manual_intervention` | אותו סטטוס, עם `error` של הצעד שעצר (`stopped_at`), ו-`not_rolled_back` |
 | שגיאה של הפרויקט לפני שה-Saga התחיל (נעילה, שם תפוס, שגיאת קלאסטר בבדיקת השמות, שגיאה בבניית התוכנית) | `rejected` עם הקוד הציבורי שלה |
 | שגיאה (של הפרויקט או לא צפויה) אחרי שה-Saga התחיל | יש record ⇐ כמו בסוף רגיל, מתוך ה-record (record שנשמר כ-`running` ⇐ `requires_manual_intervention`). צעד שנעצר בלי שגיאה משלו מקבל את השגיאה שקטעה את הריצה: שגיאה של הפרויקט עם הקוד וההודעה שלה, או שגיאה לא צפויה כ-`internal_error` עם `internal error: unexpected <type>`. record שלא נקרא ⇐ `requires_manual_intervention` עם אותה שגיאה |
@@ -217,7 +141,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 | record שאי אפשר לבנות ממנו את התוצאה (למשל uid חסר) | `requires_manual_intervention` עם `internal_error`, וה-`message` הוא `internal error: unexpected <type>`. `not_rolled_back` מופיע כשאפשר לבנות אותו מה-record |
 
 - **`not_rolled_back`** (`CreationOutcomeTranslator`): כל צעד שנשאר `done`, `unresolved`, `compensating` או
-  `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית (`CreationRecordReader.planned_resources`), וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB (ב-Active-Active ה-uid הוא `null`, ו-`crdb_guid` מזהה את הפריט).
+  `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית (`CreationKind.planned_resources`), וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB (ב-Active-Active ה-uid הוא `null`, ו-`crdb_guid` מזהה את הפריט).
   `last_error` הוא `"<code>: <message>"` של השגיאה האחרונה: של הביטול אם נכשל, אחרת של הצעד, עם הקוד הציבורי.
 - **קודים ציבוריים** (`errors` ב-`service.yaml`): `public_code_by_internal_code` ממפה את הקוד הפנימי של כל חריגה לקוד
   ציבורי, וקוד שלא מופיע שם הוא `internal_error`. `codes` נותן לכל קוד ציבורי את ה-`kind`, את סטטוס ה-HTTP, את המשמעות ואת
@@ -227,39 +151,11 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 
 ---
 
-## 5. בדיקות מול קלאסטר אמיתי
+## 5. Active-Active
 
-הזרימה נבדקה מקצה לקצה מול השירות, cluster-relay וקלאסטר מקומי:
-- **הצלחה עם שני יוזרים:** חיבור בלי סיסמה ⇐ `NOAUTH`. `default` עם הסיסמה ⇐ `PONG`. יוזר כותב תחת ה-prefix של
-  ה-ACL שלו ומקבל `NOPERM` מחוץ לו. יוזר עם ACL קריאה בלבד מקבל `NOPERM` על כתיבה.
-- **כשל בכל אחד מחמשת הצעדים** (DB גדול מהקלאסטר, ACL לא חוקי, role ויוזר שנוצרו מבחוץ בזמן הריצה, אחרי בדיקת השמות, ACL שנמחק לפני צעד
-  ההרשאות): כל ריצה הסתיימה `rolled_back` עם קוד השגיאה של הקלאסטר, ושום דבר לא נשאר בקלאסטר.
-- **התוצאה:** עץ ה-DB חזר עם ה-endpoint, הפורט וה-addr, כל שדות מודל היצירה כפי שנשמרו, וההרשאה (uids, שם, סיסמה,
-  כלל ה-ACL, וה-uid והשם של ה-role). כל ערך הושווה למה שנקרא ישירות מהקלאסטר. כישלון של צעד הקריאה האחרון לא נבדק מול קלאסטר אמיתי: הוא
-  מכוסה בטסטים.
-- **מקביליות:** שתי בקשות עם אותו שם DB במקביל ⇐ אחת `succeeded`, השנייה `rejected` עם `name_taken`.
-- **אותו trace:** בזמן ריצה, אחרי סיום, עם גוף אחר, ושתיים במקביל: בכל המקרים רצה ריצה אחת.
-- **קריסה:** השירות נהרג ב-`kill -9` באמצע צעד ה-DB. pod אחר סימן את הפעולה ואת ה-Saga, והנעילה נשארה.
-
----
-
-## 6. Active-Active
-
-**חוזה** (`service-api.md` סעיף 3א): route נפרד, `POST /v1/crdbs/create`, בלי שדה שבוחר סוג. `target.sites` הוא רשימה של אתר אחד
-או יותר, מאותו אובייקט אתר כמו ביצירה באתר אחד, והראשון מתאם. `spec` הוא `{crdb, database, users}`: `spec.crdb` לא חובה,
-ומחזיק את `causal_consistency`, `encryption` ו-`compression` (ערך מהבקשה קודם לקונפיג, סעיף 2). בתוצאה `kind: "active_active"`,
-אובייקט `crdb` עם ה-`guid` וההגדרות של ה-CRDB, ו-`clusters[]` עם ענף לכל קלאסטר, שכולל גם `instance_id` ו-`compression`.
-`GET /v1/operations/{trace_id}` משותף לשני הסוגים: `Operation.database` הוא `DatabaseResult` או `ActiveActiveDatabaseResult`, וה-`kind` מבדיל ביניהם.
-
-**מחלקות:** ה-route `start_crdb_creation_once` (`api/routes/crdb_creation_route.py`) מקבל `CreateCrdbRequest` (`CreateCrdbTarget`, ו-`ActiveActiveSpec` עם `CrdbSpec`) וקורא ל-`DatabaseCreation` של הסוג `ActiveActiveCreation`.
-`ActiveActiveCreation.prepare` מחזירה `PreparedActiveActiveCreation`, ו-`CreationExecution` רץ עם אותו סוג. התוצאה היא
-`ActiveActiveDatabaseResult`, עם `CrdbResult` ו-`ActiveActiveClusterResult` לכל קלאסטר.
-המפרק הוא `ActiveActiveCreationPlanner`, והצעדים ב-`steps/`: `CreateCrdbStep`, `FindLocalCrdbInstanceStep`,
-`UpdateCrdbInstancesStep` ו-`ReadCrdbStep`, ועוד `CreateResourceStep` ו-`ReadDatabaseStep` לכל אתר.
+החוזה: `service-api.md` סעיף 3א. המפרק הוא `ActiveActiveCreationPlanner`, והצעדים ב-`steps/`.
 
 **יצירה:**
-
-![יצירת AA](../diagrams/20-seq-create-active-active.drawio.svg)
 
 | # | צעד | סוג |
 |---|---|---|
@@ -305,25 +201,13 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
   CRDB באותו שם ⇐ `requires_manual_intervention`, כי ייתכן שהוא של היצירה הזו. task שלא נמצא בלי CRDB באותו שם
   נחשב כזה שלא הגיע, ולכן לא השאיר כלום. זה לא מוכח: יצירה חלקית משאירה bdb מקומי בלי CRDB ברשימה, אבל אז ה-task
   קיים, וה-404 קורה רק אם הוא לא הגיע או שתוצאתו פגה (24 שעות).
-- **בדיקת שמות:** שם ה-DB, היוזרים, ה-ACLs וה-roles פנויים בכל אתר, ושם ה-DB פנוי גם בין ה-CRDBs.
-- **רשת:** כל האתרים באותה רשת. אחרת ⇐ `422 mixed_networks`.
-- **סביבה מעורבת** לא נבדקת (באחריות השירות שבונה את הבקשות). תוצאה של ההחלטה: אתר DEV ואתר PROD באותה רשת מקבלים
-  ברירות מחדל שונות (`replication`), והבקשה נגמרת ב-`500 configuration_error`, למרות שהטעות בבקשה.
-- **מספר האתרים** מוגבל רק בקלאסטר: `id` של instance מגיע עד 31. גם אתר אחד (CRDB עם instance אחד) מותר.
-- **אתרים כפולים:** שני אתרים על אותו קלאסטר ⇐ `422 duplicate_sites`. שני קלאסטרים שונים עם אותו FQDN או אותו host ⇐
-  `500 configuration_error`: מפתחות הצעדים בנויים מה-FQDN של הקלאסטר, וה-`name` של ה-instance מה-host.
-- **המתאם** הוא הקלאסטר הראשון ברשימה. ה-FQDN (`name` של instance) נלקח מה-URL של הקלאסטר.
+- **המתאם** הוא הקלאסטר הראשון ברשימה. ה-FQDN (`name` של instance) נלקח מה-URL של הקלאסטר, ולכן שני קלאסטרים
+  חייבים FQDN וכתובת API שונים: מפתחות הצעדים בנויים מה-FQDN, וכפילות כזו עוצרת את השירות בעלייה.
+- **סביבה מעורבת** לא נבדקת (באחריות השירות שבונה את הבקשות): אתר DEV ואתר PROD באותה רשת שמקבלים ברירות מחדל
+  שונות נגמרים ב-`500 configuration_error`, למרות שהטעות בבקשה.
 - **נעילה:** את ה-DB ואת היוזרים בכל קלאסטר משתתף. `PATCH /v1/crdbs` נשלח בלי `cluster-state-id`, כך שההרשאות
   ב-AA נשענות על הנעילה בלבד, והנעילה מגינה רק מפני הרצות של השירות הזה, לא מפני שינוי מה-UI או מכלי אחר.
   **פתוח:** האם `PATCH /v1/crdbs` מכבד `cluster-state-id` (לא נבדק).
-- **תוצאה** (`created_active_active_result` ב-`creation/creation_result.py`): `crdb` מקריאת ה-CRDB (צעד N+3), וענף לכל אתר, לפי סדר ה-`sites`, מה-DB המקומי שלו, עם היוזר, ה-ACL וה-role
-  שנוצרו בו. ה-instances של ה-CRDB לא חוזרים כרשימה נפרדת: השירות מתאים כל instance לענף שלו לפי `cluster_url` (בלי
-  רישיות, ועם הפורט ברירת המחדל של הסכמה), שם את `instance_id` ו-`compression` שלו בענף, ובודק שכל instance שייך
-  לאחד הענפים. `not_rolled_back` מראה כל משאב באתר שלו,
-  ו-CRDB שנשאר עם `crdb_guid`. מפתח של צעד באתר מתחיל ב-FQDN של הקלאסטר (`cluster-a.net-a.example.com/acl/app`).
-- **בדיקה מול המעבדה (2026-11-14):** יצירה דרך השירות על שני אתרים עם יוזר עברה תוך כ-21 שניות; ACL שנדחה ביטל הכל,
-  כולל ה-CRDB, בלי שאריות; שום בקשה או תשובה לא נחסמה בחומת האש. Active-Active על אתר אחד (2026-11-15) עבר תוך
-  כ-12 שניות, וכך גם Active-Active על שני אתרים בלי יוזרים (בלי `PATCH` של הרשאות).
 - **tags:** דרך ה-CRDB (`default_db_config.tags`), לא דרך ה-bdb המקומי.
 - **הסנכרון בין האתרים** רץ ישירות בין הקלאסטרים, לא דרך cluster-relay. רק הבקשות של השירות עוברות דרכו. גם
   כתובת ה-API שנבנית מה-FQDN בקונפיג נשלחת כ-URL של ה-instance, והקלאסטר המתאם קורא אליה ישירות, ולכן כל קלאסטר חייב

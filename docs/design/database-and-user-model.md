@@ -9,36 +9,13 @@
 
 ## 1. כללים
 
-- **כל שדה במודל** יכול לקבל ברירת מחדל מ-`helm/files/defaults.yaml`: ערכים כלליים, ודריסות לפי
-  סביבה, רשת, אתר או קלאסטר ב-`helm/files/clusters.yaml` (`creation.md` סעיף 2). ל-DB ב-Active-Active יש סט מלא משלו,
-  נפרד מזה של DB באתר אחד. ה-UI יכול לשלוח ערך לכל שדה, והערך שלו
-  דורס את ברירת המחדל. שדה שנשלח כ-`null` נחשב כאילו לא נשלח. אין שדה שנקבע רק מהקונפיג.
-- **שדות חובה** הם שדות בלי ברירת מחדל: `name` ו-`memory_size`.
-- **שדה שלא במודל** לא מגיע מה-UI, והקלאסטר קובע אותו לפי ברירת המחדל שלו. השירות מוסיף לגוף היצירה רק את
-  `default_user`, `authentication_redis_pass` ו-`tags` (סעיף 2).
-- **שם ה-DB:** תבנית ואורך מקסימלי מ-`helm/files/defaults.yaml`, נבדקים לפני הקבלה (`invalid_name`).
-- **ברירות המחדל עצמן** עוברות ולידציה מול מודל ה-DB בעליית השירות. ערך לא חוקי עוצר את השירות.
+- **כל שדה במודל** חוץ מ-`name` ו-`memory_size` מקבל ברירת מחדל מהקונפיג, וה-UI יכול לדרוס אותה (`creation.md` סעיף 2).
+  ל-DB ב-Active-Active יש סט מלא משלו. שדה שלא במודל לא מגיע מה-UI, והקלאסטר קובע אותו. הטיפוסים, ברירות המחדל
+  והכללים: `contracts/service-api.md` סעיף 3.
 
 ---
 
-## 2. השדות במודל
-
-| שדה | חובה | ברירת מחדל בקונפיג | הערה |
-|---|---|---|---|
-| `name` | ✅ | - | |
-| `memory_size` | ✅ | - | |
-| `version` | | `8.4` | |
-| `replication` | | `true`, וב-DEV `false` | |
-| `sharding` | | | |
-| `shards_count` | | | |
-| `shard_key_regex` | | | חובה כש-`sharding` הוא `true` (התיעוד של Redis: "When true, shard hashing rules must be provided by `shard_key_regex`"), ונשלח רק איתו. כללי ברירת המחדל של Redis הם `[{"regex": ".*\\{(?<tag>.*)\\}.*"}, {"regex": "(?<tag>.*)"}]`. השירות בודק את זה ודוחה מיד ב-422 |
-| `data_persistence` | | `aof` | |
-| `aof_policy` | | `appendfsync-every-sec` | רק עם `aof`. נשלח רק כש-`data_persistence` הוא `aof` |
-| `snapshot_policy` | | `[{secs: 3600, writes: 1}]` | רק עם `snapshot`. הקלאסטר דוחה `snapshot` בלי מדיניות, ולכן יש ברירת מחדל |
-| `eviction_policy` | | | ב-AA, eviction מתחיל ב-80% מהזיכרון (תיעוד) |
-| `shards_placement` | | `dense` | |
-| `proxy_policy` | | `all-master-shards` | |
-| `slave_ha` | | | |
+## 2. מה השירות מוסיף, ומה לא נשלח
 
 **מה השירות מוסיף לגוף היצירה:**
 - `default_user: true` ו-`authentication_redis_pass`, עם `default_user_password` של הקלאסטר (`helm/files/clusters.yaml`). אותה סיסמה בכל ה-DBs של הקלאסטר, בכוונה (החלטת
@@ -47,36 +24,15 @@
   מתשובת ה-bdb לפני שהיא נשמרת.
 - `tags` מ-`database.default_tags` (היום `[]`). כך השדה קיים תמיד, ועדכון שלו בהמשך יוכל לשמור snapshot.
 
-**מתוכנן (`planned.md`):**
-- **עריכה:** כל שדה במודל חוץ מ-`name`. שדות שאי אפשר להחזיר אחורה יהיו ברשימה בקונפיג, והם יקבעו אם צעד העריכה
-  הוא pivot. מגבלות של התשתית (הקטנת `shards_count`) נבדקות בקלאסטר, והשגיאה שלו חוזרת.
-- **החלפת הסיסמה של `default_user`:** `/v1/bdbs/{uid}/passwords` מוסיף, מחליף או מוחק סיסמה, ואפשר להחזיק שתיים
-  במקביל בזמן ההחלפה.
-- **AA:** הערכים נשלחים ב-`default_db_config`.
-
 **לא נשלחים, ולא במודל:**
 - **`port`:** הקלאסטר מקצה פורט אוטומטית, גם ב-AA.
 - **`tls_mode`:** אין TLS. החיבור הוא בשם משתמש וסיסמה בלבד.
 - **`roles_permissions`:** ה-Saga בונה אותו מהיוזרים.
+- **`email` ו-`auth_method` של יוזר:** אין מיילים ליוזרים, וברירת המחדל של הקלאסטר היא `regular`.
 
 ---
 
-## 3. AA (מתוכנן): שדות שחייבים להיות זהים בין האתרים
-
-לפי התיעוד של `crdb/database_config`:
-
-| רמה | שדות | מה המודל עושה |
-|---|---|---|
-| חייבים להיות זהים, אחרת הסנכרון נכשל | `version`, `sharding`, `shard_key_regex` | יחסום ערך שונה בין קלאסטרים בצירוף |
-| מומלץ שיהיו זהים | `memory_size`, `eviction_policy`, `shards_count`, `shards_placement`, `proxy_policy` | יזהיר |
-| מותר שיהיו שונים | `data_persistence`, `aof_policy`, `snapshot_policy`, `replication` | לא בשימוש. אצלנו הם זהים |
-
-**לא יהיה הבדל בין אתרים, חוץ מהיוזרים.** כל הערכים יישלחו ב-`default_db_config`, ו-`instances[].db_config` לא.
-Redis מאפשר הבדלים, אבל השירות לא ישתמש בזה.
-
----
-
-## 4. נשארו מחוץ למודל
+## 3. נשארו מחוץ למודל
 
 - **אבטחה:** TLS ותעודות לקוח, `data_internode_encryption`, mTLS, `disabled_commands`.
 - **פריסה:** OSS Cluster, `oss_sharding`, `rack_aware`, `hash_slots_policy`, `avoid_nodes` ו-`use_nodes`.
@@ -91,7 +47,7 @@ Redis מאפשר הבדלים, אבל השירות לא ישתמש בזה.
 
 ---
 
-## 5. יוזר, ACL ו-role
+## 4. יוזר, ACL ו-role
 
 | משאב | שדה | מקור | הערה |
 |---|---|---|---|
@@ -101,11 +57,7 @@ Redis מאפשר הבדלים, אבל השירות לא ישתמש בזה.
 | role | `management` | קונפיג, ברירת מחדל `db_viewer` | |
 | role | `resources` | נגזר: `[{type: db, uids: [ה-DB]}]` | מגביל את ה-role ל-DB של היוזר בלבד |
 | user | `name` | ה-UI, חובה | המפתח של היוזר. בלי `-`, וכל שם פעם אחת בבקשה. הקלאסטר אוכף ייחודיות, תלוית רישיות |
-| user | `email` | לא נשלח | אין מיילים ליוזרים |
 | user | `password` | ה-UI, חובה, לפחות `redis_rules.password_min_length` תווים (8 כברירת מחדל) | |
-| user | `auth_method` | לא נשלח. ברירת המחדל של הקלאסטר היא `regular` | |
 | user | `role_uids` | ה-Saga | |
 
-- **יוזר חייב role אחד לפחות.** בלי role הקלאסטר מחזיר `400`. לכן ה-role נוצר לפני היוזר.
 - **`email_alerts` של יוזר חדש דלוק כברירת מחדל**. מה לעשות איתו פתוח: `planned.md`.
-- **יוזר עם `management: none`** מקבל `403` מה-REST API.
