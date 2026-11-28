@@ -25,6 +25,12 @@ class ErrorResource(BaseModel):
         description="The object's name on the cluster, when it was read.",
         examples=["orders-app-role"],
     )
+    crdb_guid: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Only for a crdb: its guid, since a crdb has no uid.",
+        examples=["d71cefce-4e31-41fd-b654-37cbb2f39a01"],
+    )
 
 
 class RedisEnterpriseServicesError(Exception):
