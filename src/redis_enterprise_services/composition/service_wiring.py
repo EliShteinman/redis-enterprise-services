@@ -16,6 +16,7 @@ from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.config.redis_names_settings import NameLimit
 from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.creation.active_active_creation import (
     ActiveActiveCreation,
@@ -294,6 +295,7 @@ class ServiceWiring:
             create_crdb=CreateCrdbStep(
                 repository=crdbs,
                 crdb_tasks=self._crdb_tasks,
+                crdb_deletion=CrdbDeletion(repository=crdbs, crdb_tasks=self._crdb_tasks),
                 target_resolver=self._target_resolver,
                 settings=self.config.crdb.task,
             ),

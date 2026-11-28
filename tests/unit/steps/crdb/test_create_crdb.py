@@ -6,9 +6,11 @@ from tests.unit.steps.crdb.conftest import CrdbTasksOver
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.cluster import (
@@ -41,9 +43,11 @@ class StepHarness:
         self.repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
         self.task_waiter: MagicMock = MagicMock()
         self.kept: list[CreatedCrdb] = []
+        crdb_tasks: CrdbTasks = crdb_tasks_over(self.task_waiter)
         self.step: CreateCrdbStep = CreateCrdbStep(
             repository=self.repository,
-            crdb_tasks=crdb_tasks_over(self.task_waiter),
+            crdb_tasks=crdb_tasks,
+            crdb_deletion=CrdbDeletion(repository=self.repository, crdb_tasks=crdb_tasks),
             target_resolver=ClusterTargetResolver(
                 credentials_by_api_url={
                     member.api_url: ClusterCredentials(username="admin", password=SecretStr("secret"))
@@ -138,14 +142,6 @@ def test_a_creation_whose_task_outlives_the_wait_is_not_cancelled_but_left_unkno
 
     with pytest.raises(expected_exception=CrdbTaskTimeoutError):
         harness.find_outcome_with_task(task={"status": "started"})
-
-
-def test_deleting_a_crdb_that_is_already_gone_is_done(harness: StepHarness) -> None:
-    harness.repository.start_deletion.side_effect = NOT_FOUND
-
-    harness.step.compensate(step_input=STEP_INPUT, result=CreatedCrdb(guid=GUID))
-
-    harness.task_waiter.wait_until_finished.assert_not_called()
 
 
 def test_a_creation_sent_again_joins_the_task_that_already_reached_the_cluster(harness: StepHarness) -> None:

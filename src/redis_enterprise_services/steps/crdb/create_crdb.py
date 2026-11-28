@@ -11,6 +11,7 @@ from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.config.redis_api_settings import CrdbTaskSettings
+from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.saga import StepKind
@@ -47,11 +48,13 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
         *,
         repository: RestCrdbRepository,
         crdb_tasks: CrdbTasks,
+        crdb_deletion: CrdbDeletion,
         target_resolver: ClusterTargetResolver,
         settings: CrdbTaskSettings,
     ) -> None:
         self._repository: RestCrdbRepository = repository
         self._crdb_tasks: CrdbTasks = crdb_tasks
+        self._crdb_deletion: CrdbDeletion = crdb_deletion
         self._target_resolver: ClusterTargetResolver = target_resolver
         self._guid_field: str = settings.guid_field
 
@@ -104,19 +107,11 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
 
     def compensate(self, *, step_input: CreateCrdbInput, result: CreatedCrdb) -> None:
         logger.info(msg=f"deleting CRDB {result.guid}")
-        coordinator: ClusterTarget = self._target(address=step_input.coordinator)
-        task_id: str = undo_task_id(task_id=step_input.task_id)
-        if is_gone(
-            call=lambda: self._crdb_tasks.send_or_join(
-                send=lambda: self._repository.start_deletion(
-                    target=coordinator, guid=result.guid, task_id=task_id
-                ),
-                task_id=task_id,
-            )
-        ):
-            logger.info(msg=f"CRDB {result.guid} is already gone")
-            return
-        self._crdb_tasks.wait_until_finished(target=coordinator, task_id=task_id)
+        self._crdb_deletion.delete(
+            coordinator=self._target(address=step_input.coordinator),
+            guid=result.guid,
+            task_id=undo_task_id(task_id=step_input.task_id),
+        )
 
     def _finished_task(self, *, step_input: CreateCrdbInput, wait: Callable[[], JsonValue]) -> JsonValue:
         try:
