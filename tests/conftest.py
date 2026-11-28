@@ -6,6 +6,7 @@ import pytest
 from redis_enterprise_services.config.config_files import CONFIG_FILE_NAMES
 from redis_enterprise_services.config.error_settings import ErrorSettings
 from redis_enterprise_services.config.service_config import ServiceConfig, load_service_config
+from redis_enterprise_services.state.redis_keys import RedisKeys
 
 CONFIG_DIR: Path = Path(__file__).parent.parent / "helm" / "files"
 COMMITTED_SOURCE_BY_CONFIG_FILE: dict[str, str] = {"clusters.yaml": "clusters.example.yaml"}
@@ -27,3 +28,8 @@ def service_config(config_dir: Path) -> ServiceConfig:
 @pytest.fixture(scope="session")
 def error_settings(service_config: ServiceConfig) -> ErrorSettings:
     return service_config.errors
+
+
+@pytest.fixture(scope="session")
+def state_keys(service_config: ServiceConfig) -> RedisKeys:
+    return RedisKeys(key_prefix="res:", templates=service_config.state.keys)

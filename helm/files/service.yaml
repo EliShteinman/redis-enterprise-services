@@ -57,6 +57,13 @@ edge:
     response_rejected: response_rejected
 
 state:
+  keys:
+    saga_record: "saga:{saga_id}"
+    operation: "operation:{trace_id}"
+    heartbeat: "heartbeat:{trace_id}"
+    open_trace_ids: operations:open
+    lock: "lock:{lock_key}"
+    held_locks: "locks:{owner}"
   socket_timeout: 5s
   finished_ttl: 7d
   lock:
