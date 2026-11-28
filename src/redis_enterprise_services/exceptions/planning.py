@@ -21,3 +21,7 @@ class InvalidNameError(RedisEnterpriseServicesError):
 
 class NameTakenError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "name_taken"
+
+
+class InvalidRequestValueError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "invalid_request_value"
