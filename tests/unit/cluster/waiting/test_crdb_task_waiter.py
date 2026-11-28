@@ -69,6 +69,7 @@ def waiter_answering(*, task_body: JsonValue, settings: ServiceConfig) -> CrdbTa
         settings=settings.crdb.task.model_copy(
             update={"wait": WaitSettings(poll_interval=timedelta(seconds=1), timeout=timedelta(seconds=10))}
         ),
+        errors=settings.errors,
     )
 
 
