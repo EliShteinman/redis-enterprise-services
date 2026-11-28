@@ -4,7 +4,11 @@ from datetime import timedelta
 import pytest
 from pydantic import BaseModel
 
-from redis_enterprise_services.config.saga_settings import RetrySettings, SagaSettings
+from redis_enterprise_services.config.saga_settings import (
+    CompensationRetrySettings,
+    SagaSettings,
+    StepRetrySettings,
+)
 from redis_enterprise_services.enums.saga import FailureCategory, SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.saga import InvalidPlanError, ResourcesLockedError
@@ -24,8 +28,8 @@ from redis_enterprise_services.timing.sleep import Sleep
 SAGA_ID: str = "trace-1"
 LOCK_KEYS: list[str] = ["cluster1/db1"]
 SETTINGS: SagaSettings = SagaSettings(
-    step_retry=RetrySettings(attempts=3, backoff_step=timedelta(seconds=1)),
-    compensation_retry=RetrySettings(attempts=2, backoff_step=timedelta(seconds=1)),
+    step_retry=StepRetrySettings(attempts=3, backoff_step=timedelta(seconds=1)),
+    compensation_retry=CompensationRetrySettings(attempts=2, backoff_step=timedelta(seconds=1)),
 )
 
 
