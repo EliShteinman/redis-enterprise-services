@@ -37,6 +37,24 @@ edge:
   url: https://fill-in-proxy-host/
   connect_timeout: 5s
   request_timeout: 35s
+  request_content_type: application/json
+  headers:
+    network: x-network
+    cluster_method: x-edge-method
+    cluster_url: x-edge-url
+    cluster_authorization: x-target-authorization
+    content_type: x-target-content-type
+    cluster_state_id: x-target-cluster-state-id
+    crdb_task_id: x-target-x-task-id
+    result_ttl: x-target-x-result-ttl
+    edge_error_code: x-edge-error
+    cluster_status_code: x-edge-target-status
+    returned_cluster_state_id: cluster-state-id
+  error_codes:
+    invalid_request: invalid_request
+    unauthorized: unauthorized
+    connection_failed: connection_failed
+    response_rejected: response_rejected
 
 state:
   socket_timeout: 5s

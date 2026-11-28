@@ -27,16 +27,37 @@ def reject_repeated_tag_keys(tags: list[DatabaseTag]) -> list[DatabaseTag]:
     return tags
 
 
+class ClusterApiFields(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: str
+    error_code: str
+
+
+class FieldsQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str
+    separator: str
+
+
 class ClusterApiSettings(TopicSettings):
     section: ClassVar[str] = "cluster_api"
     model_config = topic_config(section=section)
 
     scheme: ClusterApiScheme
+    fields: ClusterApiFields
+    fields_query: FieldsQuery
+    transient_error_codes: frozenset[str]
 
 
 class ActionSettings(TopicSettings):
     section: ClassVar[str] = "action"
     model_config = topic_config(section=section)
+
+    item_path: str
+    completed_status: str
+    failed_statuses: frozenset[str]
 
     wait: WaitSettings
 

@@ -1,7 +1,23 @@
 cluster_api:
   scheme: https
+  fields:
+    status: status
+    error_code: error_code
+  fields_query:
+    name: fields
+    separator: ","
+  transient_error_codes:
+    - busy
+    - db_busy
+    - wrong_cluster_state_id
 
 action:
+  item_path: /v1/actions/{uid}
+  completed_status: completed
+  failed_statuses:
+    - failed
+    - cancelled
+    - aborted
   wait:
     poll_interval: 500ms
     timeout: 60s
