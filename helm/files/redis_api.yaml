@@ -44,6 +44,7 @@ database:
   active_status: active
   creation_failed_status: creation-failed
   deleting_status: delete-pending
+  busy_error_code: db_busy
   required_fields:
     - uid
     - status

@@ -1,5 +1,4 @@
 import logging
-from http import HTTPStatus
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterTarget
@@ -34,6 +33,7 @@ class DeleteDatabaseStep(SagaStep[DeleteResourceInput, DeletedResource]):
     ) -> None:
         self._repository: RestResourceRepository[NewDatabase] = repository
         self._deleting_status: str = settings.deleting_status
+        self._busy_error_code: str = settings.busy_error_code
         self._status_field: str = status_field
         self._deletion_waiter: PollingDatabaseWaiter = deletion_waiter
         self._target_resolver: ClusterTargetResolver = target_resolver
@@ -77,7 +77,7 @@ class DeleteDatabaseStep(SagaStep[DeleteResourceInput, DeletedResource]):
         try:
             return self._repository.start_deletion(target=target, uid=uid)
         except ClusterRejectedRequestError as error:
-            if error.cluster_status_code != HTTPStatus.CONFLICT or not self._is_deleting(
+            if error.cluster_error_code != self._busy_error_code or not self._is_deleting(
                 target=target, uid=uid
             ):
                 raise
