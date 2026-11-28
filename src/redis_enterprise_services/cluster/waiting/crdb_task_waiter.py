@@ -14,13 +14,6 @@ from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, Cr
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
-CRDB_TASK_PATH: str = "/v1/crdb_tasks/{uid}"
-CRDB_TASK_FINISHED: str = "finished"
-CRDB_TASK_FAILED_STATUSES: frozenset[str] = frozenset({"failed", "canceled"})
-CRDB_TASK_ERRORS_FIELD: str = "errors"
-CRDB_TASK_ERROR_CLUSTER_FIELD: str = "cluster_name"
-CRDB_TASK_ERROR_CODE_FIELD: str = "error_code"
-
 
 class CrdbTaskWaiter:
     def __init__(
@@ -39,10 +32,14 @@ class CrdbTaskWaiter:
             return self._status_polling.wait_for(
                 read=lambda: self.read_task(target=target, task_id=task_id),
                 fields_of=lambda task_body: task_body,
-                done_status=CRDB_TASK_FINISHED,
-                failed_statuses=CRDB_TASK_FAILED_STATUSES,
+                done_status=self._settings.completed_status,
+                failed_statuses=self._settings.failed_statuses,
                 failed=lambda status, task_body: task_failed(
-                    target=target, task_id=task_id, status=status, task_body=task_body
+                    settings=self._settings,
+                    target=target,
+                    task_id=task_id,
+                    status=status,
+                    task_body=task_body,
                 ),
                 timed_out=lambda: CrdbTaskTimeoutError(
                     message=f"CRDB task {task_id} did not finish in {self._settings.wait.timeout} "
@@ -57,34 +54,38 @@ class CrdbTaskWaiter:
 
     def read_task(self, *, target: ClusterTarget, task_id: str) -> JsonValue:
         return self._cluster_api_caller.send(
-            target=target, method=HttpMethod.GET, path=CRDB_TASK_PATH.format(uid=task_id)
+            target=target, method=HttpMethod.GET, path=self._settings.item_path.format(uid=task_id)
         ).body
 
 
 def task_failed(
-    *, target: ClusterTarget, task_id: str, status: str, task_body: JsonValue
+    *, settings: CrdbTaskSettings, target: ClusterTarget, task_id: str, status: str, task_body: JsonValue
 ) -> CrdbTaskFailedError:
     logger.warning(msg=f"the body of {status} CRDB task {task_id}: {task_body}")
-    errors: list[JsonValue] = list_field(body=task_body, name=CRDB_TASK_ERRORS_FIELD)
-    failing_sites: list[str] = list(dict.fromkeys(failing_site(error=error) for error in errors))
+    errors: list[JsonValue] = list_field(body=task_body, name=settings.errors_field)
+    failing_sites: list[str] = list(
+        dict.fromkeys(failing_site(settings=settings, error=error) for error in errors)
+    )
     return CrdbTaskFailedError(
         message=f"CRDB task {task_id} ended as {status}"
         + (f" on {', '.join(failing_sites)}" if failing_sites else ""),
-        cluster_error_code=error_code_of_the_polled_cluster(target=target, errors=errors),
+        cluster_error_code=error_code_of_the_polled_cluster(settings=settings, target=target, errors=errors),
     )
 
 
-def error_code_of_the_polled_cluster(*, target: ClusterTarget, errors: list[JsonValue]) -> str | None:
+def error_code_of_the_polled_cluster(
+    *, settings: CrdbTaskSettings, target: ClusterTarget, errors: list[JsonValue]
+) -> str | None:
     polled_host: str | None = urlsplit(target.api_url).hostname
     codes: set[str | None] = {
-        string_field(body=error, name=CRDB_TASK_ERROR_CODE_FIELD)
+        string_field(body=error, name=settings.error_code_field)
         for error in errors
-        if (string_field(body=error, name=CRDB_TASK_ERROR_CLUSTER_FIELD) or "").lower() == polled_host
+        if (string_field(body=error, name=settings.error_cluster_field) or "").lower() == polled_host
     }
     return codes.pop() if len(codes) == 1 else None
 
 
-def failing_site(*, error: JsonValue) -> str:
-    cluster_name: str | None = string_field(body=error, name=CRDB_TASK_ERROR_CLUSTER_FIELD)
-    error_code: str | None = string_field(body=error, name=CRDB_TASK_ERROR_CODE_FIELD)
+def failing_site(*, settings: CrdbTaskSettings, error: JsonValue) -> str:
+    cluster_name: str | None = string_field(body=error, name=settings.error_cluster_field)
+    error_code: str | None = string_field(body=error, name=settings.error_code_field)
     return f"{cluster_name or 'an unnamed cluster'}" + ("" if error_code is None else f" ({error_code})")

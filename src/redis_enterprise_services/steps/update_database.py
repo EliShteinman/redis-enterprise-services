@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.databases.database_api import ORDER_INSENSITIVE_FIELDS
+from redis_enterprise_services.config.redis_api_settings import DatabaseSettings
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
@@ -33,10 +33,12 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
         repository: RestDatabaseFieldsRepository,
         activation_waiter: PollingDatabaseWaiter,
         target_resolver: ClusterTargetResolver,
+        settings: DatabaseSettings,
     ) -> None:
         self._repository: RestDatabaseFieldsRepository = repository
         self._activation_waiter: PollingDatabaseWaiter = activation_waiter
         self._target_resolver: ClusterTargetResolver = target_resolver
+        self._order_insensitive_fields: frozenset[str] = settings.order_insensitive_fields
 
     @property
     def kind(self) -> StepKind:
@@ -109,7 +111,7 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
             current=current.values,
             new_values=step_input.values,
             old_values=old_values,
-            order_insensitive_fields=ORDER_INSENSITIVE_FIELDS,
+            order_insensitive_fields=self._order_insensitive_fields,
         )
 
     def _read_fields(

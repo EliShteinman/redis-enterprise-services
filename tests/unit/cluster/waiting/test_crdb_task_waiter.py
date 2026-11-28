@@ -61,8 +61,10 @@ def waiter_answering(*, task_body: JsonValue, settings: ServiceConfig) -> CrdbTa
             read_again_polling=ReadAgainPolling(
                 deadline_polling=DeadlinePolling(
                     monotonic=simulated_time.monotonic, sleep=simulated_time.sleep
-                )
-            )
+                ),
+                cluster_api=settings.cluster_api,
+            ),
+            cluster_api=settings.cluster_api,
         ),
         settings=settings.crdb.task.model_copy(
             update={"wait": WaitSettings(poll_interval=timedelta(seconds=1), timeout=timedelta(seconds=10))}

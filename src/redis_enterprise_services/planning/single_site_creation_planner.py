@@ -1,6 +1,7 @@
 import logging
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.config.state_settings import LockKeyTemplates
 from redis_enterprise_services.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation_steps import (
     AnyPlannedStep,
@@ -17,9 +18,16 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class SingleSiteCreationPlanner:
-    def __init__(self, *, resource_naming: UserResourceNaming, steps: CreationSteps) -> None:
+    def __init__(
+        self,
+        *,
+        resource_naming: UserResourceNaming,
+        steps: CreationSteps,
+        lock_key_templates: LockKeyTemplates,
+    ) -> None:
         self._resource_naming: UserResourceNaming = resource_naming
         self._steps: CreationSteps = steps
+        self._lock_key_templates: LockKeyTemplates = lock_key_templates
 
     def plan(self, *, cluster: ConfiguredCluster, spec: DatabaseSpec) -> SagaPlan:
         steps: list[AnyPlannedStep] = self._planned_steps(address=address_of(cluster=cluster), spec=spec)
@@ -27,6 +35,7 @@ class SingleSiteCreationPlanner:
         return SagaPlan(
             steps=steps,
             lock_keys=lock_keys(
+                templates=self._lock_key_templates,
                 clusters=[cluster],
                 database_name=spec.database.name,
                 user_names=[user.name for user in spec.users],

@@ -4,7 +4,6 @@ from typing import Any, ClassVar, Protocol
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.databases.database_api import ROLES_PERMISSIONS_FIELD
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import RoleManagement
@@ -49,6 +48,7 @@ class CreationSteps:
         update_database: SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot],
         read_database: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot],
         role_management: RoleManagement,
+        roles_permissions_field: str,
     ) -> None:
         self.create_database: SagaStep[CreateResourceInput[NewDatabase], CreatedResource] = create_database
         self.create_acl: SagaStep[CreateResourceInput[NewAcl], CreatedResource] = create_acl
@@ -57,6 +57,7 @@ class CreationSteps:
         self.update_database: SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot] = update_database
         self.read_database: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot] = read_database
         self.role_management: RoleManagement = role_management
+        self.roles_permissions_field: str = roles_permissions_field
 
     def database_step(self, *, address: ClusterAddress, database: NewDatabase) -> AnyPlannedStep:
         return PlannedStep(
@@ -117,6 +118,7 @@ class CreationSteps:
                 step=self.update_database,
                 build_input=partial(
                     permissions_input,
+                    roles_permissions_field=self.roles_permissions_field,
                     address=address,
                     database_uid=database_uid,
                     resources_of_users=resources_of_users,
@@ -137,6 +139,7 @@ class CreationSteps:
             step=self.read_database,
             build_input=partial(
                 read_database_input,
+                roles_permissions_field=self.roles_permissions_field,
                 address=address,
                 database_uid=database_uid,
                 resources_of_users=resources_of_users,
@@ -188,6 +191,7 @@ def user_input(
 def permissions_input(
     *,
     step_results: StepResults,
+    roles_permissions_field: str,
     address: ClusterAddress,
     database_uid: UidFromStepResults,
     resources_of_users: list[UserResources],
@@ -195,13 +199,16 @@ def permissions_input(
     return UpdateDatabaseInput(
         cluster=address,
         uid=database_uid(step_results=step_results),
-        values=roles_permissions_values(step_results=step_results, resources_of_users=resources_of_users),
+        values=roles_permissions_values(
+            field=roles_permissions_field, step_results=step_results, resources_of_users=resources_of_users
+        ),
     )
 
 
 def read_database_input(
     *,
     step_results: StepResults,
+    roles_permissions_field: str,
     address: ClusterAddress,
     database_uid: UidFromStepResults,
     resources_of_users: list[UserResources],
@@ -210,7 +217,7 @@ def read_database_input(
         cluster=address,
         uid=database_uid(step_results=step_results),
         expected_values=roles_permissions_values(
-            step_results=step_results, resources_of_users=resources_of_users
+            field=roles_permissions_field, step_results=step_results, resources_of_users=resources_of_users
         )
         if resources_of_users
         else {},
@@ -218,10 +225,10 @@ def read_database_input(
 
 
 def roles_permissions_values(
-    *, step_results: StepResults, resources_of_users: list[UserResources]
+    *, field: str, step_results: StepResults, resources_of_users: list[UserResources]
 ) -> dict[str, JsonValue]:
     return {
-        ROLES_PERMISSIONS_FIELD: [
+        field: [
             RolePermission(
                 role_uid=uid_created_by_step(step_results=step_results, step_key=resources.role.step_key),
                 redis_acl_uid=uid_created_by_step(step_results=step_results, step_key=resources.acl.step_key),
