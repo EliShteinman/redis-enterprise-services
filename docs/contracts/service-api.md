@@ -65,15 +65,10 @@
 }
 ```
 
-### `target`
+שדות הבקשה והתשובה, עם הטיפוסים, החובה והתיאורים: ב-`/docs` וב-`/openapi.json`, שהם מקור האמת של החוזה. כאן רק מה
+שהסכמה לא אומרת.
 
-| שדה | סוג | חובה | הערה |
-|---|---|---|---|
-| `site` | object | ✅ | אובייקט אחד: האתר שבו ה-DB נוצר |
-| `site.environment` | `DEV` / `PROD` / `TEST` | ✅ | |
-| `site.network` | str | ✅ | שם הרשת, כמו בקונפיג של השירות |
-| `site.site` | str | ✅ | שם האתר, כמו בקונפיג של השירות |
-| `site.cluster` | str | ✅ | `generic`, או ה-FQDN של קלאסטר ייעודי, כפי שהוא כתוב בקונפיג של השירות |
+### `target`
 
 **איך נמצא הקלאסטר:** הבקשה מתארת את הקלאסטר ולא יודעת את הכתובת שלו. השירות מתרגם אותו לכתובת לפי
 `helm/files/clusters.yaml`, באותם `environment`, `network` ו-`site`: ב-`generic` קלאסטר מסוג `generic`, וב-FQDN
@@ -85,23 +80,6 @@
   מתוכננת (`design/planned.md`).
 
 ### `spec.database`
-
-| שדה | סוג | חובה |
-|---|---|---|
-| `name` | str | ✅ |
-| `memory_size` | int חיובי (bytes) | ✅ |
-| `version` | str | |
-| `replication` | bool | |
-| `data_persistence` | `disabled` / `aof` / `snapshot` | |
-| `aof_policy` | `appendfsync-every-sec` / `appendfsync-always` | רק יחד עם `data_persistence: aof` |
-| `snapshot_policy` | list של `{secs, writes}`, שניהם int חיובי | רק יחד עם `data_persistence: snapshot` |
-| `sharding` | bool | בלי ערך: `shards_count` מעל 1 או `shard_key_regex` מפעילים אותו. `false` לא יחד עם אף אחד מהם |
-| `shards_count` | int, 1 עד `redis_rules.shards_count_max` (512, התיעוד של Redis) | מעל 1 מפעיל Sharding. `1` לא מדליק ולא מכבה Sharding. בלי ערך: עם Sharding נשלח המספר של השירות, בלי Sharding נשלח `1` |
-| `shard_key_regex` | list של `{regex}`, לפחות אחד | מפעיל Sharding. DB עם Sharding בלי השדה מקבל את הכללים של השירות |
-| `eviction_policy` | אחד מעשרת הערכים של Redis (`noeviction`, `allkeys-lru`, …) | |
-| `shards_placement` | `dense` / `sparse` | |
-| `proxy_policy` | `single` / `all-master-shards` / `all-nodes` | |
-| `slave_ha` | bool | |
 
 **כללים:** כל שדה עומד קודם בכללים של Redis עצמו (מהסכמה של הקלאסטר, `/v1/jsonschema`, ומבדיקה מול קלאסטר אמיתי), ועליהם
 הכללים של Redis ב-`redis_api.yaml`: `redis_names` לשמות, ו-`redis_rules` לאורך הסיסמה, למילים של כלל ה-ACL
@@ -124,12 +102,8 @@
 
 ### `spec.users[]`
 
-| שדה | סוג | חובה | הערה |
-|---|---|---|---|
-| `users` | list | | ברירת מחדל `[]`. כל שם פעם אחת |
-| `users[].name` | str | ✅ | בלי `-` (המפריד בשמות ה-ACL וה-role). הכלל של Redis: ASCII בלי `" & < >`, עד 255 תווים. ושמות ה-ACL וה-role שנגזרים ממנו (`{db}-{user}-acl`, `{db}-{user}-role`) חייבים את הכלל של Redis לשמות אלה: אותיות, ספרות, רווח ו-`_ . @ # ; , ( ) [ ] -`, עד 255 תווים. אחרת ⇐ `422 invalid_name` |
-| `users[].password` | str | ✅ | לפחות `redis_rules.password_min_length` תווים (8 כברירת מחדל: ה-`password_min_length` הנמוך ביותר של Redis), אחרת `422 validation_error`. קלאסטר שמוגדר עם מינימום גבוה יותר דוחה סיסמה קצרה ממנו |
-| `users[].acl_rule` | str | ✅ | כלל ACL של Redis, למשל `+@all ~orders:*`. התחביר נבדק בהכנה (אחרת `422 validation_error`), לפי `redis_rules.acl_selector_words` ו-`acl_user_flags` בקונפיג: מילים מופרדות ברווח, `+@category`, `-@category`, `+command`, `-command\|sub`, `~keys`, `%R~keys`, `%W~keys`, `%RW~keys` (כל סדר וכל רישיות, עם תבנית אחרי `~`), `&channels`, `allkeys`, `allcommands`, `nocommands`, `resetkeys`, `allchannels`, `resetchannels`, `on`, `off`, ו-selectors בסוגריים, בלי `on` ו-`off` בתוכם (נבדק מול קלאסטר אמיתי). הגדרות סיסמה (`>`, `<`, `#`, `nopass`, `resetpass`, `reset`) נדחות: הסיסמה מגיעה מ-`password`. שהפקודות והקטגוריות קיימות בודק הקלאסטר |
+`password` ו-`acl_rule` נבדקים בהכנה מול `redis_rules` (אורך הסיסמה, המילים של כלל ה-ACL), ואחרת ⇐ `422 validation_error`.
+בתוך selector בסוגריים אין `on` ו-`off` (נבדק מול קלאסטר אמיתי). שהפקודות והקטגוריות קיימות בודק הקלאסטר.
 
 ### מה נוצר בקלאסטר
 
@@ -171,10 +145,7 @@ route נפרד ליצירת DB אחד על כמה אתרים (CRDB). אין שד
 
 ### `target`
 
-| שדה | סוג | חובה | הערה |
-|---|---|---|---|
-| `sites` | list | ✅ | אחד או יותר, כולם באותה `network` ועל קלאסטרים שונים. השירות לא מגביל את המספר; הקלאסטר מגביל את `id` של instance ל-31, ויותר מזה לא נבדק. האתר הראשון מתאם את היצירה |
-| `sites[]` | object | ✅ | אותו אובייקט כמו `target.site` בסעיף 3: `environment`, `network`, `site`, `cluster` |
+השירות לא מגביל את מספר האתרים. הקלאסטר מגביל את `id` של instance ל-31, ויותר מזה לא נבדק.
 
 כל אתר מתורגם לקלאסטר כמו בסעיף 3, עם אותן שגיאות (`no_matching_cluster`, `configuration_error`). בנוסף:
 - אתרים ביותר מ-`network` אחת ⇐ `422 mixed_networks`. סביבה מעורבת לא נבדקת.
@@ -191,11 +162,7 @@ route נפרד ליצירת DB אחד על כמה אתרים (CRDB). אין שד
 
 ההגדרות של ה-CRDB עצמו. האובייקט לא חובה, וכל שדה בו לא חובה.
 
-| שדה | סוג | חובה | הערה |
-|---|---|---|---|
-| `causal_consistency` | bool | | |
-| `encryption` | bool | | |
-| `compression` | int, `redis_rules.crdb_compression_min`–`crdb_compression_max` (0–6 כברירת מחדל) | | ערך אחד לכל ה-instances. מחוץ לטווח ⇐ `422 validation_error` בהכנה |
+`compression` מחוץ לטווח של `redis_rules` ⇐ `422 validation_error` בהכנה.
 
 שדה שלא נשלח, או נשלח כ-`null`, מקבל את ברירת המחדל של השירות: `database_defaults.active_active.crdb`
 ב-`helm/files/defaults.yaml`, ורק סביבה או רשת ב-`helm/files/clusters.yaml` יכולות לדרוס אותה (לא אתר ולא קלאסטר, כי CRDB
@@ -257,17 +224,6 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 ולכן חוזרת הסיסמה שהקלאסטר קיבל כשיצר את היוזר. `cluster` (ה-FQDN של הקלאסטר), `cluster_url`, `environment`, `network` ו-`site` מגיעים
 מהקונפיג. ביצירה באתר אחד `kind` הוא תמיד `single_site`.
 
-| שדה | הערה |
-|---|---|
-| `database.kind` | סוג ה-DB. ב-route הזה תמיד `single_site` |
-| `database.name`, `database.memory_size` | כפי שה-DB שמר אותם |
-| `database.cluster` | אובייקט אחד: הקלאסטר שעליו ה-DB נוצר |
-| `cluster.cluster` | ה-FQDN של הקלאסטר, כפי שהוא כתוב בקונפיג |
-| `cluster.access.endpoints[]` | איך מתחברים: `dns_name`, `port`, `addr`. לפחות אחד, וכל אחד מלא |
-| `cluster.db.db_uid` | ה-uid של ה-DB בקלאסטר |
-| `cluster.db.settings` | כל שדות מודל היצירה (`spec.database`), כפי שה-DB שמר אותם אחרי שהפך ל-active |
-| `cluster.db.permissions[]` | לכל יוזר: היוזר, ה-ACL וה-role שלו, שנוצרים ונמחקים יחד, כל אחד עם ה-uid שלו. הקישור role ↔ ACL שלהם נבדק ב-DB שנקרא בסוף |
-
 ### הצלחה ב-Active-Active
 
 אותה מעטפת, ו-`database` עם `kind: "active_active"` (מקוצר: השדות של כל ענף כמו למעלה):
@@ -302,19 +258,8 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 
 כל ענף מגיע מה-DB המקומי באותו אתר, עם היוזר, ה-ACL וה-role שנוצרו בו. `kind` הוא תמיד `active_active`.
 
-| שדה | הערה |
-|---|---|
-| `database.kind` | סוג ה-DB. ב-route הזה תמיד `active_active` |
-| `database.name`, `database.memory_size` | כפי שה-DB שמר אותם |
-| `database.crdb` | ההגדרות של ה-CRDB עצמו, כפי שהוא שמר אותן |
-| `crdb.guid` | ה-guid של ה-CRDB |
-| `crdb.causal_consistency`, `crdb.encryption` | כמו שנשלחו: הם נבדקים, וערך אחר מבטל את היצירה |
-| `crdb.featureset_version`, `crdb.protocol_version` | נקבעים ב-Redis. `null` כשהקלאסטר לא החזיר אותם |
-| `crdb.default_db_config` | כל מה שהשירות שלח, בלי סיסמאות, ועוד השדות שהקלאסטר ממלא בעצמו (`port`, `module_list`, `tls_mode`, ו-`isSystem` בכל tag) |
-| `database.clusters[]` | ענף לכל קלאסטר, לפי סדר ה-`sites` בבקשה |
-| `clusters[].instance_id` | ה-`id` של ה-instance של ה-CRDB בקלאסטר הזה. השירות מתאים instance לענף לפי `cluster_url`, כשהוא משווה בלי רישיות ועם הפורט ברירת המחדל של הסכמה, ובודק שכל instance שייך לאחד הענפים |
-| `clusters[].compression` | של ה-instance, כמו שנשלח: נבדק, וערך אחר מבטל את היצירה |
-| שאר השדות של `clusters[]` | אותו ענף כמו `database.cluster` באתר אחד: `cluster`, `cluster_url`, `environment`, `network`, `site`, `access`, `db` |
+השירות מתאים instance לענף לפי `cluster_url`, כשהוא משווה בלי רישיות ועם הפורט ברירת המחדל של הסכמה, ובודק שכל
+instance שייך לאחד הענפים.
 
 **איזה סוג חזר:** `GET /v1/operations/{trace_id}` מחזיר פעולה משני ה-routes. בהצלחה, `database.kind` אומר איזה מבנה
 חזר: `single_site` עם `cluster`, או `active_active` עם `crdb` ו-`clusters[]`. כל עוד אין הצלחה `database` הוא `null`,
@@ -381,15 +326,6 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
   אפשר לבנות ממנו את התוצאה, השדה מופיע עם כל מה שה-record מראה שנוצר (גם אחרי ריצה שהצליחה). הקוד הוא `internal_error`, חוץ ממקרה
   שבו ה-record לא נקרא: אז הקוד הוא של השגיאה שקטעה את הריצה.
 - ב-`rejected`: לא מופיע.
-
-| שדה | הערה |
-|---|---|
-| `cluster_url` | כתובת ה-API של הקלאסטר |
-| `resource_type` | `crdb` (ה-Active-Active עצמו, עם ה-DBs המקומיים; רק אחרי `POST /v1/crdbs/create`), `database`, `acl`, `role`, `user` או `permissions` (הקישור של roles ל-ACLs על ה-DB) |
-| `crdb_guid` | חסר כשהוא ריק. רק אחרי `POST /v1/crdbs/create`, ב-`crdb` וב-`permissions` של Active-Active: ה-guid של ה-CRDB. ב-`crdb` חסר כשלא ידוע אם ה-CRDB נוצר. פריט `crdb`, ופריט `permissions` של Active-Active (שמכסה את כל האתרים), מדווחים על הקלאסטר המתאם (האתר הראשון) |
-| `name` | שם המשאב. ב-`permissions` וב-`crdb`: שם ה-DB |
-| `uid` | ה-uid בקלאסטר, או `null` כשלא ידוע אם המשאב נוצר. ב-`permissions`: ה-uid של ה-DB. ב-`crdb` וב-`permissions` של Active-Active תמיד `null`: מה שמזהה אותם הוא `crdb_guid` |
-| `last_error` | `"<code>: <message>"` של השגיאה האחרונה (של הביטול אם נכשל, אחרת של הצעד), או `null` |
 
 ---
 

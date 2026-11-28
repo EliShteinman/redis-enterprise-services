@@ -23,7 +23,9 @@ class DatabaseUserSpec(BaseModel):
     name: Annotated[str, AfterValidator(reject_user_name_with_separator)] = Field(
         json_schema_extra={"pattern": USER_NAME_PATTERN},
         description="The user name in the cluster, used to connect to the database. "
-        "Without '-', and not taken on the cluster.",
+        "Without '-', and not taken on the cluster. It must fit Redis's rule for user names, and the ACL and "
+        "role names the service builds from it (by its name templates) must fit Redis's rule for those "
+        "names; otherwise the request is refused at once with invalid_name.",
         examples=["app"],
     )
     password: str = Field(
