@@ -321,8 +321,8 @@ instance שייך לאחד הענפים.
 }
 ```
 
-ב-AA הפריט הראשון הוא ה-CRDB: `resource_type: crdb`, `uid: null` ו-`crdb_guid`, באתר ששלח את המחיקה. אחריו
-היוזר, ה-role וה-ACL של כל אתר. `deleted` מופיע רק בהצלחה של מחיקה.
+ב-AA הפריט הראשון הוא ה-CRDB: `resource_type: crdb`, `uid: null` ו-`crdb_guid`, באתר ששלח את המחיקה. אחריו פריט
+`database` לכל אתר, עם ה-`db_uid` של הבקשה (מחיקת ה-CRDB מוחקת אותו), ואז היוזר, ה-role וה-ACL של כל אתר. `deleted` מופיע רק בהצלחה של מחיקה.
 
 **איזה סוג חזר:** `GET /v1/operations/{trace_id}` מחזיר פעולה משני ה-routes. בהצלחה, `database.kind` אומר איזה מבנה
 חזר: `single_site` עם `cluster`, או `active_active` עם `crdb` ו-`clusters[]`. כל עוד אין הצלחה `database` הוא `null`,
