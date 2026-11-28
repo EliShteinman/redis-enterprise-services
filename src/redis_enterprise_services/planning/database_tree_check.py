@@ -49,16 +49,29 @@ class DatabaseTreeCheck:
         findings.raise_if_any()
 
     def collect(
-        self, *, findings: TreeFindings, target: ClusterTarget, tree: DatabaseTree, crdb_guid: str | None
+        self,
+        *,
+        findings: TreeFindings,
+        target: ClusterTarget,
+        tree: DatabaseTree,
+        crdb_guid: str | None,
+        crdb_is_gone: bool = False,
     ) -> None:
         database: ClusterObject | None = none_if_not_found(
             call=lambda: self._databases.read_created(target=target, uid=tree.db_uid)
         )
-        if database is not None:
+        if database is not None and crdb_is_gone:
+            findings.mismatch(
+                cluster_url=target.api_url,
+                resource_type=ResourceType.DATABASE,
+                uid=tree.db_uid,
+                name=database.name,
+            )
+        elif database is not None:
             self._check_database(
                 findings=findings, target=target, tree=tree, database=database, crdb_guid=crdb_guid
             )
-        elif crdb_guid is not None:
+        elif crdb_guid is not None and not crdb_is_gone:
             findings.missing(cluster_url=target.api_url, uid=tree.db_uid, name=tree.name)
         self._check_other_databases(findings=findings, target=target, tree=tree)
         for user in tree.permissions:

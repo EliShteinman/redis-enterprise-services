@@ -19,25 +19,31 @@ class TreeFindings:
     def mismatch(
         self, *, cluster_url: str, resource_type: ResourceType, uid: int | None, name: str | None
     ) -> None:
-        self._mismatched.append(
-            ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name)
+        add_once(
+            found=self._mismatched,
+            resource=ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name),
         )
 
     def members_mismatch(self, *, cluster_url: str, name: str | None) -> None:
-        self._members_mismatched.append(
-            ErrorResource(cluster_url=cluster_url, resource_type=ResourceType.CRDB, name=name)
+        add_once(
+            found=self._members_mismatched,
+            resource=ErrorResource(cluster_url=cluster_url, resource_type=ResourceType.CRDB, name=name),
         )
 
     def missing(self, *, cluster_url: str, uid: int, name: str) -> None:
-        self._missing.append(
-            ErrorResource(cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name)
+        add_once(
+            found=self._missing,
+            resource=ErrorResource(
+                cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name
+            ),
         )
 
     def foreign(
         self, *, cluster_url: str, resource_type: ResourceType, uid: int, name: str | None = None
     ) -> None:
-        self._foreign.append(
-            ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name)
+        add_once(
+            found=self._foreign,
+            resource=ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name),
         )
 
     def raise_if_any(self) -> None:
@@ -65,3 +71,12 @@ class TreeFindings:
                 f"{self._database_name}",
                 resources=self._foreign,
             )
+
+
+def add_once(*, found: list[ErrorResource], resource: ErrorResource) -> None:
+    if all(
+        (item.cluster_url, item.resource_type, item.uid)
+        != (resource.cluster_url, resource.resource_type, resource.uid)
+        for item in found
+    ):
+        found.append(resource)

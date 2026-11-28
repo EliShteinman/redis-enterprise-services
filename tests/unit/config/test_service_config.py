@@ -79,3 +79,18 @@ def test_a_crdb_compression_outside_the_redis_rules_is_refused_when_the_config_l
 
     with pytest.raises(expected_exception=ValueError, match="outside redis_rules"):
         load_service_config(config_dir=editable_config_dir)
+
+
+def test_a_database_list_without_the_fields_the_delete_check_reads_is_refused_when_the_config_loads(
+    editable_config_dir: Path,
+) -> None:
+    api_file: Path = editable_config_dir / "redis_api.yaml"
+    api_file.write_text(
+        data=api_file.read_text(encoding="utf-8").replace(
+            "    - roles_permissions\n  active_status", "  active_status"
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(expected_exception=ValueError, match=r"database\.list_fields lacks"):
+        load_service_config(config_dir=editable_config_dir)
