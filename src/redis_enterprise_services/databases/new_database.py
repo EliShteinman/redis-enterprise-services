@@ -76,8 +76,9 @@ class DatabaseOptions(BaseModel):
         default=None,
         ge=1,
         le=512,
-        description="The number of primary shards. Above 1 turns sharding on."
-        + UNSET_MEANS_DEFAULT_DESCRIPTION,
+        description="The number of primary shards. Above 1 turns sharding on; 1 neither turns it on nor off. "
+        "When omitted or null, a sharded database gets the service's configured shards count for the target, "
+        "and a database without sharding gets 1.",
         examples=[1],
     )
     shard_key_regex: list[ShardKeyRegex] | None = Field(
