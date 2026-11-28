@@ -9,4 +9,4 @@ class BackgroundSettings(TopicSettings):
     section: ClassVar[str] = "background"
     model_config = topic_config(section=section)
 
-    max_workers: PositiveInt
+    max_workers: PositiveInt = 4
