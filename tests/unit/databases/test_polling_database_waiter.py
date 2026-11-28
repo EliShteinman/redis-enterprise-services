@@ -44,12 +44,13 @@ def waiter(fields_reader: MagicMock, config_dir: Path) -> PollingDatabaseWaiter:
     )
     database_settings: DatabaseSettings = settings.database.model_copy(update={"wait": short_wait})
     read_again_polling: ReadAgainPolling = ReadAgainPolling(
-        deadline_polling=DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for)
+        deadline_polling=DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for),
+        cluster_api=settings.cluster_api,
     )
     return PollingDatabaseWaiter(
         fields_reader=fields_reader,
         read_again_polling=read_again_polling,
-        status_polling=StatusPolling(read_again_polling=read_again_polling),
+        status_polling=StatusPolling(read_again_polling=read_again_polling, cluster_api=settings.cluster_api),
         settings=database_settings,
     )
 

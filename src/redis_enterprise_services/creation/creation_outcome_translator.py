@@ -1,8 +1,11 @@
 import logging
 
+from redis_enterprise_services.config.error_settings import ErrorSettings
+from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, DatabaseSettings
 from redis_enterprise_services.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.creation.creation_result import created_database_result, created_uid_or_none
 from redis_enterprise_services.creation.preparation.creation_preparation import PreparedCreation
+from redis_enterprise_services.enums.errors import operation_error_code
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.operations.errors.public_error import PublicError
@@ -26,8 +29,18 @@ OPERATION_STATUS_BY_FAILED_SAGA_STATUS: dict[SagaStatus, OperationStatus] = {
 
 
 class CreationOutcomeTranslator:
-    def __init__(self, *, resource_naming: UserResourceNaming) -> None:
+    def __init__(
+        self,
+        *,
+        resource_naming: UserResourceNaming,
+        errors: ErrorSettings,
+        cluster_api: ClusterApiSettings,
+        database: DatabaseSettings,
+    ) -> None:
         self._resource_naming: UserResourceNaming = resource_naming
+        self._errors: ErrorSettings = errors
+        self._cluster_api: ClusterApiSettings = cluster_api
+        self._database: DatabaseSettings = database
 
     def operation_from_ended_record(
         self,
@@ -45,6 +58,8 @@ class CreationOutcomeTranslator:
                     spec=prepared_creation.spec,
                     record=record,
                     resource_naming=self._resource_naming,
+                    fields=self._cluster_api.fields,
+                    endpoints_field=self._database.endpoints_field,
                 ),
             )
         return self._failed_operation(
@@ -82,7 +97,8 @@ class CreationOutcomeTranslator:
             )
             return interruption_error
         return public_error(
-            code=stopped_step.error.public_code,
+            errors=self._errors,
+            code=operation_error_code(self._errors.public_code_of(internal_code=stopped_step.error.code)),
             message=stopped_step.error.message,
             cluster_url=cluster.api_url,
             cluster_error_code=stopped_step.error.remote_code,
@@ -113,12 +129,14 @@ class CreationOutcomeTranslator:
             resource_type=planned.resource_type,
             name=planned.name,
             uid=created_uid_or_none(record=record, step_key=planned.uid_step_key),
-            last_error=public_code_and_message(error=step.last_error()),
+            last_error=public_code_and_message(errors=self._errors, error=step.last_error()),
         )
 
 
-def public_code_and_message(*, error: StepError | None) -> str | None:
-    return None if error is None else f"{error.public_code}: {error.message}"
+def public_code_and_message(*, errors: ErrorSettings, error: StepError | None) -> str | None:
+    if error is None:
+        return None
+    return f"{errors.public_code_of(internal_code=error.code)}: {error.message}"
 
 
 def succeeded_operation(*, trace_id: str, database: DatabaseResult) -> Operation:

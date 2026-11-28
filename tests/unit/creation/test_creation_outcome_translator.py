@@ -1,6 +1,7 @@
 import pytest
 from pydantic import JsonValue, SecretStr
 
+from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
@@ -25,8 +26,13 @@ USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
 
 
 @pytest.fixture
-def translator() -> CreationOutcomeTranslator:
-    return CreationOutcomeTranslator(resource_naming=UserResourceNaming(settings=USER_RESOURCES))
+def translator(service_config: ServiceConfig) -> CreationOutcomeTranslator:
+    return CreationOutcomeTranslator(
+        resource_naming=UserResourceNaming(settings=USER_RESOURCES),
+        errors=service_config.errors,
+        cluster_api=service_config.cluster_api,
+        database=service_config.database,
+    )
 
 
 PREPARED_CREATION: PreparedCreation = PreparedCreation(
@@ -49,7 +55,6 @@ PREPARED_CREATION: PreparedCreation = PreparedCreation(
 REFUSED: str = "POST https://c1:9443/v1/bdbs was refused with status 400 (invalid_param)"
 REJECTED_BY_CLUSTER: StepError = StepError(
     code="cluster_rejected_request",
-    public_code=PublicErrorCode.CLUSTER_REQUEST_FAILED,
     message=REFUSED,
     remote_code="invalid_param",
 )
@@ -58,7 +63,6 @@ INTERRUPTION_ERROR: PublicError = PublicError(
 )
 COMPENSATION_ERROR: StepError = StepError(
     code="unreadable_cluster_response",
-    public_code=PublicErrorCode.CLUSTER_UNAVAILABLE,
     message="relay is down",
 )
 
