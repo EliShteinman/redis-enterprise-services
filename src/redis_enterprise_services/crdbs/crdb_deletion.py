@@ -26,16 +26,17 @@ class CrdbDeletion:
         ):
             logger.info(msg=f"CRDB {guid} went away before its delete reached it")
             return True
-        self.wait_until_deleted(coordinator=coordinator, guid=guid, task_id=task_id)
-        return False
+        return self.wait_until_deleted(coordinator=coordinator, guid=guid, task_id=task_id)
 
-    def wait_until_deleted(self, *, coordinator: ClusterTarget, guid: str, task_id: str) -> None:
+    def wait_until_deleted(self, *, coordinator: ClusterTarget, guid: str, task_id: str) -> bool:
         try:
             self._crdb_tasks.wait_until_finished(target=coordinator, task_id=task_id)
         except CrdbTaskFailedError:
             if not self.is_gone(coordinator=coordinator, guid=guid):
                 raise
             logger.info(msg=f"CRDB delete task {task_id} failed because CRDB {guid} was already gone")
+            return True
+        return False
 
     def is_gone(self, *, coordinator: ClusterTarget, guid: str) -> bool:
         return is_gone(call=lambda: self._repository.read(target=coordinator, guid=guid))

@@ -7,11 +7,26 @@ from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTar
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
-from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbInput, DeleteCrdbStep, DeletedCrdb
+from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
+from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
+from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.steps.crdb.delete_crdb import (
+    DeleteCrdbInput,
+    DeleteCrdbStep,
+    DeletedCrdb,
+    LocalDatabase,
+)
 
 ADDRESS: ClusterAddress = ClusterAddress(network="net-a", api_url="https://cluster-a:9443")
 STEP_INPUT: DeleteCrdbInput = DeleteCrdbInput(
-    coordinator=ADDRESS, guid="d71cefce-4e31-41fd-b654-37cbb2f39a01", name="orders", task_id="t1"
+    coordinator=ADDRESS,
+    guid="d71cefce-4e31-41fd-b654-37cbb2f39a01",
+    name="orders",
+    task_id="t1",
+    local_databases=[LocalDatabase(cluster=ADDRESS, db_uid=3)],
+)
+NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
+    message="m", cluster_status_code=404, cluster_error_code="db_not_found"
 )
 
 
@@ -21,9 +36,15 @@ def deletion() -> MagicMock:
 
 
 @pytest.fixture
-def step(deletion: MagicMock) -> DeleteCrdbStep:
+def databases() -> MagicMock:
+    return create_autospec(spec=RestResourceRepository, instance=True)
+
+
+@pytest.fixture
+def step(deletion: MagicMock, databases: MagicMock) -> DeleteCrdbStep:
     return DeleteCrdbStep(
         crdb_deletion=deletion,
+        databases=databases,
         target_resolver=ClusterTargetResolver(
             credentials_by_api_url={
                 ADDRESS.api_url: ClusterCredentials(username="a", password=SecretStr("s"))
@@ -55,3 +76,21 @@ def test_an_unknown_outcome_is_done_only_when_the_crdb_is_gone(
     )
 
     assert (outcome is not None) == found
+
+
+@pytest.mark.parametrize(
+    argnames=("local_read", "error"),
+    argvalues=[(NOT_FOUND, StepNeedsManualInterventionError), (None, CrdbTaskFailedError)],
+)
+def test_a_failed_delete_task_is_half_done_only_when_a_local_database_is_gone(
+    step: DeleteCrdbStep,
+    deletion: MagicMock,
+    databases: MagicMock,
+    local_read: Exception | None,
+    error: type[Exception],
+) -> None:
+    deletion.delete.side_effect = CrdbTaskFailedError(message="failed", cluster_error_code=None)
+    databases.read_created.side_effect = local_read
+
+    with pytest.raises(expected_exception=error):
+        step.execute(step_input=STEP_INPUT, keep_result=lambda result: None)

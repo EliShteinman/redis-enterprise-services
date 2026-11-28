@@ -5,11 +5,23 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
+from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.saga import StepKind
+from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
+from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
+from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
+
+
+class LocalDatabase(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    cluster: ClusterAddress
+    db_uid: int
 
 
 class DeleteCrdbInput(BaseModel):
@@ -19,6 +31,7 @@ class DeleteCrdbInput(BaseModel):
     guid: str
     name: str
     task_id: str
+    local_databases: list[LocalDatabase]
 
 
 class DeletedCrdb(BaseModel):
@@ -28,8 +41,15 @@ class DeletedCrdb(BaseModel):
 
 
 class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
-    def __init__(self, *, crdb_deletion: CrdbDeletion, target_resolver: ClusterTargetResolver) -> None:
+    def __init__(
+        self,
+        *,
+        crdb_deletion: CrdbDeletion,
+        databases: RestResourceRepository[NewDatabase],
+        target_resolver: ClusterTargetResolver,
+    ) -> None:
         self._crdb_deletion: CrdbDeletion = crdb_deletion
+        self._databases: RestResourceRepository[NewDatabase] = databases
         self._target_resolver: ClusterTargetResolver = target_resolver
 
     @property
@@ -37,11 +57,15 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         return StepKind.PIVOT
 
     def execute(self, *, step_input: DeleteCrdbInput, keep_result: KeepResult[DeletedCrdb]) -> None:
-        already_gone: bool = self._crdb_deletion.delete(
-            coordinator=self._coordinator(step_input=step_input),
-            guid=step_input.guid,
-            task_id=step_input.task_id,
-        )
+        try:
+            already_gone: bool = self._crdb_deletion.delete(
+                coordinator=self._coordinator(step_input=step_input),
+                guid=step_input.guid,
+                task_id=step_input.task_id,
+            )
+        except CrdbTaskFailedError:
+            self._reject_a_partial_delete(step_input=step_input)
+            raise
         keep_result(result=deleted_crdb(step_input=step_input, already_gone=already_gone))
 
     def find_outcome(
@@ -63,6 +87,22 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
 
     def compensate(self, *, step_input: DeleteCrdbInput, result: DeletedCrdb) -> None:
         logger.info(msg=f"a deletion is not undone: CRDB {step_input.name} stays deleted")
+
+    def _reject_a_partial_delete(self, *, step_input: DeleteCrdbInput) -> None:
+        gone: list[LocalDatabase] = [
+            local
+            for local in step_input.local_databases
+            if is_gone(
+                call=lambda local=local: self._databases.read_created(
+                    target=self._target_resolver.target_for(address=local.cluster), uid=local.db_uid
+                )
+            )
+        ]
+        if gone:
+            raise StepNeedsManualInterventionError(
+                message=f"the delete task of CRDB {step_input.guid} failed, but the local databases "
+                f"{[local.db_uid for local in gone]} are already gone, so the CRDB is half deleted"
+            )
 
     def _coordinator(self, *, step_input: DeleteCrdbInput) -> ClusterTarget:
         return self._target_resolver.target_for(address=step_input.coordinator)
