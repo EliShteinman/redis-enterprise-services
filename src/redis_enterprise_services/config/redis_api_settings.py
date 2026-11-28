@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import Annotated, ClassVar
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
@@ -13,6 +14,16 @@ class WaitSettings(BaseModel):
 
     poll_interval: PositiveDuration
     timeout: PositiveDuration
+
+
+class ActionWaitSettings(WaitSettings):
+    poll_interval: PositiveDuration = timedelta(milliseconds=500)
+    timeout: PositiveDuration = timedelta(seconds=60)
+
+
+class DatabaseWaitSettings(WaitSettings):
+    poll_interval: PositiveDuration = timedelta(seconds=1)
+    timeout: PositiveDuration = timedelta(seconds=120)
 
 
 class DatabaseTag(BaseModel):
@@ -31,19 +42,21 @@ class ClusterApiSettings(TopicSettings):
     section: ClassVar[str] = "cluster_api"
     model_config = topic_config(section=section)
 
-    scheme: ClusterApiScheme
+    scheme: ClusterApiScheme = ClusterApiScheme.HTTPS
 
 
 class ActionSettings(TopicSettings):
     section: ClassVar[str] = "action"
     model_config = topic_config(section=section)
 
-    wait: WaitSettings
+    wait: ActionWaitSettings = Field(default_factory=ActionWaitSettings)
 
 
 class DatabaseSettings(TopicSettings):
     section: ClassVar[str] = "database"
     model_config = topic_config(section=section)
 
-    default_tags: Annotated[list[DatabaseTag], AfterValidator(reject_repeated_tag_keys)]
-    wait: WaitSettings
+    default_tags: Annotated[list[DatabaseTag], AfterValidator(reject_repeated_tag_keys)] = Field(
+        default_factory=list
+    )
+    wait: DatabaseWaitSettings = Field(default_factory=DatabaseWaitSettings)
