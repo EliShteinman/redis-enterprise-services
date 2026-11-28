@@ -6,6 +6,7 @@ from pydantic import JsonValue, SecretStr
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.crdbs.models import Crdb
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
@@ -46,7 +47,7 @@ def crdb_with(*, default_db_config: dict[str, JsonValue], settings: dict[str, Js
 
 
 def read_with(
-    *, stored: dict[str, JsonValue], settings: dict[str, JsonValue] = STORED_SETTINGS
+    *, config: ServiceConfig, stored: dict[str, JsonValue], settings: dict[str, JsonValue] = STORED_SETTINGS
 ) -> CrdbConfigSnapshot:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.return_value = crdb_with(default_db_config=stored, settings=settings)
@@ -58,6 +59,8 @@ def read_with(
                 "https://cluster-a:9443": ClusterCredentials(username="admin", password=SecretStr("secret"))
             },
         ),
+        database=config.database,
+        crdb=config.crdb,
     ).execute(
         step_input=ReadCrdbInput(
             coordinator=ClusterAddress(network="net-a", api_url="https://cluster-a:9443"),
@@ -70,23 +73,30 @@ def read_with(
     return kept[0]
 
 
-def test_tags_the_cluster_marked_as_not_system_still_match_what_was_sent() -> None:
+def test_tags_the_cluster_marked_as_not_system_still_match_what_was_sent(
+    service_config: ServiceConfig,
+) -> None:
     stored: dict[str, JsonValue] = {
         **SENT,
         "tags": [{"isSystem": False, "key": "owner", "value": "team-a"}],
         "port": 12000,
     }
 
-    assert read_with(stored=stored).default_db_config["tags"] == stored["tags"]
+    assert read_with(config=service_config, stored=stored).default_db_config["tags"] == stored["tags"]
 
 
-def test_the_crdb_settings_are_kept_without_secrets() -> None:
-    assert "authentication_redis_pass" not in read_with(stored={**SENT, "port": 12000}).default_db_config
+def test_the_crdb_settings_are_kept_without_secrets(service_config: ServiceConfig) -> None:
+    assert (
+        "authentication_redis_pass"
+        not in read_with(config=service_config, stored={**SENT, "port": 12000}).default_db_config
+    )
 
 
-def test_a_sent_field_the_crdb_does_not_hold_is_an_incomplete_crdb() -> None:
+def test_a_sent_field_the_crdb_does_not_hold_is_an_incomplete_crdb(service_config: ServiceConfig) -> None:
     with pytest.raises(expected_exception=IncompleteClusterObjectError):
-        read_with(stored={key: value for key, value in SENT.items() if key != "replication"})
+        read_with(
+            config=service_config, stored={key: value for key, value in SENT.items() if key != "replication"}
+        )
 
 
 @pytest.mark.parametrize(
@@ -94,7 +104,7 @@ def test_a_sent_field_the_crdb_does_not_hold_is_an_incomplete_crdb() -> None:
     argvalues=[{"causal_consistency": True}, {"encryption": None}, {"compression": 6}],
 )
 def test_a_sync_setting_the_crdb_does_not_hold_as_sent_is_an_incomplete_crdb(
-    changed: dict[str, JsonValue],
+    changed: dict[str, JsonValue], service_config: ServiceConfig
 ) -> None:
     with pytest.raises(expected_exception=IncompleteClusterObjectError):
-        read_with(stored=SENT, settings={**STORED_SETTINGS, **changed})
+        read_with(config=service_config, stored=SENT, settings={**STORED_SETTINGS, **changed})

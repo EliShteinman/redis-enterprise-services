@@ -2,6 +2,7 @@ from typing import cast
 
 from fastapi import Request
 
+from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.creation.active_active_creation import ActiveActiveDatabaseCreation
 from redis_enterprise_services.creation.single_site_creation import SingleSiteDatabaseCreation
 from redis_enterprise_services.operations.operation_store import OperationStore
@@ -13,6 +14,10 @@ def database_creation_from_app_state(request: Request) -> SingleSiteDatabaseCrea
 
 def crdb_creation_from_app_state(request: Request) -> ActiveActiveDatabaseCreation:
     return cast(ActiveActiveDatabaseCreation, request.app.state.wiring.crdb_creation)
+
+
+def config_from_app_state(request: Request) -> ServiceConfig:
+    return cast(ServiceConfig, request.app.state.wiring.config)
 
 
 def operation_store_from_app_state(request: Request) -> OperationStore:

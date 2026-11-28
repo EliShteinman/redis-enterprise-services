@@ -23,10 +23,6 @@ CRDB: TypeAdapter[Crdb] = TypeAdapter(Crdb)
 NAMED_CRDB_LIST: TypeAdapter[list[NamedCrdb]] = TypeAdapter(
     list[NamedCrdb], config=ConfigDict(hide_input_in_errors=True)
 )
-CRDB_COLLECTION_PATH: str = "/v1/crdbs"
-CRDB_ITEM_PATH: str = "/v1/crdbs/{uid}"
-CRDB_LIST_FIELD: str = "crdbs"
-CRDB_TASK_ID_FIELD: str = "id"
 
 
 class RestCrdbRepository:
@@ -53,7 +49,7 @@ class RestCrdbRepository:
         self._send_task(
             target=coordinator,
             method=HttpMethod.POST,
-            path=CRDB_COLLECTION_PATH,
+            path=self._settings.collection_path,
             body=crdb_creation_body(
                 name=database.name,
                 default_db_config=self._database_body_builder(spec=database, cluster=coordinator),
@@ -81,11 +77,13 @@ class RestCrdbRepository:
 
     def _listed(self, *, target: ClusterTarget) -> JsonValue:
         body: JsonValue = self._cluster_api_caller.send(
-            target=target, method=HttpMethod.GET, path=CRDB_COLLECTION_PATH
+            target=target, method=HttpMethod.GET, path=self._settings.collection_path
         ).body
-        if not isinstance(body, dict) or CRDB_LIST_FIELD not in body:
-            raise UnreadableClusterResponseError(message=f"the CRDB list came back without {CRDB_LIST_FIELD}")
-        return body[CRDB_LIST_FIELD]
+        if not isinstance(body, dict) or self._settings.list_field not in body:
+            raise UnreadableClusterResponseError(
+                message=f"the CRDB list came back without {self._settings.list_field}"
+            )
+        return body[self._settings.list_field]
 
     def start_update(
         self, *, target: ClusterTarget, guid: str, changes: dict[str, JsonValue], task_id: str
@@ -139,7 +137,7 @@ class RestCrdbRepository:
     def _reject_another_task_id(self, *, answer: JsonValue, task_id: str, target: ClusterTarget) -> None:
         answered_id: str = required_string_field(
             body=answer,
-            name=CRDB_TASK_ID_FIELD,
+            name=self._settings.task.id_field,
             missing_message=f"CRDB task {task_id} was started without a task id at {target.api_url}",
         )
         if not same_task_id(answered_id=answered_id, task_id=task_id):
@@ -148,7 +146,7 @@ class RestCrdbRepository:
             )
 
     def _item_path(self, *, guid: str) -> str:
-        return CRDB_ITEM_PATH.format(uid=guid)
+        return self._settings.item_path.format(uid=guid)
 
 
 def same_task_id(*, answered_id: str, task_id: str) -> bool:

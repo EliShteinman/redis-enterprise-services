@@ -6,19 +6,16 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.config.redis_api_settings import CrdbSettings, DatabaseSettings
 from redis_enterprise_services.crdbs.models import Crdb
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
-from redis_enterprise_services.databases.database_api import ORDER_INSENSITIVE_FIELDS
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.resources.cluster_object_body import without_fields
-from redis_enterprise_services.resources.resource_api import DATABASE_API
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 from redis_enterprise_services.steps.same_values import fields_not_holding
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-CLUSTER_ADDED_ITEM_FIELDS: frozenset[str] = frozenset({"isSystem"})
 
 
 class ReadCrdbInput(BaseModel):
@@ -51,9 +48,13 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
         *,
         repository: RestCrdbRepository,
         target_resolver: ClusterTargetResolver,
+        database: DatabaseSettings,
+        crdb: CrdbSettings,
     ) -> None:
         self._repository: RestCrdbRepository = repository
         self._target_resolver: ClusterTargetResolver = target_resolver
+        self._database: DatabaseSettings = database
+        self._cluster_added_item_fields: frozenset[str] = crdb.cluster_added_item_fields
 
     @property
     def kind(self) -> StepKind:
@@ -82,7 +83,7 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
             target=self._target_resolver.target_for(address=step_input.coordinator), guid=step_input.guid
         )
         stored: dict[str, JsonValue] = without_fields(
-            fields=crdb.default_db_config, names=DATABASE_API.secret_fields
+            fields=crdb.default_db_config, names=self._database.secret_fields
         )
         raise_if_differing(
             guid=step_input.guid,
@@ -97,14 +98,14 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
         return fields_not_holding(
             current=self._comparable(config=stored),
             expected=self._comparable(
-                config=without_fields(fields=expected, names=DATABASE_API.secret_fields)
+                config=without_fields(fields=expected, names=self._database.secret_fields)
             ),
-            order_insensitive_fields=ORDER_INSENSITIVE_FIELDS,
+            order_insensitive_fields=self._database.order_insensitive_fields,
         )
 
     def _comparable(self, *, config: dict[str, JsonValue]) -> dict[str, JsonValue]:
         return {
-            name: without_item_fields(value=value, names=CLUSTER_ADDED_ITEM_FIELDS)
+            name: without_item_fields(value=value, names=self._cluster_added_item_fields)
             for name, value in config.items()
         }
 

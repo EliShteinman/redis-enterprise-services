@@ -11,6 +11,7 @@ from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
+from redis_enterprise_services.config.redis_names_settings import NameLimit
 from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.creation.active_active_creation import (
@@ -46,11 +47,12 @@ from redis_enterprise_services.planning.spec.database_defaults_validation import
     reject_invalid_defaults_on_any_cluster,
 )
 from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
-from redis_enterprise_services.redis_name_limits import REDIS_DATABASE_NAME, NameLimit
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
-from redis_enterprise_services.resources.creation_body_builder import role_creation_body, spec_creation_body
+from redis_enterprise_services.resources.creation_body_builder import (
+    role_creation_body_builder,
+    spec_creation_body,
+)
 from redis_enterprise_services.resources.models import NewAcl, NewRole, NewUser
-from redis_enterprise_services.resources.resource_api import ACL_API, DATABASE_API, ROLE_API, USER_API
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
@@ -99,7 +101,7 @@ class ServiceWiring:
 
     def _wire_state(self) -> None:
         self._redis_client: Redis = build_redis_client(settings=self.config.state)
-        keys: RedisKeys = RedisKeys(key_prefix=self.config.state.key_prefix)
+        keys: RedisKeys = RedisKeys(key_prefix=self.config.state.key_prefix, templates=self.config.state.keys)
         self.operation_store: RedisOperationStore = RedisOperationStore(
             client=self._redis_client,
             keys=keys,
@@ -120,10 +122,14 @@ class ServiceWiring:
                 deadline_polling=self._deadline_polling,
             ),
             runner=StepRunner(
-                settings=self.config.saga, classifier=ClusterFailureClassifier(), sleep=sleep_for
+                settings=self.config.saga,
+                classifier=ClusterFailureClassifier(cluster_api=self.config.cluster_api),
+                sleep=sleep_for,
             ),
             compensator=Compensator(
-                settings=self.config.saga, classifier=ClusterFailureClassifier(), sleep=sleep_for
+                settings=self.config.saga,
+                classifier=ClusterFailureClassifier(cluster_api=self.config.cluster_api),
+                sleep=sleep_for,
             ),
         )
         self._abandoned_store: RedisAbandonedStore = RedisAbandonedStore(
@@ -143,21 +149,26 @@ class ServiceWiring:
         self._abandoned_sweep_thread: PeriodicThread = PeriodicThread(
             name=ABANDONED_SWEEP_THREAD_NAME,
             interval=self.config.liveness.abandoned_sweep_interval,
-            task=AbandonedSweep(store=self._abandoned_store).sweep,
+            task=AbandonedSweep(store=self._abandoned_store, errors=self.config.errors).sweep,
         )
 
     def _wire_cluster_access(self) -> None:
         self._edge_session: requests.Session = session_without_cookies()
         self._cluster_api_caller: EdgeClusterApiCaller = EdgeClusterApiCaller(
-            edge_client=EdgeClient(settings=self.config.edge, session=self._edge_session)
+            edge_client=EdgeClient(settings=self.config.edge, session=self._edge_session),
+            cluster_api=self.config.cluster_api,
         )
         self._target_resolver: ClusterTargetResolver = ClusterTargetResolver(
             credentials_by_api_url={cluster.api_url: cluster.credentials for cluster in self.config.clusters}
         )
-        read_again_polling: ReadAgainPolling = ReadAgainPolling(deadline_polling=self._deadline_polling)
-        status_polling: StatusPolling = StatusPolling(read_again_polling=read_again_polling)
+        read_again_polling: ReadAgainPolling = ReadAgainPolling(
+            deadline_polling=self._deadline_polling, cluster_api=self.config.cluster_api
+        )
+        status_polling: StatusPolling = StatusPolling(
+            read_again_polling=read_again_polling, cluster_api=self.config.cluster_api
+        )
         self._database_fields: RestDatabaseFieldsRepository = RestDatabaseFieldsRepository(
-            cluster_api_caller=self._cluster_api_caller
+            cluster_api_caller=self._cluster_api_caller, settings=self.config.database
         )
         self._database_waiter: PollingDatabaseWaiter = PollingDatabaseWaiter(
             fields_reader=self._database_fields,
@@ -169,6 +180,7 @@ class ServiceWiring:
             cluster_api_caller=self._cluster_api_caller,
             status_polling=status_polling,
             settings=self.config.crdb.task,
+            cluster_api=self.config.cluster_api,
         )
         self._action_waiter: ActionCompletionWaiter = ActionCompletionWaiter(
             action_waiter=PollingActionWaiter(
@@ -187,16 +199,28 @@ class ServiceWiring:
             default_tags=self.config.database.default_tags,
         )
         databases: RestResourceRepository[NewDatabase] = RestResourceRepository(
-            cluster_api_caller=self._cluster_api_caller, api=DATABASE_API, build_body=database_body_builder
+            cluster_api_caller=self._cluster_api_caller,
+            cluster_api=self.config.cluster_api,
+            api=self.config.database,
+            build_body=database_body_builder,
         )
         acls: RestResourceRepository[NewAcl] = RestResourceRepository(
-            cluster_api_caller=self._cluster_api_caller, api=ACL_API, build_body=spec_creation_body
+            cluster_api_caller=self._cluster_api_caller,
+            cluster_api=self.config.cluster_api,
+            api=self.config.acl,
+            build_body=spec_creation_body,
         )
         roles: RestResourceRepository[NewRole] = RestResourceRepository(
-            cluster_api_caller=self._cluster_api_caller, api=ROLE_API, build_body=role_creation_body
+            cluster_api_caller=self._cluster_api_caller,
+            cluster_api=self.config.cluster_api,
+            api=self.config.role,
+            build_body=role_creation_body_builder(role=self.config.role),
         )
         users: RestResourceRepository[NewUser] = RestResourceRepository(
-            cluster_api_caller=self._cluster_api_caller, api=USER_API, build_body=spec_creation_body
+            cluster_api_caller=self._cluster_api_caller,
+            cluster_api=self.config.cluster_api,
+            api=self.config.user,
+            build_body=spec_creation_body,
         )
         crdbs: RestCrdbRepository = RestCrdbRepository(
             cluster_api_caller=self._cluster_api_caller,
@@ -208,7 +232,8 @@ class ServiceWiring:
         )
         database_defaults: DatabaseDefaults = DatabaseDefaults(settings=self.config.database_defaults)
         database_name_limit: NameLimit = NameLimit(
-            pattern=REDIS_DATABASE_NAME.pattern, max_length=self.config.naming.database.max_length
+            pattern=self.config.redis_names.database.pattern,
+            max_length=self.config.naming.database.max_length,
         )
         name_availability: NameAvailability = NameAvailability(
             list_names_by_kind={
@@ -240,15 +265,22 @@ class ServiceWiring:
                 repository=self._database_fields,
                 activation_waiter=self._database_waiter,
                 target_resolver=self._target_resolver,
+                settings=self.config.database,
             ),
             read_database=ReadDatabaseStep(
-                fields_reader=self._database_fields, target_resolver=self._target_resolver
+                fields_reader=self._database_fields,
+                target_resolver=self._target_resolver,
+                settings=self.config.database,
             ),
             role_management=self.config.user_resources.role_management,
+            roles_permissions_field=self.config.cluster_api.fields.roles_permissions,
         )
         active_active_steps: ActiveActiveSteps = ActiveActiveSteps(
             create_crdb=CreateCrdbStep(
-                repository=crdbs, crdb_tasks=self._crdb_tasks, target_resolver=self._target_resolver
+                repository=crdbs,
+                crdb_tasks=self._crdb_tasks,
+                target_resolver=self._target_resolver,
+                settings=self.config.crdb.task,
             ),
             find_local_instance=FindLocalCrdbInstanceStep(
                 repository=crdbs,
@@ -256,26 +288,45 @@ class ServiceWiring:
                 target_resolver=self._target_resolver,
             ),
             update_instances=UpdateCrdbInstancesStep(
-                repository=crdbs, crdb_tasks=self._crdb_tasks, target_resolver=self._target_resolver
+                repository=crdbs,
+                crdb_tasks=self._crdb_tasks,
+                target_resolver=self._target_resolver,
+                database=self.config.database,
             ),
-            read_crdb=ReadCrdbStep(repository=crdbs, target_resolver=self._target_resolver),
+            read_crdb=ReadCrdbStep(
+                repository=crdbs,
+                target_resolver=self._target_resolver,
+                database=self.config.database,
+                crdb=self.config.crdb,
+            ),
             database_body_builder=database_body_builder,
+            database_secret_fields=self.config.database.secret_fields,
+            roles_permissions_field=self.config.cluster_api.fields.roles_permissions,
         )
         operation_starter: OperationStarter = OperationStarter(
             store=self.operation_store,
             task_runner=self._task_runner,
             operation_heartbeats=self._operation_heartbeats,
+            errors=self.config.errors,
         )
         single_site: SingleSiteCreation = SingleSiteCreation(
             database_name_limit=database_name_limit,
+            redis_names=self.config.redis_names,
+            cluster_api=self.config.cluster_api,
+            database=self.config.database,
             resource_naming=resource_naming,
             clusters=self.config.clusters,
             database_defaults=database_defaults,
             name_availability=name_availability,
-            planner=SingleSiteCreationPlanner(resource_naming=resource_naming, steps=steps),
+            planner=SingleSiteCreationPlanner(
+                resource_naming=resource_naming, steps=steps, lock_key_templates=self.config.state.lock_keys
+            ),
         )
         active_active: ActiveActiveCreation = ActiveActiveCreation(
             database_name_limit=database_name_limit,
+            redis_names=self.config.redis_names,
+            cluster_api=self.config.cluster_api,
+            database=self.config.database,
             resource_naming=resource_naming,
             clusters=self.config.clusters,
             database_defaults=database_defaults,
@@ -285,6 +336,7 @@ class ServiceWiring:
                 database_defaults=database_defaults,
                 steps=steps,
                 active_active_steps=active_active_steps,
+                lock_key_templates=self.config.state.lock_keys,
             ),
         )
         self.database_creation: DatabaseCreation[CreateDatabaseRequest, PreparedCreation] = DatabaseCreation(
@@ -292,8 +344,9 @@ class ServiceWiring:
             execution=CreationExecution(
                 kind=single_site,
                 saga_executor=self._saga_executor,
-                outcome_translator=CreationOutcomeTranslator(kind=single_site),
+                outcome_translator=CreationOutcomeTranslator(kind=single_site, errors=self.config.errors),
                 operation_store=self.operation_store,
+                errors=self.config.errors,
             ),
             operation_starter=operation_starter,
         )
@@ -303,8 +356,11 @@ class ServiceWiring:
                 execution=CreationExecution(
                     kind=active_active,
                     saga_executor=self._saga_executor,
-                    outcome_translator=CreationOutcomeTranslator(kind=active_active),
+                    outcome_translator=CreationOutcomeTranslator(
+                        kind=active_active, errors=self.config.errors
+                    ),
                     operation_store=self.operation_store,
+                    errors=self.config.errors,
                 ),
                 operation_starter=operation_starter,
             )

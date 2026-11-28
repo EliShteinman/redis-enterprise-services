@@ -6,12 +6,9 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
+from redis_enterprise_services.config.redis_api_settings import DatabaseSettings
 from redis_enterprise_services.crdbs.models import Crdb, CrdbInstance
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
-from redis_enterprise_services.databases.database_api import (
-    FIELDS_DEFAULTING_TO_EMPTY_LIST,
-    ORDER_INSENSITIVE_FIELDS,
-)
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import (
@@ -56,10 +53,12 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
         repository: RestCrdbRepository,
         crdb_tasks: CrdbTasks,
         target_resolver: ClusterTargetResolver,
+        database: DatabaseSettings,
     ) -> None:
         self._repository: RestCrdbRepository = repository
         self._crdb_tasks: CrdbTasks = crdb_tasks
         self._target_resolver: ClusterTargetResolver = target_resolver
+        self._database: DatabaseSettings = database
 
     @property
     def kind(self) -> StepKind:
@@ -130,7 +129,7 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
                 instance_field(instance_id=instance_id, name=name)
                 for instance_id, values in step_input.values_by_instance.items()
                 for name in values
-                if name in ORDER_INSENSITIVE_FIELDS
+                if name in self._database.order_insensitive_fields
             ),
         )
 
@@ -152,7 +151,7 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
         unrestorable: list[str] = [
             name
             for name in names
-            if name not in instance.db_config and name not in FIELDS_DEFAULTING_TO_EMPTY_LIST
+            if name not in instance.db_config and name not in self._database.fields_defaulting_to_empty_list
         ]
         if unrestorable:
             raise UnrestorableFieldsError(

@@ -62,8 +62,10 @@ def waiter(*, cluster_api_caller: MagicMock, settings: ServiceConfig) -> Polling
             read_again_polling=ReadAgainPolling(
                 deadline_polling=DeadlinePolling(
                     monotonic=simulated_time.monotonic, sleep=simulated_time.sleep
-                )
-            )
+                ),
+                cluster_api=settings.cluster_api,
+            ),
+            cluster_api=settings.cluster_api,
         ),
         settings=action_settings,
     )

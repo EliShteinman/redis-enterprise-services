@@ -3,7 +3,6 @@ from redis_enterprise_services.cluster.rejection_kind import is_not_found
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.config.redis_api_settings import DatabaseSettings
-from redis_enterprise_services.databases.database_api import ACTIVE_STATUS, CREATION_FAILED_STATUS
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
 from redis_enterprise_services.exceptions.cluster import (
@@ -34,13 +33,14 @@ class PollingDatabaseWaiter(ResourceCompletionWaiter):
         return self._status_polling.wait_for(
             read=lambda: self._fields_reader.read(target=target, uid=uid),
             fields_of=lambda snapshot: snapshot.values,
-            done_status=ACTIVE_STATUS,
-            failed_statuses=frozenset({CREATION_FAILED_STATUS}),
+            done_status=self._settings.active_status,
+            failed_statuses=frozenset({self._settings.creation_failed_status}),
             failed=lambda status, _snapshot: DatabaseCreationFailedError(
                 message=f"database {uid} is {status}"
             ),
             timed_out=lambda: DatabaseActivationTimeoutError(
-                message=f"database {uid} is not {ACTIVE_STATUS} after {self._settings.wait.timeout}"
+                message=f"database {uid} is not {self._settings.active_status} "
+                f"after {self._settings.wait.timeout}"
             ),
             subject=database_subject(uid=uid),
             wait=self._settings.wait,
