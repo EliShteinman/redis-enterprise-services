@@ -3,17 +3,8 @@ from typing import Annotated, ClassVar, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.config.database_defaults_settings import (
-    MAX_CRDB_COMPRESSION,
-    MIN_CRDB_COMPRESSION,
-)
 from redis_enterprise_services.config.user_resources_settings import NAME_SEPARATOR
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.planning.spec.acl_rule_syntax import (
-    ACL_RULE_PATTERN,
-    REDIS_MIN_PASSWORD_LENGTH,
-    reject_invalid_acl_rule,
-)
 from redis_enterprise_services.repeated_values import reject_repeated
 
 USER_NAME_PATTERN: str = f"^[^{re.escape(NAME_SEPARATOR)}]+$"
@@ -36,14 +27,14 @@ class DatabaseUserSpec(BaseModel):
         examples=["app"],
     )
     password: str = Field(
-        min_length=REDIS_MIN_PASSWORD_LENGTH,
-        description="The user's password, at least 8 characters (Redis's lowest password_min_length; a "
-        "cluster set higher refuses a shorter one). The result returns it in the user's permission: the "
-        "cluster never returns a password, so it is the one the cluster accepted when it created the user.",
+        min_length=1,
+        description="The user's password, at least redis_rules.password_min_length characters of the service "
+        "config (8, Redis's lowest password_min_length; a cluster set higher refuses a shorter one). The "
+        "result returns it in the user's permission: the cluster never returns a password, so it is the one "
+        "the cluster accepted when it created the user.",
         examples=["S3cure-Passw0rd"],
     )
-    acl_rule: Annotated[str, AfterValidator(reject_invalid_acl_rule)] = Field(
-        json_schema_extra={"pattern": ACL_RULE_PATTERN},
+    acl_rule: str = Field(
         description="A Redis ACL rule for this user on this database: which commands and which keys. "
         "Words separated by spaces: +@category, -@category, +command, -command|subcommand, ~keys, "
         "%R~keys, %W~keys, %RW~keys, &channels, allkeys, allcommands, nocommands, resetkeys, allchannels, "
@@ -93,10 +84,9 @@ class CrdbSpec(BaseModel):
     )
     compression: int | None = Field(
         default=None,
-        ge=MIN_CRDB_COMPRESSION,
-        le=MAX_CRDB_COMPRESSION,
-        description=f"The compression level of the traffic between the sites, {MIN_CRDB_COMPRESSION} "
-        f"(none) to {MAX_CRDB_COMPRESSION} (highest), "
+        description="The compression level of the traffic between the sites, from "
+        "redis_rules.crdb_compression_min (0, none) to redis_rules.crdb_compression_max (6, highest) of the "
+        "service config, "
         "one value for every site. Not sent: the value configured for the environment and network.",
         examples=[3],
     )

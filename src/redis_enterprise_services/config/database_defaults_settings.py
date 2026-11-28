@@ -47,16 +47,12 @@ class SingleSiteDefaults(DatabaseKindDefaults):
     )
 
 
-MIN_CRDB_COMPRESSION: int = 0
-MAX_CRDB_COMPRESSION: int = 6
-
-
 class CrdbCreationSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     causal_consistency: bool = False
     encryption: bool = False
-    compression: int = Field(default=3, ge=MIN_CRDB_COMPRESSION, le=MAX_CRDB_COMPRESSION)
+    compression: int = 3
 
 
 class ActiveActiveDefaults(DatabaseKindDefaults):
