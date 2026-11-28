@@ -7,6 +7,7 @@ from pydantic import JsonValue, SecretStr
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.exceptions.planning import (
@@ -211,3 +212,14 @@ def test_a_local_database_that_still_answers_after_its_crdb_is_gone_is_a_mismatc
 
     with pytest.raises(expected_exception=ResourceMismatchError):
         findings.raise_if_any()
+
+
+def test_an_object_found_twice_is_listed_once_with_the_name_that_was_read() -> None:
+    findings: TreeFindings = TreeFindings(database_name="orders")
+    findings.foreign(cluster_url=TARGET.api_url, resource_type=ResourceType.ROLE, uid=4)
+    findings.foreign(cluster_url=TARGET.api_url, resource_type=ResourceType.ROLE, uid=4, name="x-role")
+
+    with pytest.raises(expected_exception=ForeignResourcesError) as refusal:
+        findings.raise_if_any()
+
+    assert [(item.uid, item.name) for item in refusal.value.resources or []] == [(4, "x-role")]

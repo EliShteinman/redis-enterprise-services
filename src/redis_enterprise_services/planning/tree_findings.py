@@ -9,8 +9,9 @@ from redis_enterprise_services.exceptions.planning import (
 
 
 class TreeFindings:
-    def __init__(self, *, database_name: str) -> None:
+    def __init__(self, *, database_name: str, crdb_guid: str | None = None) -> None:
         self._database_name: str = database_name
+        self._crdb_guid: str | None = crdb_guid
         self._mismatched: list[ErrorResource] = []
         self._members_mismatched: list[ErrorResource] = []
         self._missing: list[ErrorResource] = []
@@ -21,13 +22,21 @@ class TreeFindings:
     ) -> None:
         add_once(
             found=self._mismatched,
-            resource=ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name),
+            resource=ErrorResource(
+                cluster_url=cluster_url,
+                resource_type=resource_type,
+                uid=uid,
+                name=name,
+                crdb_guid=self._crdb_guid if resource_type is ResourceType.CRDB else None,
+            ),
         )
 
     def members_mismatch(self, *, cluster_url: str, name: str | None) -> None:
         add_once(
             found=self._members_mismatched,
-            resource=ErrorResource(cluster_url=cluster_url, resource_type=ResourceType.CRDB, name=name),
+            resource=ErrorResource(
+                cluster_url=cluster_url, resource_type=ResourceType.CRDB, name=name, crdb_guid=self._crdb_guid
+            ),
         )
 
     def missing(self, *, cluster_url: str, uid: int, name: str) -> None:
@@ -74,9 +83,13 @@ class TreeFindings:
 
 
 def add_once(*, found: list[ErrorResource], resource: ErrorResource) -> None:
-    if all(
-        (item.cluster_url, item.resource_type, item.uid)
-        != (resource.cluster_url, resource.resource_type, resource.uid)
-        for item in found
-    ):
-        found.append(resource)
+    for index, item in enumerate(found):
+        if (item.cluster_url, item.resource_type, item.uid) == (
+            resource.cluster_url,
+            resource.resource_type,
+            resource.uid,
+        ):
+            if item.name is None and resource.name is not None:
+                found[index] = resource
+            return
+    found.append(resource)

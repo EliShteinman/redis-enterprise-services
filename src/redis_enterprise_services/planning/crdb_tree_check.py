@@ -28,7 +28,7 @@ class CrdbTreeCheck:
     def ensure_only_the_tree(self, *, tree: CrdbTree, targets: list[ClusterTarget]) -> None:
         guid: str = str(tree.crdb_guid)
         sites: list[SiteTarget] = list(zip(tree.sites, targets, strict=True))
-        findings: TreeFindings = TreeFindings(database_name=tree.name)
+        findings: TreeFindings = TreeFindings(database_name=tree.name, crdb_guid=guid)
         read_by_api_url: dict[str, Crdb | None] = {
             target.api_url: none_if_not_found(
                 call=lambda target=target: self._crdbs.read(target=target, guid=guid)
