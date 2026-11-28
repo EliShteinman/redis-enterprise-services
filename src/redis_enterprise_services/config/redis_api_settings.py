@@ -126,6 +126,7 @@ class DatabaseSettings(ResourceApiSettings):
     )
     active_status: str = "active"
     creation_failed_status: str = "creation-failed"
+    deleting_status: str = "delete-pending"
     required_fields: tuple[str, ...] = ("uid", "status", "endpoints")
     endpoints_field: str = "endpoints"
     endpoint_fields: tuple[str, ...] = ("dns_name", "port", "addr")

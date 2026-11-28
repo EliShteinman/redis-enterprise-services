@@ -43,6 +43,7 @@ database:
     - roles_permissions
   active_status: active
   creation_failed_status: creation-failed
+  deleting_status: delete-pending
   required_fields:
     - uid
     - status
