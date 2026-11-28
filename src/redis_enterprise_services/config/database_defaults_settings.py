@@ -52,7 +52,7 @@ class CrdbCreationSettings(BaseModel):
 
     causal_consistency: bool = False
     encryption: bool = False
-    compression: int = Field(default=3, ge=0, le=6)
+    compression: int = 3
 
 
 class ActiveActiveDefaults(DatabaseKindDefaults):
