@@ -53,6 +53,24 @@ database:
     poll_interval: 1s
     timeout: 120s
 
+redis_rules:
+  password_min_length: 8
+  acl_selector_words:
+    - "[+-]@[A-Za-z0-9_-]+"
+    - "[+-][A-Za-z0-9_.-]+(?:\\|[A-Za-z0-9_.-]+)?"
+    - "%(?:[Rr][Ww]?|[Ww][Rr]?)~\\S+"
+    - "~\\S*"
+    - "&\\S*"
+    - allkeys
+    - allcommands
+    - nocommands
+    - resetkeys
+    - allchannels
+    - resetchannels
+  acl_user_flags:
+    - "on"
+    - "off"
+
 redis_names:
   database:
     pattern: "^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$"

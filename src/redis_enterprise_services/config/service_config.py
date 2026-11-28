@@ -25,6 +25,7 @@ from redis_enterprise_services.config.redis_api_settings import (
     UserApiSettings,
 )
 from redis_enterprise_services.config.redis_names_settings import RedisNamesSettings
+from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
 from redis_enterprise_services.config.saga_settings import SagaSettings
 from redis_enterprise_services.config.server_settings import ServerSettings
 from redis_enterprise_services.config.state_settings import StateSettings
@@ -54,6 +55,7 @@ class ServiceConfig(BaseModel):
     user: UserApiSettings
     database_defaults: DatabaseDefaultsSettings
     redis_names: RedisNamesSettings
+    redis_rules: RedisRulesSettings
     naming: NamingSettings
     user_resources: UserResourcesSettings
     clusters: list[ConfiguredCluster]
@@ -99,6 +101,7 @@ def load_service_config(*, config_dir: Path) -> ServiceConfig:
         user=load_topic(UserApiSettings, sections=sections),
         database_defaults=load_topic(DatabaseDefaultsSettings, sections=sections),
         redis_names=load_topic(RedisNamesSettings, sections=sections),
+        redis_rules=load_topic(RedisRulesSettings, sections=sections),
         naming=load_topic(NamingSettings, sections=sections),
         user_resources=load_topic(UserResourcesSettings, sections=sections),
         clusters=configured_clusters(tree=tree, api_scheme=cluster_api.scheme),
