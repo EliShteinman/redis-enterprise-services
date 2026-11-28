@@ -39,4 +39,4 @@ class CrdbDeletion:
         return False
 
     def is_gone(self, *, coordinator: ClusterTarget, guid: str) -> bool:
-        return is_gone(call=lambda: self._repository.read(target=coordinator, guid=guid))
+        return is_gone(call=lambda: self._repository.ensure_exists(target=coordinator, guid=guid))
