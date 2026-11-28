@@ -3,6 +3,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
+from redis_enterprise_services.config.redis_names_settings import NameLimit, RedisNamesSettings
 from redis_enterprise_services.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
 from redis_enterprise_services.databases.new_database import NewDatabase
@@ -12,7 +13,6 @@ from redis_enterprise_services.planning.placement import resolve_cluster
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
-from redis_enterprise_services.redis_name_limits import NameLimit
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -29,11 +29,13 @@ class CreationPreparation:
         self,
         *,
         database_name_limit: NameLimit,
+        redis_names: RedisNamesSettings,
         resource_naming: UserResourceNaming,
         clusters: list[ConfiguredCluster],
         database_defaults: DatabaseDefaults,
     ) -> None:
         self._database_name_limit: NameLimit = database_name_limit
+        self._redis_names: RedisNamesSettings = redis_names
         self._resource_naming: UserResourceNaming = resource_naming
         self._clusters: list[ConfiguredCluster] = clusters
         self._database_defaults: DatabaseDefaults = database_defaults
@@ -41,7 +43,9 @@ class CreationPreparation:
     def prepare(self, *, creation_request: CreateDatabaseRequest) -> PreparedCreation:
         requested_database: NewDatabase = creation_request.spec.database
         ensure_valid_name(name=requested_database.name, limit=self._database_name_limit)
-        ensure_valid_user_names(spec=creation_request.spec, naming=self._resource_naming)
+        ensure_valid_user_names(
+            spec=creation_request.spec, naming=self._resource_naming, redis_names=self._redis_names
+        )
         cluster: ConfiguredCluster = resolve_cluster(
             clusters=self._clusters, placement=creation_request.target.site
         )
