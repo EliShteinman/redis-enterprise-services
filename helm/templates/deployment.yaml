@@ -109,11 +109,11 @@ spec:
           {{- end }}
           livenessProbe:
             httpGet:
-              path: /health
+              path: {{ include "res.livenessPath" . }}
               port: http
           readinessProbe:
             httpGet:
-              path: /health
+              path: {{ include "res.livenessPath" . }}
               port: http
           resources:
             {{- toYaml .Values.resources | nindent 12 }}

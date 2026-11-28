@@ -7,7 +7,6 @@ from typing import Any
 import pytest
 import yaml
 
-from redis_enterprise_services.api.routes.liveness_route import LIVENESS_PATH
 from redis_enterprise_services.config.config_files import CONFIG_FILE_NAMES
 
 CHART_DIR: Path = Path(__file__).parent.parent.parent.parent / "helm"
@@ -129,11 +128,14 @@ def test_the_config_dir_variable_is_the_mount_path_of_the_config_volume(service_
     assert environment_value(container=service_container, name="RES_CONFIG_DIR") == mount_path
 
 
-def test_the_probes_call_the_liveness_path_of_the_service(service_container: Manifest) -> None:
+def test_the_probes_call_the_liveness_path_of_the_service_config(service_container: Manifest) -> None:
     probe_paths: set[str] = {
         service_container[probe]["httpGet"]["path"] for probe in ("livenessProbe", "readinessProbe")
     }
-    assert probe_paths == {LIVENESS_PATH}
+    service_config: Manifest = yaml.safe_load(
+        (CHART_DIR / "files" / "service.yaml").read_text(encoding="utf-8")
+    )
+    assert probe_paths == {service_config["api"]["liveness_path"]}
 
 
 @pytest.mark.parametrize("value", REQUIRED_VALUES)

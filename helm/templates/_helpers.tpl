@@ -38,6 +38,10 @@ clusters.yaml
 {{- required (printf "files.%s names %s, which is not a file in helm/files/" .name $source) (.root.Files.Get (printf "files/%s" $source)) }}
 {{- end }}
 
+{{- define "res.livenessPath" -}}
+{{- (include "res.mappedFile" (dict "root" . "name" "service.yaml") | fromYaml).api.liveness_path }}
+{{- end }}
+
 {{- define "res.secretValue" -}}
 {{- required (printf "secret.%s is required" .name) (index .root.Values.secret .name) }}
 {{- end }}
