@@ -60,7 +60,7 @@ class CommandExecution[TPrepared]:
                 ),
             )
         except Exception as error:
-            logger.critical(msg=f"creation {trace_id} did not start on an unexpected error", exc_info=True)
+            logger.critical(msg=f"operation {trace_id} did not start on an unexpected error", exc_info=True)
             return rejected_operation(
                 trace_id=trace_id, error=unexpected_error(errors=self._errors, error=error)
             )
