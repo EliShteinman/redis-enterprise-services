@@ -30,6 +30,6 @@ class UserResourcesSettings(TopicSettings):
     section: ClassVar[str] = "user_resources"
     model_config = topic_config(section=section)
 
-    acl_name_template: NameTemplate
-    role_name_template: NameTemplate
-    role_management: RoleManagement
+    acl_name_template: NameTemplate = "{database}-{user}-acl"
+    role_name_template: NameTemplate = "{database}-{user}-role"
+    role_management: RoleManagement = RoleManagement.DB_VIEWER
