@@ -3,6 +3,7 @@ from unittest.mock import ANY, MagicMock, create_autospec
 import pytest
 from pydantic import JsonValue, SecretStr
 
+from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.creation.creation_execution import CreationExecution
@@ -107,7 +108,7 @@ def saga_record_with_steps(*, status: SagaStatus, step_status: StepStatus) -> Sa
 
 
 class ExecutionHarness:
-    def __init__(self) -> None:
+    def __init__(self, *, config: ServiceConfig) -> None:
         self.name_availability: MagicMock = create_autospec(spec=NameAvailability, instance=True)
         self.saga_executor: MagicMock = create_autospec(spec=SagaExecutor, instance=True)
         self.operation_store: MagicMock = create_autospec(spec=OperationStore, instance=True)
@@ -118,9 +119,13 @@ class ExecutionHarness:
             planner=self.planner,
             saga_executor=self.saga_executor,
             outcome_translator=CreationOutcomeTranslator(
-                resource_naming=UserResourceNaming(settings=USER_RESOURCES)
+                resource_naming=UserResourceNaming(settings=USER_RESOURCES),
+                errors=config.errors,
+                cluster_api=config.cluster_api,
+                database=config.database,
             ),
             operation_store=self.operation_store,
+            errors=config.errors,
         )
 
     def run_and_save(self) -> Operation:
@@ -128,8 +133,8 @@ class ExecutionHarness:
 
 
 @pytest.fixture
-def harness() -> ExecutionHarness:
-    return ExecutionHarness()
+def harness(service_config: ServiceConfig) -> ExecutionHarness:
+    return ExecutionHarness(config=service_config)
 
 
 @pytest.fixture
