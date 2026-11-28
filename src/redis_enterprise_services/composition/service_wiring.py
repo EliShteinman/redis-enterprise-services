@@ -207,6 +207,7 @@ class ServiceWiring:
                     max_length=self.config.naming.database.max_length,
                 ),
                 redis_names=self.config.redis_names,
+                redis_rules=self.config.redis_rules,
                 resource_naming=resource_naming,
                 clusters=self.config.clusters,
                 database_defaults=DatabaseDefaults(settings=self.config.database_defaults),
