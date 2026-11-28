@@ -151,18 +151,18 @@ def record(*, crdb_done: bool, children_done: bool) -> SagaRecord:
     )
 
 
-def test_a_succeeded_delete_lists_the_crdb_first_by_its_guid(kind: ActiveActiveDeletion) -> None:
+def test_a_succeeded_delete_lists_the_crdb_by_its_guid_then_each_local_database(
+    kind: ActiveActiveDeletion,
+) -> None:
     operation: Operation = kind.succeeded_operation(
         trace_id="t", prepared=PREPARED, record=record(crdb_done=True, children_done=True)
     )
 
-    first = (operation.deleted or [])[0]
-    assert (first.resource_type, first.crdb_guid, first.uid, len(operation.deleted or [])) == (
-        ResourceType.CRDB,
-        UUID(GUID),
-        None,
-        7,
-    )
+    assert [(item.resource_type, item.uid, item.crdb_guid) for item in (operation.deleted or [])[:3]] == [
+        (ResourceType.CRDB, None, UUID(GUID)),
+        (ResourceType.DATABASE, 3, None),
+        (ResourceType.DATABASE, 5, None),
+    ]
 
 
 def test_a_delete_stopped_at_the_crdb_reports_the_crdb_and_every_child(
@@ -172,7 +172,9 @@ def test_a_delete_stopped_at_the_crdb_reports_the_crdb_and_every_child(
         prepared=PREPARED, record=record(crdb_done=False, children_done=False), errors=service_config.errors
     )
 
-    assert [(item.resource_type, item.cluster_url) for item in remaining][:2] == [
+    assert [(item.resource_type, item.cluster_url) for item in remaining][:4] == [
         (ResourceType.CRDB, "https://cluster-a.net-a:9443"),
+        (ResourceType.DATABASE, "https://cluster-a.net-a:9443"),
+        (ResourceType.DATABASE, "https://cluster-b.net-a:9443"),
         (ResourceType.USER, "https://cluster-a.net-a:9443"),
     ]
