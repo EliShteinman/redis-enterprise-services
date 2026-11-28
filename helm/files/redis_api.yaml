@@ -7,6 +7,9 @@ cluster_api:
     name: name
     memory_size: memory_size
     roles_permissions: roles_permissions
+    crdt: crdt
+    resources: resources
+    role_uids: role_uids
   fields_query:
     name: fields
     separator: ","
@@ -34,7 +37,10 @@ database:
     - authentication_redis_pass
     - authentication_admin_pass
     - authentication_sasl_pass
-  list_fields: []
+  list_fields:
+    - uid
+    - name
+    - roles_permissions
   active_status: active
   creation_failed_status: creation-failed
   required_fields:

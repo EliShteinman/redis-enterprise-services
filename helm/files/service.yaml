@@ -145,6 +145,16 @@ errors:
       kind: customer_fixable
       http_status: 422
       meaning: two sites of an Active-Active database resolve to the same cluster
+    resource_mismatch:
+      kind: needs_investigation
+      http_status: 500
+      shows_cluster_details: true
+      meaning: an object of the request holds another name or kind on the cluster than the request says
+    foreign_resources:
+      kind: needs_investigation
+      http_status: 500
+      shows_cluster_details: true
+      meaning: an object that is not in the request is attached to the database or to one of its objects
     cluster_unavailable:
       kind: known_failure
       http_status: 500
@@ -193,6 +203,8 @@ errors:
     no_matching_cluster: no_matching_cluster
     mixed_networks: mixed_networks
     duplicate_sites: duplicate_sites
+    resource_mismatch: resource_mismatch
+    foreign_resources: foreign_resources
     invalid_name: invalid_name
     name_taken: name_taken
     invalid_request_value: validation_error

@@ -47,6 +47,9 @@ class ClusterApiFields(BaseModel):
     name: str = "name"
     memory_size: str = "memory_size"
     roles_permissions: str = "roles_permissions"
+    crdt: str = "crdt"
+    resources: str = "resources"
+    role_uids: str = "role_uids"
 
 
 class FieldsQuery(BaseModel):
@@ -117,6 +120,7 @@ class DatabaseSettings(ResourceApiSettings):
 
     collection_path: str = "/v1/bdbs"
     item_path: str = "/v1/bdbs/{uid}"
+    list_fields: list[str] = Field(default_factory=lambda: ["uid", "name", "roles_permissions"])
     secret_fields: frozenset[str] = frozenset(
         {"authentication_redis_pass", "authentication_admin_pass", "authentication_sasl_pass"}
     )

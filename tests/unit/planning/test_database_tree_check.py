@@ -1,0 +1,160 @@
+from collections.abc import Callable
+from unittest.mock import MagicMock, create_autospec
+
+import pytest
+from pydantic import JsonValue, SecretStr
+
+from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
+from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.exceptions.planning import ForeignResourcesError, ResourceMismatchError
+from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
+from redis_enterprise_services.resources.models import ClusterObject, CreatedResource
+from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+
+TARGET: ClusterTarget = ClusterTarget(
+    network="local",
+    api_url="https://cluster-a.net-a:9443",
+    credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
+)
+TREE: DatabaseTree = DatabaseTree(
+    db_uid=7,
+    name="orders",
+    permissions=[UserTree(user_uid=12, user_name="app", role_uid=4, role_name="orders-app-role", acl_uid=9)],
+)
+NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
+    message="m", cluster_status_code=404, cluster_error_code="not_found"
+)
+
+
+def created(*, uid: int, name: str, fields: dict[str, JsonValue] | None = None) -> CreatedResource:
+    return CreatedResource(
+        uid=uid, name=name, action_uid=None, fields={"uid": uid, "name": name, **(fields or {})}
+    )
+
+
+def repository(
+    *, read: CreatedResource | Exception | None = None, listed: list[ClusterObject] | None = None
+) -> MagicMock:
+    mock: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
+    if isinstance(read, Exception):
+        mock.read_created.side_effect = read
+    else:
+        mock.read_created.return_value = read
+    mock.list_objects.return_value = listed or []
+    return mock
+
+
+DATABASE: CreatedResource = created(
+    uid=7, name="orders", fields={"roles_permissions": [{"role_uid": 4, "redis_acl_uid": 9}]}
+)
+ROLE: CreatedResource = created(
+    uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": ["7"]}]}
+)
+ACL: CreatedResource = created(uid=9, name="orders-app-acl")
+USER: ClusterObject = created(uid=12, name="app", fields={"role_uids": [4]})
+
+type CheckOf = Callable[..., DatabaseTreeCheck]
+
+
+@pytest.fixture
+def check_of(service_config: ServiceConfig) -> CheckOf:
+    def check(
+        *,
+        database: CreatedResource | Exception = DATABASE,
+        other_databases: list[ClusterObject] | None = None,
+        role: CreatedResource | Exception = ROLE,
+        acl: CreatedResource | Exception = ACL,
+        users: list[ClusterObject] | None = None,
+    ) -> DatabaseTreeCheck:
+        return DatabaseTreeCheck(
+            databases=repository(read=database, listed=other_databases),
+            acls=repository(read=acl),
+            roles=repository(read=role),
+            users=repository(listed=[USER] if users is None else users),
+            resource_naming=UserResourceNaming(settings=service_config.user_resources),
+            fields=service_config.cluster_api.fields,
+            role=service_config.role,
+        )
+
+    return check
+
+
+def test_the_tree_the_creation_made_passes(check_of: CheckOf) -> None:
+    check_of().ensure_only_the_tree(target=TARGET, tree=TREE)
+
+
+def test_a_database_and_a_role_left_by_a_stopped_delete_pass(check_of: CheckOf) -> None:
+    left_role: CreatedResource = created(
+        uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": []}]}
+    )
+
+    check_of(database=NOT_FOUND, role=left_role, acl=NOT_FOUND).ensure_only_the_tree(target=TARGET, tree=TREE)
+
+
+@pytest.mark.parametrize(
+    argnames=("changes", "error"),
+    argvalues=[
+        pytest.param(
+            {"database": created(uid=7, name="billing")}, ResourceMismatchError, id="database-renamed"
+        ),
+        pytest.param(
+            {"database": created(uid=7, name="orders", fields={"crdt": True})},
+            ResourceMismatchError,
+            id="crdb-instance",
+        ),
+        pytest.param({"acl": created(uid=9, name="other-acl")}, ResourceMismatchError, id="acl-renamed"),
+        pytest.param(
+            {"users": [created(uid=12, name="app", fields={"role_uids": [4, 5]})]},
+            ResourceMismatchError,
+            id="user-roles",
+        ),
+        pytest.param(
+            {
+                "database": created(
+                    uid=7, name="orders", fields={"roles_permissions": [{"role_uid": 5, "redis_acl_uid": 3}]}
+                )
+            },
+            ForeignResourcesError,
+            id="foreign-permission",
+        ),
+        pytest.param(
+            {
+                "other_databases": [
+                    created(
+                        uid=8,
+                        name="billing",
+                        fields={"roles_permissions": [{"role_uid": 6, "redis_acl_uid": 9}]},
+                    )
+                ]
+            },
+            ForeignResourcesError,
+            id="acl-used-by-another-database",
+        ),
+        pytest.param(
+            {
+                "role": created(
+                    uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": ["8"]}]}
+                )
+            },
+            ForeignResourcesError,
+            id="role-scoped-to-another-database",
+        ),
+        pytest.param(
+            {"users": [USER, created(uid=13, name="intruder", fields={"role_uids": [4]})]},
+            ForeignResourcesError,
+            id="another-user-holds-our-role",
+        ),
+    ],
+)
+def test_anything_outside_the_tree_refuses_the_delete(
+    check_of: CheckOf, changes: dict[str, object], error: type[RedisEnterpriseServicesError]
+) -> None:
+    with pytest.raises(expected_exception=error) as refusal:
+        check_of(**changes).ensure_only_the_tree(target=TARGET, tree=TREE)
+
+    assert refusal.value.resources

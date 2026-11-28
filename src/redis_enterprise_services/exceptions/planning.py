@@ -25,3 +25,11 @@ class NameTakenError(RedisEnterpriseServicesError):
 
 class InvalidRequestValueError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "invalid_request_value"
+
+
+class ResourceMismatchError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "resource_mismatch"
+
+
+class ForeignResourcesError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "foreign_resources"

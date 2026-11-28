@@ -53,6 +53,18 @@ DEFAULT_CODES: dict[ErrorCode, ErrorCodeRule] = {
         http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
         meaning="two sites of an Active-Active database resolve to the same cluster",
     ),
+    PublicErrorCode.RESOURCE_MISMATCH: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        shows_cluster_details=True,
+        meaning="an object of the request holds another name or kind on the cluster than the request says",
+    ),
+    PublicErrorCode.FOREIGN_RESOURCES: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        shows_cluster_details=True,
+        meaning="an object that is not in the request is attached to the database or to one of its objects",
+    ),
     PublicErrorCode.CLUSTER_UNAVAILABLE: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -108,6 +120,8 @@ DEFAULT_PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     "no_matching_cluster": PublicErrorCode.NO_MATCHING_CLUSTER,
     "mixed_networks": PublicErrorCode.MIXED_NETWORKS,
     "duplicate_sites": PublicErrorCode.DUPLICATE_SITES,
+    "resource_mismatch": PublicErrorCode.RESOURCE_MISMATCH,
+    "foreign_resources": PublicErrorCode.FOREIGN_RESOURCES,
     "invalid_name": PublicErrorCode.INVALID_NAME,
     "name_taken": PublicErrorCode.NAME_TAKEN,
     "invalid_request_value": ApiErrorCode.VALIDATION_ERROR,

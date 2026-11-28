@@ -3,6 +3,7 @@ from typing import Self
 from pydantic import BaseModel, Field
 
 from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
+from redis_enterprise_services.exceptions.base import ErrorResource
 
 
 class PublicError(BaseModel):
@@ -25,6 +26,14 @@ class PublicError(BaseModel):
         exclude_if=lambda value: value is None,
         description="The cluster's own error code. Only for errors from a cluster.",
         examples=["insufficient_resources"],
+    )
+
+    resources: list[ErrorResource] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="The cluster objects the error is about, when it is about objects: their cluster, type, "
+        "uid and name. For example, the object that holds another name than the request, or the object that "
+        "is attached to the database but is not in the request.",
     )
 
     def needing_investigation(self) -> Self:
