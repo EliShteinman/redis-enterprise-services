@@ -139,6 +139,7 @@ class ErrorMessages(BaseModel):
     validation: str = "the request does not match the contract"
     traceparent: str = "the traceparent header is not in the W3C format"
     trace_id: str = "the trace_id is not 32 lowercase hex characters, or it is all zeros"
+    unnamed_cluster: str = "an unnamed cluster"
 
 
 class ErrorDescriptions(BaseModel):
