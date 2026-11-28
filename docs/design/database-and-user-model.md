@@ -42,7 +42,7 @@
 **מה השירות מוסיף לגוף היצירה:**
 - `default_user: true` ו-`authentication_redis_pass`, עם `default_user_password` של הקלאסטר (`helm/files/clusters.yaml`). אותה סיסמה בכל ה-DBs של הקלאסטר, בכוונה (החלטת
   הבעלים): זו לא פרצה. חיבור בלי סיסמה נדחה (`NOAUTH`),
-  וחיבור עם הסיסמה עובד. הסיסמה לא נכנסת לקלט של הצעד ולא ל-saga record: היא ב-`secret_fields` של `DATABASE_API`, ונמחקת
+  וחיבור עם הסיסמה עובד. הסיסמה לא נכנסת לקלט של הצעד ולא ל-saga record: היא ב-`database.secret_fields` של `redis_api.yaml`, ונמחקת
   מתשובת ה-bdb לפני שהיא נשמרת.
 - `tags` מ-`database.default_tags` (היום `[]`). כך השדה קיים תמיד, ועדכון שלו בהמשך יוכל לשמור snapshot.
 

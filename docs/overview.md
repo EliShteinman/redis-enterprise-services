@@ -32,11 +32,14 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 - **השירות לעולם לא פונה ישירות לקלאסטר.** כל קריאה עוברת דרך NGINX ו-cluster-relay של הרשת, וברשתות B ו-C
   גם דרך DataPower (`contracts/edge-service.md`). מזהה ה-trace (`traceparent`) עובר לאורך כל השרשרת.
 - **השירות לא בודק הרשאות עסקיות.** הבקשה כבר אושרה ב-UI.
-- **בקונפיג רק מה שמשתנה בין סביבות או שהשירות בוחר.** עובדות על Redis, על ה-relay ועל החוזה (נתיבי REST, שמות
-  שדות, headers, קודי שגיאה, הכללים של Redis לשמות) כתובות בקוד ליד מי שמשתמש בהן. הקונפיג בארבעה קבצים
+- **כל ערך שיכול להשתנות נמצא בקונפיג, גם אם הוא לא נדרס לכל סביבה.** עובדות על Redis ועל ה-relay (נתיבי REST, שמות
+  שדות, סטטוסים, headers, קודי שגיאה, הכללים של Redis לשמות) והחוזה שלנו (קודי השגיאה הציבוריים, הטקסטים, תבניות
+  המפתחות במצב ה-saga) בקונפיג, כך שגרסה חדשה של Redis או של ה-relay היא שינוי קונפיג ולא שינוי קוד. הקונפיג בארבעה קבצים
   ב-`helm/files/`: `clusters.yaml` (הקלאסטרים), `defaults.yaml` (`database_defaults`, `naming`, `user_resources`),
-  `service.yaml` (השירות עצמו: `server`, `log`, `telemetry`, `edge`, `state`, `saga`, `background`, `liveness`)
-  ו-`redis_api.yaml` (`cluster_api`, וההמתנות של `action` ו-`database`). השירות קורא אותם מהתיקייה שמעבירים לו (`RES_CONFIG_DIR` בתמונה,
+  `service.yaml` (השירות עצמו: `api`, `server`, `log`, `telemetry`, `edge` עם ה-headers וקודי ה-relay, `state` עם
+  תבניות המפתחות, `saga`, `background`, `liveness`, ו-`errors`: הקודים הציבוריים, ה-kinds, המיפוי מקוד פנימי והטקסטים)
+  ו-`redis_api.yaml` (`cluster_api`, `action`, `database`, `acl`, `role`, `user` ו-`redis_names`: נתיבים, שדות, סטטוסים
+  והמתנות). השירות קורא אותם מהתיקייה שמעבירים לו (`RES_CONFIG_DIR` בתמונה,
   ו-`run_local.py` מעביר את `helm/files`), ואין תיקיית ברירת מחדל. הסודות של הקלאסטרים ב-`clusters.yaml`, והגישה
   ל-Redis של מצב ה-saga רק ממשתני הסביבה `RES_STATE__URL` ו-`RES_STATE__KEY_PREFIX`.
 
@@ -98,11 +101,11 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | פקודות | `creation` | הכנה, ריצה ברקע, תרגום התוצאה |
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
 | צעדים, מצב וזיהוי קריסה | `steps`, `state`, `recovery` | צעדי ה-Saga מול הקלאסטר; המימושים ב-Redis; זיהוי קריסה |
-| משאבים | `databases`, `resources` | ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי `ResourceApi` |
+| משאבים | `databases`, `resources` | ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי הפרק של המשאב ב-`redis_api.yaml` |
 | תעבורה | `cluster`, `edge` | קריאה ל-REST של הקלאסטר דרך cluster-relay |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
 | תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
-| בסיס | `configured_cluster`, `contract`, `urls`, `repeated_values`, `redis_name_limits`, `enums` | הקלאסטר מהקונפיג, טבלת קודי השגיאה הציבוריים, כתובות, כללי השמות של Redis וה-enums |
+| בסיס | `configured_cluster`, `urls`, `repeated_values`, `enums` | הקלאסטר מהקונפיג, כתובות וה-enums |
 
 - המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או שירות קצה.
 - המשאבים והתעבורה לא מכירים את ה-Saga.
