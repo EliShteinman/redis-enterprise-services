@@ -5,7 +5,7 @@ import pytest
 
 from redis_enterprise_services.config.service_config import load_service_config
 
-API_PORT_LINE: str = "    api_port: 9443\n"
+ADMIN_LOGIN_LINE: str = "    password: FILL-IN-CLUSTER-ADMIN-PASSWORD\n"
 NAME_TAKEN_RULE: str = (
     "    name_taken:\n      kind: customer_fixable\n      http_status: 500\n"
     "      meaning: a name is taken on the cluster\n"
@@ -23,15 +23,28 @@ def test_the_shipped_config_files_load(config_dir: Path) -> None:
     assert load_service_config(config_dir=config_dir).clusters
 
 
+def test_without_the_service_files_every_value_comes_from_the_model_defaults(
+    config_dir: Path, tmp_path: Path
+) -> None:
+    clusters_only: Path = tmp_path / "clusters-only"
+    clusters_only.mkdir()
+    shutil.copy(config_dir / "clusters.yaml", clusters_only / "clusters.yaml")
+
+    values_set_only_in_the_files: dict[str, set[str]] = {"telemetry": {"otlp_endpoint"}}
+    assert load_service_config(config_dir=clusters_only).model_dump(
+        exclude=values_set_only_in_the_files
+    ) == load_service_config(config_dir=config_dir).model_dump(exclude=values_set_only_in_the_files)
+
+
 def test_a_cluster_that_cannot_be_configured_is_refused_when_the_config_loads(
     editable_config_dir: Path,
 ) -> None:
     clusters_file: Path = editable_config_dir / "clusters.yaml"
     clusters_file.write_text(
-        data=clusters_file.read_text(encoding="utf-8").replace(API_PORT_LINE, ""), encoding="utf-8"
+        data=clusters_file.read_text(encoding="utf-8").replace(ADMIN_LOGIN_LINE, ""), encoding="utf-8"
     )
 
-    with pytest.raises(expected_exception=ValueError, match="has no api_port"):
+    with pytest.raises(expected_exception=ValueError, match="has no password"):
         load_service_config(config_dir=editable_config_dir)
 
 
