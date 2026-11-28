@@ -70,3 +70,14 @@ def test_a_failed_task_on_a_crdb_that_still_exists_fails(harness: DeletionHarnes
 
     with pytest.raises(expected_exception=CrdbTaskFailedError):
         harness.delete()
+
+
+def test_a_failed_task_whose_crdb_cannot_be_read_again_stays_a_failed_task(harness: DeletionHarness) -> None:
+    harness.repository.ensure_exists.side_effect = [
+        None,
+        ClusterRejectedRequestError(message="m", cluster_status_code=403, cluster_error_code="forbidden"),
+    ]
+    harness.task_waiter.wait_until_finished.side_effect = TASK_FAILED
+
+    with pytest.raises(expected_exception=CrdbTaskFailedError):
+        harness.delete()
