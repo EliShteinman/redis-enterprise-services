@@ -66,13 +66,11 @@ DEFAULT_CODES: dict[ErrorCode, ErrorCodeRule] = {
     PublicErrorCode.CRDB_MEMBERS_MISMATCH: ErrorCodeRule(
         kind=ErrorKind.NEEDS_INVESTIGATION,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
-        shows_cluster_details=True,
         meaning="the Active-Active database has other sites or instances than the request says",
     ),
     PublicErrorCode.LOCAL_DATABASE_MISSING: ErrorCodeRule(
         kind=ErrorKind.NEEDS_INVESTIGATION,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
-        shows_cluster_details=True,
         meaning="a site of the Active-Active database lost its local database, so a delete would hang",
     ),
     PublicErrorCode.CLUSTER_UNAVAILABLE: ErrorCodeRule(

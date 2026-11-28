@@ -159,12 +159,10 @@ errors:
     crdb_members_mismatch:
       kind: needs_investigation
       http_status: 500
-      shows_cluster_details: true
       meaning: the Active-Active database has other sites or instances than the request says
     local_database_missing:
       kind: needs_investigation
       http_status: 500
-      shows_cluster_details: true
       meaning: a site of the Active-Active database lost its local database, so a delete would hang
     cluster_unavailable:
       kind: known_failure
