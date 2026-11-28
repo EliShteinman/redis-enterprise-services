@@ -183,6 +183,7 @@ class ServiceWiring:
             status_polling=status_polling,
             settings=self.config.crdb.task,
             cluster_api=self.config.cluster_api,
+            errors=self.config.errors,
         )
         self._action_waiter: ActionCompletionWaiter = ActionCompletionWaiter(
             action_waiter=PollingActionWaiter(
