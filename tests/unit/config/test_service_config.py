@@ -24,8 +24,9 @@ def test_the_shipped_config_files_load(config_dir: Path) -> None:
 
 
 def test_without_the_service_files_every_value_comes_from_the_model_defaults(
-    config_dir: Path, tmp_path: Path
+    config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv(name="RES_EDGE__URL", value="https://relay.example.com/")
     clusters_only: Path = tmp_path / "clusters-only"
     clusters_only.mkdir()
     shutil.copy(config_dir / "clusters.yaml", clusters_only / "clusters.yaml")
