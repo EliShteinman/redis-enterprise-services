@@ -12,4 +12,6 @@ class TelemetrySettings(TopicSettings):
     service_name: str
     export_enabled: bool
     otlp_endpoint: BaseUrl
+    traces_path: str
+    metrics_path: str
     metrics_export_interval: PositiveDuration
