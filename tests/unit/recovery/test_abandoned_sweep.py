@@ -1,5 +1,6 @@
 import pytest
 
+from redis_enterprise_services.config.error_settings import ErrorSettings
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.operations.operation import Operation
@@ -21,8 +22,8 @@ def stored_saga(*, status: SagaStatus) -> StoredSaga:
     return StoredSaga(raw_json=record.model_dump_json(), record=record)
 
 
-def test_an_operation_whose_saga_never_started_is_rejected() -> None:
-    operation: Operation = operation_after_crash(trace_id="trace-1", saga=None)
+def test_an_operation_whose_saga_never_started_is_rejected(error_settings: ErrorSettings) -> None:
+    operation: Operation = operation_after_crash(trace_id="trace-1", errors=error_settings, saga=None)
 
     assert operation.status is OperationStatus.REJECTED
 
@@ -37,16 +38,18 @@ def test_an_operation_whose_saga_never_started_is_rejected() -> None:
     ],
 )
 def test_the_saga_status_after_a_crash_sets_the_operation_status(
-    saga_status: SagaStatus, operation_status: OperationStatus
+    error_settings: ErrorSettings, saga_status: SagaStatus, operation_status: OperationStatus
 ) -> None:
-    operation: Operation = operation_after_crash(trace_id="trace-1", saga=stored_saga(status=saga_status))
+    operation: Operation = operation_after_crash(
+        trace_id="trace-1", errors=error_settings, saga=stored_saga(status=saga_status)
+    )
 
     assert operation.status is operation_status
 
 
-def test_an_operation_whose_saga_rolled_back_lists_nothing_left_behind() -> None:
+def test_an_operation_whose_saga_rolled_back_lists_nothing_left_behind(error_settings: ErrorSettings) -> None:
     operation: Operation = operation_after_crash(
-        trace_id="trace-1", saga=stored_saga(status=SagaStatus.ROLLED_BACK)
+        trace_id="trace-1", errors=error_settings, saga=stored_saga(status=SagaStatus.ROLLED_BACK)
     )
 
     assert operation.not_rolled_back == []
@@ -65,9 +68,9 @@ def test_only_a_running_saga_is_interrupted(saga_status: SagaStatus, interrupted
     assert (interrupted_running_saga(saga=stored_saga(status=saga_status)) is not None) is interrupted
 
 
-def test_an_unreadable_saga_needs_manual_intervention() -> None:
+def test_an_unreadable_saga_needs_manual_intervention(error_settings: ErrorSettings) -> None:
     operation: Operation = operation_after_crash(
-        trace_id="trace-1", saga=StoredSaga(raw_json="{}", record=None)
+        trace_id="trace-1", errors=error_settings, saga=StoredSaga(raw_json="{}", record=None)
     )
 
     assert operation.status is OperationStatus.REQUIRES_MANUAL_INTERVENTION

@@ -29,14 +29,14 @@ WITHOUT_ERROR: frozenset[OperationStatus] = frozenset({OperationStatus.RUNNING, 
     ],
 )
 def test_only_a_cleanly_ended_operation_expires_and_only_a_running_one_stays_open(
-    status: OperationStatus, ttl_argument: str, tracked_argument: str
+    status: OperationStatus, ttl_argument: str, tracked_argument: str, state_keys: RedisKeys
 ) -> None:
     client: MagicMock = create_autospec(spec=Redis, instance=True)
     save_script: MagicMock = MagicMock()
     client.register_script.side_effect = [MagicMock(), save_script]
     store: RedisOperationStore = RedisOperationStore(
         client=client,
-        keys=RedisKeys(key_prefix="res:"),
+        keys=state_keys,
         finished_ttl=timedelta(seconds=600),
         heartbeat_ttl=timedelta(seconds=60),
     )
@@ -48,12 +48,12 @@ def test_only_a_cleanly_ended_operation_expires_and_only_a_running_one_stays_ope
     assert (saved_args[2], saved_args[3]) == (ttl_argument, tracked_argument)
 
 
-def test_an_unreadable_operation_record_raises_a_project_error() -> None:
+def test_an_unreadable_operation_record_raises_a_project_error(state_keys: RedisKeys) -> None:
     client: MagicMock = create_autospec(spec=Redis, instance=True)
     client.get.return_value = '{"status": "unknown"}'
     store: RedisOperationStore = RedisOperationStore(
         client=client,
-        keys=RedisKeys(key_prefix="res:"),
+        keys=state_keys,
         finished_ttl=timedelta(seconds=600),
         heartbeat_ttl=timedelta(seconds=60),
     )

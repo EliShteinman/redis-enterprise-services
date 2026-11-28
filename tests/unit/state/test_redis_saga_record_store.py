@@ -20,11 +20,11 @@ from redis_enterprise_services.state.redis_saga_record_store import RedisSagaRec
     ],
 )
 def test_only_a_cleanly_ended_saga_is_stored_with_the_expiry(
-    status: SagaStatus, expiry_seconds: timedelta | None
+    status: SagaStatus, expiry_seconds: timedelta | None, state_keys: RedisKeys
 ) -> None:
     client: MagicMock = create_autospec(spec=Redis, instance=True)
     store: RedisSagaRecordStore = RedisSagaRecordStore(
-        client=client, keys=RedisKeys(key_prefix="res:"), finished_ttl=timedelta(seconds=600)
+        client=client, keys=state_keys, finished_ttl=timedelta(seconds=600)
     )
 
     store.save_final(record=SagaRecord(saga_id="trace-1", status=status, steps=[]))
