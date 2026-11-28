@@ -1,4 +1,5 @@
 from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
+from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
 
@@ -30,3 +31,8 @@ def ensure_valid_crdb(*, crdb: CrdbSpec | None, rules: RedisRulesSettings) -> No
     raise InvalidRequestValueError(
         message=f"crdb.compression is outside {rules.crdb_compression_min}..{rules.crdb_compression_max}"
     )
+
+
+def ensure_valid_database(*, database: NewDatabase, rules: RedisRulesSettings) -> None:
+    if database.shards_count is not None and database.shards_count > rules.shards_count_max:
+        raise InvalidRequestValueError(message=f"database.shards_count is above {rules.shards_count_max}")

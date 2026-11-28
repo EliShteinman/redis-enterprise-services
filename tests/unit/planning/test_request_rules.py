@@ -2,8 +2,13 @@ import pytest
 
 from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
 from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
-from redis_enterprise_services.planning.request_rules import ensure_valid_crdb, ensure_valid_users
+from redis_enterprise_services.planning.request_rules import (
+    ensure_valid_crdb,
+    ensure_valid_database,
+    ensure_valid_users,
+)
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
 
 ACCEPTED_BY_REDIS: list[str] = [
@@ -95,3 +100,11 @@ def test_a_crdb_compression_outside_the_redis_rules_is_refused(
     else:
         with pytest.raises(expected_exception=InvalidRequestValueError):
             check_crdb()
+
+
+def test_a_shards_count_above_the_redis_rules_is_refused(rules: RedisRulesSettings) -> None:
+    with pytest.raises(expected_exception=InvalidRequestValueError):
+        ensure_valid_database(
+            database=NewDatabase(name="orders", memory_size=1, shards_count=rules.shards_count_max + 1),
+            rules=rules,
+        )

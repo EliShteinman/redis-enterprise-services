@@ -25,6 +25,7 @@ class RedisRulesSettings(TopicSettings):
         "resetchannels",
     )
     acl_user_flags: tuple[str, ...] = ("on", "off")
+    shards_count_max: PositiveInt = 512
     crdb_compression_min: int = 0
     crdb_compression_max: int = 6
 
