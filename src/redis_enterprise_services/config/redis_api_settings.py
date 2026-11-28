@@ -32,6 +32,10 @@ class ClusterApiFields(BaseModel):
 
     status: str
     error_code: str
+    action_uid: str
+    name: str
+    memory_size: str
+    roles_permissions: str
 
 
 class FieldsQuery(BaseModel):
@@ -62,9 +66,40 @@ class ActionSettings(TopicSettings):
     wait: WaitSettings
 
 
-class DatabaseSettings(TopicSettings):
+class ResourceApiSettings(TopicSettings):
+    collection_path: str
+    item_path: str
+    unreturned_fields: frozenset[str]
+    secret_fields: frozenset[str]
+    list_fields: list[str]
+
+
+class AclApiSettings(ResourceApiSettings):
+    section: ClassVar[str] = "acl"
+    model_config = topic_config(section=section)
+
+
+class UserApiSettings(ResourceApiSettings):
+    section: ClassVar[str] = "user"
+    model_config = topic_config(section=section)
+
+
+class RoleApiSettings(ResourceApiSettings):
+    section: ClassVar[str] = "role"
+    model_config = topic_config(section=section)
+
+    database_resource_type: str
+
+
+class DatabaseSettings(ResourceApiSettings):
     section: ClassVar[str] = "database"
     model_config = topic_config(section=section)
 
+    active_status: str
+    creation_failed_status: str
+    required_fields: tuple[str, ...]
+    endpoints_field: str
+    endpoint_fields: tuple[str, ...]
+    order_insensitive_fields: frozenset[str]
     default_tags: Annotated[list[DatabaseTag], AfterValidator(reject_repeated_tag_keys)]
     wait: WaitSettings

@@ -17,9 +17,12 @@ from redis_enterprise_services.config.liveness_settings import LivenessSettings
 from redis_enterprise_services.config.log_settings import LogSettings
 from redis_enterprise_services.config.naming_settings import NamingSettings
 from redis_enterprise_services.config.redis_api_settings import (
+    AclApiSettings,
     ActionSettings,
     ClusterApiSettings,
     DatabaseSettings,
+    RoleApiSettings,
+    UserApiSettings,
 )
 from redis_enterprise_services.config.redis_names_settings import RedisNamesSettings
 from redis_enterprise_services.config.saga_settings import SagaSettings
@@ -46,6 +49,9 @@ class ServiceConfig(BaseModel):
     cluster_api: ClusterApiSettings
     action: ActionSettings
     database: DatabaseSettings
+    acl: AclApiSettings
+    role: RoleApiSettings
+    user: UserApiSettings
     database_defaults: DatabaseDefaultsSettings
     redis_names: RedisNamesSettings
     naming: NamingSettings
@@ -88,6 +94,9 @@ def load_service_config(*, config_dir: Path) -> ServiceConfig:
         cluster_api=cluster_api,
         action=load_topic(ActionSettings, sections=sections),
         database=load_topic(DatabaseSettings, sections=sections),
+        acl=load_topic(AclApiSettings, sections=sections),
+        role=load_topic(RoleApiSettings, sections=sections),
+        user=load_topic(UserApiSettings, sections=sections),
         database_defaults=load_topic(DatabaseDefaultsSettings, sections=sections),
         redis_names=load_topic(RedisNamesSettings, sections=sections),
         naming=load_topic(NamingSettings, sections=sections),
