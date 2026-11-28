@@ -78,7 +78,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 |---|---|---|
 | הרכבה | `server`, `app`, `composition` | הרצת השרת, בניית האפליקציה וכל המחלקות הקונקרטיות |
 | כניסה | `api` | routes, `traceparent`, טיפול בשגיאות |
-| פקודות | `creation` | הסוגים של היצירה: הכנה, תוכנית, עץ התוצאה |
+| פקודות | `creation`, `deletion` | הסוגים של היצירה ושל המחיקה: הכנה, תוכנית, תוצאה |
 | פקודה כללית | `commands` | המסלול המשותף לכל פקודה: התחלה פעם אחת, ריצה ברקע, תרגום התוצאה |
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
 | צעדים, מצב וזיהוי קריסה | `steps`, `state`, `recovery` | צעדי ה-Saga מול הקלאסטר; המימושים ב-Redis; זיהוי קריסה |
@@ -103,6 +103,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | `contracts/service-api.md` | ה-API: שדות, תשובות, קודי שגיאה |
 | `contracts/edge-service.md` | מה השירות דורש מ-cluster-relay |
 | `design/creation.md` | איך בקשת יצירה רצה |
+| `design/deletion.md` | איך בקשת מחיקה רצה |
 | `design/saga-engine-and-state.md` | המנוע, Redis, heartbeat וזיהוי קריסה, טיפול ידני |
 | `design/redis-rest-api-behaviour.md` | התנהגויות של ה-REST API של הקלאסטר שהעיצוב נשען עליהן |
 | `design/planned.md` | כל מה שלא בנוי, ושאלות פתוחות |
