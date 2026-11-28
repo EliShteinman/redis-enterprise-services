@@ -2,10 +2,9 @@ import logging
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.cluster.rejection_kind import is_not_found
+from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import (
-    ClusterRejectedRequestError,
     IncompleteClusterObjectError,
 )
 from redis_enterprise_services.resources.models import (
@@ -93,22 +92,20 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
         return self._repository.read_created(target=target, uid=found.uid)
 
     def _kept_or_none(self, *, target: ClusterTarget, kept_result: CreatedResource) -> CreatedResource | None:
-        try:
-            return self._repository.read_created(target=target, uid=kept_result.uid)
-        except ClusterRejectedRequestError as error:
-            if not is_not_found(error=error):
-                raise
+        current: CreatedResource | None = none_if_not_found(
+            call=lambda: self._repository.read_created(target=target, uid=kept_result.uid)
+        )
+        if current is None:
             logger.warning(msg=f"kept {kept_result.name} (uid {kept_result.uid}) is no longer on the cluster")
-            return None
+        return current
 
     def compensate(self, *, step_input: CreateResourceInput[TSpec], result: CreatedResource) -> None:
         logger.info(msg=f"removing created {result.name}")
         target: ClusterTarget = self._target_resolver.target_for(address=step_input.cluster)
-        try:
-            deletion: DeletionStarted = self._repository.start_deletion(target=target, uid=result.uid)
-        except ClusterRejectedRequestError as error:
-            if not is_not_found(error=error):
-                raise
+        deletion: DeletionStarted | None = none_if_not_found(
+            call=lambda: self._repository.start_deletion(target=target, uid=result.uid)
+        )
+        if deletion is None:
             logger.info(msg=f"{result.name} is already gone")
             return
         self._completion_waiter.wait_for_pending_deletion(

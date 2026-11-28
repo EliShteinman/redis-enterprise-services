@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from http import HTTPStatus
 
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
@@ -40,4 +41,23 @@ def is_safe_to_read_again(*, error: RedisEnterpriseServicesError, transient_code
         return is_server_failure(error=error) or has_transient_error_code(
             error=error, transient_codes=transient_codes
         )
+    return False
+
+
+def none_if_not_found[T](*, call: Callable[[], T]) -> T | None:
+    try:
+        return call()
+    except ClusterRejectedRequestError as error:
+        if not is_not_found(error=error):
+            raise
+        return None
+
+
+def is_gone(*, call: Callable[[], object]) -> bool:
+    try:
+        call()
+    except ClusterRejectedRequestError as error:
+        if not is_not_found(error=error):
+            raise
+        return True
     return False

@@ -8,7 +8,7 @@ from pydantic import JsonValue
 from redis_enterprise_services.cluster.bodies import list_field, required_string_field, string_field
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.cluster.rejection_kind import is_not_found
+from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.config.error_settings import ErrorSettings
 from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, CrdbTaskSettings
@@ -81,13 +81,12 @@ class CrdbTasks:
             logger.info(msg=f"CRDB task {task_id} already reached the cluster, waiting for it")
 
     def task_or_none(self, *, target: ClusterTarget, task_id: str) -> JsonValue | None:
-        try:
-            return self.read_task(target=target, task_id=task_id)
-        except ClusterRejectedRequestError as error:
-            if not is_not_found(error=error):
-                raise
+        task: JsonValue | None = none_if_not_found(
+            call=lambda: self.read_task(target=target, task_id=task_id)
+        )
+        if task is None:
             logger.info(msg=f"CRDB task {task_id} is unknown to the cluster")
-            return None
+        return task
 
     def finished_task(self, *, target: ClusterTarget, task: JsonValue, task_id: str) -> JsonValue:
         if self._is_finished(task=task):
