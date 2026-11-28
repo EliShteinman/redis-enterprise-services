@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, Field
 
 from redis_enterprise_services.enums.operation import ResourceType
@@ -8,7 +10,17 @@ class DeletedObject(BaseModel):
         description="The cluster the object was on.", examples=["https://cluster-a.net-a:9443"]
     )
     resource_type: ResourceType = Field(description="What kind of object it was.", examples=["database"])
-    uid: int = Field(description="The object's uid on the cluster.", examples=[7])
+    uid: int | None = Field(
+        description="The object's uid on the cluster. Null for a crdb, which crdb_guid names instead.",
+        examples=[7],
+    )
+    crdb_guid: UUID | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Only for a crdb: its guid. The crdb item is reported on the site that sent the CRDB "
+        "delete.",
+        examples=["d71cefce-4e31-41fd-b654-37cbb2f39a01"],
+    )
     name: str = Field(description="The object's name.", examples=["orders"])
     already_gone: bool = Field(
         description="true when the object was no longer on the cluster when the delete reached it: someone "

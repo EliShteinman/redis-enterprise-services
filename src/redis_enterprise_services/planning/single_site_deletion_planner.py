@@ -56,14 +56,7 @@ class SingleSiteDeletionPlanner:
         deletions: list[PlannedDeletion] = self.planned_deletions(cluster=cluster, tree=tree)
         logger.info(msg=f"deleting {tree.name} on {cluster.fqdn} plans {len(deletions)} steps")
         return SagaPlan(
-            steps=[
-                PlannedStep(
-                    key=planned.step_key,
-                    step=self._step_by_type[planned.resource_type],
-                    build_input=partial(fixed_input, step_input=planned.deletion),
-                )
-                for planned in deletions
-            ],
+            steps=[self.planned_step(planned=planned) for planned in deletions],
             lock_keys=lock_keys(
                 templates=self._lock_key_templates,
                 clusters=[cluster],
@@ -72,11 +65,26 @@ class SingleSiteDeletionPlanner:
             ),
         )
 
+    def planned_step(self, *, planned: PlannedDeletion) -> AnyPlannedStep:
+        return PlannedStep(
+            key=planned.step_key,
+            step=self._step_by_type[planned.resource_type],
+            build_input=partial(fixed_input, step_input=planned.deletion),
+        )
+
     def planned_deletions(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> list[PlannedDeletion]:
+        database: PlannedDeletion = planned(
+            DELETE_DATABASE_STEP_KEY,
+            ResourceType.DATABASE,
+            address_of(cluster=cluster),
+            tree.db_uid,
+            tree.name,
+        )
+        return [database, *self.user_deletions(cluster=cluster, tree=tree)]
+
+    def user_deletions(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> list[PlannedDeletion]:
         address: ClusterAddress = address_of(cluster=cluster)
-        deletions: list[PlannedDeletion] = [
-            planned(DELETE_DATABASE_STEP_KEY, ResourceType.DATABASE, address, tree.db_uid, tree.name)
-        ]
+        deletions: list[PlannedDeletion] = []
         for user in tree.permissions:
             acl_name: str = self._resource_naming.acl_name(database_name=tree.name, user_name=user.user_name)
             deletions += [

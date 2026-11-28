@@ -29,6 +29,11 @@ from redis_enterprise_services.databases.creation_body import DatabaseCreationBo
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
+from redis_enterprise_services.deletion.active_active_deletion import (
+    ActiveActiveDeletion,
+    PreparedCrdbDeletion,
+)
+from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.deletion.single_site_deletion import PreparedDeletion, SingleSiteDeletion
 from redis_enterprise_services.edge.client import EdgeClient, session_without_cookies
@@ -36,7 +41,9 @@ from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
 from redis_enterprise_services.operations.operation_starter import OperationStarter
 from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
+from redis_enterprise_services.planning.active_active_deletion_planner import ActiveActiveDeletionPlanner
 from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
+from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.creation_steps import CreationSteps
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.name_availability import (
@@ -71,6 +78,7 @@ from redis_enterprise_services.state.redis_operation_store import RedisOperation
 from redis_enterprise_services.state.redis_saga_lock import RedisSagaLock
 from redis_enterprise_services.state.redis_saga_record_store import RedisSagaRecordStore
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
+from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbStep
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceStep
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbStep
 from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesStep
@@ -379,6 +387,7 @@ class ServiceWiring:
         self._wire_database_deletion(
             resource_naming=resource_naming,
             operation_starter=operation_starter,
+            crdbs=crdbs,
             databases=databases,
             acls=acls,
             roles=roles,
@@ -390,35 +399,51 @@ class ServiceWiring:
         *,
         resource_naming: UserResourceNaming,
         operation_starter: OperationStarter,
+        crdbs: RestCrdbRepository,
         databases: RestResourceRepository[NewDatabase],
         acls: RestResourceRepository[NewAcl],
         roles: RestResourceRepository[NewRole],
         users: RestResourceRepository[NewUser],
     ) -> None:
+        tree_check: DatabaseTreeCheck = DatabaseTreeCheck(
+            databases=databases,
+            acls=acls,
+            roles=roles,
+            users=users,
+            resource_naming=resource_naming,
+            fields=self.config.cluster_api.fields,
+            role=self.config.role,
+        )
+        site_planner: SingleSiteDeletionPlanner = SingleSiteDeletionPlanner(
+            delete_database=DeleteDatabaseStep(
+                repository=databases,
+                deletion_waiter=self._database_waiter,
+                target_resolver=self._target_resolver,
+                settings=self.config.database,
+                status_field=self.config.cluster_api.fields.status,
+            ),
+            delete_user=self._delete_step(repository=users),
+            delete_role=self._delete_step(repository=roles),
+            delete_acl=self._delete_step(repository=acls),
+            resource_naming=resource_naming,
+            lock_key_templates=self.config.state.lock_keys,
+        )
         single_site: SingleSiteDeletion = SingleSiteDeletion(
             clusters=self.config.clusters,
             target_resolver=self._target_resolver,
-            tree_check=DatabaseTreeCheck(
-                databases=databases,
-                acls=acls,
-                roles=roles,
-                users=users,
-                resource_naming=resource_naming,
-                fields=self.config.cluster_api.fields,
-                role=self.config.role,
-            ),
-            planner=SingleSiteDeletionPlanner(
-                delete_database=DeleteDatabaseStep(
-                    repository=databases,
-                    deletion_waiter=self._database_waiter,
+            tree_check=tree_check,
+            planner=site_planner,
+        )
+        active_active: ActiveActiveDeletion = ActiveActiveDeletion(
+            clusters=self.config.clusters,
+            target_resolver=self._target_resolver,
+            tree_check=CrdbTreeCheck(crdbs=crdbs, database_tree_check=tree_check),
+            planner=ActiveActiveDeletionPlanner(
+                delete_crdb=DeleteCrdbStep(
+                    crdb_deletion=CrdbDeletion(repository=crdbs, crdb_tasks=self._crdb_tasks),
                     target_resolver=self._target_resolver,
-                    settings=self.config.database,
-                    status_field=self.config.cluster_api.fields.status,
                 ),
-                delete_user=self._delete_step(repository=users),
-                delete_role=self._delete_step(repository=roles),
-                delete_acl=self._delete_step(repository=acls),
-                resource_naming=resource_naming,
+                site_planner=site_planner,
                 lock_key_templates=self.config.state.lock_keys,
             ),
         )
@@ -428,6 +453,18 @@ class ServiceWiring:
                 kind=single_site,
                 saga_executor=self._saga_executor,
                 outcome_translator=OutcomeTranslator(kind=single_site, errors=self.config.errors),
+                operation_store=self.operation_store,
+                errors=self.config.errors,
+            ),
+            operation_starter=operation_starter,
+        )
+
+        self.crdb_deletion: CommandStarter[DeleteCrdbRequest, PreparedCrdbDeletion] = CommandStarter(
+            kind=active_active,
+            execution=CommandExecution(
+                kind=active_active,
+                saga_executor=self._saga_executor,
+                outcome_translator=OutcomeTranslator(kind=active_active, errors=self.config.errors),
                 operation_store=self.operation_store,
                 errors=self.config.errors,
             ),
