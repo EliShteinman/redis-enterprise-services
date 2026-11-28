@@ -1,6 +1,7 @@
 from pathlib import Path
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, model_validator
 
 from redis_enterprise_services.config.background_settings import BackgroundSettings
 from redis_enterprise_services.config.cluster_tree import ClusterTree, configured_clusters
@@ -11,6 +12,7 @@ from redis_enterprise_services.config.config_files import (
 )
 from redis_enterprise_services.config.database_defaults_settings import DatabaseDefaultsSettings
 from redis_enterprise_services.config.edge_settings import EdgeSettings
+from redis_enterprise_services.config.error_settings import ErrorSettings
 from redis_enterprise_services.config.liveness_settings import LivenessSettings
 from redis_enterprise_services.config.log_settings import LogSettings
 from redis_enterprise_services.config.naming_settings import NamingSettings
@@ -19,6 +21,7 @@ from redis_enterprise_services.config.redis_api_settings import (
     ClusterApiSettings,
     DatabaseSettings,
 )
+from redis_enterprise_services.config.redis_names_settings import RedisNamesSettings
 from redis_enterprise_services.config.saga_settings import SagaSettings
 from redis_enterprise_services.config.server_settings import ServerSettings
 from redis_enterprise_services.config.state_settings import StateSettings
@@ -39,13 +42,25 @@ class ServiceConfig(BaseModel):
     saga: SagaSettings
     background: BackgroundSettings
     liveness: LivenessSettings
+    errors: ErrorSettings
     cluster_api: ClusterApiSettings
     action: ActionSettings
     database: DatabaseSettings
     database_defaults: DatabaseDefaultsSettings
+    redis_names: RedisNamesSettings
     naming: NamingSettings
     user_resources: UserResourcesSettings
     clusters: list[ConfiguredCluster]
+
+    @model_validator(mode="after")
+    def reject_a_name_limit_redis_does_not_allow(self) -> Self:
+        redis_limit: int = self.redis_names.database.max_length
+        if self.naming.database.max_length > redis_limit:
+            raise ValueError(
+                f"naming.database.max_length {self.naming.database.max_length} "
+                f"is above the Redis limit of {redis_limit}"
+            )
+        return self
 
 
 def load_topic[T: TopicSettings](topic: type[T], *, sections: ConfigSections) -> T:
@@ -69,10 +84,12 @@ def load_service_config(*, config_dir: Path) -> ServiceConfig:
         saga=load_topic(SagaSettings, sections=sections),
         background=load_topic(BackgroundSettings, sections=sections),
         liveness=load_topic(LivenessSettings, sections=sections),
+        errors=load_topic(ErrorSettings, sections=sections),
         cluster_api=cluster_api,
         action=load_topic(ActionSettings, sections=sections),
         database=load_topic(DatabaseSettings, sections=sections),
         database_defaults=load_topic(DatabaseDefaultsSettings, sections=sections),
+        redis_names=load_topic(RedisNamesSettings, sections=sections),
         naming=load_topic(NamingSettings, sections=sections),
         user_resources=load_topic(UserResourcesSettings, sections=sections),
         clusters=configured_clusters(tree=tree, api_scheme=cluster_api.scheme),
