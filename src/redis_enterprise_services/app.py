@@ -10,13 +10,15 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from starlette.exceptions import HTTPException
 from starlette.types import ExceptionHandler
 
+from redis_enterprise_services.api.error_descriptions import openapi_with_error_descriptions
 from redis_enterprise_services.api.middleware.unexpected_error_middleware import UnexpectedErrorMiddleware
 from redis_enterprise_services.api.rejections.error_handlers import (
     http_error_handler,
     service_error_handler,
     validation_error_handler,
 )
-from redis_enterprise_services.api.routes import creation_route, liveness_route, operation_route
+from redis_enterprise_services.api.routes import creation_route, operation_route
+from redis_enterprise_services.api.routes.liveness_route import liveness_router
 from redis_enterprise_services.composition.service_wiring import ServiceWiring
 from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
@@ -24,30 +26,31 @@ from redis_enterprise_services.logger.configuration import configure_logging
 from redis_enterprise_services.logger.quiet import QuietPathsMiddleware
 from redis_enterprise_services.telemetry.installed_telemetry import installed_telemetry
 
-QUIET_PATHS: frozenset[str] = frozenset({liveness_route.LIVENESS_PATH})
-
 
 def create_app(*, config: ServiceConfig) -> FastAPI:
     configure_logging(settings=config.log)
     app: FastAPI = FastAPI(title=config.telemetry.service_name, lifespan=lifespan)
     app.state.wiring = ServiceWiring(config=config)
-    app.add_middleware(middleware_class=UnexpectedErrorMiddleware)
+    app.openapi = openapi_with_error_descriptions(app=app, errors=config.errors)
+    app.add_middleware(middleware_class=UnexpectedErrorMiddleware, errors=config.errors)
     app.add_exception_handler(
         exc_class_or_status_code=RedisEnterpriseServicesError,
-        handler=cast(ExceptionHandler, service_error_handler),
+        handler=cast(ExceptionHandler, service_error_handler(errors=config.errors)),
     )
     app.add_exception_handler(
         exc_class_or_status_code=RequestValidationError,
-        handler=cast(ExceptionHandler, validation_error_handler),
+        handler=cast(ExceptionHandler, validation_error_handler(errors=config.errors)),
     )
     app.add_exception_handler(
-        exc_class_or_status_code=HTTPException, handler=cast(ExceptionHandler, http_error_handler)
+        exc_class_or_status_code=HTTPException,
+        handler=cast(ExceptionHandler, http_error_handler(errors=config.errors)),
     )
-    app.include_router(router=liveness_route.router)
+    quiet_paths: frozenset[str] = frozenset({config.api.liveness_path})
+    app.include_router(router=liveness_router(path=config.api.liveness_path))
     app.include_router(router=creation_route.router)
     app.include_router(router=operation_route.router)
-    FastAPIInstrumentor.instrument_app(app=app, excluded_urls=excluded_urls(paths=QUIET_PATHS))
-    app.add_middleware(middleware_class=QuietPathsMiddleware, paths=QUIET_PATHS)
+    FastAPIInstrumentor.instrument_app(app=app, excluded_urls=excluded_urls(paths=quiet_paths))
+    app.add_middleware(middleware_class=QuietPathsMiddleware, paths=quiet_paths)
     return app
 
 

@@ -3,6 +3,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, model_validator
 
+from redis_enterprise_services.config.api_settings import ApiSettings
 from redis_enterprise_services.config.background_settings import BackgroundSettings
 from redis_enterprise_services.config.cluster_tree import ClusterTree, configured_clusters
 from redis_enterprise_services.config.config_files import (
@@ -38,6 +39,7 @@ class ServiceConfig(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     log: LogSettings
+    api: ApiSettings
     server: ServerSettings
     telemetry: TelemetrySettings
     edge: EdgeSettings
@@ -83,6 +85,7 @@ def load_service_config(*, config_dir: Path) -> ServiceConfig:
     tree: ClusterTree = TypeAdapter(ClusterTree).validate_python(sections.get("clusters"))
     return ServiceConfig(
         log=load_topic(LogSettings, sections=sections),
+        api=load_topic(ApiSettings, sections=sections),
         server=load_topic(ServerSettings, sections=sections),
         telemetry=load_topic(TelemetrySettings, sections=sections),
         edge=load_topic(EdgeSettings, sections=sections),

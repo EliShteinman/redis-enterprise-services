@@ -22,6 +22,18 @@ class ErrorMessages(BaseModel):
 
     internal: str
     unexpected: str
+    validation: str
+    traceparent: str
+    trace_id: str
+
+
+class ErrorDescriptions(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    public_code: str
+    public_kind: str
+    rejection_code: str
+    rejection_kind: str
 
 
 class ErrorSettings(TopicSettings):
@@ -32,6 +44,7 @@ class ErrorSettings(TopicSettings):
     codes: dict[ErrorCode, ErrorCodeRule]
     public_code_by_internal_code: dict[str, ErrorCode]
     messages: ErrorMessages
+    descriptions: ErrorDescriptions
 
     @model_validator(mode="after")
     def reject_a_code_or_kind_without_a_meaning(self) -> Self:

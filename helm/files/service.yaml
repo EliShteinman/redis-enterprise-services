@@ -1,3 +1,8 @@
+api:
+  liveness_path: /health
+  traceparent_pattern: "^(?!ff)[0-9a-f]{2}-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$"
+  trace_id_pattern: "^(?!0{32})[0-9a-f]{32}$"
+
 server:
   host: 0.0.0.0
   port: 8080
@@ -93,6 +98,14 @@ errors:
   messages:
     internal: internal error
     unexpected: "internal error: unexpected {error_type}"
+    validation: the request does not match the contract
+    traceparent: the traceparent header is not in the W3C format
+    trace_id: the trace_id is not 32 lowercase hex characters, or it is all zeros
+  descriptions:
+    public_code: "What kind of failure: {meanings}."
+    public_kind: "What to do with it: {kinds}. Every requires_manual_intervention is needs_investigation. A kind added later should be read as needs_investigation."
+    rejection_code: "What kind of failure: {meanings}."
+    rejection_kind: "What to do with it: {kinds}. A kind added later should be read as needs_investigation."
   kinds:
     customer_fixable: the customer can understand and fix it alone
     known_failure: support knows the cause from the code
