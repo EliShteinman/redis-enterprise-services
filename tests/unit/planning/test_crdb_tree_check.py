@@ -102,3 +102,10 @@ def test_a_crdb_that_differs_from_the_request_refuses_the_delete(
 ) -> None:
     with pytest.raises(expected_exception=error):
         checked(*reads)
+
+
+def test_a_crdb_named_in_an_error_carries_its_guid() -> None:
+    with pytest.raises(expected_exception=CrdbMembersMismatchError) as refusal:
+        checked(crdb(), NOT_FOUND)
+
+    assert [item.crdb_guid for item in refusal.value.resources or []] == [GUID]
