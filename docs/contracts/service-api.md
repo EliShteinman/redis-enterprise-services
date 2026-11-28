@@ -182,6 +182,50 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 
 ---
 
+## 3ב. מחיקה: `POST /v1/databases/delete` ו-`POST /v1/crdbs/delete`
+
+מוחקת בדיוק את מה שהיצירה יצרה. הגוף הוא עץ הזהויות מתוצאת היצירה, והמחיקה נדחית אם בקלאסטר יש משהו אחר עליו.
+הריצה, הקבלה, הסטטוסים והשגיאות זהים ליצירה, חוץ ממה שכתוב כאן. העיצוב: `docs/design/deletion.md`.
+
+באתר אחד:
+
+```json
+{
+  "target": {"cluster": "cluster-a.net-a"},
+  "database": {
+    "db_uid": 7,
+    "name": "orders",
+    "permissions": [
+      {"user_uid": 12, "user_name": "app", "role_uid": 4, "role_name": "orders-app-role", "acl_uid": 9}
+    ]
+  }
+}
+```
+
+ב-Active-Active, כל אתר נוכחי של ה-CRDB. האתר הראשון שולח את מחיקת ה-CRDB:
+
+```json
+{
+  "crdb": {
+    "crdb_guid": "d71cefce-4e31-41fd-b654-37cbb2f39a01",
+    "name": "orders",
+    "sites": [
+      {"cluster": "cluster-a.net-a", "instance_id": 1, "db_uid": 3, "permissions": [{"user_uid": 12, "user_name": "app", "role_uid": 4, "role_name": "orders-app-role", "acl_uid": 9}]},
+      {"cluster": "cluster-b.net-a", "instance_id": 2, "db_uid": 5, "permissions": [{"user_uid": 8, "user_name": "app", "role_uid": 3, "role_name": "orders-app-role", "acl_uid": 6}]}
+    ]
+  }
+}
+```
+
+- `cluster` הוא ה-FQDN מהשדה `cluster` של התוצאה. כל שאר הערכים מאותה תוצאה.
+- **כבר נמחק:** DB, CRDB או ילד שכבר לא קיים הוא לא שגיאה. המחיקה מצליחה, והאובייקט מסומן `already_gone`.
+- **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): `resource_mismatch`,
+  `foreign_resources`, `crdb_members_mismatch`, `local_database_missing` (סעיף 6). ב-AA, אתר שלא עונה ⇐
+  `cluster_unavailable`.
+- **הצלחה:** `database` הוא `null`, ו-`deleted[]` מונה כל אובייקט שנמחק (סעיף 4).
+
+---
+
 ## 4. התשובה
 
 ### קבלה (`202`)
@@ -261,6 +305,25 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 השירות מתאים instance לענף לפי `cluster_url`, כשהוא משווה בלי רישיות ועם הפורט ברירת המחדל של הסכמה, ובודק שכל
 instance שייך לאחד הענפים.
 
+### הצלחה של מחיקה
+
+```json
+{
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "status": "succeeded",
+  "database": null,
+  "deleted": [
+    {"cluster_url": "https://cluster-a.net-a:9443", "resource_type": "database", "uid": 7, "name": "orders", "already_gone": false},
+    {"cluster_url": "https://cluster-a.net-a:9443", "resource_type": "user", "uid": 12, "name": "app", "already_gone": false},
+    {"cluster_url": "https://cluster-a.net-a:9443", "resource_type": "role", "uid": 4, "name": "orders-app-role", "already_gone": false},
+    {"cluster_url": "https://cluster-a.net-a:9443", "resource_type": "acl", "uid": 9, "name": "orders-app-acl", "already_gone": false}
+  ]
+}
+```
+
+ב-AA הפריט הראשון הוא ה-CRDB: `resource_type: crdb`, `uid: null` ו-`crdb_guid`, באתר ששלח את המחיקה. אחריו
+היוזר, ה-role וה-ACL של כל אתר. `deleted` מופיע רק בהצלחה של מחיקה.
+
 **איזה סוג חזר:** `GET /v1/operations/{trace_id}` מחזיר פעולה משני ה-routes. בהצלחה, `database.kind` אומר איזה מבנה
 חזר: `single_site` עם `cluster`, או `active_active` עם `crdb` ו-`clusters[]`. כל עוד אין הצלחה `database` הוא `null`,
 ושאר הגוף זהה בשני הסוגים.
@@ -302,6 +365,9 @@ instance שייך לאחד הענפים.
 
 **`error`:** השגיאה של הצעד שעצר את הפעולה. `cluster_url` ו-`cluster_error_code` מופיעים רק ב-`cluster_request_failed`,
 `cluster_unavailable` ו-`cluster_timeout`. `cluster_error_code` מופיע רק כשהקלאסטר החזיר קוד שגיאה משלו.
+
+**`error.resources[]`:** רק בשגיאה על אובייקטים מסוימים (היום בבדיקת העץ של מחיקה): לכל אובייקט `cluster_url`,
+`resource_type`, `uid` ו-`name` (השם כפי שנקרא בקלאסטר, כשנקרא).
 
 **`error.kind`:** מה עושים עם השגיאה. כל קוד ממופה לסוג אחד (`errors.codes` ב-`service.yaml`):
 
@@ -355,7 +421,7 @@ instance שייך לאחד הענפים.
 ## 6. שגיאות
 
 תשובה מיידית עם שגיאה:
-- **בפקודה** (`POST /v1/databases/create` או `POST /v1/crdbs/create`): בנויה כמו כישלון בסטטוס, `{"trace_id", "status": "rejected", "database": null, "error"}`,
+- **בפקודה** (היצירה והמחיקה, סעיפים 3 עד 3ב): בנויה כמו כישלון בסטטוס, `{"trace_id", "status": "rejected", "database": null, "error"}`,
   כי הפקודה נדחתה ושום דבר לא השתנה.
 - **בכל השאר** (שאילתת הסטטוס, כתובת לא קיימת, method שגוי): `{"trace_id", "error"}`, בלי `status`, כי אין פעולה שנדחתה.
   `trace_id` הוא של הבקשה עצמה: מה-`traceparent`, או, בלי `traceparent` תקין, של ה-trace שהשירות פתח לבקשה.
@@ -370,7 +436,7 @@ instance שייך לאחד הענפים.
 |---|---|---|---|
 | `validation_error` | `customer_fixable` | מיד, `422` | הבקשה לא עומדת בחוזה, או ב-`redis_rules` |
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB לא עומד בכללי השמות |
-| `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד |
+| `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד, או במחיקה: אין קלאסטר עם ה-FQDN |
 | `mixed_networks` | `customer_fixable` | מיד, `422` | רק ב-`POST /v1/crdbs/create`: אתרים ביותר מרשת אחת |
 | `duplicate_sites` | `customer_fixable` | מיד, `422` | רק ב-`POST /v1/crdbs/create`: שני אתרים שמתורגמים לאותו קלאסטר |
 | `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת |
@@ -381,6 +447,10 @@ instance שייך לאחד הענפים.
 | `internal_error` | `needs_investigation` | מיד `500`, או בסטטוס | שגיאה לא צפויה, או שגיאה פנימית בלי קוד ציבורי משלה (ההודעות מתחת לטבלה). הפרטים בלוג לפי `trace_id` |
 | `name_taken` | `customer_fixable` | בסטטוס, `rejected` | שם של DB, יוזר, ACL או role תפוס באחד הקלאסטרים, או שם ה-DB תפוס על ידי CRDB |
 | `resources_locked` | `known_failure` | בסטטוס, `rejected` | פעולה אחרת על אותו DB או אותם יוזרים, באחד הקלאסטרים של הבקשה, לא הסתיימה תוך 30 שניות |
+| `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר |
+| `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו |
+| `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
+| `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ה-DB המקומי של אתר חסר, ומחיקת ה-CRDB הייתה נתקעת |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`errors.messages.unnamed_cluster`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`) |
 | `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או שירות הקצה לא זמינים, או שהתשובה לא קריאה |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active`, או task של CRDB שעוד רץ (הוא עוד עלול להסתיים) |

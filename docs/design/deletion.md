@@ -1,0 +1,87 @@
+# מחיקה: DB באתר אחד ו-Active-Active
+
+המחיקה מוחקת בדיוק את מה שהיצירה יצרה: ה-DB (או ה-CRDB), ובכל אתר את היוזרים, ה-roles וה-ACLs שלו. החוזה:
+`docs/contracts/service-api.md`, סעיף 3ב. המסלול (`CommandStarter`, `CommandExecution`, `OutcomeTranslator`) משותף עם
+היצירה (`creation.md`), ורק ה-kind שונה: `SingleSiteDeletion` ו-`ActiveActiveDeletion` (`deletion/`).
+
+## 1. הבקשה: עץ הזהויות
+
+הבקשה מביאה את מה שתוצאת היצירה החזירה, ולא יותר: הקלאסטר לפי ה-FQDN (השדה `cluster` של התוצאה), ה-uid והשם של
+ה-DB, ולכל יוזר את ה-uid והשם של ה-user וה-role ואת ה-uid של ה-ACL. ב-AA: ה-guid והשם של ה-CRDB, ולכל אתר את
+הקלאסטר, ה-`instance_id`, ה-`db_uid` וההרשאות שלו. האתר הראשון ברשימה שולח את מחיקת ה-CRDB.
+
+- התוכנית נבנית מהבקשה בלבד, בלי קריאות, ולכן המנוע לא משתנה.
+- שם ה-ACL לא נשלח: הוא נגזר משם ה-DB ושם היוזר (`user_resources.acl_name_template`).
+- FQDN שלא בקונפיג ⇐ `422 no_matching_cluster` מיד. בדיקות מקומיות אחרות אין: את העץ יצר השירות עצמו.
+
+## 2. בדיקת העץ: לפני שמשהו משתנה
+
+`check_before_start` רץ תחת הנעילה, לפני שה-record נוצר. כל ממצא ⇐ `rejected`, הנעילה משתחררת ושום דבר לא השתנה.
+ההודעה אומרת כמה אובייקטים נמצאו, ו-`error.resources[]` מונה אותם (קלאסטר, סוג, uid, שם).
+
+`DatabaseTreeCheck` (`planning/`), בכל קלאסטר:
+
+| קריאה | בדיקה | קוד |
+|---|---|---|
+| `GET /v1/bdbs/{db_uid}` | אותו שם; באתר אחד `crdt` לא `true`, ב-AA `crdt_guid` הוא ה-guid של הבקשה | `resource_mismatch` |
+| אותו גוף, `roles_permissions` | כל זוג הוא (role, ACL) של הבקשה | `foreign_resources` |
+| `GET /v1/bdbs?fields=uid,name,roles_permissions` | אין DB אחר שמחזיק role או ACL שלנו (מחיקת ה-ACL הייתה מורידה לו הרשאה בשקט) | `foreign_resources` |
+| `GET /v1/roles/{uid}` | אותו שם; `resources` מכוון ל-DB הזה בלבד, או ריק (role שנשאר אחרי מחיקה שנעצרה) | `resource_mismatch`, `foreign_resources` |
+| `GET /v1/redis_acls/{uid}` | השם הוא השם הנגזר | `resource_mismatch` |
+| `GET /v1/users` | ליוזר שלנו אותו שם ו-`role_uids` הוא בדיוק ה-role שלו; אין יוזר אחר עם role שלנו | `resource_mismatch`, `foreign_resources` |
+
+- uid של role ו-uid של ACL הם מרחבים נפרדים, ולכן הם נבדקים בנפרד.
+- אובייקט שעונה `404` כבר נמחק, וזה לא ממצא. הצעד שלו מתוכנן בכל זאת ומסתיים מיד.
+- uid שעונה עם שם אחר הוא `resource_mismatch`, אף פעם לא "כבר נמחק".
+
+`CrdbTreeCheck` (`planning/`) ב-AA, נוסף על הבדיקה לכל אתר:
+
+| קריאה | בדיקה | קוד |
+|---|---|---|
+| `GET /v1/crdbs/{guid}` בכל אתר | אותו שם | `resource_mismatch` |
+| אותו גוף, `instances` | האתרים וה-instance ids הם בדיוק אלה של הבקשה | `crdb_members_mismatch` |
+| אותו גוף | ה-`db_uid` של ה-instance המקומי הוא של הבקשה | `resource_mismatch` |
+| `GET /v1/bdbs/{db_uid}` בכל אתר | ה-DB המקומי קיים כל עוד ה-CRDB קיים | `local_database_missing` |
+
+- **`local_database_missing`** דוחה, כי מחיקת CRDB אחרי שה-DB המקומי שלו נמחק ישירות נתקעת ונועלת את ה-CRDB בכל
+  הקלאסטרים. cancel לא עוזר.
+- **כל האתרים חייבים לענות:** קריאה שנכשלת ⇐ `cluster_unavailable`, `rejected`, שום דבר לא נשלח. מחיקת CRDB שנשלחת
+  כשאתר מנותק נשארת `started` עד שהרשת חוזרת.
+- **CRDB שכבר לא קיים באף אתר** עובר, ונבדקים רק היוזרים, ה-roles וה-ACLs. CRDB שחסר רק בחלק מהאתרים ⇐
+  `crdb_members_mismatch`.
+- **הסדר:** `resource_mismatch`, `crdb_members_mismatch`, `local_database_missing`, ואז `foreign_resources`. רק הקוד
+  הראשון חוזר, עם האובייקטים שלו.
+- **מרוץ:** בין הבדיקה למחיקה רק שינוי ידני יכול להיכנס. הנעילה עוצרת את השירות עצמו. זה מחוץ להיקף.
+
+## 3. הצעדים
+
+| # | מפתח | סוג | קריאה | כבר נמחק |
+|---|---|---|---|---|
+| 1 | `delete-database` (באתר אחד) | `PIVOT` | `DELETE /v1/bdbs/{uid}`, ואז `GET` עד `404` (`database.wait`) | `404` |
+| 1 | `delete-crdb` (ב-AA) | `PIVOT` | באתר הראשון: `GET /v1/crdbs/{guid}`, ורק אם קיים `DELETE` עם `X-Task-ID` קבוע, והמתנה ל-task (`crdb.task.wait`) | `404` ב-`GET` או ב-`DELETE`, או task שנכשל על CRDB שכבר לא קיים |
+| לכל יוזר | `delete-user/<user>`, `delete-role/<user>`, `delete-acl/<user>` (ב-AA עם הקידומת `<fqdn>/`) | `RETRIABLE` | `DELETE` לפי uid, והמתנה ל-action | `404` |
+
+- **קודם ה-DB, ואז הילדים.** מחיקת ה-DB או ה-CRDB לא נוגעת ביוזרים, ב-roles וב-ACLs. role שה-DB שלו נמחק נשאר עם
+  `resources` ריק, והיוזר שלו לא רואה כלום. לכן מה שנשאר אחרי ה-pivot לא נותן גישה לשום דבר.
+- **DB שכבר נמחק:** `DELETE` חוזר על DB שנמצא ב-`delete-pending` עונה `409 db_busy`. הצעד קורא את ה-DB, ואם הוא
+  ב-`delete-pending` (`database.deleting_status`) הוא מצטרף ומחכה במקום להיכשל.
+- **CRDB שכבר נמחק** עונה ל-`DELETE` ב-`200` ו-task שנכשל אחר כך (`not_found`), ולא ב-`404`. לכן `GET` לפני השליחה,
+  ובדיקה חוזרת אחרי task שנכשל. task שנכשל על CRDB שעוד קיים ⇐ כישלון ודאי, `rolled_back`, שום דבר לא השתנה.
+- `CrdbDeletion` (`crdbs/`) הוא החלק המשותף: גם הביטול של יצירת CRDB משתמש בו.
+- **תוצאה לא ידועה:** כל צעד מוצא את התוצאה שלו לפי uid (`GET` ⇐ `404` = נמחק). ב-CRDB לפי ה-guid, ושליחה חוזרת
+  עם אותו task id מצטרפת ל-task הקיים (`job_exists`).
+- **הנעילה:** אותם מפתחות של היצירה, שם ה-DB ושמות היוזרים בכל קלאסטר של הבקשה. לא כל הקלאסטר.
+
+## 4. התוצאה
+
+- **הצלחה:** `deleted[]`, כל אובייקט עם הקלאסטר, הסוג, ה-uid, השם ו-`already_gone`. ב-AA ה-CRDB ראשון, עם
+  `crdb_guid` ו-`uid: null`, באתר ששלח את המחיקה. מחיקה של מה שכבר נמחק כולו מצליחה, וכל אובייקט `already_gone`.
+- **`requires_manual_intervention`:** `not_rolled_back[]` מונה כל אובייקט שהצעד שלו לא הסתיים, כולל ה-CRDB אם
+  המחיקה שלו לא הסתיימה. הנעילה נשארת עד טיפול ידני, כמו ביצירה. כלי לשחרור יגיע בהמשך.
+- **השלמה של מחיקה שנעצרה:** בקשה חדשה (trace חדש) עם אותו עץ. היא בטוחה, כי כל אובייקט נבדק לפי uid ושם, ו-`404` =
+  כבר נמחק. קודם צריך לשחרר את הנעילה.
+
+## 5. מה לא מטופל
+
+- אובייקט שנוסף ידנית ל-DB (יוזר, role או ACL שלא מהיצירה) ⇐ `foreign_resources`, והמחיקה נדחית. אין ניקוי שלו.
+- הוספה והסרה של אתר, ומחיקה של CRDB כשאתר מנותק לגמרי: שלב ב (`planned.md`).
