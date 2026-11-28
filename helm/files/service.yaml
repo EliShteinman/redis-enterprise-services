@@ -185,6 +185,7 @@ errors:
     duplicate_sites: duplicate_sites
     invalid_name: invalid_name
     name_taken: name_taken
+    invalid_request_value: validation_error
     operation_not_found: operation_not_found
     configuration_error: configuration_error
     cluster_rejected_request: cluster_request_failed

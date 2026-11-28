@@ -95,6 +95,7 @@ def creation_kind(
     return ActiveActiveCreation(
         database_name_limit=config.redis_names.database,
         redis_names=config.redis_names,
+        redis_rules=config.redis_rules,
         cluster_api=config.cluster_api,
         database=config.database,
         resource_naming=NAMING,
