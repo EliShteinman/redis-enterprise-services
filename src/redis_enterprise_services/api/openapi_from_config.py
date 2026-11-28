@@ -16,6 +16,7 @@ def openapi_from_config(*, app: FastAPI, config: ServiceConfig) -> Callable[[], 
         if app.openapi_schema is None:
             schema: OpenApiSchema = FastAPI.openapi(app)
             described_errors(schema=schema, errors=config.errors)
+            described_route_rejections(schema=schema, errors=config.errors)
             with_redis_rules(schema=schema, rules=config.redis_rules)
         return app.openapi_schema or {}
 
@@ -46,9 +47,22 @@ def described_errors(*, schema: OpenApiSchema, errors: ErrorSettings) -> None:
             properties["kind"]["description"] = kind_description
 
 
+def described_route_rejections(*, schema: OpenApiSchema, errors: ErrorSettings) -> None:
+    paths: OpenApiSchema = schema.get("paths", {})
+    for path, description_by_status in errors.descriptions.route_rejections.items():
+        for operation in paths.get(path, {}).values():
+            responses: OpenApiSchema = operation.get("responses", {})
+            for status, description in description_by_status.items():
+                if str(status) in responses:
+                    responses[str(status)]["description"] = description
+
+
 def with_redis_rules(*, schema: OpenApiSchema, rules: RedisRulesSettings) -> None:
-    user: OpenApiSchema | None = schema.get("components", {}).get("schemas", {}).get("DatabaseUserSpec")
-    if user is None:
-        return
-    user["properties"]["password"]["minLength"] = rules.password_min_length
-    user["properties"]["acl_rule"]["pattern"] = rules.acl_rule_pattern()
+    models: OpenApiSchema = schema.get("components", {}).get("schemas", {})
+    user: OpenApiSchema | None = models.get("DatabaseUserSpec")
+    if user is not None:
+        user["properties"]["password"]["minLength"] = rules.password_min_length
+        user["properties"]["acl_rule"]["pattern"] = rules.acl_rule_pattern()
+    database: OpenApiSchema | None = models.get("NewDatabase")
+    if database is not None:
+        database["properties"]["shards_count"]["anyOf"][0]["maximum"] = rules.shards_count_max
