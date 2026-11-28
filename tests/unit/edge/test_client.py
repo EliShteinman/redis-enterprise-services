@@ -14,11 +14,6 @@ from redis_enterprise_services.config.service_config import load_service_config
 from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.edge.client import EdgeClient
 from redis_enterprise_services.edge.models import ClusterRequest, ClusterResponse
-from redis_enterprise_services.edge.relay_messages import (
-    EDGE_ERROR_CODE_HEADER,
-    NETWORK_HEADER,
-    RETURNED_CLUSTER_STATE_ID_HEADER,
-)
 from redis_enterprise_services.enums.cluster import HttpMethod
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.edge import (
@@ -100,7 +95,7 @@ def test_an_edge_error_code_maps_to_its_edge_error(
     settings: EdgeSettings, code: str, expected: type[RedisEnterpriseServicesError]
 ) -> None:
     relay_response_value: requests.Response = relay_response(
-        status_code=502, headers={EDGE_ERROR_CODE_HEADER: code}
+        status_code=502, headers={settings.headers.edge_error_code: code}
     )
 
     with pytest.raises(expected_exception=expected):
@@ -119,7 +114,7 @@ def test_a_body_that_is_not_json_without_an_edge_error_code_is_an_unknown_outcom
 
 
 def test_a_cluster_state_id_that_is_not_a_number_is_ignored(settings: EdgeSettings) -> None:
-    headers: dict[str, str] = {RETURNED_CLUSTER_STATE_ID_HEADER: "abc"}
+    headers: dict[str, str] = {settings.headers.returned_cluster_state_id: "abc"}
     relay_response_value: requests.Response = relay_response(status_code=200, headers=headers)
 
     assert (
@@ -130,7 +125,7 @@ def test_a_cluster_state_id_that_is_not_a_number_is_ignored(settings: EdgeSettin
 
 def test_a_relay_rejected_response_keeps_the_cluster_status(settings: EdgeSettings) -> None:
     headers: dict[str, str] = {
-        EDGE_ERROR_CODE_HEADER: "response_rejected",
+        settings.headers.edge_error_code: "response_rejected",
         "x-edge-target-status": "201",
     }
 
@@ -186,7 +181,7 @@ def test_every_call_goes_to_the_one_nginx_address_with_the_network_in_a_header(
     edge_client(settings=settings, session=session).send(network=NETWORK, request=REQUEST)
 
     [posted] = session.post.call_args_list
-    assert (posted.kwargs["url"], posted.kwargs["headers"].get(NETWORK_HEADER)) == (
+    assert (posted.kwargs["url"], posted.kwargs["headers"].get(settings.headers.network)) == (
         settings.url,
         NETWORK,
     )
@@ -195,7 +190,7 @@ def test_every_call_goes_to_the_one_nginx_address_with_the_network_in_a_header(
 def test_the_relay_body_stays_out_of_the_error_message(settings: EdgeSettings) -> None:
     rejected: requests.Response = relay_response(
         status_code=502,
-        headers={EDGE_ERROR_CODE_HEADER: "response_rejected"},
+        headers={settings.headers.edge_error_code: "response_rejected"},
         body=b'{"error": "response_rejected", "reason": ["the-relay-explanation"]}',
     )
 

@@ -2,8 +2,6 @@ from typing import Annotated, ClassVar, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, JsonValue, PlainSerializer, ValidationError
 
-from redis_enterprise_services.contract.error_codes import operation_error_code
-from redis_enterprise_services.enums.errors import PublicErrorCode
 from redis_enterprise_services.enums.saga import ObtainedBy, SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.saga import MissingStepRecordError
@@ -27,7 +25,6 @@ type StoredStepKind = Annotated[
 
 class StepError(BaseModel):
     code: str
-    public_code: PublicErrorCode = PublicErrorCode.INTERNAL_ERROR
     message: str
     remote_code: str | None = None
 
@@ -35,7 +32,6 @@ class StepError(BaseModel):
     def from_exception(cls, *, error: RedisEnterpriseServicesError) -> Self:
         return cls(
             code=error.code,
-            public_code=operation_error_code(error.public_code),
             message=error.message,
             remote_code=error.cluster.error_code if error.cluster else None,
         )

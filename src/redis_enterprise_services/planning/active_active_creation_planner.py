@@ -3,6 +3,7 @@ from functools import partial
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.config.state_settings import LockKeyTemplates
 from redis_enterprise_services.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.active_active_steps import (
     ActiveActiveSteps,
@@ -28,11 +29,13 @@ class ActiveActiveCreationPlanner:
         database_defaults: DatabaseDefaults,
         steps: CreationSteps,
         active_active_steps: ActiveActiveSteps,
+        lock_key_templates: LockKeyTemplates,
     ) -> None:
         self._resource_naming: UserResourceNaming = resource_naming
         self._database_defaults: DatabaseDefaults = database_defaults
         self._steps: CreationSteps = steps
         self._active_active_steps: ActiveActiveSteps = active_active_steps
+        self._lock_key_templates: LockKeyTemplates = lock_key_templates
 
     def plan(self, *, saga_id: str, clusters: list[ConfiguredCluster], spec: ActiveActiveSpec) -> SagaPlan:
         steps: list[AnyPlannedStep] = self._planned_steps(saga_id=saga_id, clusters=clusters, spec=spec)
@@ -43,6 +46,7 @@ class ActiveActiveCreationPlanner:
         return SagaPlan(
             steps=steps,
             lock_keys=lock_keys(
+                templates=self._lock_key_templates,
                 clusters=clusters,
                 database_name=spec.database.name,
                 user_names=[user.name for user in spec.users],
