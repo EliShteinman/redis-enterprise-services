@@ -7,6 +7,7 @@ from redis_enterprise_services.config.database_defaults_settings import (
     DatabaseDefaultsSettings,
     DatabaseKindDefaults,
 )
+from redis_enterprise_services.config.state_settings import LockKeyTemplates
 from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.databases.new_database import NewDatabase
@@ -82,6 +83,7 @@ PLANNER: ActiveActiveCreationPlanner = ActiveActiveCreationPlanner(
         update_database=IdleStep(),
         read_database=IdleStep(),
         role_management=USER_RESOURCES.role_management,
+        roles_permissions_field="roles_permissions",
     ),
     active_active_steps=ActiveActiveSteps(
         create_crdb=IdleStep(),
@@ -89,7 +91,10 @@ PLANNER: ActiveActiveCreationPlanner = ActiveActiveCreationPlanner(
         update_instances=IdleStep(),
         read_crdb=IdleStep(),
         database_body_builder=body_with_secret,
+        database_secret_fields=frozenset({"authentication_redis_pass"}),
+        roles_permissions_field="roles_permissions",
     ),
+    lock_key_templates=LockKeyTemplates(database="{api_url}/database/{name}", user="{api_url}/user/{name}"),
 )
 CLUSTERS: list[ConfiguredCluster] = [
     ConfiguredCluster(

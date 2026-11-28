@@ -3,6 +3,7 @@ from unittest.mock import create_autospec
 import pytest
 from pydantic import JsonValue, SecretStr
 
+from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
@@ -20,7 +21,6 @@ from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
-from redis_enterprise_services.redis_name_limits import REDIS_DATABASE_NAME
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
 USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
@@ -31,16 +31,20 @@ USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
 
 
 @pytest.fixture
-def translator() -> CreationOutcomeTranslator[PreparedCreation]:
+def translator(service_config: ServiceConfig) -> CreationOutcomeTranslator[PreparedCreation]:
     return CreationOutcomeTranslator(
         kind=SingleSiteCreation(
-            database_name_limit=REDIS_DATABASE_NAME,
+            database_name_limit=service_config.redis_names.database,
+            redis_names=service_config.redis_names,
+            cluster_api=service_config.cluster_api,
+            database=service_config.database,
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),
             clusters=[],
             database_defaults=create_autospec(spec=DatabaseDefaults, instance=True),
             name_availability=create_autospec(spec=NameAvailability, instance=True),
             planner=create_autospec(spec=SingleSiteCreationPlanner, instance=True),
-        )
+        ),
+        errors=service_config.errors,
     )
 
 
@@ -64,7 +68,6 @@ PREPARED_CREATION: PreparedCreation = PreparedCreation(
 REFUSED: str = "POST https://c1:9443/v1/bdbs was refused with status 400 (invalid_param)"
 REJECTED_BY_CLUSTER: StepError = StepError(
     code="cluster_rejected_request",
-    public_code=PublicErrorCode.CLUSTER_REQUEST_FAILED,
     message=REFUSED,
     remote_code="invalid_param",
 )
@@ -73,7 +76,6 @@ INTERRUPTION_ERROR: PublicError = PublicError(
 )
 COMPENSATION_ERROR: StepError = StepError(
     code="unreadable_cluster_response",
-    public_code=PublicErrorCode.CLUSTER_UNAVAILABLE,
     message="relay is down",
 )
 

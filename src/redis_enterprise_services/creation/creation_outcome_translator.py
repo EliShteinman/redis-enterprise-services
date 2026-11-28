@@ -1,8 +1,10 @@
 import logging
 from typing import Any
 
+from redis_enterprise_services.config.error_settings import ErrorSettings
 from redis_enterprise_services.creation.creation_kind import CreationKind
 from redis_enterprise_services.creation.creation_result import created_crdb_guid_or_none, created_uid_or_none
+from redis_enterprise_services.enums.errors import operation_error_code
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.operations.errors.public_error import PublicError
@@ -25,8 +27,9 @@ OPERATION_STATUS_BY_FAILED_SAGA_STATUS: dict[SagaStatus, OperationStatus] = {
 
 
 class CreationOutcomeTranslator[TPrepared]:
-    def __init__(self, *, kind: CreationKind[Any, TPrepared]) -> None:
+    def __init__(self, *, kind: CreationKind[Any, TPrepared], errors: ErrorSettings) -> None:
         self._kind: CreationKind[Any, TPrepared] = kind
+        self._errors: ErrorSettings = errors
 
     def operation_from_ended_record(
         self,
@@ -57,7 +60,9 @@ class CreationOutcomeTranslator[TPrepared]:
             prepared_creation=prepared_creation
         )
         return [
-            remaining_resource(planned=planned_by_step_key[step.key], record=record, step=step)
+            remaining_resource(
+                errors=self._errors, planned=planned_by_step_key[step.key], record=record, step=step
+            )
             for step in record.not_rolled_back_steps()
             if step.key in planned_by_step_key
         ]
@@ -73,7 +78,8 @@ class CreationOutcomeTranslator[TPrepared]:
             )
             return interruption_error
         return public_error(
-            code=stopped_step.error.public_code,
+            errors=self._errors,
+            code=operation_error_code(self._errors.public_code_of(internal_code=stopped_step.error.code)),
             message=stopped_step.error.message,
             cluster_url=self._kind.cluster_of_step(
                 prepared_creation=prepared_creation, step_key=stopped_step.key
@@ -83,7 +89,7 @@ class CreationOutcomeTranslator[TPrepared]:
 
 
 def remaining_resource(
-    *, planned: PlannedResource, record: SagaRecord, step: StepRecord
+    *, errors: ErrorSettings, planned: PlannedResource, record: SagaRecord, step: StepRecord
 ) -> RemainingResource:
     return RemainingResource(
         cluster_url=planned.cluster.api_url,
@@ -91,12 +97,14 @@ def remaining_resource(
         name=planned.name,
         uid=created_uid_or_none(record=record, step_key=planned.uid_step_key),
         crdb_guid=created_crdb_guid_or_none(record=record, planned=planned),
-        last_error=public_code_and_message(error=step.last_error()),
+        last_error=public_code_and_message(errors=errors, error=step.last_error()),
     )
 
 
-def public_code_and_message(*, error: StepError | None) -> str | None:
-    return None if error is None else f"{error.public_code}: {error.message}"
+def public_code_and_message(*, errors: ErrorSettings, error: StepError | None) -> str | None:
+    if error is None:
+        return None
+    return f"{errors.public_code_of(internal_code=error.code)}: {error.message}"
 
 
 def succeeded_operation(*, trace_id: str, database: DatabaseResult | ActiveActiveDatabaseResult) -> Operation:

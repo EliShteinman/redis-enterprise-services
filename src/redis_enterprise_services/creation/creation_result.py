@@ -3,8 +3,8 @@ from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
 
+from redis_enterprise_services.config.redis_api_settings import ClusterApiFields
 from redis_enterprise_services.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.databases.database_api import ENDPOINTS_FIELD, MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.database import DatabaseKind
@@ -48,7 +48,13 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 def created_database_result(
-    *, cluster: ConfiguredCluster, spec: DatabaseSpec, record: SagaRecord, resource_naming: UserResourceNaming
+    *,
+    cluster: ConfiguredCluster,
+    spec: DatabaseSpec,
+    record: SagaRecord,
+    resource_naming: UserResourceNaming,
+    fields: ClusterApiFields,
+    endpoints_field: str,
 ) -> DatabaseResult:
     database: dict[str, JsonValue] = DatabaseFieldsSnapshot.model_validate(
         obj=record.step(key=READ_DATABASE_STEP_KEY).result
@@ -56,11 +62,12 @@ def created_database_result(
     return DatabaseResult.model_validate(
         obj={
             "kind": DatabaseKind.SINGLE_SITE,
-            "name": database[NAME_FIELD],
-            "memory_size": database[MEMORY_SIZE_FIELD],
+            "name": database[fields.name],
+            "memory_size": database[fields.memory_size],
             "cluster": database_cluster_result(
                 cluster=cluster,
                 database=database,
+                endpoints_field=endpoints_field,
                 permissions=[
                     created_permission(
                         record=record,
@@ -77,7 +84,11 @@ def created_database_result(
 
 
 def database_cluster_result(
-    *, cluster: ConfiguredCluster, database: dict[str, JsonValue], permissions: list[DatabasePermissionResult]
+    *,
+    cluster: ConfiguredCluster,
+    database: dict[str, JsonValue],
+    endpoints_field: str,
+    permissions: list[DatabasePermissionResult],
 ) -> DatabaseClusterResult:
     return DatabaseClusterResult(
         cluster=cluster.fqdn,
@@ -85,7 +96,7 @@ def database_cluster_result(
         network=cluster.network,
         site=cluster.site,
         environment=cluster.environment,
-        access=DatabaseAccessResult.model_validate(obj={"endpoints": database[ENDPOINTS_FIELD]}),
+        access=DatabaseAccessResult.model_validate(obj={"endpoints": database[endpoints_field]}),
         db=ClusterDatabaseResult(
             db_uid=NamedResource.model_validate(obj=database).uid,
             settings={name: database[name] for name in NewDatabase.model_fields},
@@ -128,6 +139,8 @@ def created_active_active_result(
     spec: ActiveActiveSpec,
     record: SagaRecord,
     resource_naming: UserResourceNaming,
+    fields: ClusterApiFields,
+    endpoints_field: str,
 ) -> ActiveActiveDatabaseResult:
     crdb: CrdbConfigSnapshot = CrdbConfigSnapshot.model_validate(
         obj=record.step(key=READ_CRDB_STEP_KEY).result
@@ -138,8 +151,8 @@ def created_active_active_result(
     return ActiveActiveDatabaseResult.model_validate(
         obj={
             "kind": DatabaseKind.ACTIVE_ACTIVE,
-            "name": databases[0][NAME_FIELD],
-            "memory_size": databases[0][MEMORY_SIZE_FIELD],
+            "name": databases[0][fields.name],
+            "memory_size": databases[0][fields.memory_size],
             "crdb": {
                 "guid": created_crdb_guid(record=record),
                 "causal_consistency": crdb.causal_consistency,
@@ -153,6 +166,7 @@ def created_active_active_result(
                     **database_cluster_result(
                         cluster=cluster,
                         database=database,
+                        endpoints_field=endpoints_field,
                         permissions=[
                             created_permission(
                                 record=record,

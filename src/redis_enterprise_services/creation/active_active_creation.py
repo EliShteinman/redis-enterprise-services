@@ -4,6 +4,8 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, DatabaseSettings
+from redis_enterprise_services.config.redis_names_settings import NameLimit, RedisNamesSettings
 from redis_enterprise_services.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.creation.creation_result import created_active_active_result
 from redis_enterprise_services.creation.database_creation import DatabaseCreation
@@ -27,7 +29,6 @@ from redis_enterprise_services.planning.planned import (
 )
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
-from redis_enterprise_services.redis_name_limits import NameLimit
 from redis_enterprise_services.repeated_values import repeated_values
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
@@ -49,6 +50,9 @@ class ActiveActiveCreation:
         self,
         *,
         database_name_limit: NameLimit,
+        redis_names: RedisNamesSettings,
+        cluster_api: ClusterApiSettings,
+        database: DatabaseSettings,
         resource_naming: UserResourceNaming,
         clusters: list[ConfiguredCluster],
         database_defaults: DatabaseDefaults,
@@ -56,6 +60,9 @@ class ActiveActiveCreation:
         planner: ActiveActiveCreationPlanner,
     ) -> None:
         self._database_name_limit: NameLimit = database_name_limit
+        self._redis_names: RedisNamesSettings = redis_names
+        self._cluster_api: ClusterApiSettings = cluster_api
+        self._database: DatabaseSettings = database
         self._resource_naming: UserResourceNaming = resource_naming
         self._clusters: list[ConfiguredCluster] = clusters
         self._database_defaults: DatabaseDefaults = database_defaults
@@ -64,7 +71,9 @@ class ActiveActiveCreation:
 
     def prepare(self, *, creation_request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
         ensure_valid_name(name=creation_request.spec.database.name, limit=self._database_name_limit)
-        ensure_valid_user_names(spec=creation_request.spec, naming=self._resource_naming)
+        ensure_valid_user_names(
+            spec=creation_request.spec, naming=self._resource_naming, redis_names=self._redis_names
+        )
         clusters: list[ConfiguredCluster] = [
             resolve_cluster(clusters=self._clusters, placement=site) for site in creation_request.target.sites
         ]
@@ -104,6 +113,8 @@ class ActiveActiveCreation:
         self, *, prepared_creation: PreparedActiveActiveCreation, record: SagaRecord
     ) -> ActiveActiveDatabaseResult:
         return created_active_active_result(
+            fields=self._cluster_api.fields,
+            endpoints_field=self._database.endpoints_field,
             clusters=prepared_creation.clusters,
             spec=prepared_creation.spec,
             record=record,
