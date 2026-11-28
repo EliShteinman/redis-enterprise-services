@@ -1,13 +1,10 @@
 from typing import ClassVar
 
-from redis_enterprise_services.contract.error_codes import ErrorCode
-from redis_enterprise_services.enums.errors import PublicErrorCode
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 
 
 class ResourcesLockedError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "resources_locked"
-    public_code: ClassVar[ErrorCode] = PublicErrorCode.RESOURCES_LOCKED
 
 
 class InvalidPlanError(RedisEnterpriseServicesError):

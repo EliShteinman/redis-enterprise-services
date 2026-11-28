@@ -6,6 +6,10 @@ import pytest
 from redis_enterprise_services.config.service_config import load_service_config
 
 API_PORT_LINE: str = "    api_port: 9443\n"
+NAME_TAKEN_RULE: str = (
+    "    name_taken:\n      kind: customer_fixable\n      http_status: 500\n"
+    "      meaning: a name is taken on the cluster\n"
+)
 
 
 @pytest.fixture
@@ -38,4 +42,17 @@ def test_a_misspelled_section_is_refused_when_the_config_loads(editable_config_d
     )
 
     with pytest.raises(expected_exception=ValueError, match="unknown config sections"):
+        load_service_config(config_dir=editable_config_dir)
+
+
+def test_a_public_error_code_without_a_rule_is_refused_when_the_config_loads(
+    editable_config_dir: Path,
+) -> None:
+    service_file: Path = editable_config_dir / "service.yaml"
+    service_file.write_text(
+        data=service_file.read_text(encoding="utf-8").replace(NAME_TAKEN_RULE, ""),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(expected_exception=ValueError, match="errors has no entry for"):
         load_service_config(config_dir=editable_config_dir)

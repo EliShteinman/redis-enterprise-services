@@ -11,10 +11,6 @@ from redis_enterprise_services.exceptions.cluster import ClusterActionFailedErro
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
-ACTION_PATH: str = "/v1/actions/{uid}"
-ACTION_COMPLETED: str = "completed"
-ACTION_FAILED_STATUSES: frozenset[str] = frozenset({"failed", "cancelled", "aborted"})
-
 
 class PollingActionWaiter:
     def __init__(
@@ -34,8 +30,8 @@ class PollingActionWaiter:
         return self._status_polling.wait_for(
             read=lambda: self._read_action_body(target=target, action_uid=action_uid),
             fields_of=lambda action_body: action_body,
-            done_status=ACTION_COMPLETED,
-            failed_statuses=ACTION_FAILED_STATUSES,
+            done_status=self._settings.completed_status,
+            failed_statuses=self._settings.failed_statuses,
             failed=lambda status, action_body: action_failed(
                 action_uid=action_uid, status=status, action_body=action_body
             ),
@@ -48,7 +44,7 @@ class PollingActionWaiter:
 
     def _read_action_body(self, *, target: ClusterTarget, action_uid: str) -> JsonValue:
         return self._cluster_api_caller.send(
-            target=target, method=HttpMethod.GET, path=ACTION_PATH.format(uid=action_uid)
+            target=target, method=HttpMethod.GET, path=self._settings.item_path.format(uid=action_uid)
         ).body
 
 
