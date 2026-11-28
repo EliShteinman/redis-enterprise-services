@@ -154,10 +154,14 @@ class TreeFindings:
         self._foreign: list[ErrorResource] = []
 
     def mismatch(self, *, resource_type: ResourceType, uid: int, name: str | None = None) -> None:
-        self._mismatched.append(self._resource(resource_type=resource_type, uid=uid, name=name))
+        add_once(
+            found=self._mismatched, resource=self._resource(resource_type=resource_type, uid=uid, name=name)
+        )
 
     def foreign(self, *, resource_type: ResourceType, uid: int, name: str | None = None) -> None:
-        self._foreign.append(self._resource(resource_type=resource_type, uid=uid, name=name))
+        add_once(
+            found=self._foreign, resource=self._resource(resource_type=resource_type, uid=uid, name=name)
+        )
 
     def raise_if_any(self, *, database_name: str) -> None:
         if self._mismatched:
@@ -175,3 +179,12 @@ class TreeFindings:
 
     def _resource(self, *, resource_type: ResourceType, uid: int, name: str | None) -> ErrorResource:
         return ErrorResource(cluster_url=self._cluster_url, resource_type=resource_type, uid=uid, name=name)
+
+
+def add_once(*, found: list[ErrorResource], resource: ErrorResource) -> None:
+    if all(
+        (item.cluster_url, item.resource_type, item.uid)
+        != (resource.cluster_url, resource.resource_type, resource.uid)
+        for item in found
+    ):
+        found.append(resource)
