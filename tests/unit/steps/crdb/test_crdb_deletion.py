@@ -56,11 +56,13 @@ def test_a_crdb_deleted_by_its_task_is_not_already_gone(harness: DeletionHarness
     assert harness.delete() is False
 
 
-def test_a_failed_task_on_a_crdb_that_is_gone_since_is_a_delete(harness: DeletionHarness) -> None:
+def test_a_failed_task_on_a_crdb_that_is_gone_since_means_it_was_already_gone(
+    harness: DeletionHarness,
+) -> None:
     harness.repository.read.side_effect = [MagicMock(), NOT_FOUND]
     harness.task_waiter.wait_until_finished.side_effect = TASK_FAILED
 
-    assert harness.delete() is False
+    assert harness.delete() is True
 
 
 def test_a_failed_task_on_a_crdb_that_still_exists_fails(harness: DeletionHarness) -> None:

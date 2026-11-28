@@ -2,6 +2,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from redis_enterprise_services.config.state_settings import LockKeyTemplates
 from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.enums.operation import ResourceType
 
 DATABASE_STEP_KEY: str = "database"
 PERMISSIONS_STEP_KEY: str = "permissions"
@@ -27,8 +28,8 @@ def user_step_key(*, user_name: str) -> str:
     return f"user/{user_name}"
 
 
-def delete_step_key(*, resource_type: str, user_name: str) -> str:
-    return f"delete-{resource_type}/{user_name}"
+def delete_step_key(*, resource_type: ResourceType, user_name: str) -> str:
+    return f"delete-{resource_type.value}/{user_name}"
 
 
 def lock_keys(

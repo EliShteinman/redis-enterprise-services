@@ -1,6 +1,6 @@
 import logging
 from functools import partial
-from typing import Any
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
@@ -25,7 +25,7 @@ type DeleteStep = SagaStep[DeleteResourceInput, DeletedResource]
 
 
 class PlannedDeletion(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     step_key: str
     resource_type: ResourceType
@@ -74,11 +74,11 @@ class SingleSiteDeletionPlanner:
 
     def planned_deletions(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> list[PlannedDeletion]:
         database: PlannedDeletion = planned(
-            DELETE_DATABASE_STEP_KEY,
-            ResourceType.DATABASE,
-            address_of(cluster=cluster),
-            tree.db_uid,
-            tree.name,
+            step_key=DELETE_DATABASE_STEP_KEY,
+            resource_type=ResourceType.DATABASE,
+            address=address_of(cluster=cluster),
+            uid=tree.db_uid,
+            name=tree.name,
         )
         return [database, *self.user_deletions(cluster=cluster, tree=tree)]
 
@@ -87,34 +87,25 @@ class SingleSiteDeletionPlanner:
         deletions: list[PlannedDeletion] = []
         for user in tree.permissions:
             acl_name: str = self._resource_naming.acl_name(database_name=tree.name, user_name=user.user_name)
-            deletions += [
-                planned(
-                    delete_step_key(resource_type="user", user_name=user.user_name),
-                    ResourceType.USER,
-                    address,
-                    user.user_uid,
-                    user.user_name,
-                ),
-                planned(
-                    delete_step_key(resource_type="role", user_name=user.user_name),
-                    ResourceType.ROLE,
-                    address,
-                    user.role_uid,
-                    user.role_name,
-                ),
-                planned(
-                    delete_step_key(resource_type="acl", user_name=user.user_name),
-                    ResourceType.ACL,
-                    address,
-                    user.acl_uid,
-                    acl_name,
-                ),
-            ]
+            for resource_type, uid, name in (
+                (ResourceType.USER, user.user_uid, user.user_name),
+                (ResourceType.ROLE, user.role_uid, user.role_name),
+                (ResourceType.ACL, user.acl_uid, acl_name),
+            ):
+                deletions.append(
+                    planned(
+                        step_key=delete_step_key(resource_type=resource_type, user_name=user.user_name),
+                        resource_type=resource_type,
+                        address=address,
+                        uid=uid,
+                        name=name,
+                    )
+                )
         return deletions
 
 
 def planned(
-    step_key: str, resource_type: ResourceType, address: ClusterAddress, uid: int, name: str
+    *, step_key: str, resource_type: ResourceType, address: ClusterAddress, uid: int, name: str
 ) -> PlannedDeletion:
     return PlannedDeletion(
         step_key=step_key,

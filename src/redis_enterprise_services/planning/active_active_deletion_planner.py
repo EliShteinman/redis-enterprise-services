@@ -14,7 +14,7 @@ from redis_enterprise_services.planning.spec.database_tree import CrdbTree, Site
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
-from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbInput, DeletedCrdb
+from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbInput, DeletedCrdb, LocalDatabase
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -64,6 +64,10 @@ class ActiveActiveDeletionPlanner:
             guid=str(tree.crdb_guid),
             name=tree.name,
             task_id=crdb_task_id(saga_id=saga_id, step_key=DELETE_CRDB_STEP_KEY),
+            local_databases=[
+                LocalDatabase(cluster=address_of(cluster=cluster), db_uid=site.db_uid)
+                for cluster, site in sites
+            ],
         )
 
     def child_deletions(self, *, sites: list[PlacedSite], tree: CrdbTree) -> list[PlannedDeletion]:

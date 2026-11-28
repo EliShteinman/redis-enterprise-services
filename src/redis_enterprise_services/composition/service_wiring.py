@@ -441,6 +441,7 @@ class ServiceWiring:
             planner=ActiveActiveDeletionPlanner(
                 delete_crdb=DeleteCrdbStep(
                     crdb_deletion=CrdbDeletion(repository=crdbs, crdb_tasks=self._crdb_tasks),
+                    databases=databases,
                     target_resolver=self._target_resolver,
                 ),
                 site_planner=site_planner,

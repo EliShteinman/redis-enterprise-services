@@ -29,8 +29,8 @@ class Operation(BaseModel):
         "rolled_back: failed, and everything was undone. requires_manual_intervention: failed, "
         "and not everything was undone (see not_rolled_back, which is missing when the service stopped "
         "mid-run: then an operator checks what was left), or the pod stopped after the run succeeded "
-        "and before it saved the "
-        "operation (the database exists, but database is null).",
+        "and before it saved the operation (a creation: the database exists, but database is null; a "
+        "delete: the objects are gone, but deleted is missing).",
         examples=["succeeded"],
     )
     database: DatabaseResult | ActiveActiveDatabaseResult | None = Field(
@@ -54,8 +54,9 @@ class Operation(BaseModel):
     not_rolled_back: list[RemainingResource] | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
-        description="What stayed on the clusters when the operation did not succeed. Empty when everything "
-        "was undone.",
+        description="What stayed on the clusters when the operation did not succeed: for a creation what "
+        "it created and did not undo, for a delete what it did not delete. Empty when everything was "
+        "undone or nothing changed.",
     )
 
     def has_ended_cleanly(self) -> bool:
