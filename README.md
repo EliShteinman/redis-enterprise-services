@@ -52,14 +52,14 @@ In a container, from the project root:
 
 ```bash
 docker build -f docker/Dockerfile -t redis-enterprise-services .
-docker run -p 8080:8080 -e RES_STATE__URL -e RES_STATE__KEY_PREFIX \
+docker run -p 8080:8080 -e RES_EDGE__URL -e RES_STATE__URL -e RES_STATE__KEY_PREFIX \
   -e RES_CONFIG_DIR=/etc/redis-enterprise-services \
   -v "$PWD/helm/files:/etc/redis-enterprise-services:ro" redis-enterprise-services
 ```
 
 The image runs `docker/entrypoint.py` as user `10001` in group `0`. No configuration file is built into it: it reads
 the four files from the directory in `RES_CONFIG_DIR`, so mount them there. `RES_CONFIG_DIR` has no default; without it
-the container stops at once with an error that names it. The two `RES_STATE__*` variables are taken here from the
+the container stops at once with an error that names it. The `RES_EDGE__URL` and `RES_STATE__*` variables are taken here from the
 shell. With `RES_LOG__FILE__ENABLED=true` the service also writes a JSON log to `/app/logs/app.log`, the only
 directory in the image it can write to.
 
@@ -81,7 +81,7 @@ a default in its settings model, equal to what the files hold, and a value in a 
 `defaults.yaml`, `service.yaml` and `redis_api.yaml` the service starts with the same values. Only these have no
 default and must be given: the clusters (`clusters.yaml`: environment, network, site, cluster FQDN, admin username and
 password, and the default user password; `api_port` defaults to `9443`), the relay URL `edge.url` (in no file: set
-`RES_EDGE__URL`), the saga-state Redis below, and `telemetry.otlp_endpoint` when `telemetry.export_enabled` is true.
+`RES_EDGE__URL`; the Helm chart sets it), the saga-state Redis below, and `telemetry.otlp_endpoint` when `telemetry.export_enabled` is true.
 Any value can also be overridden by an environment variable with the `RES_` prefix and `__` between levels, for
 example:
 
@@ -198,14 +198,11 @@ environment's clusters file and a `helm upgrade`, with no new image.
   operations that are running and exits as soon as they finish, at once when none is. An operation still running after
   600 seconds is cut off.
 - `collector.enabled: true` adds an OpenTelemetry Collector sidecar that sends the JSON log file, the traces and the
-  metrics to Elasticsearch (`collector.elasticsearch`: endpoint, username; `secret.ELASTIC_PASSWORD`). It runs as a
-  native sidecar (an init container with `restartPolicy: Always`, Kubernetes 1.29 or later): it starts before the
-  service and stops after it, so it keeps sending the logs while the service waits for its operations. The chart then
-  turns on the log file and the telemetry export of the service by itself. Everything from this service goes to its
-  own data streams:
-  `logs-redis_enterprise_services.otel-default`, `traces-redis_enterprise_services.otel-default` and
-  `metrics-redis_enterprise_services.otel-default`. The Elastic user needs to write to them.
-  The collector keeps its read position in the log file on a volume limited to `collector.stateSizeLimit` (64Mi).
+  metrics to Elasticsearch, and turns on the log file and the telemetry export of the service. It runs as a native
+  sidecar (an init container with `restartPolicy: Always`, Kubernetes 1.29 or later), so it stops after the service and
+  keeps sending the logs while the service waits for its operations. It writes to the data streams
+  `{logs,traces,metrics}-redis_enterprise_services.otel-default`, which the Elastic user needs to write to, and keeps
+  its read position in the log file on a volume limited to `collector.stateSizeLimit` (64Mi).
 - The liveness and readiness probes call `api.liveness_path` of the mounted `service.yaml` (today `/health`), so the chart and the service read the path from the same file.
 
 ## Tests, lint and type check
