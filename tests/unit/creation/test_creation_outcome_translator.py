@@ -18,6 +18,7 @@ from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.planning.name_availability import NameAvailability
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.request_rules import SpecRules
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
@@ -34,9 +35,12 @@ USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
 def translator(service_config: ServiceConfig) -> CreationOutcomeTranslator[PreparedCreation]:
     return CreationOutcomeTranslator(
         kind=SingleSiteCreation(
-            database_name_limit=service_config.redis_names.database,
-            redis_names=service_config.redis_names,
-            redis_rules=service_config.redis_rules,
+            spec_rules=SpecRules(
+                database_name_limit=service_config.redis_names.database,
+                resource_naming=UserResourceNaming(settings=USER_RESOURCES),
+                redis_names=service_config.redis_names,
+                redis_rules=service_config.redis_rules,
+            ),
             cluster_api=service_config.cluster_api,
             database=service_config.database,
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),

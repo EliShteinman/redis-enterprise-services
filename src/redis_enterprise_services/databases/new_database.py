@@ -75,7 +75,6 @@ class DatabaseOptions(BaseModel):
     shards_count: int | None = Field(
         default=None,
         ge=1,
-        le=512,
         description="The number of primary shards. Above 1 turns sharding on."
         + UNSET_MEANS_DEFAULT_DESCRIPTION,
         examples=[1],

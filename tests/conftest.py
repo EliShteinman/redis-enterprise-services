@@ -1,4 +1,5 @@
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,13 @@ def config_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     for name in CONFIG_FILE_NAMES:
         shutil.copy(CONFIG_DIR / COMMITTED_SOURCE_BY_CONFIG_FILE.get(name, name), directory / name)
     return directory
+
+
+@pytest.fixture(scope="session", autouse=True)
+def relay_url() -> Iterator[None]:
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(name="RES_EDGE__URL", value="https://relay.example.com/")
+        yield
 
 
 @pytest.fixture(scope="session")
