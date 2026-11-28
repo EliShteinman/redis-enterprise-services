@@ -58,7 +58,7 @@ default. `run_local.py` passes `helm/files`.
 | `helm/files/clusters.yaml` | the clusters, as a tree of environment, network, site and cluster, with their admin users and the settings of each level | a cluster, site or network is added, or a value differs for one place |
 | `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the naming rules | the defaults change |
 | `helm/files/service.yaml` | how the service runs: server, logs, telemetry, the relay and its headers and codes, saga state and its key templates, the public error codes and texts | the service is tuned, or the relay or the contract changes |
-| `helm/files/redis_api.yaml` | the Redis REST API: paths, field names, statuses, error codes, name rules, waits, default database tags | Redis Enterprise changes, or the waits are tuned |
+| `helm/files/redis_api.yaml` | the Redis REST API: paths, field names, statuses, error codes, name rules, waits, default database tags, and the Redis rules a request is checked against (`redis_rules`: password length, ACL words, shard count) | Redis Enterprise changes, or the waits are tuned |
 
 Each top-level key in a file is one settings topic; an unknown key is refused when the service starts. Every value has
 a default in its settings model, equal to what the files hold, and a value in a file overrides it. So without
