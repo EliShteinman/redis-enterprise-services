@@ -17,6 +17,13 @@ class ErrorCodeRule(BaseModel):
     meaning: str
 
 
+class ErrorMessages(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    internal: str
+    unexpected: str
+
+
 class ErrorSettings(TopicSettings):
     section: ClassVar[str] = "errors"
     model_config = topic_config(section=section)
@@ -24,6 +31,7 @@ class ErrorSettings(TopicSettings):
     kinds: dict[ErrorKind, str]
     codes: dict[ErrorCode, ErrorCodeRule]
     public_code_by_internal_code: dict[str, ErrorCode]
+    messages: ErrorMessages
 
     @model_validator(mode="after")
     def reject_a_code_or_kind_without_a_meaning(self) -> Self:

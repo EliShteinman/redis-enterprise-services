@@ -62,6 +62,9 @@ liveness:
   abandoned_sweep_interval: 60s
 
 errors:
+  messages:
+    internal: internal error
+    unexpected: "internal error: unexpected {error_type}"
   kinds:
     customer_fixable: the customer can understand and fix it alone
     known_failure: support knows the cause from the code
