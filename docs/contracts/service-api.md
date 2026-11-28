@@ -220,8 +220,9 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - `cluster` הוא ה-FQDN מהשדה `cluster` של התוצאה. כל שאר הערכים מאותה תוצאה.
 - **כבר נמחק:** DB, CRDB או ילד שכבר לא קיים הוא לא שגיאה. המחיקה מצליחה, והאובייקט מסומן `already_gone`.
 - **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): `resource_mismatch`,
-  `foreign_resources`, `crdb_members_mismatch`, `local_database_missing` (סעיף 6). ב-AA, אתר שלא עונה ⇐
-  `cluster_unavailable`.
+  `foreign_resources`, `crdb_members_mismatch`, `local_database_missing` (סעיף 6). קריאה של הבדיקה שנכשלת:
+  קלאסטר שלא עונה ⇐ `cluster_unavailable`, קלאסטר שדוחה אותה ⇐ `cluster_request_failed`. בשני המקרים `rejected`, ושום
+  דבר לא השתנה. ב-AA כל אתר חייב לענות.
 - **הצלחה:** `database` הוא `null`, ו-`deleted[]` מונה כל אובייקט שנמחק (סעיף 4).
 
 ---
@@ -360,7 +361,7 @@ instance שייך לאחד הענפים.
 | `rolled_back` | נכשל, והכל בוטל. שום דבר לא השתנה |
 | `requires_manual_intervention` | נכשל, ולא הכל בוטל, או שלא ידוע מה נשאר. דורש טיפול ידני |
 
-**שדות שתמיד קיימים** (חובה בסכמה): `trace_id`, `status` ו-`database`, שהוא `null` כל עוד אין הצלחה. `error` ו-`not_rolled_back`
+**שדות שתמיד קיימים** (חובה בסכמה): `trace_id`, `status` ו-`database`, שהוא `null` כל עוד אין הצלחה. `error`, `not_rolled_back` ו-`deleted`
 מופיעים רק כשיש להם ערך.
 
 **`error`:** השגיאה של הצעד שעצר את הפעולה. `cluster_url` ו-`cluster_error_code` מופיעים רק ב-`cluster_request_failed`,
@@ -392,7 +393,8 @@ instance שייך לאחד הענפים.
   אפשר לבנות ממנו את התוצאה, השדה מופיע עם כל מה שה-record מראה שנוצר (גם אחרי ריצה שהצליחה). הקוד הוא `internal_error`, חוץ ממקרה
   שבו ה-record לא נקרא: אז הקוד הוא של השגיאה שקטעה את הריצה.
 - ב-`rejected`: לא מופיע.
-- **במחיקה:** כל אובייקט שהצעד שלו לא הסתיים, כלומר מה שעוד לא נמחק, כולל ה-CRDB אם המחיקה שלו לא הסתיימה.
+- **במחיקה:** כל אובייקט שהצעד שלו לא הסתיים, כלומר מה שעוד לא נמחק. ב-AA, כל עוד מחיקת ה-CRDB לא הסתיימה:
+  ה-CRDB, ופריט `database` לכל DB מקומי.
 
 ---
 

@@ -48,7 +48,8 @@
 - **כל האתרים חייבים לענות:** אתר שלא עונה ⇐ `cluster_unavailable`, וקלאסטר שדוחה קריאה ⇐ `cluster_request_failed`.
   בשני המקרים `rejected`, ושום דבר לא נשלח. מחיקת CRDB שנשלחת
   כשאתר מנותק נשארת `started` עד שהרשת חוזרת.
-- **CRDB שכבר לא קיים באף אתר** עובר, ונבדקים רק היוזרים, ה-roles וה-ACLs. CRDB שחסר רק בחלק מהאתרים ⇐
+- **CRDB שכבר לא קיים באף אתר** עובר, ונבדקים רק היוזרים, ה-roles וה-ACLs. DB מקומי שעדיין עונה ב-uid שלו ⇐
+  `resource_mismatch`, כי הבקשה אומרת שהוא DB מקומי של CRDB שכבר לא קיים. CRDB שחסר רק בחלק מהאתרים ⇐
   `crdb_members_mismatch`.
 - **הסדר:** `resource_mismatch`, `crdb_members_mismatch`, `local_database_missing`, ואז `foreign_resources`. רק הקוד
   הראשון חוזר, עם האובייקטים שלו.
@@ -68,8 +69,12 @@
   ב-`delete-pending` (`database.deleting_status`) הוא מצטרף ומחכה במקום להיכשל.
 - **CRDB שכבר נמחק** עונה ל-`DELETE` ב-`200` ו-task שנכשל אחר כך (`not_found`), ולא ב-`404`. לכן `GET` לפני השליחה,
   ובדיקה חוזרת אחרי task שנכשל: CRDB שכבר לא קיים ⇐ `already_gone`. task שנכשל על CRDB שעוד קיים ⇐ הצעד קורא את
-  ה-DB המקומי בכל אתר. כולם קיימים ⇐ כישלון ודאי, `rolled_back`, שום דבר לא השתנה. אחד מהם חסר ⇐ ה-CRDB נמחק
-  בחלקו, `requires_manual_intervention`.
+  ה-DB המקומי בכל אתר. כולם ענו וקיימים ⇐ כישלון ודאי, `rolled_back`, שום דבר לא השתנה. אחד מהם חסר, או לא
+  נקרא ⇐ ייתכן שה-CRDB נמחק בחלקו, `requires_manual_intervention`.
+- **אחרי מחיקה שהסתיימה** הצעד בודק שה-DB המקומי נעלם בכל אתר. DB מקומי שעדיין קיים ⇐
+  `requires_manual_intervention`.
+- **האם ה-CRDB קיים** נקבע לפי `GET` ותשובה שאינה `404`, בלי לקרוא את הגוף, כדי שגוף חלקי (CRDB שנוצר בחלקו) לא יעצור
+  את המחיקה.
 - `CrdbDeletion` (`crdbs/`) הוא החלק המשותף: גם הביטול של יצירת CRDB משתמש בו.
 - **תוצאה לא ידועה:** כל צעד מוצא את התוצאה שלו לפי uid (`GET` ⇐ `404` = נמחק). ב-CRDB לפי ה-guid, ושליחה חוזרת
   עם אותו task id מצטרפת ל-task הקיים (`job_exists`).

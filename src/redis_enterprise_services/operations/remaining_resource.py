@@ -10,7 +10,8 @@ class RemainingResource(BaseModel):
         description="The cluster the resource is on.", examples=["https://cluster-a.net-a:9443"]
     )
     resource_type: ResourceType = Field(
-        description="crdb is the Active-Active database itself, with its local databases on every site. "
+        description="crdb is the Active-Active database itself; after a creation it stands for its local "
+        "databases on every site too, after a delete each local database is its own database item. "
         "permissions are the role-to-ACL links of the database.",
         examples=["crdb"],
     )
