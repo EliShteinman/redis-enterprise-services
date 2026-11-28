@@ -36,6 +36,7 @@ def translator(service_config: ServiceConfig) -> CreationOutcomeTranslator[Prepa
         kind=SingleSiteCreation(
             database_name_limit=service_config.redis_names.database,
             redis_names=service_config.redis_names,
+            redis_rules=service_config.redis_rules,
             cluster_api=service_config.cluster_api,
             database=service_config.database,
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),

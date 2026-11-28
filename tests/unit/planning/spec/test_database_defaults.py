@@ -243,7 +243,7 @@ def test_a_cluster_may_set_the_policy_of_the_default_mode() -> None:
             ),
             id="clash-only-on-active-active",
         ),
-        pytest.param(cluster(crdb={"compression": 9}), id="invalid-crdb-value"),
+        pytest.param(cluster(crdb={"compression": "high"}), id="invalid-crdb-value"),
     ],
 )
 def test_values_on_a_cluster_that_cannot_apply_stop_at_startup(configured: ConfiguredCluster) -> None:

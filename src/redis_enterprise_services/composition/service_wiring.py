@@ -312,6 +312,7 @@ class ServiceWiring:
         single_site: SingleSiteCreation = SingleSiteCreation(
             database_name_limit=database_name_limit,
             redis_names=self.config.redis_names,
+            redis_rules=self.config.redis_rules,
             cluster_api=self.config.cluster_api,
             database=self.config.database,
             resource_naming=resource_naming,
@@ -325,6 +326,7 @@ class ServiceWiring:
         active_active: ActiveActiveCreation = ActiveActiveCreation(
             database_name_limit=database_name_limit,
             redis_names=self.config.redis_names,
+            redis_rules=self.config.redis_rules,
             cluster_api=self.config.cluster_api,
             database=self.config.database,
             resource_naming=resource_naming,

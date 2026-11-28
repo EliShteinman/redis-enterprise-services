@@ -10,8 +10,8 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from starlette.exceptions import HTTPException
 from starlette.types import ExceptionHandler
 
-from redis_enterprise_services.api.error_descriptions import openapi_with_error_descriptions
 from redis_enterprise_services.api.middleware.unexpected_error_middleware import UnexpectedErrorMiddleware
+from redis_enterprise_services.api.openapi_from_config import openapi_from_config
 from redis_enterprise_services.api.rejections.error_handlers import (
     http_error_handler,
     service_error_handler,
@@ -31,7 +31,7 @@ def create_app(*, config: ServiceConfig) -> FastAPI:
     configure_logging(settings=config.log)
     app: FastAPI = FastAPI(title=config.telemetry.service_name, lifespan=lifespan)
     app.state.wiring = ServiceWiring(config=config)
-    app.openapi = openapi_with_error_descriptions(app=app, errors=config.errors)
+    app.openapi = openapi_from_config(app=app, config=config)
     app.add_middleware(middleware_class=UnexpectedErrorMiddleware, errors=config.errors)
     app.add_exception_handler(
         exc_class_or_status_code=RedisEnterpriseServicesError,
