@@ -15,3 +15,8 @@ def config_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     for name in CONFIG_FILE_NAMES:
         shutil.copy(CONFIG_DIR / COMMITTED_SOURCE_BY_CONFIG_FILE.get(name, name), directory / name)
     return directory
+
+
+@pytest.fixture(autouse=True)
+def relay_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(name="RES_EDGE__URL", value="https://relay.example.com/")
