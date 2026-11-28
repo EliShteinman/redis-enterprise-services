@@ -10,6 +10,7 @@ from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeCluste
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.cluster.rejection_kind import is_not_found
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
+from redis_enterprise_services.config.error_settings import ErrorSettings
 from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, CrdbTaskSettings
 from redis_enterprise_services.enums.cluster import HttpMethod
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
@@ -32,11 +33,13 @@ class CrdbTasks:
         status_polling: StatusPolling,
         settings: CrdbTaskSettings,
         cluster_api: ClusterApiSettings,
+        errors: ErrorSettings,
     ) -> None:
         self._cluster_api_caller: EdgeClusterApiCaller = cluster_api_caller
         self._status_polling: StatusPolling = status_polling
         self._settings: CrdbTaskSettings = settings
         self._status_field: str = cluster_api.fields.status
+        self._unnamed_cluster: str = errors.messages.unnamed_cluster
 
     def wait_until_finished(self, *, target: ClusterTarget, task_id: str) -> JsonValue:
         try:
@@ -47,6 +50,7 @@ class CrdbTasks:
                 failed_statuses=self._settings.failed_statuses,
                 failed=lambda status, task_body: task_failed(
                     settings=self._settings,
+                    unnamed_cluster=self._unnamed_cluster,
                     target=target,
                     task_id=task_id,
                     status=status,
@@ -124,12 +128,20 @@ def undo_task_id(*, task_id: str) -> str:
 
 
 def task_failed(
-    *, settings: CrdbTaskSettings, target: ClusterTarget, task_id: str, status: str, task_body: JsonValue
+    *,
+    settings: CrdbTaskSettings,
+    unnamed_cluster: str,
+    target: ClusterTarget,
+    task_id: str,
+    status: str,
+    task_body: JsonValue,
 ) -> CrdbTaskFailedError:
     logger.warning(msg=f"the body of {status} CRDB task {task_id}: {task_body}")
     errors: list[JsonValue] = list_field(body=task_body, name=settings.errors_field)
     failing_sites: list[str] = list(
-        dict.fromkeys(failing_site(settings=settings, error=error) for error in errors)
+        dict.fromkeys(
+            failing_site(settings=settings, unnamed_cluster=unnamed_cluster, error=error) for error in errors
+        )
     )
     return CrdbTaskFailedError(
         message=f"CRDB task {task_id} ended as {status}"
@@ -150,7 +162,7 @@ def error_code_of_the_polled_cluster(
     return codes.pop() if len(codes) == 1 else None
 
 
-def failing_site(*, settings: CrdbTaskSettings, error: JsonValue) -> str:
+def failing_site(*, settings: CrdbTaskSettings, unnamed_cluster: str, error: JsonValue) -> str:
     cluster_name: str | None = string_field(body=error, name=settings.error_cluster_field)
     error_code: str | None = string_field(body=error, name=settings.error_code_field)
-    return f"{cluster_name or 'an unnamed cluster'}" + ("" if error_code is None else f" ({error_code})")
+    return f"{cluster_name or unnamed_cluster}" + ("" if error_code is None else f" ({error_code})")

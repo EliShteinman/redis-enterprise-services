@@ -99,6 +99,7 @@ errors:
     validation: the request does not match the contract
     traceparent: the traceparent header is not in the W3C format
     trace_id: the trace_id is not 32 lowercase hex characters, or it is all zeros
+    unnamed_cluster: an unnamed cluster
   descriptions:
     public_code: "What kind of failure: {meanings}."
     public_kind: "What to do with it: {kinds}. Every requires_manual_intervention is needs_investigation. A kind added later should be read as needs_investigation."
