@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import ClassVar
 
 from redis_enterprise_services.config.field_types import PositiveDuration
@@ -8,6 +9,6 @@ class LivenessSettings(TopicSettings):
     section: ClassVar[str] = "liveness"
     model_config = topic_config(section=section)
 
-    heartbeat_interval: PositiveDuration
-    heartbeat_ttl: PositiveDuration
-    abandoned_sweep_interval: PositiveDuration
+    heartbeat_interval: PositiveDuration = timedelta(seconds=10)
+    heartbeat_ttl: PositiveDuration = timedelta(seconds=60)
+    abandoned_sweep_interval: PositiveDuration = timedelta(seconds=60)
