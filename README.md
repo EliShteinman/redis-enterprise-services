@@ -75,10 +75,15 @@ chart sets to the directory it mounts the files into (`mounts.config`).
 |---|---|---|
 | `helm/files/clusters.yaml` | the clusters, as a tree of environment, network, site and cluster, with their admin users and the settings of each level | a cluster, site or network is added, or a value differs for one place |
 | `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the naming rules | the defaults change |
-| `helm/files/service.yaml` | how the service runs: server, logs, telemetry, relay, saga state | the service is tuned |
-| `helm/files/redis_api.yaml` | the cluster API scheme, how long to wait for the cluster, default database tags | the waits are tuned |
+| `helm/files/service.yaml` | how the service runs: server, logs, telemetry, the relay and its headers and codes, saga state and its key templates, the public error codes and texts | the service is tuned, or the relay or the contract changes |
+| `helm/files/redis_api.yaml` | the Redis REST API: paths, field names, statuses, error codes, name rules, waits, default database tags | Redis Enterprise changes, or the waits are tuned |
 
-Each top-level key in a file is one settings topic; an unknown key is refused when the service starts. Facts about Redis, the relay and the public contract are in the code, not here. Any value can also be overridden by an environment variable with
+Each top-level key in a file is one settings topic; an unknown key is refused when the service starts. Every value has
+a default in its settings model, equal to what the files hold, and a value in a file overrides it. So without
+`defaults.yaml`, `service.yaml` and `redis_api.yaml` the service starts with the same values. Only these have no
+default: the clusters (`clusters.yaml`: environment, network, site, cluster FQDN, admin username and password, and the
+default user password; `api_port` defaults to `9443`), the relay URL (`edge.url`), the saga-state Redis below, and
+`telemetry.otlp_endpoint` when `telemetry.export_enabled` is true. Any value can also be overridden by an environment variable with
 the `RES_` prefix and `__` between levels, for example:
 
 ```bash
