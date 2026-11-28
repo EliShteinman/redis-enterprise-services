@@ -27,6 +27,7 @@ from redis_enterprise_services.operations.results.database_result import (
 )
 from redis_enterprise_services.planning.name_availability import NameAvailability
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.request_rules import SpecRules
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
@@ -118,9 +119,12 @@ class ExecutionHarness:
         self.operation_store: MagicMock = create_autospec(spec=OperationStore, instance=True)
         self.planner: MagicMock = create_autospec(spec=SingleSiteCreationPlanner, instance=True)
         kind: SingleSiteCreation = SingleSiteCreation(
-            database_name_limit=config.redis_names.database,
-            redis_names=config.redis_names,
-            redis_rules=config.redis_rules,
+            spec_rules=SpecRules(
+                database_name_limit=config.redis_names.database,
+                resource_naming=UserResourceNaming(settings=USER_RESOURCES),
+                redis_names=config.redis_names,
+                redis_rules=config.redis_rules,
+            ),
             cluster_api=config.cluster_api,
             database=config.database,
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),

@@ -41,6 +41,7 @@ from redis_enterprise_services.planning.name_availability import (
     names_of_all,
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.request_rules import SpecRules
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_defaults_validation import (
@@ -101,6 +102,7 @@ class ServiceWiring:
 
     def _wire_state(self) -> None:
         self._redis_client: Redis = build_redis_client(settings=self.config.state)
+        classifier: ClusterFailureClassifier = ClusterFailureClassifier(cluster_api=self.config.cluster_api)
         keys: RedisKeys = RedisKeys(key_prefix=self.config.state.key_prefix, templates=self.config.state.keys)
         self.operation_store: RedisOperationStore = RedisOperationStore(
             client=self._redis_client,
@@ -123,12 +125,12 @@ class ServiceWiring:
             ),
             runner=StepRunner(
                 settings=self.config.saga,
-                classifier=ClusterFailureClassifier(cluster_api=self.config.cluster_api),
+                classifier=classifier,
                 sleep=sleep_for,
             ),
             compensator=Compensator(
                 settings=self.config.saga,
-                classifier=ClusterFailureClassifier(cluster_api=self.config.cluster_api),
+                classifier=classifier,
                 sleep=sleep_for,
             ),
         )
@@ -235,6 +237,12 @@ class ServiceWiring:
             pattern=self.config.redis_names.database.pattern,
             max_length=self.config.naming.database.max_length,
         )
+        spec_rules: SpecRules = SpecRules(
+            database_name_limit=database_name_limit,
+            resource_naming=resource_naming,
+            redis_names=self.config.redis_names,
+            redis_rules=self.config.redis_rules,
+        )
         name_availability: NameAvailability = NameAvailability(
             list_names_by_kind={
                 ResourceType.DATABASE: names_of_all(
@@ -310,9 +318,7 @@ class ServiceWiring:
             errors=self.config.errors,
         )
         single_site: SingleSiteCreation = SingleSiteCreation(
-            database_name_limit=database_name_limit,
-            redis_names=self.config.redis_names,
-            redis_rules=self.config.redis_rules,
+            spec_rules=spec_rules,
             cluster_api=self.config.cluster_api,
             database=self.config.database,
             resource_naming=resource_naming,
@@ -324,9 +330,7 @@ class ServiceWiring:
             ),
         )
         active_active: ActiveActiveCreation = ActiveActiveCreation(
-            database_name_limit=database_name_limit,
-            redis_names=self.config.redis_names,
-            redis_rules=self.config.redis_rules,
+            spec_rules=spec_rules,
             cluster_api=self.config.cluster_api,
             database=self.config.database,
             resource_naming=resource_naming,
