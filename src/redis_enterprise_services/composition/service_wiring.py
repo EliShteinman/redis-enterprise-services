@@ -410,6 +410,8 @@ class ServiceWiring:
                     repository=databases,
                     deletion_waiter=self._database_waiter,
                     target_resolver=self._target_resolver,
+                    settings=self.config.database,
+                    status_field=self.config.cluster_api.fields.status,
                 ),
                 delete_user=self._delete_step(repository=users),
                 delete_role=self._delete_step(repository=roles),
