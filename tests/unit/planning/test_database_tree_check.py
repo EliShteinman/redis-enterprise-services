@@ -9,10 +9,15 @@ from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
-from redis_enterprise_services.exceptions.planning import ForeignResourcesError, ResourceMismatchError
+from redis_enterprise_services.exceptions.planning import (
+    ForeignResourcesError,
+    LocalDatabaseMissingError,
+    ResourceMismatchError,
+)
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
+from redis_enterprise_services.planning.tree_findings import TreeFindings
 from redis_enterprise_services.resources.models import ClusterObject, CreatedResource
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 
@@ -49,9 +54,8 @@ def repository(
     return mock
 
 
-DATABASE: CreatedResource = created(
-    uid=7, name="orders", fields={"roles_permissions": [{"role_uid": 4, "redis_acl_uid": 9}]}
-)
+DATABASE_PERMISSIONS: dict[str, JsonValue] = {"roles_permissions": [{"role_uid": 4, "redis_acl_uid": 9}]}
+DATABASE: CreatedResource = created(uid=7, name="orders", fields=DATABASE_PERMISSIONS)
 ROLE: CreatedResource = created(
     uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": ["7"]}]}
 )
@@ -158,3 +162,42 @@ def test_anything_outside_the_tree_refuses_the_delete(
         check_of(**changes).ensure_only_the_tree(target=TARGET, tree=TREE)
 
     assert refusal.value.resources
+
+
+GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
+
+
+def collected(check: DatabaseTreeCheck) -> None:
+    findings: TreeFindings = TreeFindings(database_name=TREE.name)
+    check.collect(findings=findings, target=TARGET, tree=TREE, crdb_guid=GUID)
+    findings.raise_if_any()
+
+
+def test_a_local_database_of_the_crdb_passes(check_of: CheckOf) -> None:
+    collected(
+        check_of(
+            database=created(
+                uid=7, name="orders", fields={"crdt": True, "crdt_guid": GUID, **DATABASE_PERMISSIONS}
+            )
+        )
+    )
+
+
+def test_a_local_database_of_another_crdb_is_a_mismatch(check_of: CheckOf) -> None:
+    with pytest.raises(expected_exception=ResourceMismatchError):
+        collected(
+            check_of(database=created(uid=7, name="orders", fields={"crdt": True, "crdt_guid": "other"}))
+        )
+
+
+def test_a_local_database_gone_while_its_crdb_exists_is_missing(check_of: CheckOf) -> None:
+    with pytest.raises(expected_exception=LocalDatabaseMissingError):
+        collected(check_of(database=NOT_FOUND))
+
+
+def test_a_role_uid_equal_to_an_acl_uid_of_another_database_is_not_ours(check_of: CheckOf) -> None:
+    other: ClusterObject = created(
+        uid=8, name="billing", fields={"roles_permissions": [{"role_uid": 9, "redis_acl_uid": 4}]}
+    )
+
+    check_of(other_databases=[other]).ensure_only_the_tree(target=TARGET, tree=TREE)

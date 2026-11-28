@@ -1,0 +1,67 @@
+from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.exceptions.base import ErrorResource
+from redis_enterprise_services.exceptions.planning import (
+    CrdbMembersMismatchError,
+    ForeignResourcesError,
+    LocalDatabaseMissingError,
+    ResourceMismatchError,
+)
+
+
+class TreeFindings:
+    def __init__(self, *, database_name: str) -> None:
+        self._database_name: str = database_name
+        self._mismatched: list[ErrorResource] = []
+        self._members_mismatched: list[ErrorResource] = []
+        self._missing: list[ErrorResource] = []
+        self._foreign: list[ErrorResource] = []
+
+    def mismatch(
+        self, *, cluster_url: str, resource_type: ResourceType, uid: int | None, name: str | None
+    ) -> None:
+        self._mismatched.append(
+            ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name)
+        )
+
+    def members_mismatch(self, *, cluster_url: str, name: str | None) -> None:
+        self._members_mismatched.append(
+            ErrorResource(cluster_url=cluster_url, resource_type=ResourceType.CRDB, name=name)
+        )
+
+    def missing(self, *, cluster_url: str, uid: int, name: str) -> None:
+        self._missing.append(
+            ErrorResource(cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name)
+        )
+
+    def foreign(
+        self, *, cluster_url: str, resource_type: ResourceType, uid: int, name: str | None = None
+    ) -> None:
+        self._foreign.append(
+            ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name)
+        )
+
+    def raise_if_any(self) -> None:
+        if self._mismatched:
+            raise ResourceMismatchError(
+                message=f"{len(self._mismatched)} objects of database {self._database_name} hold another "
+                "name or kind than the request says",
+                resources=self._mismatched,
+            )
+        if self._members_mismatched:
+            raise CrdbMembersMismatchError(
+                message=f"the CRDB {self._database_name} has other members than the request on "
+                f"{len(self._members_mismatched)} clusters",
+                resources=self._members_mismatched,
+            )
+        if self._missing:
+            raise LocalDatabaseMissingError(
+                message=f"the CRDB {self._database_name} lost its local database on {len(self._missing)} "
+                "clusters; its delete would hang, so it is not sent",
+                resources=self._missing,
+            )
+        if self._foreign:
+            raise ForeignResourcesError(
+                message=f"{len(self._foreign)} objects that are not in the request are attached to database "
+                f"{self._database_name}",
+                resources=self._foreign,
+            )

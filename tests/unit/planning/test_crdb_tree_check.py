@@ -1,0 +1,101 @@
+from unittest.mock import MagicMock, create_autospec
+from uuid import UUID
+
+import pytest
+from pydantic import SecretStr
+
+from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.crdbs.models import Crdb, CrdbInstance, CrdbInstanceCluster
+from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
+from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.exceptions.planning import CrdbMembersMismatchError, ResourceMismatchError
+from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
+from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
+
+GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
+TARGETS: list[ClusterTarget] = [
+    ClusterTarget(
+        network="net-a",
+        api_url=f"https://cluster-{site}.net-a:9443",
+        credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
+    )
+    for site in ("a", "b")
+]
+TREE: CrdbTree = CrdbTree(
+    crdb_guid=UUID(GUID),
+    name="orders",
+    sites=[
+        SiteTree(cluster="cluster-a.net-a", instance_id=1, db_uid=3),
+        SiteTree(cluster="cluster-b.net-a", instance_id=2, db_uid=5),
+    ],
+)
+NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
+    message="m", cluster_status_code=404, cluster_error_code="crdb_not_found"
+)
+
+
+def crdb(*, name: str = "orders", instances: list[tuple[int, str, str]] | None = None) -> Crdb:
+    listed: list[tuple[int, str, str]] = instances or [(1, "a", "3"), (2, "b", "5")]
+    return Crdb(
+        guid=GUID,
+        name=name,
+        default_db_config={},
+        instances=[
+            CrdbInstance(
+                id=instance_id,
+                cluster=CrdbInstanceCluster(url=f"https://cluster-{site}.net-a:9443"),
+                db_uid=uid,
+            )
+            for instance_id, site, uid in listed
+        ],
+    )
+
+
+def checked(*reads: Crdb | Exception) -> MagicMock:
+    crdbs: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
+    crdbs.read.side_effect = list(reads)
+    database_tree_check: MagicMock = create_autospec(spec=DatabaseTreeCheck, instance=True)
+    CrdbTreeCheck(crdbs=crdbs, database_tree_check=database_tree_check).ensure_only_the_tree(
+        tree=TREE, targets=TARGETS
+    )
+    return database_tree_check
+
+
+def test_the_crdb_the_creation_made_passes_and_every_local_tree_is_checked_as_a_crdb_instance() -> None:
+    database_tree_check: MagicMock = checked(crdb(), crdb())
+
+    assert [call.kwargs["crdb_guid"] for call in database_tree_check.collect.call_args_list] == [GUID, GUID]
+
+
+def test_a_crdb_gone_on_every_site_passes_and_only_the_children_are_checked() -> None:
+    database_tree_check: MagicMock = checked(NOT_FOUND, NOT_FOUND)
+
+    assert [call.kwargs["crdb_guid"] for call in database_tree_check.collect.call_args_list] == [None, None]
+
+
+@pytest.mark.parametrize(
+    argnames=("reads", "error"),
+    argvalues=[
+        pytest.param((crdb(), NOT_FOUND), CrdbMembersMismatchError, id="gone-on-one-site"),
+        pytest.param(
+            (crdb(instances=[(1, "a", "3"), (2, "b", "5"), (3, "c", "2")]),) * 2,
+            CrdbMembersMismatchError,
+            id="a-site-the-request-does-not-name",
+        ),
+        pytest.param(
+            (crdb(instances=[(1, "a", "3"), (4, "b", "5")]),) * 2, CrdbMembersMismatchError, id="other-id"
+        ),
+        pytest.param((crdb(name="billing"),) * 2, ResourceMismatchError, id="other-name"),
+        pytest.param(
+            (crdb(instances=[(1, "a", "9"), (2, "b", "5")]),) * 2, ResourceMismatchError, id="other-db-uid"
+        ),
+    ],
+)
+def test_a_crdb_that_differs_from_the_request_refuses_the_delete(
+    reads: tuple[Crdb | Exception, ...], error: type[RedisEnterpriseServicesError]
+) -> None:
+    with pytest.raises(expected_exception=error):
+        checked(*reads)

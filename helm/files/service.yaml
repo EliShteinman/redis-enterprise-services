@@ -158,6 +158,16 @@ errors:
       http_status: 500
       shows_cluster_details: true
       meaning: an object that is not in the request is attached to the database or to one of its objects
+    crdb_members_mismatch:
+      kind: needs_investigation
+      http_status: 500
+      shows_cluster_details: true
+      meaning: the Active-Active database has other sites or instances than the request says
+    local_database_missing:
+      kind: needs_investigation
+      http_status: 500
+      shows_cluster_details: true
+      meaning: a site of the Active-Active database lost its local database, so a delete would hang
     cluster_unavailable:
       kind: known_failure
       http_status: 500
@@ -208,6 +218,8 @@ errors:
     duplicate_sites: duplicate_sites
     resource_mismatch: resource_mismatch
     foreign_resources: foreign_resources
+    crdb_members_mismatch: crdb_members_mismatch
+    local_database_missing: local_database_missing
     invalid_name: invalid_name
     name_taken: name_taken
     invalid_request_value: validation_error

@@ -8,6 +8,7 @@ cluster_api:
     memory_size: memory_size
     roles_permissions: roles_permissions
     crdt: crdt
+    crdt_guid: crdt_guid
     resources: resources
     role_uids: role_uids
   fields_query:

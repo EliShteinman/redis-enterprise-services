@@ -48,6 +48,7 @@ class ClusterApiFields(BaseModel):
     memory_size: str = "memory_size"
     roles_permissions: str = "roles_permissions"
     crdt: str = "crdt"
+    crdt_guid: str = "crdt_guid"
     resources: str = "resources"
     role_uids: str = "role_uids"
 
