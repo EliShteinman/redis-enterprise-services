@@ -95,6 +95,7 @@ redis_rules:
   acl_user_flags:
     - "on"
     - "off"
+  shards_count_max: 512
   crdb_compression_min: 0
   crdb_compression_max: 6
 

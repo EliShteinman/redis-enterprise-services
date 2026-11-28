@@ -83,6 +83,7 @@ class ServiceWiring:
 
     def _wire_state(self) -> None:
         self._redis_client: Redis = build_redis_client(settings=self.config.state)
+        classifier: ClusterFailureClassifier = ClusterFailureClassifier(cluster_api=self.config.cluster_api)
         keys: RedisKeys = RedisKeys(key_prefix=self.config.state.key_prefix, templates=self.config.state.keys)
         self.operation_store: RedisOperationStore = RedisOperationStore(
             client=self._redis_client,
@@ -105,12 +106,12 @@ class ServiceWiring:
             ),
             runner=StepRunner(
                 settings=self.config.saga,
-                classifier=ClusterFailureClassifier(cluster_api=self.config.cluster_api),
+                classifier=classifier,
                 sleep=sleep_for,
             ),
             compensator=Compensator(
                 settings=self.config.saga,
-                classifier=ClusterFailureClassifier(cluster_api=self.config.cluster_api),
+                classifier=classifier,
                 sleep=sleep_for,
             ),
         )
