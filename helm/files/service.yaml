@@ -64,6 +64,9 @@ state:
     open_trace_ids: operations:open
     lock: "lock:{lock_key}"
     held_locks: "locks:{owner}"
+  lock_keys:
+    database: "{api_url}/database/{name}"
+    user: "{api_url}/user/{name}"
   socket_timeout: 5s
   finished_ttl: 7d
   lock:
