@@ -83,6 +83,7 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
             coordinator=self._coordinator(step_input=step_input), guid=step_input.guid
         ):
             return None
+        self._ensure_every_local_database_is_gone(step_input=step_input)
         found: DeletedCrdb = deleted_crdb(step_input=step_input, already_gone=False)
         keep_result_if_none_kept(result=found)
         return found
@@ -101,13 +102,23 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
             )
 
     def _ensure_every_local_database_is_gone(self, *, step_input: DeleteCrdbInput) -> None:
-        left: list[int] = [
-            local.db_uid for local in step_input.local_databases if not self._is_gone(local=local)
+        not_known_gone: list[int] = [
+            local.db_uid for local in step_input.local_databases if not self._is_known_gone(local=local)
         ]
-        if left:
+        if not_known_gone:
             raise StepNeedsManualInterventionError(
-                message=f"CRDB {step_input.guid} is deleted, but the local databases {left} are still there"
+                message=f"CRDB {step_input.guid} is deleted, but the local databases {not_known_gone} are "
+                "still there or cannot be read"
             )
+
+    def _is_known_gone(self, *, local: LocalDatabase) -> bool:
+        try:
+            return self._is_gone(local=local)
+        except RedisEnterpriseServicesError as error:
+            logger.warning(
+                msg=f"local database {local.db_uid} on {local.cluster.api_url} cannot be read: {error}"
+            )
+            return False
 
     def _is_known_to_exist(self, *, local: LocalDatabase) -> bool:
         try:
