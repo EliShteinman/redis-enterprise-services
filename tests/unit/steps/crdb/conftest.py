@@ -20,6 +20,7 @@ class ScriptedCrdbTasks(CrdbTasks):
             status_polling=create_autospec(spec=StatusPolling, instance=True),
             settings=config.crdb.task,
             cluster_api=config.cluster_api,
+            errors=config.errors,
         )
         self._task_reads: MagicMock = task_reads
 
