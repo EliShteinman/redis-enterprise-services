@@ -32,22 +32,7 @@
 
 ---
 
-## 3. AA (מתוכנן): שדות שחייבים להיות זהים בין האתרים
-
-לפי התיעוד של `crdb/database_config`:
-
-| רמה | שדות | מה המודל עושה |
-|---|---|---|
-| חייבים להיות זהים, אחרת הסנכרון נכשל | `version`, `sharding`, `shard_key_regex` | יחסום ערך שונה בין קלאסטרים בצירוף |
-| מומלץ שיהיו זהים | `memory_size`, `eviction_policy`, `shards_count`, `shards_placement`, `proxy_policy` | יזהיר |
-| מותר שיהיו שונים | `data_persistence`, `aof_policy`, `snapshot_policy`, `replication` | לא בשימוש. אצלנו הם זהים |
-
-**לא יהיה הבדל בין אתרים, חוץ מהיוזרים.** כל הערכים יישלחו ב-`default_db_config`, ו-`instances[].db_config` לא.
-Redis מאפשר הבדלים, אבל השירות לא ישתמש בזה.
-
----
-
-## 4. נשארו מחוץ למודל
+## 3. נשארו מחוץ למודל
 
 - **אבטחה:** TLS ותעודות לקוח, `data_internode_encryption`, mTLS, `disabled_commands`.
 - **פריסה:** OSS Cluster, `oss_sharding`, `rack_aware`, `hash_slots_policy`, `avoid_nodes` ו-`use_nodes`.
@@ -62,7 +47,7 @@ Redis מאפשר הבדלים, אבל השירות לא ישתמש בזה.
 
 ---
 
-## 5. יוזר, ACL ו-role
+## 4. יוזר, ACL ו-role
 
 | משאב | שדה | מקור | הערה |
 |---|---|---|---|

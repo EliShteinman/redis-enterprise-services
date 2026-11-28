@@ -105,7 +105,7 @@
 
 **כללים:** כל שדה עומד קודם בכללים של Redis עצמו (מהסכמה של הקלאסטר, `/v1/jsonschema`, ומבדיקה מול קלאסטר אמיתי), ועליהם
 הכללים של Redis ב-`redis_api.yaml`: `redis_names` לשמות, ו-`redis_rules` לאורך הסיסמה, למילים של כלל ה-ACL
-ול-`shards_count_max`. השירות יכול להחמיר את אורך שם ה-DB בקונפיג, ולא מעבר לכלל של Redis. ערך שלא עומד בהם נדחה
+ול-`shards_count_max` (וב-Active-Active גם לטווח של `compression`). השירות יכול להחמיר את אורך שם ה-DB בקונפיג, ולא מעבר לכלל של Redis. ערך שלא עומד בהם נדחה
 מיד, לפני שמתחילה ריצה: שם ⇐ `422 invalid_name`; `redis_rules` נבדקים בהכנה ⇐ `422 validation_error`.
 
 **שם ה-DB:** הכלל של Redis: אותיות באנגלית, ספרות ו-`-`, לא מתחיל ולא נגמר ב-`-`, עד 64 תווים
@@ -178,13 +178,12 @@ route נפרד ליצירת DB אחד על כמה אתרים (CRDB). אין שד
 
 כל אתר מתורגם לקלאסטר כמו בסעיף 3, עם אותן שגיאות (`no_matching_cluster`, `configuration_error`). בנוסף:
 - אתרים ביותר מ-`network` אחת ⇐ `422 mixed_networks`. סביבה מעורבת לא נבדקת.
-- שני אתרים שמתורגמים לאותו קלאסטר ⇐ `422 duplicate_sites`. שני קלאסטרים שונים עם אותו FQDN או אותו host,
-  או עם סיסמה שונה ל-`default_user`, ⇐ `500 configuration_error`: הטעות בקונפיג של הקלאסטרים, לא בבקשה.
-- ברירות מחדל שנותנות הגדרות שונות לאתרים שונים, של ה-DB או של ה-CRDB ⇐ `500 configuration_error`, לפני ששום דבר נוצר.
-  ההודעה מונה את השדות השונים. זה קורה בעיקר כשהבקשה מערבבת סביבות (למשל אתר DEV ואתר PROD באותה רשת, ש-`replication`
-  שלהם שונה): הטעות בבקשה, אבל הקוד `configuration_error` (`known_failure`). שליחת השדות שבהודעה במפורש בבקשה עוקפת
-  את זה. כשמצב השמירה שונה, ההודעה לא מונה את `aof_policy` ו-`snapshot_policy` (הם לא נשלחים יחד), אלא את `data_persistence`
-  ואת שאר השדות השונים.
+- שני אתרים שמתורגמים לאותו קלאסטר ⇐ `422 duplicate_sites`. קלאסטרים עם סיסמה שונה ל-`default_user` ⇐
+  `500 configuration_error`: הטעות בקונפיג של הקלאסטרים, לא בבקשה. FQDN או כתובת API שחוזרים ב-`clusters.yaml`
+  עוצרים את השירות כבר בעלייה.
+- ברירות מחדל שנותנות הגדרות שונות לאתרים שונים, של ה-DB או של ה-CRDB ⇐ `500 configuration_error`, לפני ששום דבר נוצר,
+  וההודעה מונה את השדות השונים (במצב שמירה שונה: `data_persistence`, לא `aof_policy` ו-`snapshot_policy`). זה קורה בעיקר
+  כשהבקשה מערבבת סביבות; שליחת השדות שבהודעה במפורש בבקשה עוקפת את זה.
 
 `mixed_networks` ו-`duplicate_sites` חוזרים רק מה-route הזה.
 
@@ -196,7 +195,7 @@ route נפרד ליצירת DB אחד על כמה אתרים (CRDB). אין שד
 |---|---|---|---|
 | `causal_consistency` | bool | | |
 | `encryption` | bool | | |
-| `compression` | int, `redis_rules.crdb_compression_min`–`crdb_compression_max` (0–6 כברירת מחדל) | | ערך אחד לכל ה-instances |
+| `compression` | int, `redis_rules.crdb_compression_min`–`crdb_compression_max` (0–6 כברירת מחדל) | | ערך אחד לכל ה-instances. מחוץ לטווח ⇐ `422 validation_error` בהכנה |
 
 שדה שלא נשלח, או נשלח כ-`null`, מקבל את ברירת המחדל של השירות: `database_defaults.active_active.crdb`
 ב-`helm/files/defaults.yaml`, ורק סביבה או רשת ב-`helm/files/clusters.yaml` יכולות לדרוס אותה (לא אתר ולא קלאסטר, כי CRDB
@@ -446,7 +445,7 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 | `internal_error` | `needs_investigation` | מיד `500`, או בסטטוס | שגיאה לא צפויה, או שגיאה פנימית בלי קוד ציבורי משלה (ההודעות מתחת לטבלה). הפרטים בלוג לפי `trace_id` |
 | `name_taken` | `customer_fixable` | בסטטוס, `rejected` | שם של DB, יוזר, ACL או role תפוס באחד הקלאסטרים, או שם ה-DB תפוס על ידי CRDB |
 | `resources_locked` | `known_failure` | בסטטוס, `rejected` | פעולה אחרת על אותו DB או אותם יוזרים, באחד הקלאסטרים של הבקשה, לא הסתיימה תוך 30 שניות |
-| `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-host של ה-`cluster_url` שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`) |
+| `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`errors.messages.unnamed_cluster`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`) |
 | `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או שירות הקצה לא זמינים, או שהתשובה לא קריאה |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active`, או task של CRDB שעוד רץ (הוא עוד עלול להסתיים) |
 

@@ -116,7 +116,10 @@ cluster-relay. מה בנוי ומה מתוכנן: `creation.md`, `planned.md`.
 - `X-Task-ID` חייב להיות UUID תקני (גרסאות 1–5); ערך אחר ⇐ `400`. אותו `X-Task-ID` פעמיים ⇐ `406 job_exists`, ולא
   נוצר CRDB שני. תוצאת task נשמרת 500 שניות כברירת מחדל, ולכן שולחים `X-Result-TTL` ארוך יותר (24 שעות).
   אחרי שהתוצאה פגה, `GET /v1/crdb_tasks/{id}` עונה `404` כמו ל-task שלא הגיע. שמות CRDB כפולים מותרים, ולכן שם לא
-  מזהה CRDB. איך השירות משתמש בזה: `creation.md` סעיף 6.
+  מזהה CRDB. איך השירות משתמש בזה: `creation.md` סעיף 5.
+- **הגדרות בין האתרים** (התיעוד של `crdb/database_config`): `version`, `sharding` ו-`shard_key_regex` חייבים להיות זהים,
+  אחרת הסנכרון נכשל; `memory_size`, `eviction_policy`, `shards_count`, `shards_placement` ו-`proxy_policy` מומלץ שיהיו
+  זהים; מצב השמירה ו-`replication` מותר שיהיו שונים. השירות שולח לכל האתרים אותן הגדרות (`creation.md` סעיף 5).
 - את ה-`guid` הקלאסטר מייצר. אפשר לקבוע אותו ביצירה, אבל לא משתמשים בזה.
 - dry_run: `dry_run=true` בלבד (`dry_run=1` נדחה). התשובה תמיד `200` עם task `queued`, והתוצאה רק ב-task. הוא בודק
   בכל אתר מקום, פורט ופרטי גישה. כשכמה אתרים בעייתיים, מדווח רק הראשון.
@@ -139,7 +142,7 @@ cluster-relay. מה בנוי ומה מתוכנן: `creation.md`, `planned.md`.
   `406 invalid_input`. CRDB שנמחק ⇐ `404 not_found`.
 - אתר שנופל באמצע יצירה: ה-task נשאר `started` בלי הגבלה, באתרים התקינים כבר יש bdb מקומי, וה-CRDB לא מופיע ב-
   `GET /v1/crdbs`. `POST /v1/crdb_tasks/{id}/actions/cancel` נכנס לתוקף כשהאתר חוזר, וה-bdb החלקי נמחק. בלי cancel
-  היצירה מסתיימת. השירות לא שולח cancel בכלל (`creation.md` סעיף 6), וגם `force` עלול לשבור את ה-CRDB.
+  היצירה מסתיימת. השירות לא שולח cancel בכלל (`creation.md` סעיף 5), וגם `force` עלול לשבור את ה-CRDB.
 - מחיקה: `DELETE /v1/crdbs/{guid}` עם task. כ-10 שניות.
 - `GET /v1/crdbs` מחזיר `{"crdbs": [...]}`.
 - ה-uid של ה-bdb המקומי ידוע רק לקלאסטר עצמו: `local_databases` או `instances[].db_uid` של `GET /v1/crdbs/{guid}`

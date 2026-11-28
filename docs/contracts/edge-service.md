@@ -107,6 +107,8 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | `/v1/roles[/{uid}]` | GET, POST, DELETE | role או רשימה. ב-DELETE: `{action_uid}` |
 | `/v1/users[/{uid}]` | GET, POST, DELETE | user או רשימה. ב-DELETE: `{action_uid}` |
 | `/v1/actions/{uid}` | GET | action |
+| `/v1/crdbs`, `/v1/crdbs/{guid}` | GET, POST, PATCH, DELETE | CRDB, או `{"crdbs": [...]}`. ב-POST, PATCH ו-DELETE: task |
+| `/v1/crdb_tasks/{id}` | GET | task, או `404` אחרי שהתוצאה פגה |
 | כל endpoint | כל שיטה | גוף שגיאה של הקלאסטר: `{error_code, description}` |
 
 **נדרש לתכונות המתוכננות:**
@@ -114,9 +116,7 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | endpoint | לשם מה |
 |---|---|
 | `/v1/bdbs` עם `dry_run`, `/v1/cluster/stats/last` | בחירת קלאסטר לפי מקום |
-| `/v1/crdbs[/{guid}]`, `/v1/crdb_tasks/{id}` | Active-Active |
 | PUT על `/v1/redis_acls`, `/v1/roles`, `/v1/users`, ו-`/v1/users/password` | עריכה |
-| `/v1/cluster` | Active-Active (FQDN של הקלאסטר) |
 | כל endpoint, כל תשובה | קריאה ישירה לקלאסטר |
 
 ---
