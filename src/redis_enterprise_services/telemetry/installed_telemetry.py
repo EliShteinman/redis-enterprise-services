@@ -46,17 +46,19 @@ def instrument_libraries(*, tracer_provider: TracerProvider, meter_provider: Met
 
 def build_tracer_provider(*, settings: TelemetrySettings, resource: Resource) -> TracerProvider:
     provider: TracerProvider = TracerProvider(resource=resource)
-    if not settings.export_enabled:
+    endpoint: str | None = settings.export_endpoint()
+    if endpoint is None:
         return provider
-    exporter: OTLPSpanExporter = OTLPSpanExporter(endpoint=settings.otlp_endpoint + settings.traces_path)
+    exporter: OTLPSpanExporter = OTLPSpanExporter(endpoint=endpoint + settings.traces_path)
     provider.add_span_processor(span_processor=BatchSpanProcessor(span_exporter=exporter))
     return provider
 
 
 def build_meter_provider(*, settings: TelemetrySettings, resource: Resource) -> MeterProvider:
-    if not settings.export_enabled:
+    endpoint: str | None = settings.export_endpoint()
+    if endpoint is None:
         return MeterProvider(resource=resource)
-    exporter: OTLPMetricExporter = OTLPMetricExporter(endpoint=settings.otlp_endpoint + settings.metrics_path)
+    exporter: OTLPMetricExporter = OTLPMetricExporter(endpoint=endpoint + settings.metrics_path)
     reader: MetricReader = PeriodicExportingMetricReader(
         exporter=exporter,
         export_interval_millis=settings.metrics_export_interval.total_seconds() * MILLISECONDS_PER_SECOND,
