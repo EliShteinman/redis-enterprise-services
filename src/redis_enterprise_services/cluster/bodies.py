@@ -2,12 +2,8 @@ from urllib.parse import urlencode
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
+from redis_enterprise_services.config.redis_api_settings import FieldsQuery
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
-
-STATUS_FIELD: str = "status"
-ERROR_CODE_FIELD: str = "error_code"
-FIELDS_QUERY_NAME: str = "fields"
-FIELDS_SEPARATOR: str = ","
 
 
 def parse_cluster_body[T](*, body: JsonValue, adapter: TypeAdapter[T], message_prefix: str) -> T:
@@ -35,5 +31,5 @@ def required_string_field(*, body: JsonValue, name: str, missing_message: str) -
     return value
 
 
-def fields_query_string(*, field_names: list[str]) -> str:
-    return urlencode(query={FIELDS_QUERY_NAME: FIELDS_SEPARATOR.join(field_names)}, safe=FIELDS_SEPARATOR)
+def fields_query_string(*, query: FieldsQuery, field_names: list[str]) -> str:
+    return urlencode(query={query.name: query.separator.join(field_names)}, safe=query.separator)

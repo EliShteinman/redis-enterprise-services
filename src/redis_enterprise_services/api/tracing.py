@@ -1,15 +1,12 @@
 import re
 from typing import Annotated
 
-from fastapi import Header, Path
+from fastapi import Depends, Header, Path
 from fastapi.exceptions import RequestValidationError
 
-TRACEPARENT_PATTERN: re.Pattern[str] = re.compile(
-    r"^(?!ff)[0-9a-f]{2}-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$"
-)
-TRACEPARENT_ERROR_MESSAGE: str = "the traceparent header is not in the W3C format"
-TRACE_ID_PATTERN: re.Pattern[str] = re.compile(r"^(?!0{32})[0-9a-f]{32}$")
-TRACE_ID_ERROR_MESSAGE: str = "the trace_id is not 32 lowercase hex characters, or it is all zeros"
+from redis_enterprise_services.api.app_state_dependencies import config_from_app_state
+from redis_enterprise_services.config.service_config import ServiceConfig
+
 TRACEPARENT_LOCATION: tuple[str, str] = ("header", "traceparent")
 TRACE_ID_LOCATION: tuple[str, str] = ("path", "trace_id")
 VALUE_ERROR_TYPE: str = "value_error"
@@ -23,12 +20,13 @@ def require_traceparent(
             examples=["00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"],
         ),
     ],
+    config: Annotated[ServiceConfig, Depends(dependency=config_from_app_state)],
 ) -> None:
     ensure_matches(
         value=traceparent,
-        pattern=TRACEPARENT_PATTERN,
+        pattern=config.api.traceparent_pattern,
         location=TRACEPARENT_LOCATION,
-        message=TRACEPARENT_ERROR_MESSAGE,
+        message=config.errors.messages.traceparent,
     )
 
 
@@ -40,9 +38,13 @@ def checked_trace_id(
             examples=["4bf92f3577b34da6a3ce929d0e0e4736"],
         ),
     ],
+    config: Annotated[ServiceConfig, Depends(dependency=config_from_app_state)],
 ) -> str:
     ensure_matches(
-        value=trace_id, pattern=TRACE_ID_PATTERN, location=TRACE_ID_LOCATION, message=TRACE_ID_ERROR_MESSAGE
+        value=trace_id,
+        pattern=config.api.trace_id_pattern,
+        location=TRACE_ID_LOCATION,
+        message=config.errors.messages.trace_id,
     )
     return trace_id
 
