@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -9,19 +10,19 @@ from redis_enterprise_services.config.topic_settings import TopicSettings, topic
 class LockSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    wait_timeout: Duration
-    poll_interval: PositiveDuration
+    wait_timeout: Duration = timedelta(seconds=30)
+    poll_interval: PositiveDuration = timedelta(seconds=1)
 
 
 class StateKeyTemplates(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    saga_record: str
-    operation: str
-    heartbeat: str
-    open_trace_ids: str
-    lock: str
-    held_locks: str
+    saga_record: str = "saga:{saga_id}"
+    operation: str = "operation:{trace_id}"
+    heartbeat: str = "heartbeat:{trace_id}"
+    open_trace_ids: str = "operations:open"
+    lock: str = "lock:{lock_key}"
+    held_locks: str = "locks:{owner}"
 
 
 class StateSettings(TopicSettings):
@@ -30,7 +31,7 @@ class StateSettings(TopicSettings):
 
     url: RedisConnectionUrl
     key_prefix: str = Field(min_length=1)
-    keys: StateKeyTemplates
-    socket_timeout: PositiveDuration
-    finished_ttl: PositiveDuration
-    lock: LockSettings
+    keys: StateKeyTemplates = Field(default_factory=StateKeyTemplates)
+    socket_timeout: PositiveDuration = timedelta(seconds=5)
+    finished_ttl: PositiveDuration = timedelta(days=7)
+    lock: LockSettings = Field(default_factory=LockSettings)
