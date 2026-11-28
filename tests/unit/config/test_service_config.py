@@ -24,17 +24,13 @@ def test_the_shipped_config_files_load(config_dir: Path) -> None:
 
 
 def test_without_the_service_files_every_value_comes_from_the_model_defaults(
-    config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    config_dir: Path, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv(name="RES_EDGE__URL", value="https://relay.example.com/")
     clusters_only: Path = tmp_path / "clusters-only"
     clusters_only.mkdir()
     shutil.copy(config_dir / "clusters.yaml", clusters_only / "clusters.yaml")
 
-    values_set_only_in_the_files: dict[str, set[str]] = {"telemetry": {"otlp_endpoint"}}
-    assert load_service_config(config_dir=clusters_only).model_dump(
-        exclude=values_set_only_in_the_files
-    ) == load_service_config(config_dir=config_dir).model_dump(exclude=values_set_only_in_the_files)
+    assert load_service_config(config_dir=clusters_only) == load_service_config(config_dir=config_dir)
 
 
 def test_a_cluster_that_cannot_be_configured_is_refused_when_the_config_loads(
