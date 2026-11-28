@@ -11,6 +11,7 @@ LOCAL_DATABASE_STEP_KEY: str = "local-database"
 READ_CRDB_STEP_KEY: str = "read-crdb"
 SITE_KEY_SEPARATOR: str = "/"
 TASK_ID_NAMESPACE: str = "redis-enterprise-services/crdb-task"
+DELETE_DATABASE_STEP_KEY: str = "delete-database"
 
 
 def acl_step_key(*, user_name: str) -> str:
@@ -23,6 +24,10 @@ def role_step_key(*, user_name: str) -> str:
 
 def user_step_key(*, user_name: str) -> str:
     return f"user/{user_name}"
+
+
+def delete_step_key(*, resource_type: str, user_name: str) -> str:
+    return f"delete-{resource_type}/{user_name}"
 
 
 def lock_keys(

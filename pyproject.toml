@@ -73,7 +73,7 @@ layers = [
     "app",
     "composition",
     "api",
-    "creation",
+    "creation | deletion",
     "commands",
     "planning",
     "steps | state",

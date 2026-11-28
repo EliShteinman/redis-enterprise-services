@@ -9,6 +9,7 @@ from redis_enterprise_services.operations.results.active_active_database_result 
     ActiveActiveDatabaseResult,
 )
 from redis_enterprise_services.operations.results.database_result import DatabaseResult
+from redis_enterprise_services.operations.results.deleted_object import DeletedObject
 
 CLEANLY_ENDED_STATUSES: frozenset[OperationStatus] = frozenset(
     {OperationStatus.SUCCEEDED, OperationStatus.REJECTED, OperationStatus.ROLLED_BACK}
@@ -37,6 +38,12 @@ class Operation(BaseModel):
         discriminator="kind",
         description="The database as the cluster reported it when the operation ended, when it succeeded. "
         "Otherwise null.",
+    )
+    deleted: list[DeletedObject] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Only for a delete that succeeded: every object the delete removed, or found already "
+        "gone.",
     )
     error: PublicError | None = Field(
         default=None,

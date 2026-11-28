@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
 
+from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.config.error_settings import ErrorSettings
 from redis_enterprise_services.config.redis_api_settings import ClusterApiFields
 from redis_enterprise_services.configured_cluster import ConfiguredCluster
@@ -43,7 +44,7 @@ from redis_enterprise_services.planning.spec.database_spec import (
     DatabaseUserSpec,
 )
 from redis_enterprise_services.resources.models import CreatedResource, NamedResource, NewAcl
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.urls import is_same_url
@@ -253,9 +254,3 @@ def remaining_resource(
         crdb_guid=created_crdb_guid_or_none(record=record, planned=planned),
         last_error=public_code_and_message(errors=errors, error=step.last_error()),
     )
-
-
-def public_code_and_message(*, errors: ErrorSettings, error: StepError | None) -> str | None:
-    if error is None:
-        return None
-    return f"{errors.public_code_of(internal_code=error.code)}: {error.message}"
