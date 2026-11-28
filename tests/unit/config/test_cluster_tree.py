@@ -112,9 +112,7 @@ def test_the_lowest_level_that_sets_a_secret_wins_for_each_secret_on_its_own() -
     ) == ("c1-admin", "site-secret", "net-default")
 
 
-@pytest.mark.parametrize(
-    argnames="missing", argvalues=["username", "password", "default_user_password", "api_port"]
-)
+@pytest.mark.parametrize(argnames="missing", argvalues=["username", "password", "default_user_password"])
 def test_a_cluster_without_a_value_it_needs_on_any_level_is_refused(missing: str) -> None:
     data: dict[str, JsonValue] = tree_data()
     environment: JsonValue = data["prod"]
@@ -175,6 +173,17 @@ def test_active_active_values_on_a_site_or_a_cluster_are_refused_when_the_config
         a_tree(site={"active_active": active_active})
     with pytest.raises(expected_exception=ValidationError, match="active_active"):
         a_tree(clusters={"c1.net-a": a_cluster(active_active=active_active)})
+
+
+def test_a_cluster_without_an_api_port_on_any_level_uses_the_redis_enterprise_port() -> None:
+    data: dict[str, JsonValue] = tree_data()
+    environment: JsonValue = data["prod"]
+    assert isinstance(environment, dict)
+    del environment["api_port"]
+
+    assert configured_clusters(tree=TREE.validate_python(data), api_scheme=API_SCHEME)[0].api_url.endswith(
+        ":9443"
+    )
 
 
 @pytest.mark.parametrize(
