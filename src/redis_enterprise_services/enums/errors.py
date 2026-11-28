@@ -25,3 +25,10 @@ class ErrorKind(StrEnum):
     CUSTOMER_FIXABLE = "customer_fixable"
     KNOWN_FAILURE = "known_failure"
     NEEDS_INVESTIGATION = "needs_investigation"
+
+
+type ErrorCode = PublicErrorCode | ApiErrorCode
+
+
+def operation_error_code(code: ErrorCode) -> PublicErrorCode:
+    return code if isinstance(code, PublicErrorCode) else PublicErrorCode.INTERNAL_ERROR
