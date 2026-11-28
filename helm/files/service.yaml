@@ -33,13 +33,11 @@ log:
 telemetry:
   service_name: redis-enterprise-services
   export_enabled: false
-  otlp_endpoint: https://fill-in-otlp-host:4318
   traces_path: /v1/traces
   metrics_path: /v1/metrics
   metrics_export_interval: 60s
 
 edge:
-  url: https://fill-in-proxy-host/
   connect_timeout: 5s
   request_timeout: 35s
   request_content_type: application/json
@@ -106,6 +104,14 @@ errors:
     public_kind: "What to do with it: {kinds}. Every requires_manual_intervention is needs_investigation. A kind added later should be read as needs_investigation."
     rejection_code: "What kind of failure: {meanings}."
     rejection_kind: "What to do with it: {kinds}. A kind added later should be read as needs_investigation."
+    route_rejections:
+      /v1/databases/create:
+        422: "The request does not match the contract, the traceparent header is missing or malformed, a name breaks the naming rules, or the target has no configured cluster."
+        500: "configuration_error (the service configuration cannot serve the request; the message says what is missing) or internal_error (a fixed message; the details are in the service log, by trace_id)."
+      /v1/operations/{trace_id}:
+        404: "The trace_id is not known, or its result has expired."
+        422: "The traceparent header is missing or malformed, or the trace_id is not 32 lowercase hex characters, or it is all zeros."
+        500: "internal_error (a fixed message; the details are in the service log, by trace_id)."
   kinds:
     customer_fixable: the customer can understand and fix it alone
     known_failure: support knows the cause from the code
