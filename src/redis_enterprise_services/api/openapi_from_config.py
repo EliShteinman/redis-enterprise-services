@@ -47,8 +47,13 @@ def described_errors(*, schema: OpenApiSchema, errors: ErrorSettings) -> None:
 
 
 def with_redis_rules(*, schema: OpenApiSchema, rules: RedisRulesSettings) -> None:
-    user: OpenApiSchema | None = schema.get("components", {}).get("schemas", {}).get("DatabaseUserSpec")
-    if user is None:
-        return
-    user["properties"]["password"]["minLength"] = rules.password_min_length
-    user["properties"]["acl_rule"]["pattern"] = rules.acl_rule_pattern()
+    models: OpenApiSchema = schema.get("components", {}).get("schemas", {})
+    user: OpenApiSchema | None = models.get("DatabaseUserSpec")
+    if user is not None:
+        user["properties"]["password"]["minLength"] = rules.password_min_length
+        user["properties"]["acl_rule"]["pattern"] = rules.acl_rule_pattern()
+    crdb: OpenApiSchema | None = models.get("CrdbSpec")
+    if crdb is not None:
+        compression: OpenApiSchema = crdb["properties"]["compression"]["anyOf"][0]
+        compression["minimum"] = rules.crdb_compression_min
+        compression["maximum"] = rules.crdb_compression_max
