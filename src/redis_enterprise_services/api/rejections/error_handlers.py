@@ -48,7 +48,7 @@ def validation_error_handler(
         logger.info(msg=f"{ApiErrorCode.VALIDATION_ERROR}: {[detail.location for detail in field_errors]}")
         return rejection_response(
             request=request,
-            status_code=HTTPStatus.UNPROCESSABLE_CONTENT,
+            status_code=errors.rule_of(code=ApiErrorCode.VALIDATION_ERROR).http_status,
             error=RejectionError(
                 code=ApiErrorCode.VALIDATION_ERROR,
                 kind=errors.rule_of(code=ApiErrorCode.VALIDATION_ERROR).kind,
@@ -66,7 +66,9 @@ def http_error_handler(*, errors: ErrorSettings) -> Callable[[Request, HTTPExcep
         logger.info(msg=f"{code}: {request.method} {request.url.path}")
         return rejection_response(
             request=request,
-            status_code=error.status_code,
+            status_code=error.status_code
+            if code is ApiErrorCode.HTTP_ERROR
+            else errors.rule_of(code=code).http_status,
             error=RejectionError(code=code, kind=errors.rule_of(code=code).kind, message=str(error.detail)),
             headers=error.headers,
         )

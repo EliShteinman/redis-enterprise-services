@@ -12,7 +12,7 @@ from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.planning.name_rules import ensure_valid_name, ensure_valid_user_names
 from redis_enterprise_services.planning.placement import resolve_cluster
 from redis_enterprise_services.planning.planned import UserResourceNaming
-from redis_enterprise_services.planning.request_rules import ensure_valid_users
+from redis_enterprise_services.planning.request_rules import ensure_valid_database, ensure_valid_users
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 
@@ -50,6 +50,7 @@ class CreationPreparation:
         ensure_valid_user_names(
             spec=creation_request.spec, naming=self._resource_naming, redis_names=self._redis_names
         )
+        ensure_valid_database(database=creation_request.spec.database, rules=self._redis_rules)
         ensure_valid_users(users=creation_request.spec.users, rules=self._redis_rules)
         cluster: ConfiguredCluster = resolve_cluster(
             clusters=self._clusters, placement=creation_request.target.site

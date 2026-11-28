@@ -1,5 +1,3 @@
-from http import HTTPStatus
-
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.types import ASGIApp
@@ -25,6 +23,6 @@ class UnexpectedErrorMiddleware(BaseHTTPMiddleware):
             published: PublicError = unexpected_error(errors=self._errors, error=error)
             return rejection_response(
                 request=request,
-                status_code=HTTPStatus.INTERNAL_SERVER_ERROR,
+                status_code=self._errors.rule_of(code=published.code).http_status,
                 error=RejectionError(code=published.code, kind=published.kind, message=published.message),
             )
