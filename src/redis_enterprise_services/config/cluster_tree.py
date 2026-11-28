@@ -27,7 +27,7 @@ class LevelValues(BaseModel):
 
 
 class ClusterEntry(LevelValues):
-    type: ClusterType
+    type: ClusterType = ClusterType.GENERIC
 
 
 class SiteEntry(LevelValues):
@@ -55,7 +55,7 @@ class ClusterAccess(BaseModel):
     username: str
     password: SecretStr
     default_user_password: SecretStr
-    api_port: Port | None = None
+    api_port: Port = 9443
 
 
 class TreePath(BaseModel):
@@ -139,12 +139,7 @@ def cluster_access(*, fqdn: str, levels: list[LevelValues]) -> ClusterAccess:
         ) from None
 
 
-def api_url_of(*, scheme: str, fqdn: str, api_port: int | None) -> str:
+def api_url_of(*, scheme: str, fqdn: str, api_port: int) -> str:
     if PORT_SEPARATOR in fqdn:
         return f"{scheme}://{fqdn}"
-    if api_port is None:
-        raise ValueError(
-            f"cluster {fqdn} has no api_port: set it on the cluster or on a level above it, "
-            "or write the port in its FQDN"
-        )
     return f"{scheme}://{fqdn}{PORT_SEPARATOR}{api_port}"
