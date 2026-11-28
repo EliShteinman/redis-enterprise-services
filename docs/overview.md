@@ -42,6 +42,10 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   והמתנות). השירות קורא אותם מהתיקייה שמעבירים לו (`RES_CONFIG_DIR` בתמונה,
   ו-`run_local.py` מעביר את `helm/files`), ואין תיקיית ברירת מחדל. הסודות של הקלאסטרים ב-`clusters.yaml`, והגישה
   ל-Redis של מצב ה-saga רק ממשתני הסביבה `RES_STATE__URL` ו-`RES_STATE__KEY_PREFIX`.
+- **לכל ערך יש ברירת מחדל במודל שלו, והקבצים דורסים אותה.** ברירות המחדל זהות למה שכתוב בקבצים, ולכן בלי
+  `defaults.yaml`, `service.yaml` ו-`redis_api.yaml` השירות עולה עם אותם ערכים. בלי ברירת מחדל נשארו רק: הקלאסטרים
+  (סביבה, רשת, site, FQDN, שם משתמש וסיסמה של האדמין, וסיסמת ה-default user; `api_port` הוא `9443` כברירת מחדל), כתובת
+  ה-relay (`edge.url`), ה-Redis של מצב ה-saga, ו-`telemetry.otlp_endpoint` כש-`export_enabled` פעיל.
 
 ---
 
