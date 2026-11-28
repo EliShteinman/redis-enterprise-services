@@ -100,7 +100,6 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | `contracts/edge-service.md` | מה השירות דורש מ-cluster-relay |
 | `design/creation.md` | איך בקשת יצירה רצה |
 | `design/saga-engine-and-state.md` | המנוע, Redis, heartbeat וזיהוי קריסה, טיפול ידני |
-| `design/database-and-user-model.md` | שדות ה-DB והיוזרים, ומה נשאר בחוץ |
 | `design/redis-rest-api-behaviour.md` | התנהגויות של ה-REST API של הקלאסטר שהעיצוב נשען עליהן |
 | `design/planned.md` | כל מה שלא בנוי, ושאלות פתוחות |
 
