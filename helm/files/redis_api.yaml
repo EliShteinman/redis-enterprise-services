@@ -11,3 +11,14 @@ database:
   wait:
     poll_interval: 1s
     timeout: 120s
+
+redis_names:
+  database:
+    pattern: "^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$"
+    max_length: 64
+  user:
+    pattern: "^[ !#-%'-;=?-~]+$"
+    max_length: 255
+  acl_and_role:
+    pattern: "^[a-zA-Z0-9_ ()\\[\\]@,.;#-]+$"
+    max_length: 255
