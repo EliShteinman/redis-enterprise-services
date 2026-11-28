@@ -1,5 +1,6 @@
 import pytest
 
+from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.enums.saga import FailureCategory
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
@@ -23,7 +24,10 @@ from redis_enterprise_services.exceptions.edge import (
 )
 from redis_enterprise_services.steps.failure_classifier import ClusterFailureClassifier
 
-CLASSIFIER: ClusterFailureClassifier = ClusterFailureClassifier()
+
+@pytest.fixture
+def classifier(service_config: ServiceConfig) -> ClusterFailureClassifier:
+    return ClusterFailureClassifier(cluster_api=service_config.cluster_api)
 
 
 @pytest.mark.parametrize(
@@ -60,9 +64,9 @@ CLASSIFIER: ClusterFailureClassifier = ClusterFailureClassifier()
     ],
 )
 def test_a_step_error_gets_its_failure_category(
-    error: RedisEnterpriseServicesError, expected: FailureCategory
+    error: RedisEnterpriseServicesError, expected: FailureCategory, classifier: ClusterFailureClassifier
 ) -> None:
-    assert CLASSIFIER.classify_step_error(error=error) is expected
+    assert classifier.classify_step_error(error=error) is expected
 
 
 @pytest.mark.parametrize(
@@ -92,6 +96,6 @@ def test_a_step_error_gets_its_failure_category(
     ],
 )
 def test_a_find_outcome_error_gets_its_failure_category(
-    error: RedisEnterpriseServicesError, expected: FailureCategory
+    error: RedisEnterpriseServicesError, expected: FailureCategory, classifier: ClusterFailureClassifier
 ) -> None:
-    assert CLASSIFIER.classify_find_outcome_error(error=error) is expected
+    assert classifier.classify_find_outcome_error(error=error) is expected

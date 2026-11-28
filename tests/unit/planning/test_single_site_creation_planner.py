@@ -1,6 +1,7 @@
 import pytest
 from pydantic import BaseModel, JsonValue, SecretStr
 
+from redis_enterprise_services.config.state_settings import LockKeyTemplates
 from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.databases.new_database import NewDatabase
@@ -53,7 +54,9 @@ PLANNER: SingleSiteCreationPlanner = SingleSiteCreationPlanner(
         update_database=IdleStep(),
         read_database=IdleStep(),
         role_management=USER_RESOURCES.role_management,
+        roles_permissions_field="roles_permissions",
     ),
+    lock_key_templates=LockKeyTemplates(database="{api_url}/database/{name}", user="{api_url}/user/{name}"),
 )
 CLUSTER: ConfiguredCluster = ConfiguredCluster(
     fqdn="c1",

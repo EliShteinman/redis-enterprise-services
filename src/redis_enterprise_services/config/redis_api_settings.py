@@ -27,24 +27,81 @@ def reject_repeated_tag_keys(tags: list[DatabaseTag]) -> list[DatabaseTag]:
     return tags
 
 
+class ClusterApiFields(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: str
+    error_code: str
+    action_uid: str
+    name: str
+    memory_size: str
+    roles_permissions: str
+
+
+class FieldsQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str
+    separator: str
+
+
 class ClusterApiSettings(TopicSettings):
     section: ClassVar[str] = "cluster_api"
     model_config = topic_config(section=section)
 
     scheme: ClusterApiScheme
+    fields: ClusterApiFields
+    fields_query: FieldsQuery
+    transient_error_codes: frozenset[str]
 
 
 class ActionSettings(TopicSettings):
     section: ClassVar[str] = "action"
     model_config = topic_config(section=section)
 
+    item_path: str
+    completed_status: str
+    failed_statuses: frozenset[str]
+
     wait: WaitSettings
 
 
-class DatabaseSettings(TopicSettings):
+class ResourceApiSettings(TopicSettings):
+    collection_path: str
+    item_path: str
+    unreturned_fields: frozenset[str]
+    secret_fields: frozenset[str]
+    list_fields: list[str]
+
+
+class AclApiSettings(ResourceApiSettings):
+    section: ClassVar[str] = "acl"
+    model_config = topic_config(section=section)
+
+
+class UserApiSettings(ResourceApiSettings):
+    section: ClassVar[str] = "user"
+    model_config = topic_config(section=section)
+
+
+class RoleApiSettings(ResourceApiSettings):
+    section: ClassVar[str] = "role"
+    model_config = topic_config(section=section)
+
+    database_resource_type: str
+
+
+class DatabaseSettings(ResourceApiSettings):
     section: ClassVar[str] = "database"
     model_config = topic_config(section=section)
 
+    active_status: str
+    creation_failed_status: str
+    required_fields: tuple[str, ...]
+    endpoints_field: str
+    endpoint_fields: tuple[str, ...]
+    order_insensitive_fields: frozenset[str]
+    fields_defaulting_to_empty_list: frozenset[str]
     default_tags: Annotated[list[DatabaseTag], AfterValidator(reject_repeated_tag_keys)]
     wait: WaitSettings
 
