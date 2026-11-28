@@ -39,7 +39,8 @@ clusters.yaml
 {{- end }}
 
 {{- define "res.livenessPath" -}}
-{{- (include "res.mappedFile" (dict "root" . "name" "service.yaml") | fromYaml).api.liveness_path }}
+{{- $service := include "res.mappedFile" (dict "root" . "name" "service.yaml") | fromYaml }}
+{{- required "the mapped service.yaml must set api.liveness_path: the probes call it" (dig "api" "liveness_path" "" $service) }}
 {{- end }}
 
 {{- define "res.secretValue" -}}
