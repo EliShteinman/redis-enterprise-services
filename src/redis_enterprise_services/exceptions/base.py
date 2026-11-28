@@ -1,6 +1,8 @@
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from redis_enterprise_services.enums.operation import ResourceType
 
 
 class ClusterErrorDetails(BaseModel):
@@ -13,10 +15,16 @@ class ClusterErrorDetails(BaseModel):
 class ErrorResource(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    cluster_url: str
-    resource_type: str
-    uid: int | None = None
-    name: str | None = None
+    cluster_url: str = Field(
+        description="The cluster the object is on.", examples=["https://cluster-a.net-a:9443"]
+    )
+    resource_type: ResourceType = Field(description="What kind of object it is.", examples=["role"])
+    uid: int | None = Field(default=None, description="The object's uid on the cluster.", examples=[4])
+    name: str | None = Field(
+        default=None,
+        description="The object's name on the cluster, when it was read.",
+        examples=["orders-app-role"],
+    )
 
 
 class RedisEnterpriseServicesError(Exception):
