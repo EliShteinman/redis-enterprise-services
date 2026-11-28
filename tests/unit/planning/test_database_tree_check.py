@@ -201,3 +201,13 @@ def test_a_role_uid_equal_to_an_acl_uid_of_another_database_is_not_ours(check_of
     )
 
     check_of(other_databases=[other]).ensure_only_the_tree(target=TARGET, tree=TREE)
+
+
+def test_a_local_database_that_still_answers_after_its_crdb_is_gone_is_a_mismatch(check_of: CheckOf) -> None:
+    findings: TreeFindings = TreeFindings(database_name=TREE.name)
+    check_of(database=created(uid=7, name="orders")).collect(
+        findings=findings, target=TARGET, tree=TREE, crdb_guid=GUID, crdb_is_gone=True
+    )
+
+    with pytest.raises(expected_exception=ResourceMismatchError):
+        findings.raise_if_any()

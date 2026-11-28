@@ -8,6 +8,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
+from redis_enterprise_services.exceptions.edge import EdgeUnreachableError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.steps.crdb.delete_crdb import (
@@ -55,9 +56,10 @@ def step(deletion: MagicMock, databases: MagicMock) -> DeleteCrdbStep:
 
 @pytest.mark.parametrize(argnames="already_gone", argvalues=[True, False])
 def test_the_kept_result_says_whether_the_crdb_was_already_gone(
-    step: DeleteCrdbStep, deletion: MagicMock, already_gone: bool
+    step: DeleteCrdbStep, deletion: MagicMock, databases: MagicMock, already_gone: bool
 ) -> None:
     deletion.delete.return_value = already_gone
+    databases.read_created.side_effect = NOT_FOUND
     kept: list[DeletedCrdb] = []
 
     step.execute(step_input=STEP_INPUT, keep_result=lambda result: kept.append(result))
@@ -80,9 +82,13 @@ def test_an_unknown_outcome_is_done_only_when_the_crdb_is_gone(
 
 @pytest.mark.parametrize(
     argnames=("local_read", "error"),
-    argvalues=[(NOT_FOUND, StepNeedsManualInterventionError), (None, CrdbTaskFailedError)],
+    argvalues=[
+        (NOT_FOUND, StepNeedsManualInterventionError),
+        (EdgeUnreachableError(message="relay down"), StepNeedsManualInterventionError),
+        (None, CrdbTaskFailedError),
+    ],
 )
-def test_a_failed_delete_task_is_half_done_only_when_a_local_database_is_gone(
+def test_a_failed_delete_task_is_a_clean_failure_only_when_every_local_database_still_exists(
     step: DeleteCrdbStep,
     deletion: MagicMock,
     databases: MagicMock,
@@ -93,4 +99,13 @@ def test_a_failed_delete_task_is_half_done_only_when_a_local_database_is_gone(
     databases.read_created.side_effect = local_read
 
     with pytest.raises(expected_exception=error):
+        step.execute(step_input=STEP_INPUT, keep_result=lambda result: None)
+
+
+def test_a_deleted_crdb_whose_local_database_is_still_there_needs_an_operator(
+    step: DeleteCrdbStep, deletion: MagicMock
+) -> None:
+    deletion.delete.return_value = False
+
+    with pytest.raises(expected_exception=StepNeedsManualInterventionError):
         step.execute(step_input=STEP_INPUT, keep_result=lambda result: None)
