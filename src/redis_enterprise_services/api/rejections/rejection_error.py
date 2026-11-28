@@ -1,7 +1,6 @@
 from pydantic import BaseModel, Field
 
-from redis_enterprise_services.contract.error_codes import ErrorCode, kinds_description, meanings_description
-from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorKind, PublicErrorCode
+from redis_enterprise_services.enums.errors import ErrorCode, ErrorKind
 
 
 class FieldError(BaseModel):
@@ -12,15 +11,8 @@ class FieldError(BaseModel):
 
 
 class RejectionError(BaseModel):
-    code: ErrorCode = Field(
-        description="What kind of failure: " + meanings_description([*ApiErrorCode, *PublicErrorCode]) + ".",
-        examples=["validation_error"],
-    )
-    kind: ErrorKind = Field(
-        description="What to do with it: " + kinds_description() + ". A kind added later should be read "
-        "as needs_investigation.",
-        examples=["customer_fixable"],
-    )
+    code: ErrorCode = Field(examples=["validation_error"])
+    kind: ErrorKind = Field(examples=["customer_fixable"])
     message: str = Field(
         description="What went wrong, for people; not for parsing.",
         examples=["the request does not match the contract"],

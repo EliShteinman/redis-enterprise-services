@@ -10,6 +10,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarg
 from redis_enterprise_services.cluster.rejection_kind import is_not_found
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.config.redis_api_settings import CrdbTaskSettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.saga import StepKind
@@ -18,8 +19,6 @@ from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventio
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-CRDB_GUID_FIELD: str = "crdb_guid"
 
 
 class CreateCrdbInput(BaseModel):
@@ -49,10 +48,12 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
         repository: RestCrdbRepository,
         crdb_tasks: CrdbTasks,
         target_resolver: ClusterTargetResolver,
+        settings: CrdbTaskSettings,
     ) -> None:
         self._repository: RestCrdbRepository = repository
         self._crdb_tasks: CrdbTasks = crdb_tasks
         self._target_resolver: ClusterTargetResolver = target_resolver
+        self._guid_field: str = settings.guid_field
 
     @property
     def kind(self) -> StepKind:
@@ -146,8 +147,8 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
     def _guid_of(self, *, task: JsonValue, task_id: str) -> str:
         return required_string_field(
             body=task,
-            name=CRDB_GUID_FIELD,
-            missing_message=f"CRDB task {task_id} finished without {CRDB_GUID_FIELD}",
+            name=self._guid_field,
+            missing_message=f"CRDB task {task_id} finished without {self._guid_field}",
         )
 
     def _target(self, *, address: ClusterAddress) -> ClusterTarget:

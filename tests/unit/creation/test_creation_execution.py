@@ -3,6 +3,7 @@ from unittest.mock import ANY, MagicMock, create_autospec
 import pytest
 from pydantic import JsonValue, SecretStr
 
+from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.creation.creation_execution import CreationExecution
@@ -29,7 +30,6 @@ from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
-from redis_enterprise_services.redis_name_limits import REDIS_DATABASE_NAME
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
 
@@ -112,13 +112,16 @@ def saga_record_with_steps(*, status: SagaStatus, step_status: StepStatus) -> Sa
 
 
 class ExecutionHarness:
-    def __init__(self) -> None:
+    def __init__(self, *, config: ServiceConfig) -> None:
         self.name_availability: MagicMock = create_autospec(spec=NameAvailability, instance=True)
         self.saga_executor: MagicMock = create_autospec(spec=SagaExecutor, instance=True)
         self.operation_store: MagicMock = create_autospec(spec=OperationStore, instance=True)
         self.planner: MagicMock = create_autospec(spec=SingleSiteCreationPlanner, instance=True)
         kind: SingleSiteCreation = SingleSiteCreation(
-            database_name_limit=REDIS_DATABASE_NAME,
+            database_name_limit=config.redis_names.database,
+            redis_names=config.redis_names,
+            cluster_api=config.cluster_api,
+            database=config.database,
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),
             clusters=[],
             database_defaults=create_autospec(spec=DatabaseDefaults, instance=True),
@@ -128,8 +131,9 @@ class ExecutionHarness:
         self.execution: CreationExecution[PreparedCreation] = CreationExecution(
             kind=kind,
             saga_executor=self.saga_executor,
-            outcome_translator=CreationOutcomeTranslator(kind=kind),
+            outcome_translator=CreationOutcomeTranslator(kind=kind, errors=config.errors),
             operation_store=self.operation_store,
+            errors=config.errors,
         )
 
     def run_and_save(self) -> Operation:
@@ -137,8 +141,8 @@ class ExecutionHarness:
 
 
 @pytest.fixture
-def harness() -> ExecutionHarness:
-    return ExecutionHarness()
+def harness(service_config: ServiceConfig) -> ExecutionHarness:
+    return ExecutionHarness(config=service_config)
 
 
 @pytest.fixture

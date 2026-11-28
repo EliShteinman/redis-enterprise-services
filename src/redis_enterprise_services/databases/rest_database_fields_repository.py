@@ -5,7 +5,7 @@ from pydantic import JsonValue, TypeAdapter
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
-from redis_enterprise_services.databases.database_api import DATABASE_ITEM_PATH
+from redis_enterprise_services.config.redis_api_settings import DatabaseSettings
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.cluster import HttpMethod
 from redis_enterprise_services.resources.cluster_object_body import object_body
@@ -18,12 +18,13 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class RestDatabaseFieldsRepository:
-    def __init__(self, *, cluster_api_caller: EdgeClusterApiCaller) -> None:
+    def __init__(self, *, cluster_api_caller: EdgeClusterApiCaller, settings: DatabaseSettings) -> None:
         self._cluster_api_caller: EdgeClusterApiCaller = cluster_api_caller
+        self._item_path: str = settings.item_path
 
     def read(self, *, target: ClusterTarget, uid: int) -> DatabaseFieldsSnapshot:
         response: SuccessfulClusterResponse = self._cluster_api_caller.send(
-            target=target, method=HttpMethod.GET, path=DATABASE_ITEM_PATH.format(uid=uid)
+            target=target, method=HttpMethod.GET, path=self._item_path.format(uid=uid)
         )
         return fields_snapshot(response=response, uid=uid)
 
@@ -34,7 +35,7 @@ class RestDatabaseFieldsRepository:
         response_body: JsonValue = self._cluster_api_caller.send(
             target=target,
             method=HttpMethod.PUT,
-            path=DATABASE_ITEM_PATH.format(uid=uid),
+            path=self._item_path.format(uid=uid),
             body=values,
             cluster_state_id=cluster_state_id,
         ).body

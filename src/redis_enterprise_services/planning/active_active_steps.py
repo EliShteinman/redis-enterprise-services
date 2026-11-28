@@ -20,7 +20,6 @@ from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
-from redis_enterprise_services.resources.resource_api import DATABASE_API
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
@@ -47,6 +46,8 @@ class ActiveActiveSteps:
         update_instances: SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot],
         read_crdb: SagaStep[ReadCrdbInput, CrdbConfigSnapshot],
         database_body_builder: CreationBodyBuilder[NewDatabase],
+        database_secret_fields: frozenset[str],
+        roles_permissions_field: str,
     ) -> None:
         self.create_crdb: SagaStep[CreateCrdbInput, CreatedCrdb] = create_crdb
         self.find_local_instance: SagaStep[FindLocalCrdbInstanceInput, LocalCrdbInstance] = (
@@ -55,6 +56,8 @@ class ActiveActiveSteps:
         self.update_instances: SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot] = update_instances
         self.read_crdb: SagaStep[ReadCrdbInput, CrdbConfigSnapshot] = read_crdb
         self.database_body_builder: CreationBodyBuilder[NewDatabase] = database_body_builder
+        self.database_secret_fields: frozenset[str] = database_secret_fields
+        self.roles_permissions_field: str = roles_permissions_field
 
     def creation_step(
         self,
@@ -102,6 +105,7 @@ class ActiveActiveSteps:
                 step=self.update_instances,
                 build_input=partial(
                     crdb_permissions_input,
+                    roles_permissions_field=self.roles_permissions_field,
                     coordinator=coordinator,
                     resources_of_users_by_fqdn=resources_of_users_by_fqdn,
                     task_id=crdb_task_id(saga_id=saga_id, step_key=PERMISSIONS_STEP_KEY),
@@ -120,7 +124,7 @@ class ActiveActiveSteps:
                 coordinator=coordinator,
                 expected_config=without_fields(
                     fields=self.database_body_builder(spec=database, cluster=coordinator),
-                    names=DATABASE_API.secret_fields,
+                    names=self.database_secret_fields,
                 ),
                 expected_settings=settings,
             ),
@@ -149,6 +153,7 @@ def local_instance_input(*, step_results: StepResults, address: ClusterAddress) 
 def crdb_permissions_input(
     *,
     step_results: StepResults,
+    roles_permissions_field: str,
     coordinator: ClusterAddress,
     resources_of_users_by_fqdn: dict[str, list[UserResources]],
     task_id: str,
@@ -157,7 +162,7 @@ def crdb_permissions_input(
         local_instance_of(
             step_results=step_results, cluster_fqdn=cluster_fqdn
         ).instance_id: roles_permissions_values(
-            step_results=step_results, resources_of_users=resources_of_users
+            field=roles_permissions_field, step_results=step_results, resources_of_users=resources_of_users
         )
         for cluster_fqdn, resources_of_users in resources_of_users_by_fqdn.items()
     }

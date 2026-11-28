@@ -1,9 +1,9 @@
 import logging
 
+from redis_enterprise_services.config.redis_names_settings import NameLimit, RedisNamesSettings
 from redis_enterprise_services.exceptions.planning import InvalidNameError
 from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, user_resources
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
-from redis_enterprise_services.redis_name_limits import REDIS_ACL_AND_ROLE_NAME, REDIS_USER_NAME, NameLimit
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -25,11 +25,13 @@ def ensure_valid_name(*, name: str, limit: NameLimit) -> None:
         raise InvalidNameError(message=message)
 
 
-def ensure_valid_user_names(*, spec: DatabaseSpec, naming: UserResourceNaming) -> None:
+def ensure_valid_user_names(
+    *, spec: DatabaseSpec, naming: UserResourceNaming, redis_names: RedisNamesSettings
+) -> None:
     for user in spec.users:
         resources: UserResources = user_resources(
             naming=naming, database_name=spec.database.name, user_name=user.name
         )
-        ensure_valid_name(name=resources.user.name, limit=REDIS_USER_NAME)
+        ensure_valid_name(name=resources.user.name, limit=redis_names.user)
         for derived in (resources.acl, resources.role):
-            ensure_valid_name(name=derived.name, limit=REDIS_ACL_AND_ROLE_NAME)
+            ensure_valid_name(name=derived.name, limit=redis_names.acl_and_role)

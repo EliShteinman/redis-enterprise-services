@@ -3,6 +3,8 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
+from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, DatabaseSettings
+from redis_enterprise_services.config.redis_names_settings import NameLimit, RedisNamesSettings
 from redis_enterprise_services.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.creation.creation_result import created_database_result
 from redis_enterprise_services.creation.database_creation import DatabaseCreation
@@ -21,7 +23,6 @@ from redis_enterprise_services.planning.planned import (
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
-from redis_enterprise_services.redis_name_limits import NameLimit
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 
@@ -40,6 +41,9 @@ class SingleSiteCreation:
         self,
         *,
         database_name_limit: NameLimit,
+        redis_names: RedisNamesSettings,
+        cluster_api: ClusterApiSettings,
+        database: DatabaseSettings,
         resource_naming: UserResourceNaming,
         clusters: list[ConfiguredCluster],
         database_defaults: DatabaseDefaults,
@@ -47,6 +51,9 @@ class SingleSiteCreation:
         planner: SingleSiteCreationPlanner,
     ) -> None:
         self._database_name_limit: NameLimit = database_name_limit
+        self._redis_names: RedisNamesSettings = redis_names
+        self._cluster_api: ClusterApiSettings = cluster_api
+        self._database: DatabaseSettings = database
         self._resource_naming: UserResourceNaming = resource_naming
         self._clusters: list[ConfiguredCluster] = clusters
         self._database_defaults: DatabaseDefaults = database_defaults
@@ -56,7 +63,9 @@ class SingleSiteCreation:
     def prepare(self, *, creation_request: CreateDatabaseRequest) -> PreparedCreation:
         requested_database: NewDatabase = creation_request.spec.database
         ensure_valid_name(name=requested_database.name, limit=self._database_name_limit)
-        ensure_valid_user_names(spec=creation_request.spec, naming=self._resource_naming)
+        ensure_valid_user_names(
+            spec=creation_request.spec, naming=self._resource_naming, redis_names=self._redis_names
+        )
         cluster: ConfiguredCluster = resolve_cluster(
             clusters=self._clusters, placement=creation_request.target.site
         )
@@ -87,6 +96,8 @@ class SingleSiteCreation:
 
     def database_result(self, *, prepared_creation: PreparedCreation, record: SagaRecord) -> DatabaseResult:
         return created_database_result(
+            fields=self._cluster_api.fields,
+            endpoints_field=self._database.endpoints_field,
             cluster=prepared_creation.cluster,
             spec=prepared_creation.spec,
             record=record,

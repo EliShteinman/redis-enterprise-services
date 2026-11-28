@@ -5,8 +5,6 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import RoleManagement
 
-ROLE_DATABASE_RESOURCE_TYPE: str = "db"
-
 
 class NamedSpec(BaseModel):
     name: str
