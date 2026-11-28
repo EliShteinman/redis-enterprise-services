@@ -1,4 +1,5 @@
 from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
+from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 
@@ -22,3 +23,8 @@ def user_problems(*, index: int, user: DatabaseUserSpec, rules: RedisRulesSettin
             f"users.{index}.acl_rule has a word that is not part of Redis's ACL syntax, or it sets a password"
         )
     return problems
+
+
+def ensure_valid_database(*, database: NewDatabase, rules: RedisRulesSettings) -> None:
+    if database.shards_count is not None and database.shards_count > rules.shards_count_max:
+        raise InvalidRequestValueError(message=f"database.shards_count is above {rules.shards_count_max}")
