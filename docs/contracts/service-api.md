@@ -64,15 +64,10 @@
 }
 ```
 
-### `target`
+שדות הבקשה והתשובה, עם הטיפוסים, החובה והתיאורים: ב-`/docs` וב-`/openapi.json`, שהם מקור האמת של החוזה. כאן רק מה
+שהסכמה לא אומרת.
 
-| שדה | סוג | חובה | הערה |
-|---|---|---|---|
-| `site` | object | ✅ | אובייקט אחד: האתר שבו ה-DB נוצר |
-| `site.environment` | `DEV` / `PROD` / `TEST` | ✅ | |
-| `site.network` | str | ✅ | שם הרשת, כמו בקונפיג של השירות |
-| `site.site` | str | ✅ | שם האתר, כמו בקונפיג של השירות |
-| `site.cluster` | str | ✅ | `generic`, או ה-FQDN של קלאסטר ייעודי, כפי שהוא כתוב בקונפיג של השירות |
+### `target`
 
 **איך נמצא הקלאסטר:** הבקשה מתארת את הקלאסטר ולא יודעת את הכתובת שלו. השירות מתרגם אותו לכתובת לפי
 `helm/files/clusters.yaml`, באותם `environment`, `network` ו-`site`: ב-`generic` קלאסטר מסוג `generic`, וב-FQDN
@@ -82,23 +77,6 @@
   מתוכננת (`design/planned.md`).
 
 ### `spec.database`
-
-| שדה | סוג | חובה |
-|---|---|---|
-| `name` | str | ✅ |
-| `memory_size` | int חיובי (bytes) | ✅ |
-| `version` | str | |
-| `replication` | bool | |
-| `data_persistence` | `disabled` / `aof` / `snapshot` | |
-| `aof_policy` | `appendfsync-every-sec` / `appendfsync-always` | רק יחד עם `data_persistence: aof` |
-| `snapshot_policy` | list של `{secs, writes}`, שניהם int חיובי | רק יחד עם `data_persistence: snapshot` |
-| `sharding` | bool | בלי ערך: `shards_count` מעל 1 או `shard_key_regex` מפעילים אותו. `false` לא יחד עם אף אחד מהם |
-| `shards_count` | int, 1 עד `redis_rules.shards_count_max` (512, התיעוד של Redis) | מעל 1 מפעיל Sharding. `1` לא מדליק ולא מכבה Sharding. בלי ערך: עם Sharding נשלח המספר של השירות, בלי Sharding נשלח `1` |
-| `shard_key_regex` | list של `{regex}`, לפחות אחד | מפעיל Sharding. DB עם Sharding בלי השדה מקבל את הכללים של השירות |
-| `eviction_policy` | אחד מעשרת הערכים של Redis (`noeviction`, `allkeys-lru`, …) | |
-| `shards_placement` | `dense` / `sparse` | |
-| `proxy_policy` | `single` / `all-master-shards` / `all-nodes` | |
-| `slave_ha` | bool | |
 
 **כללים:** כל שדה עומד קודם בכללים של Redis עצמו (מהסכמה של הקלאסטר, `/v1/jsonschema`, ומבדיקה מול קלאסטר אמיתי), ועליהם
 הכללים של Redis ב-`redis_api.yaml`: `redis_names` לשמות, ו-`redis_rules` לאורך הסיסמה, למילים של כלל ה-ACL
@@ -121,12 +99,8 @@
 
 ### `spec.users[]`
 
-| שדה | סוג | חובה | הערה |
-|---|---|---|---|
-| `users` | list | | ברירת מחדל `[]`. כל שם פעם אחת |
-| `users[].name` | str | ✅ | בלי `-` (המפריד בשמות ה-ACL וה-role). הכלל של Redis: ASCII בלי `" & < >`, עד 255 תווים. ושמות ה-ACL וה-role שנגזרים ממנו (`{db}-{user}-acl`, `{db}-{user}-role`) חייבים את הכלל של Redis לשמות אלה: אותיות, ספרות, רווח ו-`_ . @ # ; , ( ) [ ] -`, עד 255 תווים. אחרת ⇐ `422 invalid_name` |
-| `users[].password` | str | ✅ | לפחות `redis_rules.password_min_length` תווים (8 כברירת מחדל: ה-`password_min_length` הנמוך ביותר של Redis), אחרת `422 validation_error`. קלאסטר שמוגדר עם מינימום גבוה יותר דוחה סיסמה קצרה ממנו |
-| `users[].acl_rule` | str | ✅ | כלל ACL של Redis, למשל `+@all ~orders:*`. התחביר נבדק בהכנה (אחרת `422 validation_error`), לפי `redis_rules.acl_selector_words` ו-`acl_user_flags` בקונפיג: מילים מופרדות ברווח, `+@category`, `-@category`, `+command`, `-command\|sub`, `~keys`, `%R~keys`, `%W~keys`, `%RW~keys` (כל סדר וכל רישיות, עם תבנית אחרי `~`), `&channels`, `allkeys`, `allcommands`, `nocommands`, `resetkeys`, `allchannels`, `resetchannels`, `on`, `off`, ו-selectors בסוגריים, בלי `on` ו-`off` בתוכם (נבדק מול קלאסטר אמיתי). הגדרות סיסמה (`>`, `<`, `#`, `nopass`, `resetpass`, `reset`) נדחות: הסיסמה מגיעה מ-`password`. שהפקודות והקטגוריות קיימות בודק הקלאסטר |
+`password` ו-`acl_rule` נבדקים בהכנה מול `redis_rules` (אורך הסיסמה, המילים של כלל ה-ACL), ואחרת ⇐ `422 validation_error`.
+בתוך selector בסוגריים אין `on` ו-`off` (נבדק מול קלאסטר אמיתי). שהפקודות והקטגוריות קיימות בודק הקלאסטר.
 
 ### מה נוצר בקלאסטר
 
@@ -186,17 +160,6 @@
 כל ערך של ה-DB, של היוזר, של ה-ACL ושל ה-role נקרא מהקלאסטר. אין ערך שמגיע מהבקשה, חוץ מהסיסמה: הקלאסטר אף פעם לא מחזיר סיסמה,
 ולכן חוזרת הסיסמה שהקלאסטר קיבל כשיצר את היוזר. `cluster` (ה-FQDN של הקלאסטר), `cluster_url`, `environment`, `network` ו-`site` מגיעים
 מהקונפיג. `kind` הוא תמיד `single_site`.
-
-| שדה | הערה |
-|---|---|
-| `database.kind` | סוג ה-DB. ב-route הזה תמיד `single_site` |
-| `database.name`, `database.memory_size` | כפי שה-DB שמר אותם |
-| `database.cluster` | אובייקט אחד: הקלאסטר שעליו ה-DB נוצר |
-| `cluster.cluster` | ה-FQDN של הקלאסטר, כפי שהוא כתוב בקונפיג |
-| `cluster.access.endpoints[]` | איך מתחברים: `dns_name`, `port`, `addr`. לפחות אחד, וכל אחד מלא |
-| `cluster.db.db_uid` | ה-uid של ה-DB בקלאסטר |
-| `cluster.db.settings` | כל שדות מודל היצירה (`spec.database`), כפי שה-DB שמר אותם אחרי שהפך ל-active |
-| `cluster.db.permissions[]` | לכל יוזר: היוזר, ה-ACL וה-role שלו, שנוצרים ונמחקים יחד, כל אחד עם ה-uid שלו. הקישור role ↔ ACL שלהם נבדק ב-DB שנקרא בסוף |
 
 **מאיפה הערכים:** כל אובייקט חייב לחזור מלא כבר בתשובה ליצירה שלו: כל שדה שנשלח חוזר עם ערך. השדות שהקלאסטר אף
 פעם לא מחזיר מוגדרים בקונפיג (`unreturned_fields`, היום רק סיסמת היוזר). אחרי עדכון ההרשאות, צעד אחרון קורא את ה-DB
@@ -259,14 +222,6 @@
   אפשר לבנות ממנו את התוצאה, השדה מופיע עם כל מה שה-record מראה שנוצר (גם אחרי ריצה שהצליחה). הקוד הוא `internal_error`, חוץ ממקרה
   שבו ה-record לא נקרא: אז הקוד הוא של השגיאה שקטעה את הריצה.
 - ב-`rejected`: לא מופיע.
-
-| שדה | הערה |
-|---|---|
-| `cluster_url` | כתובת ה-API של הקלאסטר |
-| `resource_type` | `database`, `acl`, `role`, `user` או `permissions` (הקישור של roles ל-ACLs על ה-DB) |
-| `name` | שם המשאב. ב-`permissions`: שם ה-DB |
-| `uid` | ה-uid בקלאסטר, או `null` כשלא ידוע אם המשאב נוצר. ב-`permissions`: ה-uid של ה-DB |
-| `last_error` | `"<code>: <message>"` של השגיאה האחרונה (של הביטול אם נכשל, אחרת של הצעד), או `null` |
 
 ---
 
