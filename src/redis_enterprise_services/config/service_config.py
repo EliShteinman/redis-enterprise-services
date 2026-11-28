@@ -119,6 +119,20 @@ class ServiceConfig(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def reject_list_fields_the_delete_check_cannot_work_with(self) -> Self:
+        fields = self.cluster_api.fields
+        for section, listed, needed in (
+            ("database", self.database.list_fields, {fields.name, fields.roles_permissions}),
+            ("user", self.user.list_fields, {fields.name, fields.role_uids}),
+        ):
+            missing: set[str] = missing_list_fields(listed=listed, needed=needed)
+            if missing:
+                raise ValueError(
+                    f"{section}.list_fields lacks {sorted(missing)}, which the delete check reads"
+                )
+        return self
+
+    @model_validator(mode="after")
     def reject_a_name_limit_redis_does_not_allow(self) -> Self:
         redis_limit: int = self.redis_names.database.max_length
         if self.naming.database.max_length > redis_limit:
@@ -127,6 +141,10 @@ class ServiceConfig(BaseModel):
                 f"is above the Redis limit of {redis_limit}"
             )
         return self
+
+
+def missing_list_fields(*, listed: list[str], needed: set[str]) -> set[str]:
+    return set() if not listed else needed - set(listed)
 
 
 def load_topic[T: TopicSettings](topic: type[T], *, sections: ConfigSections) -> T:
