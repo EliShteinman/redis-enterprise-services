@@ -11,7 +11,10 @@ from redis_enterprise_services.config.config_files import (
     read_config_files,
     reject_unknown_sections,
 )
-from redis_enterprise_services.config.database_defaults_settings import DatabaseDefaultsSettings
+from redis_enterprise_services.config.database_defaults_settings import (
+    DatabaseDefaultsSettings,
+    DatabaseKindDefaults,
+)
 from redis_enterprise_services.config.edge_settings import EdgeSettings
 from redis_enterprise_services.config.error_settings import ErrorSettings
 from redis_enterprise_services.config.liveness_settings import LivenessSettings
@@ -63,6 +66,35 @@ class ServiceConfig(BaseModel):
     naming: NamingSettings
     user_resources: UserResourcesSettings
     clusters: list[ConfiguredCluster]
+
+    @model_validator(mode="after")
+    def reject_a_shards_count_redis_does_not_allow(self) -> Self:
+        defaults: list[DatabaseKindDefaults] = [
+            self.database_defaults.single_site,
+            self.database_defaults.active_active,
+        ]
+        configured: list[JsonValue] = [
+            level.get("shards_count")
+            for level in [
+                *(values for kind in defaults for values in (kind.database, kind.sharding_values)),
+                *(
+                    level
+                    for cluster in self.clusters
+                    for level in [
+                        *cluster.database_override_levels,
+                        *cluster.active_active_database_override_levels,
+                    ]
+                ),
+            ]
+        ]
+        refused: list[JsonValue] = [
+            value
+            for value in configured
+            if isinstance(value, int) and value > self.redis_rules.shards_count_max
+        ]
+        if refused:
+            raise ValueError(f"shards_count {refused} is above redis_rules.shards_count_max")
+        return self
 
     @model_validator(mode="after")
     def reject_a_crdb_compression_redis_does_not_allow(self) -> Self:

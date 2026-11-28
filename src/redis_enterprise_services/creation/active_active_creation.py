@@ -5,8 +5,6 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, DatabaseSettings
-from redis_enterprise_services.config.redis_names_settings import NameLimit, RedisNamesSettings
-from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
 from redis_enterprise_services.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.creation.creation_result import created_active_active_result
 from redis_enterprise_services.creation.database_creation import DatabaseCreation
@@ -21,14 +19,13 @@ from redis_enterprise_services.operations.results.active_active_database_result 
 from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
 from redis_enterprise_services.planning.keys import LOCAL_DATABASE_STEP_KEY, READ_DATABASE_STEP_KEY, on_site
 from redis_enterprise_services.planning.name_availability import NameAvailability, requested_names
-from redis_enterprise_services.planning.name_rules import ensure_valid_name, ensure_valid_user_names
 from redis_enterprise_services.planning.placement import coordinator_of, resolve_cluster
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
     active_active_planned_resources,
 )
-from redis_enterprise_services.planning.request_rules import ensure_valid_crdb, ensure_valid_users
+from redis_enterprise_services.planning.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
 from redis_enterprise_services.repeated_values import repeated_values
@@ -51,9 +48,7 @@ class ActiveActiveCreation:
     def __init__(
         self,
         *,
-        database_name_limit: NameLimit,
-        redis_names: RedisNamesSettings,
-        redis_rules: RedisRulesSettings,
+        spec_rules: SpecRules,
         cluster_api: ClusterApiSettings,
         database: DatabaseSettings,
         resource_naming: UserResourceNaming,
@@ -62,9 +57,7 @@ class ActiveActiveCreation:
         name_availability: NameAvailability,
         planner: ActiveActiveCreationPlanner,
     ) -> None:
-        self._database_name_limit: NameLimit = database_name_limit
-        self._redis_names: RedisNamesSettings = redis_names
-        self._redis_rules: RedisRulesSettings = redis_rules
+        self._spec_rules: SpecRules = spec_rules
         self._cluster_api: ClusterApiSettings = cluster_api
         self._database: DatabaseSettings = database
         self._resource_naming: UserResourceNaming = resource_naming
@@ -74,12 +67,8 @@ class ActiveActiveCreation:
         self._planner: ActiveActiveCreationPlanner = planner
 
     def prepare(self, *, creation_request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
-        ensure_valid_name(name=creation_request.spec.database.name, limit=self._database_name_limit)
-        ensure_valid_user_names(
-            spec=creation_request.spec, naming=self._resource_naming, redis_names=self._redis_names
-        )
-        ensure_valid_users(users=creation_request.spec.users, rules=self._redis_rules)
-        ensure_valid_crdb(crdb=creation_request.spec.crdb, rules=self._redis_rules)
+        self._spec_rules.ensure_valid(spec=creation_request.spec)
+        ensure_valid_crdb(crdb=creation_request.spec.crdb, rules=self._spec_rules.redis_rules)
         clusters: list[ConfiguredCluster] = [
             resolve_cluster(clusters=self._clusters, placement=site) for site in creation_request.target.sites
         ]

@@ -28,6 +28,7 @@ from redis_enterprise_services.operations.results.active_active_database_result 
 from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
 from redis_enterprise_services.planning.name_availability import NameAvailability
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.request_rules import SpecRules
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, DatabaseUserSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
@@ -93,9 +94,12 @@ def creation_kind(
     *, config: ServiceConfig, database_defaults: DatabaseDefaults | MagicMock
 ) -> ActiveActiveCreation:
     return ActiveActiveCreation(
-        database_name_limit=config.redis_names.database,
-        redis_names=config.redis_names,
-        redis_rules=config.redis_rules,
+        spec_rules=SpecRules(
+            database_name_limit=config.redis_names.database,
+            resource_naming=NAMING,
+            redis_names=config.redis_names,
+            redis_rules=config.redis_rules,
+        ),
         cluster_api=config.cluster_api,
         database=config.database,
         resource_naming=NAMING,

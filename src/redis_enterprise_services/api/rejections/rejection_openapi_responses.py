@@ -8,46 +8,20 @@ from redis_enterprise_services.api.rejections.rejected_request import RejectedRe
 
 
 def rejection_openapi_responses(
-    *, model: type[BaseModel], description_by_status: dict[HTTPStatus, str]
+    *, model: type[BaseModel], statuses: tuple[HTTPStatus, ...]
 ) -> dict[int | str, dict[str, Any]]:
-    return {
-        int(status): {"model": model, "description": description}
-        for status, description in description_by_status.items()
-    }
+    return {int(status): {"model": model} for status in statuses}
 
 
 CREATION_ROUTE_REJECTION_RESPONSES: dict[int | str, dict[str, Any]] = rejection_openapi_responses(
     model=RejectedOperation,
-    description_by_status={
-        HTTPStatus.UNPROCESSABLE_CONTENT: "The request does not match the contract or the traceparent "
-        "header is missing or malformed (validation_error), a name breaks the naming rules (invalid_name), "
-        "or the target has no configured cluster (no_matching_cluster).",
-        HTTPStatus.INTERNAL_SERVER_ERROR: "configuration_error (the service configuration cannot serve the "
-        "request, and the message says what in the configuration is wrong or missing) or internal_error "
-        "(a fixed message; the details are in the service log, by trace_id).",
-    },
+    statuses=(HTTPStatus.UNPROCESSABLE_CONTENT, HTTPStatus.INTERNAL_SERVER_ERROR),
 )
 CRDB_CREATION_ROUTE_REJECTION_RESPONSES: dict[int | str, dict[str, Any]] = rejection_openapi_responses(
     model=RejectedOperation,
-    description_by_status={
-        HTTPStatus.UNPROCESSABLE_CONTENT: "The request does not match the contract or the traceparent "
-        "header is missing or malformed (validation_error), a name breaks the naming rules (invalid_name), "
-        "a site has no configured cluster (no_matching_cluster), the sites are on more than one network "
-        "(mixed_networks), or two of them resolve to the same cluster (duplicate_sites).",
-        HTTPStatus.INTERNAL_SERVER_ERROR: "configuration_error (the service configuration cannot serve the "
-        "request, and the message says what in the configuration is wrong or missing; when it names fields "
-        "whose defaults differ between the sites, usually because the request mixes environments, sending "
-        "those fields in the request avoids it) or internal_error (a fixed message; the details are in the "
-        "service log, by trace_id).",
-    },
+    statuses=(HTTPStatus.UNPROCESSABLE_CONTENT, HTTPStatus.INTERNAL_SERVER_ERROR),
 )
 OPERATION_ROUTE_REJECTION_RESPONSES: dict[int | str, dict[str, Any]] = rejection_openapi_responses(
     model=RejectedRequest,
-    description_by_status={
-        HTTPStatus.NOT_FOUND: "The trace_id is not known, or its result has expired (operation_not_found).",
-        HTTPStatus.UNPROCESSABLE_CONTENT: "The traceparent header is missing or malformed, or the trace_id "
-        "is not 32 lowercase hex characters, or it is all zeros (validation_error).",
-        HTTPStatus.INTERNAL_SERVER_ERROR: "internal_error (a fixed message; the details are in the service "
-        "log, by trace_id).",
-    },
+    statuses=(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_CONTENT, HTTPStatus.INTERNAL_SERVER_ERROR),
 )
