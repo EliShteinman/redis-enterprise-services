@@ -37,7 +37,9 @@ class DatabaseEndpointResult(BaseModel):
 
 class DatabaseAccessResult(BaseModel):
     endpoints: list[DatabaseEndpointResult] = Field(
-        min_length=1, description="How clients reach the database on this cluster, as the cluster reports it."
+        min_length=1,
+        description="How clients reach the database on this cluster, as the cluster reports it. At least "
+        "one, and every endpoint has its DNS name, port and addresses.",
     )
 
 
@@ -52,7 +54,7 @@ class ClusterDatabaseResult(BaseModel):
     )
     permissions: list[DatabasePermissionResult] = Field(
         description="One entry per user: the user, its ACL and its role, which are created and deleted "
-        "together."
+        "together. The link between each role and its ACL was checked on the database read at the end."
     )
 
 
