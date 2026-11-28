@@ -5,7 +5,7 @@ from redis_enterprise_services.config.database_defaults_settings import (
     ActiveActiveDefaults,
     CrdbCreationSettings,
     DatabaseDefaultsSettings,
-    DatabaseKindDefaults,
+    SingleSiteDefaults,
 )
 from redis_enterprise_services.config.state_settings import LockKeyTemplates
 from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
@@ -66,7 +66,7 @@ PLANNER: ActiveActiveCreationPlanner = ActiveActiveCreationPlanner(
     resource_naming=UserResourceNaming(settings=USER_RESOURCES),
     database_defaults=DatabaseDefaults(
         settings=DatabaseDefaultsSettings(
-            single_site=DatabaseKindDefaults(database={}, persistence_values={}, sharding_values={}),
+            single_site=SingleSiteDefaults(database={}, persistence_values={}, sharding_values={}),
             active_active=ActiveActiveDefaults(
                 database={},
                 persistence_values={},
