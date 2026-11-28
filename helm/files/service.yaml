@@ -154,22 +154,18 @@ errors:
     resource_mismatch:
       kind: needs_investigation
       http_status: 500
-      shows_cluster_details: true
       meaning: an object of the request holds another name or kind on the cluster than the request says
     foreign_resources:
       kind: needs_investigation
       http_status: 500
-      shows_cluster_details: true
       meaning: an object that is not in the request is attached to the database or to one of its objects
     crdb_members_mismatch:
       kind: needs_investigation
       http_status: 500
-      shows_cluster_details: true
       meaning: the Active-Active database has other sites or instances than the request says
     local_database_missing:
       kind: needs_investigation
       http_status: 500
-      shows_cluster_details: true
       meaning: a site of the Active-Active database lost its local database, so a delete would hang
     cluster_unavailable:
       kind: known_failure
