@@ -42,5 +42,5 @@ def start_database_creation_once(
     ],
 ) -> AcceptedOperation:
     trace_id: str = current_trace_id()
-    database_creation.start_once(trace_id=trace_id, creation_request=creation_request)
+    database_creation.start_once(trace_id=trace_id, request=creation_request)
     return AcceptedOperation(trace_id=trace_id)

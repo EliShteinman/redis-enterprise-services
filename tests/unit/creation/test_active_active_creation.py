@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, create_autospec, patch
 import pytest
 from pydantic import JsonValue, SecretStr
 
+from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
@@ -11,7 +12,6 @@ from redis_enterprise_services.creation.active_active_creation import (
     ActiveActiveCreation,
     PreparedActiveActiveCreation,
 )
-from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
 from redis_enterprise_services.databases.new_database import NewDatabase, SnapshotRule
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
@@ -115,9 +115,9 @@ class PreparationOn:
         self._kind: ActiveActiveCreation = kind
         self._clusters: list[ConfiguredCluster] = clusters
 
-    def prepare(self, *, creation_request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
+    def prepare(self, *, request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
         with patch(target=RESOLVE_CLUSTER, side_effect=self._clusters):
-            return self._kind.prepare(creation_request=creation_request)
+            return self._kind.prepare(request=request)
 
 
 def preparation(
@@ -138,7 +138,7 @@ def test_an_active_active_creation_is_prepared_on_every_site_in_request_order(
 ) -> None:
     prepared: PreparedActiveActiveCreation = preparation(
         config=service_config, clusters=[NY, TLV], filled=[DATABASE, DATABASE]
-    ).prepare(creation_request=REQUEST)
+    ).prepare(request=REQUEST)
 
     assert [cluster.fqdn for cluster in prepared.clusters] == [NY_FQDN, TLV_FQDN]
 
@@ -147,13 +147,13 @@ def test_sites_on_more_than_one_network_are_refused(service_config: ServiceConfi
     with pytest.raises(expected_exception=MixedNetworksError):
         preparation(
             config=service_config, clusters=[NY, TLV_ON_ANOTHER_NETWORK], filled=[DATABASE, DATABASE]
-        ).prepare(creation_request=REQUEST)
+        ).prepare(request=REQUEST)
 
 
 def test_two_sites_on_the_same_cluster_are_refused(service_config: ServiceConfig) -> None:
     with pytest.raises(expected_exception=DuplicateSitesError):
         preparation(config=service_config, clusters=[NY, NY], filled=[DATABASE, DATABASE]).prepare(
-            creation_request=REQUEST
+            request=REQUEST
         )
 
 
@@ -164,7 +164,7 @@ def test_database_defaults_that_differ_between_sites_are_a_configuration_error(
 
     with pytest.raises(expected_exception=ConfigurationError):
         preparation(config=service_config, clusters=[NY, TLV], filled=[DATABASE, other]).prepare(
-            creation_request=REQUEST
+            request=REQUEST
         )
 
 
@@ -180,7 +180,7 @@ def test_a_persistence_mode_that_differs_between_sites_names_only_the_mode(
 
     with pytest.raises(expected_exception=ConfigurationError) as refusal:
         preparation(config=service_config, clusters=[NY, TLV], filled=[aof, snapshot]).prepare(
-            creation_request=REQUEST
+            request=REQUEST
         )
 
     assert "['data_persistence']" in refusal.value.message
@@ -197,7 +197,7 @@ def test_crdb_settings_that_differ_between_sites_are_a_configuration_error(
             clusters=[NY, TLV],
             filled=[DATABASE, DATABASE],
             crdb_settings=[CRDB_SETTINGS, encrypted],
-        ).prepare(creation_request=REQUEST)
+        ).prepare(request=REQUEST)
 
     assert "['encryption']" in refusal.value.message
 
@@ -208,7 +208,7 @@ def refusal_of_different_default_user_passwords(*, config: ServiceConfig) -> Con
     )
     with pytest.raises(expected_exception=ConfigurationError) as refusal:
         preparation(config=config, clusters=[NY, second], filled=[DATABASE, DATABASE]).prepare(
-            creation_request=REQUEST
+            request=REQUEST
         )
     return refusal.value
 
@@ -228,8 +228,8 @@ def test_the_refusal_of_different_default_user_passwords_shows_no_password(
 
 
 @pytest.fixture
-def translator(service_config: ServiceConfig) -> CreationOutcomeTranslator[PreparedActiveActiveCreation]:
-    return CreationOutcomeTranslator(
+def translator(service_config: ServiceConfig) -> OutcomeTranslator[PreparedActiveActiveCreation]:
+    return OutcomeTranslator(
         kind=creation_kind(
             config=service_config, database_defaults=create_autospec(spec=DatabaseDefaults, instance=True)
         ),
@@ -246,7 +246,7 @@ def created_resource(*, uid: int, name: str, fields: dict[str, JsonValue] | None
 
 
 def remaining_after_manual_intervention(
-    *, translator: CreationOutcomeTranslator[PreparedActiveActiveCreation]
+    *, translator: OutcomeTranslator[PreparedActiveActiveCreation]
 ) -> list[RemainingResource]:
     record: SagaRecord = SagaRecord(
         saga_id="trace-1",
@@ -262,11 +262,11 @@ def remaining_after_manual_intervention(
         ],
         stopped_at=f"{TLV_FQDN}/acl/app",
     )
-    return translator.remaining_resources(prepared_creation=WITH_A_USER, record=record)
+    return translator.remaining_resources(prepared=WITH_A_USER, record=record)
 
 
 def test_a_crdb_left_behind_is_reported_on_the_coordinator_with_its_guid(
-    translator: CreationOutcomeTranslator[PreparedActiveActiveCreation],
+    translator: OutcomeTranslator[PreparedActiveActiveCreation],
 ) -> None:
     crdb: RemainingResource = remaining_after_manual_intervention(translator=translator)[0]
 
@@ -274,7 +274,7 @@ def test_a_crdb_left_behind_is_reported_on_the_coordinator_with_its_guid(
 
 
 def test_a_user_resource_left_behind_is_reported_on_its_own_site(
-    translator: CreationOutcomeTranslator[PreparedActiveActiveCreation],
+    translator: OutcomeTranslator[PreparedActiveActiveCreation],
 ) -> None:
     acl: RemainingResource = remaining_after_manual_intervention(translator=translator)[1]
 
@@ -282,7 +282,7 @@ def test_a_user_resource_left_behind_is_reported_on_its_own_site(
 
 
 def test_active_active_permissions_left_behind_are_named_by_the_crdb_guid(
-    translator: CreationOutcomeTranslator[PreparedActiveActiveCreation],
+    translator: OutcomeTranslator[PreparedActiveActiveCreation],
 ) -> None:
     record: SagaRecord = SagaRecord(
         saga_id="trace-1",
@@ -293,9 +293,7 @@ def test_active_active_permissions_left_behind_are_named_by_the_crdb_guid(
         ],
     )
 
-    remaining: list[RemainingResource] = translator.remaining_resources(
-        prepared_creation=WITH_A_USER, record=record
-    )
+    remaining: list[RemainingResource] = translator.remaining_resources(prepared=WITH_A_USER, record=record)
 
     assert [(item.resource_type, str(item.crdb_guid), item.uid) for item in remaining] == [
         ("crdb", GUID, None),
@@ -304,7 +302,7 @@ def test_active_active_permissions_left_behind_are_named_by_the_crdb_guid(
 
 
 @pytest.mark.parametrize(
-    argnames=("prepared_creation", "stopped_at", "error"),
+    argnames=("prepared", "stopped_at", "error"),
     argvalues=[
         pytest.param(
             WITH_A_USER,
@@ -328,8 +326,8 @@ def test_active_active_permissions_left_behind_are_named_by_the_crdb_guid(
     ],
 )
 def test_the_error_names_the_site_of_the_step_that_stopped(
-    translator: CreationOutcomeTranslator[PreparedActiveActiveCreation],
-    prepared_creation: PreparedActiveActiveCreation,
+    translator: OutcomeTranslator[PreparedActiveActiveCreation],
+    prepared: PreparedActiveActiveCreation,
     stopped_at: str,
     error: StepError,
 ) -> None:
@@ -344,7 +342,7 @@ def test_the_error_names_the_site_of_the_step_that_stopped(
 
     operation: Operation = translator.operation_from_ended_record(
         trace_id="trace-1",
-        prepared_creation=prepared_creation,
+        prepared=prepared,
         record=record,
         interruption_error=INTERRUPTION_ERROR,
     )
@@ -378,9 +376,7 @@ def user_steps_on(*, fqdn: str, first_uid: int) -> list[StepRecord]:
     ]
 
 
-def created(
-    *, translator: CreationOutcomeTranslator[PreparedActiveActiveCreation]
-) -> ActiveActiveDatabaseResult:
+def created(*, translator: OutcomeTranslator[PreparedActiveActiveCreation]) -> ActiveActiveDatabaseResult:
     record: SagaRecord = SagaRecord(
         saga_id="trace-1",
         status=SagaStatus.SUCCEEDED,
@@ -408,7 +404,7 @@ def created(
     )
     database: object = translator.operation_from_ended_record(
         trace_id="trace-1",
-        prepared_creation=WITH_A_USER,
+        prepared=WITH_A_USER,
         record=record,
         interruption_error=INTERRUPTION_ERROR,
     ).database
@@ -417,7 +413,7 @@ def created(
 
 
 def test_an_active_active_result_has_the_settings_the_crdb_stored(
-    translator: CreationOutcomeTranslator[PreparedActiveActiveCreation],
+    translator: OutcomeTranslator[PreparedActiveActiveCreation],
 ) -> None:
     result: ActiveActiveDatabaseResult = created(translator=translator)
 
@@ -430,7 +426,7 @@ def test_an_active_active_result_has_the_settings_the_crdb_stored(
 
 
 def test_an_active_active_result_has_one_branch_per_cluster_in_request_order(
-    translator: CreationOutcomeTranslator[PreparedActiveActiveCreation],
+    translator: OutcomeTranslator[PreparedActiveActiveCreation],
 ) -> None:
     result: ActiveActiveDatabaseResult = created(translator=translator)
 
@@ -441,7 +437,7 @@ def test_an_active_active_result_has_one_branch_per_cluster_in_request_order(
 
 
 def test_each_cluster_gets_the_crdb_instance_with_its_own_url(
-    translator: CreationOutcomeTranslator[PreparedActiveActiveCreation],
+    translator: OutcomeTranslator[PreparedActiveActiveCreation],
 ) -> None:
     result: ActiveActiveDatabaseResult = created(translator=translator)
 
@@ -452,7 +448,7 @@ def test_each_cluster_gets_the_crdb_instance_with_its_own_url(
 
 
 def test_each_cluster_reads_its_users_from_the_steps_on_that_site(
-    translator: CreationOutcomeTranslator[PreparedActiveActiveCreation],
+    translator: OutcomeTranslator[PreparedActiveActiveCreation],
 ) -> None:
     result: ActiveActiveDatabaseResult = created(translator=translator)
 

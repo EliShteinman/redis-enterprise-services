@@ -3,11 +3,11 @@ from unittest.mock import ANY, MagicMock, create_autospec
 import pytest
 from pydantic import JsonValue, SecretStr
 
+from redis_enterprise_services.commands.command_execution import CommandExecution
+from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
-from redis_enterprise_services.creation.creation_execution import CreationExecution
-from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
@@ -133,16 +133,16 @@ class ExecutionHarness:
             name_availability=self.name_availability,
             planner=self.planner,
         )
-        self.execution: CreationExecution[PreparedCreation] = CreationExecution(
+        self.execution: CommandExecution[PreparedCreation] = CommandExecution(
             kind=kind,
             saga_executor=self.saga_executor,
-            outcome_translator=CreationOutcomeTranslator(kind=kind, errors=config.errors),
+            outcome_translator=OutcomeTranslator(kind=kind, errors=config.errors),
             operation_store=self.operation_store,
             errors=config.errors,
         )
 
     def run_and_save(self) -> Operation:
-        return self.execution.run_and_save(trace_id="trace-1", prepared_creation=PREPARED_CREATION)
+        return self.execution.run_and_save(trace_id="trace-1", prepared=PREPARED_CREATION)
 
 
 @pytest.fixture

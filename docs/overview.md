@@ -75,7 +75,8 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 |---|---|---|
 | הרכבה | `server`, `app`, `composition` | הרצת השרת, בניית האפליקציה וכל המחלקות הקונקרטיות |
 | כניסה | `api` | routes, `traceparent`, טיפול בשגיאות |
-| פקודות | `creation` | הכנה, ריצה ברקע, תרגום התוצאה |
+| פקודות | `creation` | הסוגים של היצירה: הכנה, תוכנית, עץ התוצאה |
+| פקודה כללית | `commands` | המסלול המשותף לכל פקודה: התחלה פעם אחת, ריצה ברקע, תרגום התוצאה |
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
 | צעדים, מצב וזיהוי קריסה | `steps`, `state`, `recovery` | צעדי ה-Saga מול הקלאסטר; המימושים ב-Redis; זיהוי קריסה |
 | משאבים | `crdbs`, `databases`, `resources` | ה-CRDB; ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי הפרק של המשאב ב-`redis_api.yaml` |

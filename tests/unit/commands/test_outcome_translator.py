@@ -3,10 +3,10 @@ from unittest.mock import create_autospec
 import pytest
 from pydantic import JsonValue, SecretStr
 
+from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
-from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
@@ -32,8 +32,8 @@ USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
 
 
 @pytest.fixture
-def translator(service_config: ServiceConfig) -> CreationOutcomeTranslator[PreparedCreation]:
-    return CreationOutcomeTranslator(
+def translator(service_config: ServiceConfig) -> OutcomeTranslator[PreparedCreation]:
+    return OutcomeTranslator(
         kind=SingleSiteCreation(
             spec_rules=SpecRules(
                 database_name_limit=service_config.redis_names.database,
@@ -106,21 +106,21 @@ def step_record(
 
 def translated_operation(
     *,
-    translator: CreationOutcomeTranslator[PreparedCreation],
+    translator: OutcomeTranslator[PreparedCreation],
     status: SagaStatus,
     steps: list[StepRecord],
     stopped_at: str,
 ) -> Operation:
     return translator.operation_from_ended_record(
         trace_id="trace-1",
-        prepared_creation=PREPARED_CREATION,
+        prepared=PREPARED_CREATION,
         record=SagaRecord(saga_id="trace-1", status=status, steps=steps, stopped_at=stopped_at),
         interruption_error=INTERRUPTION_ERROR,
     )
 
 
 def test_a_rolled_back_creation_reports_the_cluster_error_of_the_step_that_stopped_it(
-    translator: CreationOutcomeTranslator[PreparedCreation],
+    translator: OutcomeTranslator[PreparedCreation],
 ) -> None:
     operation: Operation = translated_operation(
         translator=translator,
@@ -145,7 +145,7 @@ def test_a_rolled_back_creation_reports_the_cluster_error_of_the_step_that_stopp
 
 
 def test_a_creation_that_needs_intervention_lists_what_was_not_rolled_back(
-    translator: CreationOutcomeTranslator[PreparedCreation],
+    translator: OutcomeTranslator[PreparedCreation],
 ) -> None:
     operation: Operation = translated_operation(
         translator=translator,
@@ -184,7 +184,7 @@ def test_a_creation_that_needs_intervention_lists_what_was_not_rolled_back(
 
 
 def test_the_permissions_left_behind_report_the_database_uid(
-    translator: CreationOutcomeTranslator[PreparedCreation],
+    translator: OutcomeTranslator[PreparedCreation],
 ) -> None:
     operation: Operation = translated_operation(
         translator=translator,
@@ -203,7 +203,7 @@ def test_the_permissions_left_behind_report_the_database_uid(
 
 
 def test_an_interrupted_creation_reports_an_internal_error(
-    translator: CreationOutcomeTranslator[PreparedCreation],
+    translator: OutcomeTranslator[PreparedCreation],
 ) -> None:
     operation: Operation = translated_operation(
         translator=translator,

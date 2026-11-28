@@ -74,6 +74,7 @@ layers = [
     "composition",
     "api",
     "creation",
+    "commands",
     "planning",
     "steps | state",
     "recovery",

@@ -11,6 +11,9 @@ from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
+from redis_enterprise_services.commands.command_execution import CommandExecution
+from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.config.redis_names_settings import NameLimit
 from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
@@ -18,9 +21,6 @@ from redis_enterprise_services.creation.active_active_creation import (
     ActiveActiveCreation,
     PreparedActiveActiveCreation,
 )
-from redis_enterprise_services.creation.creation_execution import CreationExecution
-from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
-from redis_enterprise_services.creation.database_creation import DatabaseCreation
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
 from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
@@ -346,29 +346,25 @@ class ServiceWiring:
                 lock_key_templates=self.config.state.lock_keys,
             ),
         )
-        self.database_creation: DatabaseCreation[CreateDatabaseRequest, PreparedCreation] = DatabaseCreation(
+        self.database_creation: CommandStarter[CreateDatabaseRequest, PreparedCreation] = CommandStarter(
             kind=single_site,
-            execution=CreationExecution(
+            execution=CommandExecution(
                 kind=single_site,
                 saga_executor=self._saga_executor,
-                outcome_translator=CreationOutcomeTranslator(kind=single_site, errors=self.config.errors),
+                outcome_translator=OutcomeTranslator(kind=single_site, errors=self.config.errors),
                 operation_store=self.operation_store,
                 errors=self.config.errors,
             ),
             operation_starter=operation_starter,
         )
-        self.crdb_creation: DatabaseCreation[CreateCrdbRequest, PreparedActiveActiveCreation] = (
-            DatabaseCreation(
+        self.crdb_creation: CommandStarter[CreateCrdbRequest, PreparedActiveActiveCreation] = CommandStarter(
+            kind=active_active,
+            execution=CommandExecution(
                 kind=active_active,
-                execution=CreationExecution(
-                    kind=active_active,
-                    saga_executor=self._saga_executor,
-                    outcome_translator=CreationOutcomeTranslator(
-                        kind=active_active, errors=self.config.errors
-                    ),
-                    operation_store=self.operation_store,
-                    errors=self.config.errors,
-                ),
-                operation_starter=operation_starter,
-            )
+                saga_executor=self._saga_executor,
+                outcome_translator=OutcomeTranslator(kind=active_active, errors=self.config.errors),
+                operation_store=self.operation_store,
+                errors=self.config.errors,
+            ),
+            operation_starter=operation_starter,
         )
