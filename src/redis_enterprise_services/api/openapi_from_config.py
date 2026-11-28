@@ -4,15 +4,19 @@ from typing import Any
 from fastapi import FastAPI
 
 from redis_enterprise_services.config.error_settings import ErrorSettings
+from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
+from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.enums.errors import ApiErrorCode, PublicErrorCode
 
 type OpenApiSchema = dict[str, Any]
 
 
-def openapi_with_error_descriptions(*, app: FastAPI, errors: ErrorSettings) -> Callable[[], OpenApiSchema]:
+def openapi_from_config(*, app: FastAPI, config: ServiceConfig) -> Callable[[], OpenApiSchema]:
     def openapi() -> OpenApiSchema:
         if app.openapi_schema is None:
-            described_errors(schema=FastAPI.openapi(app), errors=errors)
+            schema: OpenApiSchema = FastAPI.openapi(app)
+            described_errors(schema=schema, errors=config.errors)
+            with_redis_rules(schema=schema, rules=config.redis_rules)
         return app.openapi_schema or {}
 
     return openapi
@@ -40,3 +44,11 @@ def described_errors(*, schema: OpenApiSchema, errors: ErrorSettings) -> None:
         if properties is not None:
             properties["code"]["description"] = code_description
             properties["kind"]["description"] = kind_description
+
+
+def with_redis_rules(*, schema: OpenApiSchema, rules: RedisRulesSettings) -> None:
+    user: OpenApiSchema | None = schema.get("components", {}).get("schemas", {}).get("DatabaseUserSpec")
+    if user is None:
+        return
+    user["properties"]["password"]["minLength"] = rules.password_min_length
+    user["properties"]["acl_rule"]["pattern"] = rules.acl_rule_pattern()

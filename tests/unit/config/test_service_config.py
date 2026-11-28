@@ -70,3 +70,16 @@ def test_a_public_error_code_without_a_rule_is_refused_when_the_config_loads(
 
     with pytest.raises(expected_exception=ValueError, match="errors has no entry for"):
         load_service_config(config_dir=editable_config_dir)
+
+
+def test_a_crdb_compression_outside_the_redis_rules_is_refused_when_the_config_loads(
+    editable_config_dir: Path,
+) -> None:
+    defaults_file: Path = editable_config_dir / "defaults.yaml"
+    defaults_file.write_text(
+        data=defaults_file.read_text(encoding="utf-8").replace("compression: 3", "compression: 7"),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(expected_exception=ValueError, match="outside redis_rules"):
+        load_service_config(config_dir=editable_config_dir)
