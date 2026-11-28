@@ -8,5 +8,5 @@ class ServerSettings(TopicSettings):
     section: ClassVar[str] = "server"
     model_config = topic_config(section=section)
 
-    host: str
-    port: Port
+    host: str = "0.0.0.0"
+    port: Port = 8080

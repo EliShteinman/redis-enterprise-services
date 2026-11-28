@@ -2,7 +2,7 @@ from collections.abc import Iterable
 from http import HTTPStatus
 from typing import ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, ErrorKind, PublicErrorCode
@@ -17,21 +17,122 @@ class ErrorCodeRule(BaseModel):
     meaning: str
 
 
+DEFAULT_KINDS: dict[ErrorKind, str] = {
+    ErrorKind.CUSTOMER_FIXABLE: "the customer can understand and fix it alone",
+    ErrorKind.KNOWN_FAILURE: "support knows the cause from the code",
+    ErrorKind.NEEDS_INVESTIGATION: "someone has to follow the trace through the chain",
+}
+DEFAULT_CODES: dict[ErrorCode, ErrorCodeRule] = {
+    PublicErrorCode.NAME_TAKEN: ErrorCodeRule(
+        kind=ErrorKind.CUSTOMER_FIXABLE,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="a name is taken on the cluster",
+    ),
+    PublicErrorCode.RESOURCES_LOCKED: ErrorCodeRule(
+        kind=ErrorKind.KNOWN_FAILURE,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="another operation holds the database or one of its users",
+    ),
+    PublicErrorCode.INVALID_NAME: ErrorCodeRule(
+        kind=ErrorKind.CUSTOMER_FIXABLE,
+        http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
+        meaning="a name breaks the naming rules",
+    ),
+    PublicErrorCode.NO_MATCHING_CLUSTER: ErrorCodeRule(
+        kind=ErrorKind.CUSTOMER_FIXABLE,
+        http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
+        meaning="no configured cluster for the target",
+    ),
+    PublicErrorCode.CLUSTER_UNAVAILABLE: ErrorCodeRule(
+        kind=ErrorKind.KNOWN_FAILURE,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        shows_cluster_details=True,
+        meaning="the cluster or the edge service cannot be reached",
+    ),
+    PublicErrorCode.CLUSTER_REQUEST_FAILED: ErrorCodeRule(
+        kind=ErrorKind.KNOWN_FAILURE,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        shows_cluster_details=True,
+        meaning="the cluster refused or failed a request",
+    ),
+    PublicErrorCode.CLUSTER_TIMEOUT: ErrorCodeRule(
+        kind=ErrorKind.KNOWN_FAILURE,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        shows_cluster_details=True,
+        meaning="the cluster did not finish in time",
+    ),
+    PublicErrorCode.CONFIGURATION_ERROR: ErrorCodeRule(
+        kind=ErrorKind.KNOWN_FAILURE,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="the service configuration cannot serve the request",
+    ),
+    PublicErrorCode.INTERNAL_ERROR: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="an unexpected failure inside the service, such as a bug or the service stopping",
+    ),
+    ApiErrorCode.VALIDATION_ERROR: ErrorCodeRule(
+        kind=ErrorKind.CUSTOMER_FIXABLE,
+        http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
+        meaning="the request does not match",
+    ),
+    ApiErrorCode.NOT_FOUND: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION, http_status=HTTPStatus.NOT_FOUND, meaning="unknown path"
+    ),
+    ApiErrorCode.OPERATION_NOT_FOUND: ErrorCodeRule(
+        kind=ErrorKind.KNOWN_FAILURE, http_status=HTTPStatus.NOT_FOUND, meaning="unknown or expired trace id"
+    ),
+    ApiErrorCode.METHOD_NOT_ALLOWED: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.METHOD_NOT_ALLOWED,
+        meaning="the path does not take this method",
+    ),
+    ApiErrorCode.HTTP_ERROR: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="another HTTP error, with its own status",
+    ),
+}
+DEFAULT_PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
+    "resources_locked": PublicErrorCode.RESOURCES_LOCKED,
+    "no_matching_cluster": PublicErrorCode.NO_MATCHING_CLUSTER,
+    "invalid_name": PublicErrorCode.INVALID_NAME,
+    "name_taken": PublicErrorCode.NAME_TAKEN,
+    "operation_not_found": ApiErrorCode.OPERATION_NOT_FOUND,
+    "configuration_error": PublicErrorCode.CONFIGURATION_ERROR,
+    "cluster_rejected_request": PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    "database_creation_failed": PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    "cluster_action_failed": PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    "incomplete_cluster_object": PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    "database_activation_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
+    "database_deletion_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
+    "cluster_action_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
+    "unreadable_cluster_response": PublicErrorCode.CLUSTER_UNAVAILABLE,
+    "edge_unanswered": PublicErrorCode.CLUSTER_UNAVAILABLE,
+    "edge_unreachable": PublicErrorCode.CLUSTER_UNAVAILABLE,
+    "edge_connection_failed": PublicErrorCode.CLUSTER_UNAVAILABLE,
+    "edge_outcome_unknown": PublicErrorCode.CLUSTER_UNAVAILABLE,
+    "edge_rejected_response": PublicErrorCode.CLUSTER_UNAVAILABLE,
+}
+
+
 class ErrorMessages(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    internal: str
-    unexpected: str
+    internal: str = "internal error"
+    unexpected: str = "internal error: unexpected {error_type}"
 
 
 class ErrorSettings(TopicSettings):
     section: ClassVar[str] = "errors"
     model_config = topic_config(section=section)
 
-    kinds: dict[ErrorKind, str]
-    codes: dict[ErrorCode, ErrorCodeRule]
-    public_code_by_internal_code: dict[str, ErrorCode]
-    messages: ErrorMessages
+    kinds: dict[ErrorKind, str] = Field(default_factory=lambda: dict(DEFAULT_KINDS))
+    codes: dict[ErrorCode, ErrorCodeRule] = Field(default_factory=lambda: dict(DEFAULT_CODES))
+    public_code_by_internal_code: dict[str, ErrorCode] = Field(
+        default_factory=lambda: dict(DEFAULT_PUBLIC_CODE_BY_INTERNAL_CODE)
+    )
+    messages: ErrorMessages = Field(default_factory=ErrorMessages)
 
     @model_validator(mode="after")
     def reject_a_code_or_kind_without_a_meaning(self) -> Self:
