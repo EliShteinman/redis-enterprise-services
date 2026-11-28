@@ -67,6 +67,9 @@ class RestCrdbRepository:
             body=body, adapter=CRDB, message_prefix=f"CRDB {guid} came back unreadable at"
         )
 
+    def ensure_exists(self, *, target: ClusterTarget, guid: str) -> None:
+        self._cluster_api_caller.send(target=target, method=HttpMethod.GET, path=self._item_path(guid=guid))
+
     def list_crdb_names(self, *, target: ClusterTarget) -> set[str]:
         named: list[NamedCrdb] = parse_cluster_body(
             body=self._listed(target=target),

@@ -9,6 +9,7 @@ from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.saga import StepKind
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
@@ -66,6 +67,7 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         except CrdbTaskFailedError:
             self._reject_a_partial_delete(step_input=step_input)
             raise
+        self._ensure_every_local_database_is_gone(step_input=step_input)
         keep_result(result=deleted_crdb(step_input=step_input, already_gone=already_gone))
 
     def find_outcome(
@@ -89,20 +91,39 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         logger.info(msg=f"a deletion is not undone: CRDB {step_input.name} stays deleted")
 
     def _reject_a_partial_delete(self, *, step_input: DeleteCrdbInput) -> None:
-        gone: list[LocalDatabase] = [
-            local
-            for local in step_input.local_databases
-            if is_gone(
-                call=lambda local=local: self._databases.read_created(
-                    target=self._target_resolver.target_for(address=local.cluster), uid=local.db_uid
-                )
-            )
+        not_known_to_exist: list[int] = [
+            local.db_uid for local in step_input.local_databases if not self._is_known_to_exist(local=local)
         ]
-        if gone:
+        if not_known_to_exist:
             raise StepNeedsManualInterventionError(
-                message=f"the delete task of CRDB {step_input.guid} failed, but the local databases "
-                f"{[local.db_uid for local in gone]} are already gone, so the CRDB is half deleted"
+                message=f"the delete task of CRDB {step_input.guid} failed, and the local databases "
+                f"{not_known_to_exist} are gone or cannot be read, so the CRDB may be half deleted"
             )
+
+    def _ensure_every_local_database_is_gone(self, *, step_input: DeleteCrdbInput) -> None:
+        left: list[int] = [
+            local.db_uid for local in step_input.local_databases if not self._is_gone(local=local)
+        ]
+        if left:
+            raise StepNeedsManualInterventionError(
+                message=f"CRDB {step_input.guid} is deleted, but the local databases {left} are still there"
+            )
+
+    def _is_known_to_exist(self, *, local: LocalDatabase) -> bool:
+        try:
+            return not self._is_gone(local=local)
+        except RedisEnterpriseServicesError as error:
+            logger.warning(
+                msg=f"local database {local.db_uid} on {local.cluster.api_url} cannot be read: {error}"
+            )
+            return False
+
+    def _is_gone(self, *, local: LocalDatabase) -> bool:
+        return is_gone(
+            call=lambda: self._databases.read_created(
+                target=self._target_resolver.target_for(address=local.cluster), uid=local.db_uid
+            )
+        )
 
     def _coordinator(self, *, step_input: DeleteCrdbInput) -> ClusterTarget:
         return self._target_resolver.target_for(address=step_input.coordinator)
