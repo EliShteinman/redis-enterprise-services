@@ -110,6 +110,7 @@ DEFAULT_PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     "duplicate_sites": PublicErrorCode.DUPLICATE_SITES,
     "invalid_name": PublicErrorCode.INVALID_NAME,
     "name_taken": PublicErrorCode.NAME_TAKEN,
+    "invalid_request_value": ApiErrorCode.VALIDATION_ERROR,
     "operation_not_found": ApiErrorCode.OPERATION_NOT_FOUND,
     "configuration_error": PublicErrorCode.CONFIGURATION_ERROR,
     "cluster_rejected_request": PublicErrorCode.CLUSTER_REQUEST_FAILED,

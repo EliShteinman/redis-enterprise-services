@@ -27,6 +27,7 @@ from redis_enterprise_services.config.redis_api_settings import (
     UserApiSettings,
 )
 from redis_enterprise_services.config.redis_names_settings import RedisNamesSettings
+from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
 from redis_enterprise_services.config.saga_settings import SagaSettings
 from redis_enterprise_services.config.server_settings import ServerSettings
 from redis_enterprise_services.config.state_settings import StateSettings
@@ -58,9 +59,32 @@ class ServiceConfig(BaseModel):
     user: UserApiSettings
     database_defaults: DatabaseDefaultsSettings
     redis_names: RedisNamesSettings
+    redis_rules: RedisRulesSettings
     naming: NamingSettings
     user_resources: UserResourcesSettings
     clusters: list[ConfiguredCluster]
+
+    @model_validator(mode="after")
+    def reject_a_crdb_compression_redis_does_not_allow(self) -> Self:
+        configured: list[JsonValue] = [
+            self.database_defaults.active_active.crdb.compression,
+            *(
+                cluster.crdb_overrides["compression"]
+                for cluster in self.clusters
+                if "compression" in cluster.crdb_overrides
+            ),
+        ]
+        refused: list[JsonValue] = [
+            value
+            for value in configured
+            if not (isinstance(value, int) and self.redis_rules.compression_is_allowed(compression=value))
+        ]
+        if refused:
+            raise ValueError(
+                f"CRDB compression {refused} is outside redis_rules "
+                f"{self.redis_rules.crdb_compression_min}..{self.redis_rules.crdb_compression_max}"
+            )
+        return self
 
     @model_validator(mode="after")
     def reject_a_name_limit_redis_does_not_allow(self) -> Self:
@@ -105,6 +129,7 @@ def load_service_config(*, config_dir: Path) -> ServiceConfig:
         user=load_topic(UserApiSettings, sections=sections),
         database_defaults=load_topic(DatabaseDefaultsSettings, sections=sections),
         redis_names=load_topic(RedisNamesSettings, sections=sections),
+        redis_rules=load_topic(RedisRulesSettings, sections=sections),
         naming=load_topic(NamingSettings, sections=sections),
         user_resources=load_topic(UserResourcesSettings, sections=sections),
         clusters=configured_clusters(tree=tree, api_scheme=cluster_api.scheme),
