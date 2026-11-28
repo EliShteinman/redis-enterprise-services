@@ -18,7 +18,8 @@ class DeletedObject(BaseModel):
         default=None,
         exclude_if=lambda value: value is None,
         description="Only for a crdb: its guid. The crdb item is reported on the site that sent the CRDB "
-        "delete.",
+        "delete, and a database item follows for the local database of every site, which the CRDB delete "
+        "removes.",
         examples=["d71cefce-4e31-41fd-b654-37cbb2f39a01"],
     )
     name: str = Field(description="The object's name.", examples=["orders"])

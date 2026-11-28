@@ -101,6 +101,16 @@ class ActiveActiveDeletion:
                     name=crdb.name,
                     already_gone=crdb.already_gone,
                 ),
+                *(
+                    DeletedObject(
+                        cluster_url=cluster.api_url,
+                        resource_type=ResourceType.DATABASE,
+                        uid=site.db_uid,
+                        name=crdb.name,
+                        already_gone=crdb.already_gone,
+                    )
+                    for cluster, site in prepared.placed_sites()
+                ),
                 *deleted_objects(planned_deletions=self._children(prepared=prepared), record=record),
             ],
         )
@@ -122,7 +132,17 @@ class ActiveActiveDeletion:
                     uid=None,
                     crdb_guid=prepared.tree.crdb_guid,
                     last_error=public_code_and_message(errors=errors, error=crdb_step.last_error()),
-                )
+                ),
+                *(
+                    RemainingResource(
+                        cluster_url=cluster.api_url,
+                        resource_type=ResourceType.DATABASE,
+                        name=prepared.tree.name,
+                        uid=site.db_uid,
+                        last_error=None,
+                    )
+                    for cluster, site in prepared.placed_sites()
+                ),
             ]
         )
         return remaining_crdb + remaining_deletions(
