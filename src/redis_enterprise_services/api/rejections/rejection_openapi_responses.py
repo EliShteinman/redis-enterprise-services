@@ -8,31 +8,16 @@ from redis_enterprise_services.api.rejections.rejected_request import RejectedRe
 
 
 def rejection_openapi_responses(
-    *, model: type[BaseModel], description_by_status: dict[HTTPStatus, str]
+    *, model: type[BaseModel], statuses: tuple[HTTPStatus, ...]
 ) -> dict[int | str, dict[str, Any]]:
-    return {
-        int(status): {"model": model, "description": description}
-        for status, description in description_by_status.items()
-    }
+    return {int(status): {"model": model} for status in statuses}
 
 
 CREATION_ROUTE_REJECTION_RESPONSES: dict[int | str, dict[str, Any]] = rejection_openapi_responses(
     model=RejectedOperation,
-    description_by_status={
-        HTTPStatus.UNPROCESSABLE_CONTENT: "The request does not match the contract, the traceparent header "
-        "is missing or malformed, a name breaks the naming rules, or the target has no configured cluster.",
-        HTTPStatus.INTERNAL_SERVER_ERROR: "configuration_error (the service configuration cannot serve the "
-        "request; the message says what is missing) or internal_error (a fixed message; the details are in "
-        "the service log, by trace_id).",
-    },
+    statuses=(HTTPStatus.UNPROCESSABLE_CONTENT, HTTPStatus.INTERNAL_SERVER_ERROR),
 )
 OPERATION_ROUTE_REJECTION_RESPONSES: dict[int | str, dict[str, Any]] = rejection_openapi_responses(
     model=RejectedRequest,
-    description_by_status={
-        HTTPStatus.NOT_FOUND: "The trace_id is not known, or its result has expired.",
-        HTTPStatus.UNPROCESSABLE_CONTENT: "The traceparent header is missing or malformed, or the trace_id "
-        "is not 32 lowercase hex characters, or it is all zeros.",
-        HTTPStatus.INTERNAL_SERVER_ERROR: "internal_error (a fixed message; the details are in the service "
-        "log, by trace_id).",
-    },
+    statuses=(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_CONTENT, HTTPStatus.INTERNAL_SERVER_ERROR),
 )
