@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import ClassVar
 
 from redis_enterprise_services.config.field_types import PositiveDuration
@@ -10,5 +11,5 @@ class EdgeSettings(TopicSettings):
     model_config = topic_config(section=section)
 
     url: RelayUrl
-    connect_timeout: PositiveDuration
-    request_timeout: PositiveDuration
+    connect_timeout: PositiveDuration = timedelta(seconds=5)
+    request_timeout: PositiveDuration = timedelta(seconds=35)
