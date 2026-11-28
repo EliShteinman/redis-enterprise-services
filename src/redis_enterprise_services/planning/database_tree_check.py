@@ -12,7 +12,13 @@ from redis_enterprise_services.exceptions.planning import ForeignResourcesError,
 from redis_enterprise_services.planning.creation_steps import RolePermission
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
-from redis_enterprise_services.resources.models import ClusterObject, NewAcl, NewRole, NewUser
+from redis_enterprise_services.resources.models import (
+    ClusterObject,
+    NewAcl,
+    NewRole,
+    NewUser,
+    RoleResourceScope,
+)
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -59,6 +65,7 @@ class DatabaseTreeCheck:
         for permission in self._permissions_of(database=database):
             if (permission.role_uid, permission.redis_acl_uid) not in expected:
                 findings.foreign(resource_type=ResourceType.ROLE, uid=permission.role_uid)
+                findings.foreign(resource_type=ResourceType.ACL, uid=permission.redis_acl_uid)
 
     def _check_other_databases(
         self, *, findings: TreeFindings, target: ClusterTarget, tree: DatabaseTree
@@ -114,9 +121,12 @@ class DatabaseTreeCheck:
                 findings.mismatch(resource_type=ResourceType.USER, uid=listed.uid, name=listed.name)
 
     def _allowed_role_resources(self, *, tree: DatabaseTree) -> tuple[JsonValue, JsonValue]:
-        scoped: JsonValue = [{"type": self._role.database_resource_type, "uids": [str(tree.db_uid)]}]
-        left_by_its_deleted_database: JsonValue = [{"type": self._role.database_resource_type, "uids": []}]
+        scoped: JsonValue = [self._scope(uids=[str(tree.db_uid)])]
+        left_by_its_deleted_database: JsonValue = [self._scope(uids=[])]
         return scoped, left_by_its_deleted_database
+
+    def _scope(self, *, uids: list[str]) -> JsonValue:
+        return RoleResourceScope(type=self._role.database_resource_type, uids=uids).model_dump(mode="json")
 
     def _permissions_of(self, *, database: ClusterObject) -> list[RolePermission]:
         listed: JsonValue = database.fields.get(self._fields.roles_permissions)
