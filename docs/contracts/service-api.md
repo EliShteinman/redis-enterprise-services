@@ -211,7 +211,7 @@ route נפרד ליצירת DB אחד על כמה אתרים (CRDB). אין שד
 |---|---|---|---|
 | `causal_consistency` | bool | | |
 | `encryption` | bool | | |
-| `compression` | int, 0–6 | | ערך אחד לכל ה-instances |
+| `compression` | int, `redis_rules.crdb_compression_min`–`crdb_compression_max` (0–6 כברירת מחדל) | | ערך אחד לכל ה-instances |
 
 שדה שלא נשלח, או נשלח כ-`null`, מקבל את ברירת המחדל של השירות: `database_defaults.active_active.crdb`
 ב-`helm/files/defaults.yaml`, ורק סביבה או רשת ב-`helm/files/clusters.yaml` יכולות לדרוס אותה (לא אתר ולא קלאסטר, כי CRDB
