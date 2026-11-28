@@ -5,6 +5,7 @@ from pydantic import ConfigDict, JsonValue, TypeAdapter
 from redis_enterprise_services.cluster.bodies import fields_query_string, parse_cluster_body, string_field
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, ResourceApiSettings
 from redis_enterprise_services.enums.cluster import HttpMethod
 from redis_enterprise_services.exceptions.cluster import DuplicateResourceNameError
 from redis_enterprise_services.resources.cluster_object_body import cluster_object, without_fields
@@ -16,13 +17,10 @@ from redis_enterprise_services.resources.models import (
     NamedResource,
     NamedSpec,
 )
-from redis_enterprise_services.resources.resource_api import ResourceApi
 
 OBJECT_LIST_ADAPTER: TypeAdapter[list[JsonValue]] = TypeAdapter(
     type=list[JsonValue], config=ConfigDict(hide_input_in_errors=True)
 )
-ACTION_UID_FIELD: str = "action_uid"
-NAME_FIELD: str = "name"
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -32,23 +30,27 @@ class RestResourceRepository[TSpec: NamedSpec]:
         self,
         *,
         cluster_api_caller: EdgeClusterApiCaller,
-        api: ResourceApi,
+        cluster_api: ClusterApiSettings,
+        api: ResourceApiSettings,
         build_body: CreationBodyBuilder[TSpec],
     ) -> None:
         self._cluster_api_caller: EdgeClusterApiCaller = cluster_api_caller
-        self._api: ResourceApi = api
+        self._cluster_api: ClusterApiSettings = cluster_api
+        self._api: ResourceApiSettings = api
         self._build_body: CreationBodyBuilder[TSpec] = build_body
 
     def start_creation(self, *, target: ClusterTarget, spec: TSpec) -> CreatedResource:
         creation_body: dict[str, JsonValue] = self._build_body(spec=spec, cluster=target)
-        logger.info(msg=f"creating {self._api.collection_path} {creation_body.get(NAME_FIELD)}")
+        logger.info(
+            msg=f"creating {self._api.collection_path} {creation_body.get(self._cluster_api.fields.name)}"
+        )
         response_body: JsonValue = self._cluster_api_caller.send(
             target=target, method=HttpMethod.POST, path=self._api.collection_path, body=creation_body
         ).body
         return created_resource(
             response_body=response_body,
-            subject=f"created {creation_body.get(NAME_FIELD)}",
-            action_uid=string_field(body=response_body, name=ACTION_UID_FIELD),
+            subject=f"created {creation_body.get(self._cluster_api.fields.name)}",
+            action_uid=string_field(body=response_body, name=self._cluster_api.fields.action_uid),
         )
 
     def start_deletion(self, *, target: ClusterTarget, uid: int) -> DeletionStarted:
@@ -57,7 +59,9 @@ class RestResourceRepository[TSpec: NamedSpec]:
         response_body: JsonValue = self._cluster_api_caller.send(
             target=target, method=HttpMethod.DELETE, path=path
         ).body
-        return DeletionStarted(action_uid=string_field(body=response_body, name=ACTION_UID_FIELD))
+        return DeletionStarted(
+            action_uid=string_field(body=response_body, name=self._cluster_api.fields.action_uid)
+        )
 
     def read_created(self, *, target: ClusterTarget, uid: int) -> CreatedResource:
         path: str = self._api.item_path.format(uid=uid)
@@ -71,7 +75,9 @@ class RestResourceRepository[TSpec: NamedSpec]:
             target=target,
             method=HttpMethod.GET,
             path=self._api.collection_path,
-            query_string=fields_query_string(field_names=self._api.list_fields)
+            query_string=fields_query_string(
+                query=self._cluster_api.fields_query, field_names=self._api.list_fields
+            )
             if self._api.list_fields
             else None,
         ).body

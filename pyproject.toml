@@ -83,7 +83,7 @@ layers = [
     "saga | operations",
     "logger | telemetry | timing | background | liveness",
     "config | exceptions",
-    "configured_cluster | contract | urls | repeated_values | redis_name_limits",
+    "configured_cluster | urls | repeated_values",
     "enums",
 ]
 
