@@ -4,7 +4,7 @@ from typing import cast
 import pytest
 from redis import Redis
 
-from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.config.service.state_settings import StateSettings
 from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
 from redis_enterprise_services.enums.operation import FinalizeAbandonedResult, OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
@@ -60,8 +60,8 @@ class AbandonedTrace:
 
 
 @pytest.fixture
-def store(client: Redis, keys: RedisKeys, settings: ServiceConfig) -> RedisAbandonedStore:
-    return RedisAbandonedStore(client=client, keys=keys, finished_ttl=settings.state.finished_ttl)
+def store(client: Redis, keys: RedisKeys, state_settings: StateSettings) -> RedisAbandonedStore:
+    return RedisAbandonedStore(client=client, keys=keys, finished_ttl=state_settings.finished_ttl)
 
 
 @pytest.fixture

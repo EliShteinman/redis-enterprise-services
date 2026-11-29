@@ -1,7 +1,7 @@
 from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.resources.models import CreateResourceInput, NewUser
 
 
