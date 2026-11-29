@@ -1,4 +1,4 @@
-from redis_enterprise_services.config.error_settings import ErrorCodeRule, ErrorSettings
+from redis_enterprise_services.config.service.error_settings import ErrorCodeRule, ErrorSettings
 from redis_enterprise_services.enums.errors import PublicErrorCode, operation_error_code
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.operations.errors.public_error import PublicError
