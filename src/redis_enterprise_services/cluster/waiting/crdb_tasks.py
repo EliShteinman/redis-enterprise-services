@@ -18,7 +18,6 @@ from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     CrdbTaskFailedError,
     CrdbTaskTimeoutError,
-    CrdbTaskUnreadableError,
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -64,16 +63,9 @@ class CrdbTasks:
                 subject=f"CRDB task {task_id}",
                 wait=self._settings.wait,
             )
-        except (CrdbTaskFailedError, CrdbTaskTimeoutError) as error:
+        except RedisEnterpriseServicesError as error:
             with_cluster_url(error=error, cluster_url=target.api_url)
             raise
-        except RedisEnterpriseServicesError as error:
-            unreadable: CrdbTaskUnreadableError = CrdbTaskUnreadableError(
-                message=f"CRDB task {task_id} could not be read, so its outcome is unknown: "
-                f"{error.coded_message()}"
-            )
-            with_cluster_url(error=unreadable, cluster_url=target.api_url)
-            raise unreadable from error
 
     def read_task(self, *, target: ClusterTarget, task_id: str) -> JsonValue:
         return self._cluster_api_caller.send(
