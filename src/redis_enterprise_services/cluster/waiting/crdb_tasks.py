@@ -8,7 +8,7 @@ from pydantic import JsonValue
 from redis_enterprise_services.cluster.bodies import list_field, required_string_field, string_field
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.cluster.rejection_kind import is_definite_refusal, none_if_not_found
+from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.config.error_settings import ErrorSettings
 from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, CrdbTaskSettings
@@ -18,7 +18,6 @@ from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     CrdbTaskFailedError,
     CrdbTaskTimeoutError,
-    CrdbTaskUnreadableError,
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -40,7 +39,6 @@ class CrdbTasks:
         self._status_polling: StatusPolling = status_polling
         self._settings: CrdbTaskSettings = settings
         self._status_field: str = cluster_api.fields.status
-        self._transient_codes: frozenset[str] = cluster_api.transient_error_codes
         self._unnamed_cluster: str = errors.messages.unnamed_cluster
 
     def wait_until_finished(self, *, target: ClusterTarget, task_id: str) -> JsonValue:
@@ -67,12 +65,7 @@ class CrdbTasks:
             )
         except RedisEnterpriseServicesError as error:
             with_cluster_url(error=error, cluster_url=target.api_url)
-            if not is_definite_refusal(error=error, transient_codes=self._transient_codes):
-                raise
-            raise CrdbTaskUnreadableError(
-                message=f"CRDB task {task_id} could not be read, so its outcome is unknown: {error.message}",
-                cluster=error.cluster,
-            ) from error
+            raise
 
     def read_task(self, *, target: ClusterTarget, task_id: str) -> JsonValue:
         return self._cluster_api_caller.send(
