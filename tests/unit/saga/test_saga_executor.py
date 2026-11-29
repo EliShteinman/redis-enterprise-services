@@ -4,7 +4,7 @@ from datetime import timedelta
 import pytest
 from pydantic import BaseModel
 
-from redis_enterprise_services.config.saga_settings import (
+from redis_enterprise_services.config.service.saga_settings import (
     CompensationRetrySettings,
     SagaSettings,
     StepRetrySettings,

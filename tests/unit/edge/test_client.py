@@ -1,5 +1,4 @@
 import io
-from pathlib import Path
 from unittest.mock import Mock, create_autospec
 
 import pytest
@@ -9,9 +8,7 @@ from urllib3.connection import HTTPConnection
 from urllib3.connectionpool import ConnectionPool
 from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, NewConnectionError, ProtocolError, SSLError
 
-from redis_enterprise_services.config.edge_settings import EdgeSettings
-from redis_enterprise_services.config.service_config import load_service_config
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.config.service.edge_settings import EdgeSettings
 from redis_enterprise_services.edge.client import EdgeClient
 from redis_enterprise_services.edge.models import ClusterRequest, ClusterResponse
 from redis_enterprise_services.enums.cluster import HttpMethod
@@ -23,6 +20,7 @@ from redis_enterprise_services.exceptions.edge import (
     EdgeRejectedResponseError,
     EdgeUnreachableError,
 )
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 NETWORK: str = "local"
 POOL: ConnectionPool = create_autospec(spec=ConnectionPool, instance=True)
@@ -35,8 +33,8 @@ REQUEST: ClusterRequest = ClusterRequest(
 
 
 @pytest.fixture
-def settings(config_dir: Path) -> EdgeSettings:
-    return load_service_config(config_dir=config_dir).edge
+def settings() -> EdgeSettings:
+    return EdgeSettings.load()
 
 
 def relay_response(*, status_code: int, headers: dict[str, str], body: bytes = b"{}") -> requests.Response:

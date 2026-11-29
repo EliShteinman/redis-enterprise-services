@@ -1,17 +1,17 @@
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.config.database_defaults_settings import (
+from redis_enterprise_services.config.defaults.database_defaults_settings import (
     ActiveActiveDefaults,
     CrdbCreationSettings,
     DatabaseDefaultsSettings,
     SingleSiteDefaults,
 )
-from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.databases.new_database import NewDatabase, SnapshotRule
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_defaults_validation import (
     reject_invalid_defaults_on_any_cluster,
