@@ -4,9 +4,9 @@ import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.config.state_settings import LockKeyTemplates
-from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
+from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.deletion.requests.delete_database_request import (
     DeleteDatabaseRequest,
     DeleteDatabaseTarget,
@@ -16,6 +16,7 @@ from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.exceptions.planning import NoMatchingClusterError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
@@ -47,7 +48,7 @@ PREPARED: PreparedDeletion = PreparedDeletion(cluster=CLUSTER, tree=TREE)
 
 
 @pytest.fixture
-def kind(service_config: ServiceConfig) -> SingleSiteDeletion:
+def kind() -> SingleSiteDeletion:
     return SingleSiteDeletion(
         clusters=[CLUSTER],
         target_resolver=ClusterTargetResolver(credentials_by_api_url={CLUSTER.api_url: CLUSTER.credentials}),
@@ -57,7 +58,7 @@ def kind(service_config: ServiceConfig) -> SingleSiteDeletion:
             delete_user=create_autospec(spec=DeleteResourceStep, instance=True, kind=StepKind.RETRIABLE),
             delete_role=create_autospec(spec=DeleteResourceStep, instance=True, kind=StepKind.RETRIABLE),
             delete_acl=create_autospec(spec=DeleteResourceStep, instance=True, kind=StepKind.RETRIABLE),
-            resource_naming=UserResourceNaming(settings=service_config.user_resources),
+            resource_naming=UserResourceNaming(settings=UserResourcesSettings.load()),
             lock_key_templates=LockKeyTemplates(),
         ),
     )
@@ -130,13 +131,11 @@ def test_a_succeeded_delete_lists_every_object_and_whether_it_was_already_gone(
     ]
 
 
-def test_a_stopped_delete_reports_what_is_still_on_the_cluster(
-    kind: SingleSiteDeletion, service_config: ServiceConfig
-) -> None:
+def test_a_stopped_delete_reports_what_is_still_on_the_cluster(kind: SingleSiteDeletion) -> None:
     remaining: list[RemainingResource] = kind.remaining_resources(
         prepared=PREPARED,
         record=record(status=SagaStatus.REQUIRES_MANUAL_INTERVENTION, step_status=StepStatus.FAILED),
-        errors=service_config.errors,
+        errors=ErrorSettings.load(),
     )
 
     assert [(item.resource_type, item.uid, item.last_error) for item in remaining] == [

@@ -10,7 +10,7 @@ from starlette.exceptions import HTTPException
 from redis_enterprise_services.api.rejections.internal_error_report import report_internal_error
 from redis_enterprise_services.api.rejections.rejection_error import FieldError, RejectionError
 from redis_enterprise_services.api.rejections.rejection_response import rejection_response
-from redis_enterprise_services.config.error_settings import ErrorCodeRule, ErrorSettings
+from redis_enterprise_services.config.service.error_settings import ErrorCodeRule, ErrorSettings
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, PublicErrorCode
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 

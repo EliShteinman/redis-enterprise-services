@@ -2,7 +2,7 @@ import logging
 from collections.abc import Callable
 
 from redis_enterprise_services.cluster.rejection_kind import is_safe_to_read_again
-from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, WaitSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, WaitSettings
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 

@@ -4,7 +4,7 @@ from typing import Any
 
 from redis_enterprise_services.commands.command_kind import CommandKind
 from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
-from redis_enterprise_services.config.error_settings import ErrorSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.operations.errors.public_error import PublicError

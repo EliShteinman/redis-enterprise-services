@@ -1,4 +1,4 @@
-from redis_enterprise_services.config.error_settings import ErrorSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.saga.contract.saga_record import StepError
 
 
