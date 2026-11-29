@@ -2,7 +2,7 @@ from urllib.parse import urlencode
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
-from redis_enterprise_services.config.redis_api_settings import FieldsQuery
+from redis_enterprise_services.config.redis_api.redis_api_settings import FieldsQuery
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 
 

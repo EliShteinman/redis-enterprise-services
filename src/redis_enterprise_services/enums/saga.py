@@ -18,6 +18,14 @@ class StepStatus(StrEnum):
     COMPENSATION_FAILED = "compensation_failed"
 
 
+class StepOutcome(StrEnum):
+    DONE = "done"
+    FAILED = "failed"
+    REQUIRES_MANUAL_INTERVENTION = "requires_manual_intervention"
+    RETRY = "retry"
+    NOT_FOUND = "not_found"
+
+
 class SagaStatus(StrEnum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"

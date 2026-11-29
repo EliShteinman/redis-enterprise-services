@@ -1,8 +1,8 @@
 import logging
 
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
