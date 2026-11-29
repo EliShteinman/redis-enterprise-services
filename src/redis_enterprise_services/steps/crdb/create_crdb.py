@@ -77,7 +77,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
         )
         task: JsonValue = self._finished_task(
             step_input=step_input,
-            wait=lambda: self._crdb_tasks.wait_until_finished(target=coordinator, task_id=step_input.task_id),
+            wait=lambda: self._crdb_tasks.wait_after_send(target=coordinator, task_id=step_input.task_id),
         )
         keep_result(result=CreatedCrdb(guid=self._guid_of(task=task, task_id=step_input.task_id)))
 
