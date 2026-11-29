@@ -1,5 +1,6 @@
 import pytest
 
+from redis_enterprise_services.cluster.rejection_kind import is_definite_refusal
 from redis_enterprise_services.config.service_config import ServiceConfig
 from redis_enterprise_services.enums.saga import FailureCategory
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
@@ -9,7 +10,9 @@ from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     CrdbTaskFailedError,
     CrdbTaskIdMismatchError,
+    CrdbTaskReadRefusedError,
     CrdbTaskTimeoutError,
+    CrdbTaskUnansweredError,
     DatabaseActivationTimeoutError,
     DatabaseCreationFailedError,
     DatabaseDeletionTimeoutError,
@@ -69,6 +72,8 @@ def classifier(service_config: ServiceConfig) -> ClusterFailureClassifier:
         (DatabaseActivationTimeoutError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
         (DatabaseDeletionTimeoutError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
         (UnreadableClusterResponseError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
+        (CrdbTaskReadRefusedError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
+        (CrdbTaskUnansweredError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
     ],
 )
 def test_a_step_error_gets_its_failure_category(
@@ -103,9 +108,34 @@ def test_a_step_error_gets_its_failure_category(
             FailureCategory.OUTCOME_UNKNOWN,
         ),
         (ClusterActionTimeoutError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
+        (CrdbTaskReadRefusedError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
+        (CrdbTaskUnansweredError(message="m"), FailureCategory.OUTCOME_UNKNOWN),
     ],
 )
 def test_a_find_outcome_error_gets_its_failure_category(
     error: RedisEnterpriseServicesError, expected: FailureCategory, classifier: ClusterFailureClassifier
 ) -> None:
     assert classifier.classify_find_outcome_error(error=error) is expected
+
+
+@pytest.mark.parametrize(
+    argnames="error",
+    argvalues=[
+        ClusterRejectedRequestError(message="m", cluster_status_code=401, cluster_error_code=None),
+        ClusterRejectedRequestError(message="m", cluster_status_code=403, cluster_error_code="forbidden"),
+        ClusterRejectedRequestError(message="m", cluster_status_code=404, cluster_error_code="not_found"),
+        ClusterRejectedRequestError(message="m", cluster_status_code=409, cluster_error_code="busy"),
+        ClusterRejectedRequestError(message="m", cluster_status_code=503, cluster_error_code=None),
+        EdgeRejectedRequestError(message="m"),
+        EdgeRejectedResponseError(message="m", cluster_status_code=403),
+        EdgeRejectedResponseError(message="m", cluster_status_code=200),
+        EdgeUnreachableError(message="m"),
+        EdgeConnectionFailedError(message="m"),
+    ],
+)
+def test_a_definite_refusal_is_exactly_what_the_classifier_calls_failed(
+    error: RedisEnterpriseServicesError, classifier: ClusterFailureClassifier, service_config: ServiceConfig
+) -> None:
+    assert is_definite_refusal(
+        error=error, transient_codes=service_config.cluster_api.transient_error_codes
+    ) is (classifier.classify_step_error(error=error) is FailureCategory.FAILED)
