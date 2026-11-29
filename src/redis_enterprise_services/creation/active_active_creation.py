@@ -5,9 +5,8 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.config.error_settings import ErrorSettings
-from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, DatabaseSettings
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.creation.creation_result import (
     created_active_active_result,
     remaining_resources,
@@ -18,6 +17,7 @@ from redis_enterprise_services.databases.new_database import PERSISTENCE_MODE_BY
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.planning import DuplicateSitesError, MixedNetworksError
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
@@ -35,9 +35,9 @@ from redis_enterprise_services.planning.planned import (
 from redis_enterprise_services.planning.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
-from redis_enterprise_services.repeated_values import repeated_values
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.sequences.repeated_values import repeated_values
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 

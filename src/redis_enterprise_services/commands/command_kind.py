@@ -1,7 +1,7 @@
 from typing import Protocol
 
-from redis_enterprise_services.config.error_settings import ErrorSettings
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord

@@ -4,9 +4,9 @@ from typing import Any
 from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation_steps import fixed_input, roles_permissions_values
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,

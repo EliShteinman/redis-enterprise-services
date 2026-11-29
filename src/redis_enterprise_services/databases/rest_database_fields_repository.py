@@ -5,7 +5,7 @@ from pydantic import JsonValue, TypeAdapter
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
-from redis_enterprise_services.config.redis_api_settings import DatabaseSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.cluster import HttpMethod
 from redis_enterprise_services.resources.cluster_object_body import object_body

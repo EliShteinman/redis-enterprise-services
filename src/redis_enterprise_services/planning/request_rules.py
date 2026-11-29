@@ -1,5 +1,5 @@
-from redis_enterprise_services.config.redis_names_settings import NameLimit, RedisNamesSettings
-from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
+from redis_enterprise_services.config.redis_api.redis_names_settings import NameLimit, RedisNamesSettings
+from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
 from redis_enterprise_services.planning.name_rules import ensure_valid_name, ensure_valid_user_names

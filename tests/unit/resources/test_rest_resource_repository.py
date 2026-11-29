@@ -6,10 +6,14 @@ from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget, SuccessfulClusterResponse
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.config.redis_api.redis_api_settings import (
+    ClusterApiSettings,
+    RoleApiSettings,
+    UserApiSettings,
+)
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.resources.creation_body_builder import (
     role_creation_body_builder,
@@ -34,14 +38,14 @@ ANSWER: dict[str, JsonValue] = {"uid": 6, "name": "app-user", "role_uids": [5], 
 
 
 @pytest.fixture
-def repository_answering(service_config: ServiceConfig) -> Callable[..., RestResourceRepository[NewUser]]:
+def repository_answering() -> Callable[..., RestResourceRepository[NewUser]]:
     def answering(*, answer: JsonValue) -> RestResourceRepository[NewUser]:
         cluster_api_caller: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
         cluster_api_caller.send.return_value = SuccessfulClusterResponse(body=answer, cluster_state_id=None)
         return RestResourceRepository(
             cluster_api_caller=cluster_api_caller,
-            cluster_api=service_config.cluster_api,
-            api=service_config.user,
+            cluster_api=ClusterApiSettings.load(),
+            api=UserApiSettings.load(),
             build_body=spec_creation_body,
         )
 
@@ -115,10 +119,8 @@ def test_secret_fields_are_dropped_and_the_rest_kept() -> None:
     }
 
 
-def test_the_role_creation_body_limits_the_role_to_its_databases_by_uid_strings(
-    service_config: ServiceConfig,
-) -> None:
-    body: dict[str, JsonValue] = role_creation_body_builder(role=service_config.role)(
+def test_the_role_creation_body_limits_the_role_to_its_databases_by_uid_strings() -> None:
+    body: dict[str, JsonValue] = role_creation_body_builder(role=RoleApiSettings.load())(
         spec=NewRole(name="db1-app-role", management=RoleManagement.DB_VIEWER, database_uids=[1, 7]),
         cluster=ClusterAddress(network="net-a", api_url="https://c1:9443"),
     )
