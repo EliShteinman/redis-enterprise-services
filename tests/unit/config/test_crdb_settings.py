@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 from pydantic import ValidationError
 
-from redis_enterprise_services.config.redis_api_settings import CrdbTaskSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
 
 WAIT: dict[str, object] = {"poll_interval": "2s", "timeout": "600s"}
 
