@@ -2,15 +2,15 @@ import logging
 
 from pydantic import JsonValue, ValidationError
 
-from redis_enterprise_services.config.database_defaults_settings import (
+from redis_enterprise_services.config.defaults.database_defaults_settings import (
     CrdbCreationSettings,
     DatabaseDefaultsSettings,
     DatabaseKindDefaults,
 )
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.databases.new_database import PERSISTENCE_MODE_BY_FIELD, NewDatabase
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.spec.database_level_values import typed_level_values
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec
 from redis_enterprise_services.planning.spec.sharding_resolution import (

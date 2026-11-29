@@ -4,9 +4,8 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.config.error_settings import ErrorSettings
-from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, DatabaseSettings
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.creation.creation_result import (
     created_database_result,
     remaining_resources,
@@ -15,6 +14,7 @@ from redis_enterprise_services.creation.creation_result import (
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.database import DatabaseKind
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.database_result import DatabaseResult

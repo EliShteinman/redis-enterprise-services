@@ -5,9 +5,9 @@ import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.config.state_settings import LockKeyTemplates
-from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
+from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.deletion.active_active_deletion import (
     ActiveActiveDeletion,
     PreparedCrdbDeletion,
@@ -15,6 +15,7 @@ from redis_enterprise_services.deletion.active_active_deletion import (
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.planning.active_active_deletion_planner import ActiveActiveDeletionPlanner
@@ -72,7 +73,7 @@ PREPARED: PreparedCrdbDeletion = PreparedCrdbDeletion(clusters=CLUSTERS, tree=TR
 
 
 @pytest.fixture
-def kind(service_config: ServiceConfig) -> ActiveActiveDeletion:
+def kind() -> ActiveActiveDeletion:
     return ActiveActiveDeletion(
         clusters=CLUSTERS,
         target_resolver=ClusterTargetResolver(
@@ -86,7 +87,7 @@ def kind(service_config: ServiceConfig) -> ActiveActiveDeletion:
                 delete_user=create_autospec(spec=DeleteResourceStep, instance=True, kind=StepKind.RETRIABLE),
                 delete_role=create_autospec(spec=DeleteResourceStep, instance=True, kind=StepKind.RETRIABLE),
                 delete_acl=create_autospec(spec=DeleteResourceStep, instance=True, kind=StepKind.RETRIABLE),
-                resource_naming=UserResourceNaming(settings=service_config.user_resources),
+                resource_naming=UserResourceNaming(settings=UserResourcesSettings.load()),
                 lock_key_templates=LockKeyTemplates(),
             ),
             lock_key_templates=LockKeyTemplates(),
@@ -165,11 +166,9 @@ def test_a_succeeded_delete_lists_the_crdb_by_its_guid_then_each_local_database(
     ]
 
 
-def test_a_delete_stopped_at_the_crdb_reports_the_crdb_and_every_child(
-    kind: ActiveActiveDeletion, service_config: ServiceConfig
-) -> None:
+def test_a_delete_stopped_at_the_crdb_reports_the_crdb_and_every_child(kind: ActiveActiveDeletion) -> None:
     remaining: list[RemainingResource] = kind.remaining_resources(
-        prepared=PREPARED, record=record(crdb_done=False, children_done=False), errors=service_config.errors
+        prepared=PREPARED, record=record(crdb_done=False, children_done=False), errors=ErrorSettings.load()
     )
 
     assert [(item.resource_type, item.cluster_url) for item in remaining][:4] == [

@@ -1,8 +1,8 @@
 import logging
 from functools import partial
 
-from redis_enterprise_services.config.state_settings import LockKeyTemplates
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation_steps import fixed_input
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, crdb_task_id, lock_keys, on_site
 from redis_enterprise_services.planning.placement import address_of

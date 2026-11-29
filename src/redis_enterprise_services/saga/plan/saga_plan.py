@@ -1,9 +1,9 @@
 from typing import Any
 
 from redis_enterprise_services.exceptions.saga import InvalidPlanError
-from redis_enterprise_services.repeated_values import repeated_values
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
+from redis_enterprise_services.sequences.repeated_values import repeated_values
 
 type AnyPlannedStep = PlannedStep[Any, Any]
 

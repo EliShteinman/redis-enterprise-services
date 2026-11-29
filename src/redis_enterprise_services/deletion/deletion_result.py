@@ -1,5 +1,5 @@
 from redis_enterprise_services.commands.step_errors import public_code_and_message
-from redis_enterprise_services.config.error_settings import ErrorSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.enums.saga import StepStatus
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
