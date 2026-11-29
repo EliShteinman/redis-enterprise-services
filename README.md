@@ -60,7 +60,9 @@ default. `run_local.py` passes `helm/files`.
 | `helm/files/service.yaml` | how the service runs: server, logs, telemetry, the relay and its headers and codes, saga state and its key templates, the public error codes and texts | the service is tuned, or the relay or the contract changes |
 | `helm/files/redis_api.yaml` | the Redis REST API: paths, field names, statuses, error codes, name rules, waits, default database tags | Redis Enterprise changes, or the waits are tuned |
 
-Each top-level key in a file is one settings topic; an unknown key is refused when the service starts. Every value has
+The service reads the files from the folder named by `RES_CONFIG_DIR`. Each top-level key in a file is one settings
+topic, and each topic loads itself: its own key from the files, then its own environment variables. No object holds the
+whole config. An unknown key is refused when the service starts. Every value has
 a default in its settings model, equal to what the files hold, and a value in a file overrides it. So without
 `defaults.yaml`, `service.yaml` and `redis_api.yaml` the service starts with the same values. Only these have no
 default and must be given: the clusters (`clusters.yaml`: environment, network, site, cluster FQDN, admin username and

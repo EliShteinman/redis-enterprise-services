@@ -6,7 +6,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from redis_enterprise_services.config.field_types import PositiveDuration
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
 from redis_enterprise_services.enums.cluster import ClusterApiScheme
-from redis_enterprise_services.repeated_values import reject_repeated
+from redis_enterprise_services.sequences.repeated_values import reject_repeated
 
 
 class WaitSettings(BaseModel):
