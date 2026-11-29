@@ -1,11 +1,10 @@
 import logging
-from enum import StrEnum
 from typing import Any
 
 from pydantic import ValidationError
 
 from redis_enterprise_services.config.service.saga_settings import SagaSettings
-from redis_enterprise_services.enums.saga import FailureCategory, StepKind
+from redis_enterprise_services.enums.saga import FailureCategory, StepKind, StepOutcome
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.saga.contract.failure import FailureClassifier
@@ -20,14 +19,6 @@ from redis_enterprise_services.timing.sleep import Sleep
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 type AnyPreparedStep = PreparedSagaStep[Any, Any]
-
-
-class StepOutcome(StrEnum):
-    DONE = "done"
-    FAILED = "failed"
-    REQUIRES_MANUAL_INTERVENTION = "requires_manual_intervention"
-    RETRY = "retry"
-    NOT_FOUND = "not_found"
 
 
 FINDINGS_THAT_REPLACE_THE_STEP_ERROR: frozenset[FailureCategory] = frozenset(
