@@ -1,4 +1,3 @@
-from pathlib import Path
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -6,15 +5,14 @@ from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
-from redis_enterprise_services.config.redis_api_settings import CrdbSettings
-from redis_enterprise_services.config.service_config import load_service_config
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbSettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.exceptions.cluster import (
     CrdbTaskIdMismatchError,
     UnreadableClusterResponseError,
 )
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 TARGET: ClusterTarget = ClusterTarget(
     network="local",
@@ -24,8 +22,8 @@ TARGET: ClusterTarget = ClusterTarget(
 
 
 @pytest.fixture
-def crdb_settings(config_dir: Path) -> CrdbSettings:
-    return load_service_config(config_dir=config_dir).crdb
+def crdb_settings() -> CrdbSettings:
+    return CrdbSettings.load()
 
 
 def repository_answering(*, body: JsonValue, settings: CrdbSettings) -> RestCrdbRepository:

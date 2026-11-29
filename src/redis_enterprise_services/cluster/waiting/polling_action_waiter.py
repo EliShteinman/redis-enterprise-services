@@ -5,7 +5,7 @@ from pydantic import JsonValue
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
-from redis_enterprise_services.config.redis_api_settings import ActionSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import ActionSettings
 from redis_enterprise_services.enums.cluster import HttpMethod
 from redis_enterprise_services.exceptions.cluster import ClusterActionFailedError, ClusterActionTimeoutError
 

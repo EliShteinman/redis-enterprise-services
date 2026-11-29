@@ -4,7 +4,7 @@ from http.cookiejar import DefaultCookiePolicy
 import requests
 from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, NewConnectionError
 
-from redis_enterprise_services.config.edge_settings import EdgeSettings
+from redis_enterprise_services.config.service.edge_settings import EdgeSettings
 from redis_enterprise_services.edge.models import ClusterRequest, ClusterResponse
 from redis_enterprise_services.edge.relay_messages import (
     encoded_json_body,
