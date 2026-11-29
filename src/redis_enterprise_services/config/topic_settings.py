@@ -1,6 +1,8 @@
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+
+from redis_enterprise_services.config.config_files import config_section
 
 ENV_PREFIX: str = "RES_"
 ENV_NESTED_DELIMITER: str = "__"
@@ -21,6 +23,10 @@ def topic_config(*, section: str) -> SettingsConfigDict:
 class TopicSettings(BaseSettings):
     model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(extra="forbid")
     section: ClassVar[str]
+
+    @classmethod
+    def load(cls) -> Self:
+        return cls(**config_section(section=cls.section))
 
     @classmethod
     def settings_customise_sources(

@@ -1,13 +1,12 @@
 import secrets
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 from redis import Redis
 from redis.exceptions import RedisError
 
-from redis_enterprise_services.config.service_config import ServiceConfig, load_service_config
+from redis_enterprise_services.config.service.state_settings import StateSettings
 from redis_enterprise_services.state.redis_client import build_redis_client
 from redis_enterprise_services.state.redis_keys import RedisKeys
 
@@ -21,18 +20,18 @@ def itest_lock_keys(*, trace_id: str) -> list[str]:
 
 
 @pytest.fixture(scope="session")
-def settings(config_dir: Path) -> ServiceConfig:
+def state_settings() -> StateSettings:
     try:
-        return load_service_config(config_dir=config_dir)
+        return StateSettings.load()
     except ValidationError as error:
         pytest.skip(reason=f"the settings cannot be loaded: {error}")
 
 
 @pytest.fixture(scope="session")
-def client(settings: ServiceConfig) -> Iterator[Redis]:
-    redis_client: Redis = build_redis_client(settings=settings.state)
+def client(state_settings: StateSettings) -> Iterator[Redis]:
+    redis_client: Redis = build_redis_client(settings=state_settings)
     try:
-        redis_client.exists(f"{settings.state.key_prefix}{ITEST_KEY_PREFIX}probe")
+        redis_client.exists(f"{state_settings.key_prefix}{ITEST_KEY_PREFIX}probe")
     except RedisError:
         pytest.skip(reason="the saga-state Redis of the local clusters is not reachable")
     yield redis_client
@@ -40,8 +39,8 @@ def client(settings: ServiceConfig) -> Iterator[Redis]:
 
 
 @pytest.fixture(scope="session")
-def keys(settings: ServiceConfig) -> RedisKeys:
-    return RedisKeys(key_prefix=settings.state.key_prefix + ITEST_KEY_PREFIX, templates=settings.state.keys)
+def keys(state_settings: StateSettings) -> RedisKeys:
+    return RedisKeys(key_prefix=state_settings.key_prefix + ITEST_KEY_PREFIX, templates=state_settings.keys)
 
 
 @pytest.fixture

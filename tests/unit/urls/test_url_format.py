@@ -1,7 +1,7 @@
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from redis_enterprise_services.urls import BaseUrl
+from redis_enterprise_services.urls.url_format import BaseUrl
 
 
 @pytest.mark.parametrize(

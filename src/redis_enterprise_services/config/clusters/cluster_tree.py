@@ -1,15 +1,26 @@
 from collections.abc import Iterator
 from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue, SecretStr, ValidationError
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    JsonValue,
+    SecretStr,
+    TypeAdapter,
+    ValidationError,
+)
 
+from redis_enterprise_services.config.config_files import config_section
 from redis_enterprise_services.config.field_types import Port
-from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
-from redis_enterprise_services.repeated_values import reject_repeated
-from redis_enterprise_services.urls import comparable_url
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.sequences.repeated_values import reject_repeated
+from redis_enterprise_services.urls.url_format import comparable_url
 
 PORT_SEPARATOR: str = ":"
+CLUSTERS_SECTION: str = "clusters"
 
 type ClusterFqdn = Annotated[
     str, Field(pattern=r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[1-9][0-9]{0,4})?$")
@@ -60,6 +71,10 @@ def upper_keys(tree: dict[str, JsonValue]) -> dict[str, JsonValue]:
 type ClusterTree = Annotated[
     dict[Environment, EnvironmentEntry], BeforeValidator(upper_keys), Field(min_length=1)
 ]
+
+
+def cluster_tree_from_files() -> ClusterTree:
+    return TypeAdapter(ClusterTree).validate_python(config_section(section=CLUSTERS_SECTION))
 
 
 class ClusterAccess(BaseModel):

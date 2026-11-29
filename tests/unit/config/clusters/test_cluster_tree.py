@@ -1,8 +1,8 @@
 import pytest
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
-from redis_enterprise_services.config.cluster_tree import ClusterTree, configured_clusters
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.config.clusters.cluster_tree import ClusterTree, configured_clusters
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 
 TREE: TypeAdapter[ClusterTree] = TypeAdapter(ClusterTree)
 SECRETS: dict[str, JsonValue] = {

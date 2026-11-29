@@ -1,6 +1,5 @@
 import time
 from datetime import timedelta
-from pathlib import Path
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -9,9 +8,11 @@ from pydantic import SecretStr
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
-from redis_enterprise_services.config.redis_api_settings import DatabaseSettings, WaitSettings
-from redis_enterprise_services.config.service_config import ServiceConfig, load_service_config
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.config.redis_api.redis_api_settings import (
+    ClusterApiSettings,
+    DatabaseSettings,
+    WaitSettings,
+)
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
@@ -21,6 +22,7 @@ from redis_enterprise_services.exceptions.cluster import (
     DatabaseCreationFailedError,
     UnreadableClusterResponseError,
 )
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 from redis_enterprise_services.timing.sleep import sleep_for
 
@@ -37,20 +39,20 @@ def fields_reader() -> MagicMock:
 
 
 @pytest.fixture
-def waiter(fields_reader: MagicMock, config_dir: Path) -> PollingDatabaseWaiter:
-    settings: ServiceConfig = load_service_config(config_dir=config_dir)
+def waiter(fields_reader: MagicMock) -> PollingDatabaseWaiter:
+    cluster_api: ClusterApiSettings = ClusterApiSettings.load()
     short_wait: WaitSettings = WaitSettings(
         poll_interval=timedelta(milliseconds=1), timeout=timedelta(milliseconds=50)
     )
-    database_settings: DatabaseSettings = settings.database.model_copy(update={"wait": short_wait})
+    database_settings: DatabaseSettings = DatabaseSettings.load().model_copy(update={"wait": short_wait})
     read_again_polling: ReadAgainPolling = ReadAgainPolling(
         deadline_polling=DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for),
-        cluster_api=settings.cluster_api,
+        cluster_api=cluster_api,
     )
     return PollingDatabaseWaiter(
         fields_reader=fields_reader,
         read_again_polling=read_again_polling,
-        status_polling=StatusPolling(read_again_polling=read_again_polling, cluster_api=settings.cluster_api),
+        status_polling=StatusPolling(read_again_polling=read_again_polling, cluster_api=cluster_api),
         settings=database_settings,
     )
 

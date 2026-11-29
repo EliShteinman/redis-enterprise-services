@@ -2,7 +2,7 @@ import logging
 from functools import partial
 from typing import Any
 
-from redis_enterprise_services.config.error_settings import ErrorSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.creation.creation_kind import CreationKind
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.enums.operation import OperationStatus
