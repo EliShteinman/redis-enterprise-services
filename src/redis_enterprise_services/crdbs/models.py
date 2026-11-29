@@ -4,8 +4,8 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.urls import BaseUrl, is_same_url
+from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.urls.url_format import BaseUrl, is_same_url
 
 
 class CrdbInstanceCluster(BaseModel):

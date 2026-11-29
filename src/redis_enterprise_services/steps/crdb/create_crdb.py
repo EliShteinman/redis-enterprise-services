@@ -9,8 +9,8 @@ from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTar
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.cluster.rejection_kind import is_not_found
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
-from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.config.redis_api_settings import CrdbTaskSettings
+from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.saga import StepKind

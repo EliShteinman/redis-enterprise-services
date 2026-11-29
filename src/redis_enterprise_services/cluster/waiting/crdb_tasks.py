@@ -14,8 +14,8 @@ from redis_enterprise_services.cluster.rejection_kind import (
     is_safe_to_read_again,
 )
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
-from redis_enterprise_services.config.error_settings import ErrorSettings
-from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, CrdbTaskSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, CrdbTaskSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.enums.cluster import HttpMethod
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
 from redis_enterprise_services.exceptions.cluster import (
