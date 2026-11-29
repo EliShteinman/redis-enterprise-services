@@ -39,6 +39,9 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   ו-`redis_api.yaml` (`cluster_api`, וההמתנות של `action` ו-`database`). השירות קורא אותם מהתיקייה שמעבירים לו (`RES_CONFIG_DIR` בתמונה,
   ו-`run_local.py` מעביר את `helm/files`), ואין תיקיית ברירת מחדל. הסודות של הקלאסטרים ב-`clusters.yaml`, והגישה
   ל-Redis של מצב ה-saga רק ממשתני הסביבה `RES_STATE__URL` ו-`RES_STATE__KEY_PREFIX`.
+- **כל נושא בקונפיג נטען בעצמו** (`config/topic_settings.py`): הקטע שלו ב-YAML ומשתני הסביבה שלו. אין אובייקט אחד
+  שמחזיק את כל הקונפיג, וכל חלק בקוד מקבל רק את הנושאים שהוא צריך. התיקיות ב-`config/` הן לפי ארבעת הקבצים:
+  `service/`, `defaults/`, `redis_api/` ו-`clusters/`.
 
 ---
 
@@ -103,7 +106,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | תעבורה | `cluster`, `edge`, `cluster_access` | קריאה ל-REST של הקלאסטר דרך cluster-relay |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
 | תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
-| עזר | `sequences` | פונקציות טהורות על רשימות (`repeated_values`), בלי תלות באף חבילה אחרת |
+| בסיס | `inventory`, `urls`, `sequences`, `enums` | הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`) וה-enums |
 
 - המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או שירות קצה.
 - המשאבים והתעבורה לא מכירים את ה-Saga.

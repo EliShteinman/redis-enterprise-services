@@ -1,6 +1,8 @@
-from typing import ClassVar
+from typing import ClassVar, Self
 
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+from pydantic_settings import BaseSettings, InitSettingsSource, PydanticBaseSettingsSource, SettingsConfigDict
+
+from redis_enterprise_services.config.config_files import config_section
 
 ENV_PREFIX: str = "RES_"
 ENV_NESTED_DELIMITER: str = "__"
@@ -23,6 +25,10 @@ class TopicSettings(BaseSettings):
     section: ClassVar[str]
 
     @classmethod
+    def load(cls) -> Self:
+        return cls()
+
+    @classmethod
     def settings_customise_sources(
         cls,
         settings_cls: type[BaseSettings],
@@ -31,4 +37,7 @@ class TopicSettings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        return (env_settings, dotenv_settings, init_settings)
+        yaml_settings: InitSettingsSource = InitSettingsSource(
+            settings_cls, init_kwargs=config_section(section=cls.section)
+        )
+        return (init_settings, env_settings, dotenv_settings, yaml_settings)

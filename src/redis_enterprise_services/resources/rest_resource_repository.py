@@ -5,7 +5,10 @@ from pydantic import ConfigDict, JsonValue, TypeAdapter
 from redis_enterprise_services.cluster.bodies import fields_query_string, parse_cluster_body, string_field
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, ResourceApiSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import (
+    ClusterApiSettings,
+    ResourceApiSettings,
+)
 from redis_enterprise_services.enums.cluster import HttpMethod
 from redis_enterprise_services.exceptions.cluster import DuplicateResourceNameError
 from redis_enterprise_services.resources.cluster_object_body import cluster_object, without_fields
