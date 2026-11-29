@@ -6,7 +6,7 @@ from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.bodies import string_field
 from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
-from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings
 from redis_enterprise_services.edge.client import EdgeClient
 from redis_enterprise_services.edge.models import ClusterRequest, ClusterResponse
 from redis_enterprise_services.enums.cluster import HttpMethod

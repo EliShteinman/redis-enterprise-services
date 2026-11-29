@@ -1,9 +1,9 @@
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.preparation.creation_preparation import PreparedCreation
 from redis_enterprise_services.databases.new_database import NewDatabase
@@ -11,6 +11,7 @@ from redis_enterprise_services.enums.cluster import ClusterType, Environment, Ro
 from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -26,12 +27,12 @@ USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
 
 
 @pytest.fixture
-def translator(service_config: ServiceConfig) -> CreationOutcomeTranslator:
+def translator() -> CreationOutcomeTranslator:
     return CreationOutcomeTranslator(
         resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-        errors=service_config.errors,
-        cluster_api=service_config.cluster_api,
-        database=service_config.database,
+        errors=ErrorSettings.load(),
+        cluster_api=ClusterApiSettings.load(),
+        database=DatabaseSettings.load(),
     )
 
 

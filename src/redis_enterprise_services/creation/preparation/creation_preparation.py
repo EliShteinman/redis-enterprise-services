@@ -3,11 +3,11 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.config.redis_names_settings import NameLimit, RedisNamesSettings
-from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.config.redis_api.redis_names_settings import NameLimit, RedisNamesSettings
+from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.name_rules import ensure_valid_name, ensure_valid_user_names
 from redis_enterprise_services.planning.placement import resolve_cluster
 from redis_enterprise_services.planning.planned import UserResourceNaming
