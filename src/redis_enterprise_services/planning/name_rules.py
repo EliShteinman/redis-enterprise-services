@@ -1,6 +1,6 @@
 import logging
 
-from redis_enterprise_services.config.redis_names_settings import NameLimit, RedisNamesSettings
+from redis_enterprise_services.config.redis_api.redis_names_settings import NameLimit, RedisNamesSettings
 from redis_enterprise_services.exceptions.planning import InvalidNameError
 from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, user_resources
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec

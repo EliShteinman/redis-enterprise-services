@@ -34,6 +34,9 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 - **השירות לא בודק הרשאות עסקיות.** הבקשה כבר אושרה ב-UI.
 - **כל ערך שיכול להשתנות נמצא בקונפיג.** עובדות על Redis ועל ה-relay והחוזה שלנו בארבעת הקבצים של `helm/files/`, כך
   שגרסה חדשה של Redis או של ה-relay היא שינוי קונפיג ולא שינוי קוד. מה בכל קובץ, ומה בלי ברירת מחדל: `README.md`.
+- **כל נושא בקונפיג נטען בעצמו** (`config/topic_settings.py`): הקטע שלו ב-YAML ומשתני הסביבה שלו. אין אובייקט אחד
+  שמחזיק את כל הקונפיג, וכל חלק בקוד מקבל רק את הנושאים שהוא צריך. התיקיות ב-`config/` הן לפי ארבעת הקבצים:
+  `service/`, `defaults/`, `redis_api/` ו-`clusters/`.
 
 ---
 
@@ -70,7 +73,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 | שכבה | חבילות | מה יש בה |
 |---|---|---|
-| הרכבה | `server`, `app`, `composition` | הרצת השרת, בניית האפליקציה וכל המחלקות הקונקרטיות |
+| הרכבה | `composition` | הרצת השרת (`server`), בניית האפליקציה (`app`), כל המחלקות הקונקרטיות ובדיקות הקונפיג בעלייה (`config_checks`) |
 | כניסה | `api` | routes, `traceparent`, טיפול בשגיאות |
 | פקודות | `creation` | הכנה, ריצה ברקע, תרגום התוצאה |
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
@@ -79,7 +82,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | תעבורה | `cluster`, `edge` | קריאה ל-REST של הקלאסטר דרך cluster-relay |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
 | תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
-| בסיס | `configured_cluster`, `urls`, `repeated_values`, `enums` | הקלאסטר מהקונפיג, כתובות וה-enums |
+| בסיס | `inventory`, `urls`, `sequences`, `enums` | הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`) וה-enums |
 
 - המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או שירות קצה.
 - המשאבים והתעבורה לא מכירים את ה-Saga.

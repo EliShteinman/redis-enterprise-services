@@ -3,9 +3,9 @@ from unittest.mock import ANY, MagicMock, create_autospec
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.creation.creation_execution import CreationExecution
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.preparation.creation_preparation import PreparedCreation
@@ -16,6 +16,7 @@ from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatu
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.exceptions.saga import InvalidPlanError, ResourcesLockedError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
 from redis_enterprise_services.operations.results.database_result import (
@@ -108,7 +109,8 @@ def saga_record_with_steps(*, status: SagaStatus, step_status: StepStatus) -> Sa
 
 
 class ExecutionHarness:
-    def __init__(self, *, config: ServiceConfig) -> None:
+    def __init__(self) -> None:
+        errors: ErrorSettings = ErrorSettings.load()
         self.name_availability: MagicMock = create_autospec(spec=NameAvailability, instance=True)
         self.saga_executor: MagicMock = create_autospec(spec=SagaExecutor, instance=True)
         self.operation_store: MagicMock = create_autospec(spec=OperationStore, instance=True)
@@ -120,12 +122,12 @@ class ExecutionHarness:
             saga_executor=self.saga_executor,
             outcome_translator=CreationOutcomeTranslator(
                 resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-                errors=config.errors,
-                cluster_api=config.cluster_api,
-                database=config.database,
+                errors=errors,
+                cluster_api=ClusterApiSettings.load(),
+                database=DatabaseSettings.load(),
             ),
             operation_store=self.operation_store,
-            errors=config.errors,
+            errors=errors,
         )
 
     def run_and_save(self) -> Operation:
@@ -133,8 +135,8 @@ class ExecutionHarness:
 
 
 @pytest.fixture
-def harness(service_config: ServiceConfig) -> ExecutionHarness:
-    return ExecutionHarness(config=service_config)
+def harness() -> ExecutionHarness:
+    return ExecutionHarness()
 
 
 @pytest.fixture

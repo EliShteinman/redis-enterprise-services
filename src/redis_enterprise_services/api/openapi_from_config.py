@@ -3,21 +3,22 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from redis_enterprise_services.config.error_settings import ErrorSettings
-from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
-from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.enums.errors import ApiErrorCode, PublicErrorCode
 
 type OpenApiSchema = dict[str, Any]
 
 
-def openapi_from_config(*, app: FastAPI, config: ServiceConfig) -> Callable[[], OpenApiSchema]:
+def openapi_from_config(
+    *, app: FastAPI, errors: ErrorSettings, redis_rules: RedisRulesSettings
+) -> Callable[[], OpenApiSchema]:
     def openapi() -> OpenApiSchema:
         if app.openapi_schema is None:
             schema: OpenApiSchema = FastAPI.openapi(app)
-            described_errors(schema=schema, errors=config.errors)
-            described_route_rejections(schema=schema, errors=config.errors)
-            with_redis_rules(schema=schema, rules=config.redis_rules)
+            described_errors(schema=schema, errors=errors)
+            described_route_rejections(schema=schema, errors=errors)
+            with_redis_rules(schema=schema, rules=redis_rules)
         return app.openapi_schema or {}
 
     return openapi

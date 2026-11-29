@@ -1,5 +1,5 @@
-from redis_enterprise_services.config.state_settings import LockKeyTemplates
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 
 DATABASE_STEP_KEY: str = "database"
 PERMISSIONS_STEP_KEY: str = "permissions"
