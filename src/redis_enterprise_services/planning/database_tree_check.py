@@ -4,7 +4,7 @@ from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
-from redis_enterprise_services.config.redis_api_settings import ClusterApiFields, RoleApiSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields, RoleApiSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.base import ErrorResource

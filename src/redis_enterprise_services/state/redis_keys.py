@@ -1,4 +1,4 @@
-from redis_enterprise_services.config.state_settings import StateKeyTemplates
+from redis_enterprise_services.config.service.state_settings import StateKeyTemplates
 
 
 class RedisKeys:

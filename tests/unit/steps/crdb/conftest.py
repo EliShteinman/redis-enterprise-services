@@ -8,19 +8,20 @@ from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeCluste
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
-from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, CrdbSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 
 type CrdbTasksOver = Callable[[MagicMock], CrdbTasks]
 
 
 class ScriptedCrdbTasks(CrdbTasks):
-    def __init__(self, *, task_reads: MagicMock, config: ServiceConfig) -> None:
+    def __init__(self, *, task_reads: MagicMock) -> None:
         super().__init__(
             cluster_api_caller=create_autospec(spec=EdgeClusterApiCaller, instance=True),
             status_polling=create_autospec(spec=StatusPolling, instance=True),
-            settings=config.crdb.task,
-            cluster_api=config.cluster_api,
-            errors=config.errors,
+            settings=CrdbSettings.load().task,
+            cluster_api=ClusterApiSettings.load(),
+            errors=ErrorSettings.load(),
         )
         self._task_reads: MagicMock = task_reads
 
@@ -32,5 +33,5 @@ class ScriptedCrdbTasks(CrdbTasks):
 
 
 @pytest.fixture
-def crdb_tasks_over(service_config: ServiceConfig) -> CrdbTasksOver:
-    return lambda task_reads: ScriptedCrdbTasks(task_reads=task_reads, config=service_config)
+def crdb_tasks_over() -> CrdbTasksOver:
+    return lambda task_reads: ScriptedCrdbTasks(task_reads=task_reads)
