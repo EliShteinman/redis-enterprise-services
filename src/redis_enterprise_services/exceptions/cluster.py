@@ -63,5 +63,13 @@ class CrdbTaskTimeoutError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "crdb_task_timeout"
 
 
+class CrdbTaskReadRefusedError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "crdb_task_read_refused"
+
+
+class CrdbTaskUnansweredError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "crdb_task_unanswered"
+
+
 class CrdbTaskIdMismatchError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "crdb_task_id_mismatch"
