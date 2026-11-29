@@ -6,7 +6,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 from redis_enterprise_services.config.field_types import PositiveDuration
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
 from redis_enterprise_services.enums.cluster import ClusterApiScheme
-from redis_enterprise_services.repeated_values import reject_repeated
+from redis_enterprise_services.sequences.repeated_values import reject_repeated
 
 
 class WaitSettings(BaseModel):
@@ -176,3 +176,20 @@ class CrdbSettings(TopicSettings):
     list_field: str = "crdbs"
     cluster_added_item_fields: frozenset[str] = frozenset({"isSystem"})
     task: CrdbTaskSettings = Field(default_factory=CrdbTaskSettings)
+
+
+def missing_list_fields(*, listed: list[str], needed: set[str]) -> set[str]:
+    return set() if not listed else needed - set(listed)
+
+
+def reject_list_fields_the_delete_check_cannot_work_with(
+    *, cluster_api: ClusterApiSettings, database: DatabaseSettings, user: UserApiSettings
+) -> None:
+    fields: ClusterApiFields = cluster_api.fields
+    for section, listed, needed in (
+        ("database", database.list_fields, {fields.name, fields.roles_permissions}),
+        ("user", user.list_fields, {fields.name, fields.role_uids}),
+    ):
+        missing: set[str] = missing_list_fields(listed=listed, needed=needed)
+        if missing:
+            raise ValueError(f"{section}.list_fields lacks {sorted(missing)}, which the delete check reads")

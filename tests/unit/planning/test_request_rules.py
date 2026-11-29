@@ -1,7 +1,6 @@
 import pytest
 
-from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
-from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
 from redis_enterprise_services.planning.request_rules import (
@@ -40,8 +39,8 @@ REFUSED_AS_PASSWORD_SETTINGS: list[str] = [">secret +@all ~*", "nopass +@all ~*"
 
 
 @pytest.fixture
-def rules(service_config: ServiceConfig) -> RedisRulesSettings:
-    return service_config.redis_rules
+def rules() -> RedisRulesSettings:
+    return RedisRulesSettings.load()
 
 
 VALID_PASSWORD: str = "S3cure-Passw0rd"
@@ -77,8 +76,8 @@ def test_a_password_shorter_than_redis_allows_is_refused(rules: RedisRulesSettin
         check(rules=rules, password="1234567")
 
 
-def test_the_acl_rule_pattern_is_built_from_the_configured_words(service_config: ServiceConfig) -> None:
-    only_get: RedisRulesSettings = service_config.redis_rules.model_copy(
+def test_the_acl_rule_pattern_is_built_from_the_configured_words() -> None:
+    only_get: RedisRulesSettings = RedisRulesSettings.load().model_copy(
         update={"acl_selector_words": ("[+]get",), "acl_user_flags": ("on",)}
     )
 

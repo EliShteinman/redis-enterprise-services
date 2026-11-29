@@ -5,12 +5,12 @@ import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.crdbs.models import Crdb, CrdbInstance, CrdbInstanceCluster
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.exceptions.planning import CrdbMembersMismatchError, ResourceMismatchError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
