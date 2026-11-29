@@ -63,20 +63,20 @@ def editable_config_dir(config_dir: Path, tmp_path: Path, monkeypatch: pytest.Mo
 
 
 def test_the_shipped_cluster_file_configures_clusters() -> None:
-    assert configured_clusters(tree=cluster_tree_from_files(), api_scheme=ClusterApiSettings().scheme)
+    assert configured_clusters(tree=cluster_tree_from_files(), api_scheme=ClusterApiSettings.load().scheme)
 
 
 @pytest.mark.parametrize(argnames="topic", argvalues=TOPICS, ids=[topic.section for topic in TOPICS])
 def test_without_the_service_files_a_topic_takes_its_model_defaults(
     topic: type[TopicSettings], config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    shipped: TopicSettings = topic()
+    shipped: TopicSettings = topic.load()
     clusters_only: Path = tmp_path / "clusters-only"
     clusters_only.mkdir()
     shutil.copy(config_dir / "clusters.yaml", clusters_only / "clusters.yaml")
     monkeypatch.setenv(name=CONFIG_DIR_VARIABLE, value=str(clusters_only))
 
-    assert topic() == shipped
+    assert topic.load() == shipped
 
 
 def test_a_cluster_that_cannot_be_configured_is_refused(editable_config_dir: Path) -> None:
@@ -86,7 +86,7 @@ def test_a_cluster_that_cannot_be_configured_is_refused(editable_config_dir: Pat
     )
 
     with pytest.raises(expected_exception=ValueError, match="has no password"):
-        configured_clusters(tree=cluster_tree_from_files(), api_scheme=ClusterApiSettings().scheme)
+        configured_clusters(tree=cluster_tree_from_files(), api_scheme=ClusterApiSettings.load().scheme)
 
 
 def test_a_misspelled_section_is_refused(editable_config_dir: Path) -> None:
@@ -106,4 +106,4 @@ def test_a_public_error_code_without_a_rule_is_refused(editable_config_dir: Path
     )
 
     with pytest.raises(expected_exception=ValueError, match="errors has no entry for"):
-        ErrorSettings()
+        ErrorSettings.load()

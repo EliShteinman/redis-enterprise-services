@@ -1,4 +1,4 @@
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from pydantic_settings import BaseSettings, InitSettingsSource, PydanticBaseSettingsSource, SettingsConfigDict
 
@@ -23,6 +23,10 @@ def topic_config(*, section: str) -> SettingsConfigDict:
 class TopicSettings(BaseSettings):
     model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(extra="forbid")
     section: ClassVar[str]
+
+    @classmethod
+    def load(cls) -> Self:
+        return cls()
 
     @classmethod
     def settings_customise_sources(
