@@ -51,8 +51,8 @@ def cluster_api_caller_answering(*, action_body: JsonValue) -> MagicMock:
 
 
 def waiter(*, cluster_api_caller: MagicMock) -> PollingActionWaiter:
-    cluster_api: ClusterApiSettings = ClusterApiSettings()
-    action_settings: ActionSettings = ActionSettings().model_copy(update={"wait": SHORT_WAIT})
+    cluster_api: ClusterApiSettings = ClusterApiSettings.load()
+    action_settings: ActionSettings = ActionSettings.load().model_copy(update={"wait": SHORT_WAIT})
     simulated_time: SimulatedTime = SimulatedTime()
     return PollingActionWaiter(
         cluster_api_caller=cluster_api_caller,

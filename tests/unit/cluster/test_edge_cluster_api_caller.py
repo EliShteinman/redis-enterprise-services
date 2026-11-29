@@ -26,7 +26,7 @@ def test_a_cluster_rejection_keeps_the_cluster_status_and_error_code() -> None:
     )
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
-        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings()).send(
+        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings.load()).send(
             target=TARGET, method=HttpMethod.POST, path="/v1/users"
         )
 
@@ -41,7 +41,7 @@ def test_a_redirect_answer_is_a_cluster_rejection() -> None:
     transport.send.return_value = ClusterResponse(status_code=302, body=None, cluster_state_id=None)
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError):
-        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings()).send(
+        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings.load()).send(
             target=TARGET, method=HttpMethod.POST, path="/v1/users"
         )
 
@@ -55,7 +55,7 @@ def test_the_cluster_body_stays_out_of_the_rejection_message() -> None:
     )
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
-        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings()).send(
+        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings.load()).send(
             target=TARGET, method=HttpMethod.POST, path="/v1/bdbs"
         )
 
