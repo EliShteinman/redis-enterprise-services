@@ -3,8 +3,8 @@ from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 C1_ADMIN: ClusterCredentials = ClusterCredentials(username="c1-admin", password=SecretStr("c1-secret"))
 C2_ADMIN: ClusterCredentials = ClusterCredentials(username="c2-admin", password=SecretStr("c2-secret"))

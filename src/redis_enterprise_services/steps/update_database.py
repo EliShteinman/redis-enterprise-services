@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.config.redis_api_settings import DatabaseSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository

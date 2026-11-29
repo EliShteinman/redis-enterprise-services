@@ -1,15 +1,14 @@
 import pytest
 from pydantic import JsonValue
 
-from redis_enterprise_services.config.redis_api_settings import DatabaseSettings
-from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.steps.read_database import missing_database_values
 
 
 @pytest.fixture
-def settings(service_config: ServiceConfig) -> DatabaseSettings:
-    return service_config.database
+def settings() -> DatabaseSettings:
+    return DatabaseSettings.load()
 
 
 @pytest.fixture

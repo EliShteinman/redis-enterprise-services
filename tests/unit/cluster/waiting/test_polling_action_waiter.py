@@ -1,5 +1,4 @@
 from datetime import timedelta
-from pathlib import Path
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -10,9 +9,11 @@ from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulCl
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
-from redis_enterprise_services.config.redis_api_settings import ActionSettings, WaitSettings
-from redis_enterprise_services.config.service_config import ServiceConfig, load_service_config
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.config.redis_api.redis_api_settings import (
+    ActionSettings,
+    ClusterApiSettings,
+    WaitSettings,
+)
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     ClusterActionTimeoutError,
@@ -20,6 +21,7 @@ from redis_enterprise_services.exceptions.cluster import (
     UnreadableClusterResponseError,
 )
 from redis_enterprise_services.exceptions.edge import EdgeOutcomeUnknownError, EdgeRejectedResponseError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 
 TARGET: ClusterTarget = ClusterTarget(
@@ -48,13 +50,9 @@ def cluster_api_caller_answering(*, action_body: JsonValue) -> MagicMock:
     return api
 
 
-@pytest.fixture
-def settings(config_dir: Path) -> ServiceConfig:
-    return load_service_config(config_dir=config_dir)
-
-
-def waiter(*, cluster_api_caller: MagicMock, settings: ServiceConfig) -> PollingActionWaiter:
-    action_settings: ActionSettings = settings.action.model_copy(update={"wait": SHORT_WAIT})
+def waiter(*, cluster_api_caller: MagicMock) -> PollingActionWaiter:
+    cluster_api: ClusterApiSettings = ClusterApiSettings.load()
+    action_settings: ActionSettings = ActionSettings.load().model_copy(update={"wait": SHORT_WAIT})
     simulated_time: SimulatedTime = SimulatedTime()
     return PollingActionWaiter(
         cluster_api_caller=cluster_api_caller,
@@ -63,38 +61,34 @@ def waiter(*, cluster_api_caller: MagicMock, settings: ServiceConfig) -> Polling
                 deadline_polling=DeadlinePolling(
                     monotonic=simulated_time.monotonic, sleep=simulated_time.sleep
                 ),
-                cluster_api=settings.cluster_api,
+                cluster_api=cluster_api,
             ),
-            cluster_api=settings.cluster_api,
+            cluster_api=cluster_api,
         ),
         settings=action_settings,
     )
 
 
-def waiter_answering(*, action_body: JsonValue, settings: ServiceConfig) -> PollingActionWaiter:
-    return waiter(cluster_api_caller=cluster_api_caller_answering(action_body=action_body), settings=settings)
+def waiter_answering(*, action_body: JsonValue) -> PollingActionWaiter:
+    return waiter(cluster_api_caller=cluster_api_caller_answering(action_body=action_body))
 
 
-def test_a_completed_action_ends_the_wait_after_asking_for_that_action(settings: ServiceConfig) -> None:
+def test_a_completed_action_ends_the_wait_after_asking_for_that_action() -> None:
     api: MagicMock = cluster_api_caller_answering(action_body={"status": "completed"})
 
-    waiter(cluster_api_caller=api, settings=settings).wait_until_completed(
-        target=TARGET, action_uid=ACTION_UID
-    )
+    waiter(cluster_api_caller=api).wait_until_completed(target=TARGET, action_uid=ACTION_UID)
 
     assert api.send.call_args.kwargs["path"].endswith(ACTION_UID)
 
 
-def test_an_unknown_relay_outcome_while_reading_the_action_is_read_again(settings: ServiceConfig) -> None:
+def test_an_unknown_relay_outcome_while_reading_the_action_is_read_again() -> None:
     api: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
     api.send.side_effect = [
         EdgeOutcomeUnknownError(message="relay timed out"),
         SuccessfulClusterResponse(body={"status": "completed"}, cluster_state_id=None),
     ]
 
-    waiter(cluster_api_caller=api, settings=settings).wait_until_completed(
-        target=TARGET, action_uid=ACTION_UID
-    )
+    waiter(cluster_api_caller=api).wait_until_completed(target=TARGET, action_uid=ACTION_UID)
 
     assert api.send.call_count == 2
 
@@ -107,7 +101,6 @@ def test_an_unknown_relay_outcome_while_reading_the_action_is_read_again(setting
     ],
 )
 def test_a_transient_cluster_rejection_while_reading_the_action_is_read_again(
-    settings: ServiceConfig,
     transient_rejection: ClusterRejectedRequestError,
 ) -> None:
     api: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
@@ -116,75 +109,61 @@ def test_a_transient_cluster_rejection_while_reading_the_action_is_read_again(
         SuccessfulClusterResponse(body={"status": "completed"}, cluster_state_id=None),
     ]
 
-    waiter(cluster_api_caller=api, settings=settings).wait_until_completed(
-        target=TARGET, action_uid=ACTION_UID
-    )
+    waiter(cluster_api_caller=api).wait_until_completed(target=TARGET, action_uid=ACTION_UID)
 
     assert api.send.call_count == 2
 
 
-def test_a_permanent_cluster_rejection_while_reading_the_action_fails_at_once(
-    settings: ServiceConfig,
-) -> None:
+def test_a_permanent_cluster_rejection_while_reading_the_action_fails_at_once() -> None:
     api: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
     api.send.side_effect = ClusterRejectedRequestError(
         message="not found", cluster_status_code=404, cluster_error_code=None
     )
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError):
-        waiter(cluster_api_caller=api, settings=settings).wait_until_completed(
-            target=TARGET, action_uid=ACTION_UID
-        )
+        waiter(cluster_api_caller=api).wait_until_completed(target=TARGET, action_uid=ACTION_UID)
 
 
-def test_a_relay_rejected_action_response_fails_at_once(settings: ServiceConfig) -> None:
+def test_a_relay_rejected_action_response_fails_at_once() -> None:
     api: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
     api.send.side_effect = EdgeRejectedResponseError(message="schema", cluster_status_code=200)
 
     with pytest.raises(expected_exception=EdgeRejectedResponseError):
-        waiter(cluster_api_caller=api, settings=settings).wait_until_completed(
-            target=TARGET, action_uid=ACTION_UID
-        )
+        waiter(cluster_api_caller=api).wait_until_completed(target=TARGET, action_uid=ACTION_UID)
 
 
 @pytest.mark.parametrize(
     argnames="action_body",
     argvalues=[{"status": "failed"}, {"status": "cancelled"}, {"status": "aborted"}],
 )
-def test_an_action_that_ended_without_completing_fails_at_once(
-    settings: ServiceConfig, action_body: JsonValue
-) -> None:
+def test_an_action_that_ended_without_completing_fails_at_once(action_body: JsonValue) -> None:
     with pytest.raises(expected_exception=ClusterActionFailedError):
-        waiter_answering(action_body=action_body, settings=settings).wait_until_completed(
-            target=TARGET, action_uid=ACTION_UID
-        )
+        waiter_answering(action_body=action_body).wait_until_completed(target=TARGET, action_uid=ACTION_UID)
 
 
-def test_a_running_action_times_out(settings: ServiceConfig) -> None:
+def test_a_running_action_times_out() -> None:
     with pytest.raises(expected_exception=ClusterActionTimeoutError):
-        waiter_answering(action_body={"status": "running"}, settings=settings).wait_until_completed(
+        waiter_answering(action_body={"status": "running"}).wait_until_completed(
             target=TARGET, action_uid=ACTION_UID
         )
 
 
-def test_an_action_answer_without_a_status_is_unreadable(settings: ServiceConfig) -> None:
+def test_an_action_answer_without_a_status_is_unreadable() -> None:
     with pytest.raises(expected_exception=UnreadableClusterResponseError):
-        waiter_answering(action_body={"progress": "100"}, settings=settings).wait_until_completed(
+        waiter_answering(action_body={"progress": "100"}).wait_until_completed(
             target=TARGET, action_uid=ACTION_UID
         )
 
 
-def test_a_wait_in_which_no_read_succeeded_reports_the_last_read_error(settings: ServiceConfig) -> None:
+def test_a_wait_in_which_no_read_succeeded_reports_the_last_read_error() -> None:
     api: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
     api.send.side_effect = EdgeOutcomeUnknownError(message="relay timed out")
 
     with pytest.raises(expected_exception=EdgeOutcomeUnknownError):
-        waiter(cluster_api_caller=api, settings=settings).wait_until_completed(
-            target=TARGET, action_uid=ACTION_UID
-        )
+        waiter(cluster_api_caller=api).wait_until_completed(target=TARGET, action_uid=ACTION_UID)
 
 
-def test_a_wait_with_a_read_that_succeeded_still_times_out(settings: ServiceConfig) -> None:
+def test_a_wait_with_a_read_that_succeeded_still_times_out() -> None:
     api: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
     running: SuccessfulClusterResponse = SuccessfulClusterResponse(
         body={"status": "running"}, cluster_state_id=None
@@ -192,17 +171,13 @@ def test_a_wait_with_a_read_that_succeeded_still_times_out(settings: ServiceConf
     api.send.side_effect = [running, *([EdgeOutcomeUnknownError(message="relay timed out")] * 10)]
 
     with pytest.raises(expected_exception=ClusterActionTimeoutError):
-        waiter(cluster_api_caller=api, settings=settings).wait_until_completed(
-            target=TARGET, action_uid=ACTION_UID
-        )
+        waiter(cluster_api_caller=api).wait_until_completed(target=TARGET, action_uid=ACTION_UID)
 
 
-def test_a_completed_action_returns_the_whole_action_the_cluster_reported(settings: ServiceConfig) -> None:
+def test_a_completed_action_returns_the_whole_action_the_cluster_reported() -> None:
     action: dict[str, JsonValue] = {"status": "completed", "progress": "100", "name": "SMUpdateBDB"}
 
     assert (
-        waiter_answering(action_body=action, settings=settings).wait_until_completed(
-            target=TARGET, action_uid=ACTION_UID
-        )
+        waiter_answering(action_body=action).wait_until_completed(target=TARGET, action_uid=ACTION_UID)
         == action
     )

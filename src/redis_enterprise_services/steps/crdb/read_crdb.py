@@ -5,8 +5,8 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.config.redis_api_settings import CrdbSettings, DatabaseSettings
+from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbSettings, DatabaseSettings
 from redis_enterprise_services.crdbs.models import Crdb
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.enums.saga import StepKind
