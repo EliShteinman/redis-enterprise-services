@@ -1,5 +1,4 @@
-from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.saga.engine.step_runner import StepOutcome
+from redis_enterprise_services.enums.saga import StepKind, StepOutcome
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
 
 

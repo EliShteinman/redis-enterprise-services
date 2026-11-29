@@ -1,7 +1,8 @@
 import pytest
 from redis import Redis
 
-from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.config.service.liveness_settings import LivenessSettings
+from redis_enterprise_services.config.service.state_settings import StateSettings
 from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.operations.errors.public_error import PublicError
@@ -11,12 +12,12 @@ from redis_enterprise_services.state.redis_operation_store import RedisOperation
 
 
 @pytest.fixture
-def store(client: Redis, keys: RedisKeys, settings: ServiceConfig) -> RedisOperationStore:
+def store(client: Redis, keys: RedisKeys, state_settings: StateSettings) -> RedisOperationStore:
     return RedisOperationStore(
         client=client,
         keys=keys,
-        finished_ttl=settings.state.finished_ttl,
-        heartbeat_ttl=settings.liveness.heartbeat_ttl,
+        finished_ttl=state_settings.finished_ttl,
+        heartbeat_ttl=LivenessSettings.load().heartbeat_ttl,
     )
 
 

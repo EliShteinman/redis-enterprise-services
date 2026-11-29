@@ -1,9 +1,10 @@
-from pathlib import Path
+import os
 
-from redis_enterprise_services.config.service_config import load_service_config
-from redis_enterprise_services.server import serve
+from redis_enterprise_services.composition.server import serve
+from redis_enterprise_services.config.config_files import CONFIG_DIR_VARIABLE
 
-LOCAL_CONFIG_DIR: Path = Path("helm/files")
+LOCAL_CONFIG_DIR: str = "helm/files"
 
 if __name__ == "__main__":
-    serve(config=load_service_config(config_dir=LOCAL_CONFIG_DIR))
+    os.environ.setdefault(CONFIG_DIR_VARIABLE, LOCAL_CONFIG_DIR)
+    serve()

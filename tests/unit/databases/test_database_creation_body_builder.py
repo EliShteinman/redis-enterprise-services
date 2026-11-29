@@ -1,7 +1,7 @@
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.redis_api_settings import DatabaseTag
+from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseTag
 from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.databases.new_database import NewDatabase
 

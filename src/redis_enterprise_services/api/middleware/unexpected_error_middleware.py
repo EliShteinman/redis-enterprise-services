@@ -5,7 +5,7 @@ from starlette.types import ASGIApp
 from redis_enterprise_services.api.rejections.internal_error_report import report_internal_error
 from redis_enterprise_services.api.rejections.rejection_error import RejectionError
 from redis_enterprise_services.api.rejections.rejection_response import rejection_response
-from redis_enterprise_services.config.error_settings import ErrorSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.operations.errors.public_errors import unexpected_error
 

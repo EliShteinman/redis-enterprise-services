@@ -20,33 +20,43 @@ from redis_enterprise_services.api.rejections.error_handlers import (
 from redis_enterprise_services.api.routes import creation_route, operation_route
 from redis_enterprise_services.api.routes.liveness_route import liveness_router
 from redis_enterprise_services.composition.service_wiring import ServiceWiring
-from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
+from redis_enterprise_services.config.service.api_settings import ApiSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
+from redis_enterprise_services.config.service.log_settings import LogSettings
+from redis_enterprise_services.config.service.telemetry_settings import TelemetrySettings
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.logger.configuration import configure_logging
 from redis_enterprise_services.logger.quiet import QuietPathsMiddleware
 from redis_enterprise_services.telemetry.installed_telemetry import installed_telemetry
 
 
-def create_app(*, config: ServiceConfig) -> FastAPI:
-    configure_logging(settings=config.log)
-    app: FastAPI = FastAPI(title=config.telemetry.service_name, lifespan=lifespan)
-    app.state.wiring = ServiceWiring(config=config)
-    app.openapi = openapi_from_config(app=app, config=config)
-    app.add_middleware(middleware_class=UnexpectedErrorMiddleware, errors=config.errors)
+def create_app() -> FastAPI:
+    configure_logging(settings=LogSettings.load())
+    telemetry: TelemetrySettings = TelemetrySettings.load()
+    errors: ErrorSettings = ErrorSettings.load()
+    api: ApiSettings = ApiSettings.load()
+    app: FastAPI = FastAPI(title=telemetry.service_name, lifespan=lifespan)
+    app.state.telemetry = telemetry
+    app.state.errors = errors
+    app.state.api_settings = api
+    app.state.wiring = ServiceWiring(errors=errors)
+    app.openapi = openapi_from_config(app=app, errors=errors, redis_rules=RedisRulesSettings.load())
+    app.add_middleware(middleware_class=UnexpectedErrorMiddleware, errors=errors)
     app.add_exception_handler(
         exc_class_or_status_code=RedisEnterpriseServicesError,
-        handler=cast(ExceptionHandler, service_error_handler(errors=config.errors)),
+        handler=cast(ExceptionHandler, service_error_handler(errors=errors)),
     )
     app.add_exception_handler(
         exc_class_or_status_code=RequestValidationError,
-        handler=cast(ExceptionHandler, validation_error_handler(errors=config.errors)),
+        handler=cast(ExceptionHandler, validation_error_handler(errors=errors)),
     )
     app.add_exception_handler(
         exc_class_or_status_code=HTTPException,
-        handler=cast(ExceptionHandler, http_error_handler(errors=config.errors)),
+        handler=cast(ExceptionHandler, http_error_handler(errors=errors)),
     )
-    quiet_paths: frozenset[str] = frozenset({config.api.liveness_path})
-    app.include_router(router=liveness_router(path=config.api.liveness_path))
+    quiet_paths: frozenset[str] = frozenset({api.liveness_path})
+    app.include_router(router=liveness_router(path=api.liveness_path))
     app.include_router(router=creation_route.router)
     app.include_router(router=operation_route.router)
     FastAPIInstrumentor.instrument_app(app=app, excluded_urls=excluded_urls(paths=quiet_paths))
@@ -61,7 +71,8 @@ def excluded_urls(*, paths: frozenset[str]) -> str:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     wiring: ServiceWiring = app.state.wiring
-    with installed_telemetry(settings=wiring.config.telemetry):
+    telemetry: TelemetrySettings = app.state.telemetry
+    with installed_telemetry(settings=telemetry):
         wiring.start()
         try:
             yield

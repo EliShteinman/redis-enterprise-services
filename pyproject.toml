@@ -49,7 +49,7 @@ select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "RUF", "BLE", "S", "ANN"]
 "src/redis_enterprise_services/background/periodic_thread.py" = ["BLE001"]
 "src/redis_enterprise_services/api/middleware/unexpected_error_middleware.py" = ["BLE001"]
 "src/redis_enterprise_services/creation/creation_execution.py" = ["BLE001"]
-"src/redis_enterprise_services/config/server_settings.py" = ["S104"]
+"src/redis_enterprise_services/config/service/server_settings.py" = ["S104"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -69,8 +69,6 @@ type = "layers"
 containers = ["redis_enterprise_services"]
 exhaustive = true
 layers = [
-    "server",
-    "app",
     "composition",
     "api",
     "creation",
@@ -85,7 +83,7 @@ layers = [
     "saga | operations",
     "logger | telemetry | timing | background | liveness",
     "config | exceptions",
-    "configured_cluster | urls | repeated_values",
+    "inventory | urls | sequences",
     "enums",
 ]
 
