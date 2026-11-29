@@ -14,7 +14,12 @@ from redis_enterprise_services.config.redis_api_settings import WaitSettings
 from redis_enterprise_services.config.service_config import ServiceConfig, load_service_config
 from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.exceptions.base import ClusterErrorDetails, RedisEnterpriseServicesError
-from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, CrdbTaskTimeoutError
+from redis_enterprise_services.exceptions.cluster import (
+    ClusterRejectedRequestError,
+    CrdbTaskFailedError,
+    CrdbTaskTimeoutError,
+    CrdbTaskUnreadableError,
+)
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 
 TARGET: ClusterTarget = ClusterTarget(
@@ -54,6 +59,10 @@ def settings(config_dir: Path) -> ServiceConfig:
 def waiter_answering(*, task_body: JsonValue, settings: ServiceConfig) -> CrdbTasks:
     api: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
     api.send.return_value = SuccessfulClusterResponse(body=task_body, cluster_state_id=None)
+    return waiter_over(api=api, settings=settings)
+
+
+def waiter_over(*, api: MagicMock, settings: ServiceConfig) -> CrdbTasks:
     simulated_time: SimulatedTime = SimulatedTime()
     return CrdbTasks(
         cluster_api_caller=api,
@@ -185,3 +194,14 @@ def test_the_polled_cluster_keeps_its_error_code_when_another_site_failed_too(
         )
 
     assert failure.value.cluster == ClusterErrorDetails(url=TARGET.api_url, error_code="db_create_failed")
+
+
+def test_a_task_read_the_cluster_refuses_leaves_the_outcome_unknown(settings: ServiceConfig) -> None:
+    api: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
+    api.send.side_effect = ClusterRejectedRequestError(
+        message="m", cluster_status_code=403, cluster_error_code="insufficient_permissions"
+    )
+    waiter: CrdbTasks = waiter_over(api=api, settings=settings)
+
+    with pytest.raises(CrdbTaskUnreadableError):
+        waiter.wait_until_finished(target=TARGET, task_id=TASK_ID)
