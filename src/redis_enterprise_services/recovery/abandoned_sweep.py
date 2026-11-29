@@ -1,6 +1,6 @@
 import logging
 
-from redis_enterprise_services.config.error_settings import ErrorSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.enums.operation import FinalizeAbandonedResult, OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.operations.errors.public_errors import internal_error

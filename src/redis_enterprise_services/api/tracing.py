@@ -4,8 +4,12 @@ from typing import Annotated
 from fastapi import Depends, Header, Path
 from fastapi.exceptions import RequestValidationError
 
-from redis_enterprise_services.api.app_state_dependencies import config_from_app_state
-from redis_enterprise_services.config.service_config import ServiceConfig
+from redis_enterprise_services.api.app_state_dependencies import (
+    api_settings_from_app_state,
+    errors_from_app_state,
+)
+from redis_enterprise_services.config.service.api_settings import ApiSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 
 TRACEPARENT_LOCATION: tuple[str, str] = ("header", "traceparent")
 TRACE_ID_LOCATION: tuple[str, str] = ("path", "trace_id")
@@ -20,13 +24,14 @@ def require_traceparent(
             examples=["00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"],
         ),
     ],
-    config: Annotated[ServiceConfig, Depends(dependency=config_from_app_state)],
+    api: Annotated[ApiSettings, Depends(dependency=api_settings_from_app_state)],
+    errors: Annotated[ErrorSettings, Depends(dependency=errors_from_app_state)],
 ) -> None:
     ensure_matches(
         value=traceparent,
-        pattern=config.api.traceparent_pattern,
+        pattern=api.traceparent_pattern,
         location=TRACEPARENT_LOCATION,
-        message=config.errors.messages.traceparent,
+        message=errors.messages.traceparent,
     )
 
 
@@ -38,13 +43,14 @@ def checked_trace_id(
             examples=["4bf92f3577b34da6a3ce929d0e0e4736"],
         ),
     ],
-    config: Annotated[ServiceConfig, Depends(dependency=config_from_app_state)],
+    api: Annotated[ApiSettings, Depends(dependency=api_settings_from_app_state)],
+    errors: Annotated[ErrorSettings, Depends(dependency=errors_from_app_state)],
 ) -> str:
     ensure_matches(
         value=trace_id,
-        pattern=config.api.trace_id_pattern,
+        pattern=api.trace_id_pattern,
         location=TRACE_ID_LOCATION,
-        message=config.errors.messages.trace_id,
+        message=errors.messages.trace_id,
     )
     return trace_id
 
