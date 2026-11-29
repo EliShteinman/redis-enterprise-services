@@ -6,8 +6,8 @@ from pydantic import ConfigDict, JsonValue, TypeAdapter
 from redis_enterprise_services.cluster.bodies import parse_cluster_body, required_string_field
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.config.redis_api_settings import CrdbSettings
+from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbSettings
 from redis_enterprise_services.crdbs.models import Crdb, NamedCrdb, crdb_creation_body, instances_change
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import HttpMethod

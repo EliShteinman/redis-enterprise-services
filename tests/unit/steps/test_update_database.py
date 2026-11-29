@@ -5,12 +5,12 @@ from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
 from redis_enterprise_services.exceptions.cluster import UnrestorableFieldsError, UpdateOutcomeUnclearError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput, UpdateDatabaseStep
 
 UID: int = 1
@@ -43,14 +43,12 @@ def activation_waiter() -> MagicMock:
 
 
 @pytest.fixture
-def step(
-    repository: MagicMock, activation_waiter: MagicMock, service_config: ServiceConfig
-) -> UpdateDatabaseStep:
+def step(repository: MagicMock, activation_waiter: MagicMock) -> UpdateDatabaseStep:
     return UpdateDatabaseStep(
         repository=repository,
         activation_waiter=activation_waiter,
         target_resolver=ClusterTargetResolver(credentials_by_api_url={ADDRESS.api_url: CREDENTIALS}),
-        settings=service_config.database,
+        settings=DatabaseSettings.load(),
     )
 
 

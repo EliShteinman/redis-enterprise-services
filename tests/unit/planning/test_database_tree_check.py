@@ -5,8 +5,8 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, RoleApiSettings
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
@@ -15,6 +15,7 @@ from redis_enterprise_services.exceptions.planning import (
     LocalDatabaseMissingError,
     ResourceMismatchError,
 )
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
@@ -67,7 +68,7 @@ type CheckOf = Callable[..., DatabaseTreeCheck]
 
 
 @pytest.fixture
-def check_of(service_config: ServiceConfig) -> CheckOf:
+def check_of() -> CheckOf:
     def check(
         *,
         database: CreatedResource | Exception = DATABASE,
@@ -81,9 +82,9 @@ def check_of(service_config: ServiceConfig) -> CheckOf:
             acls=repository(read=acl),
             roles=repository(read=role),
             users=repository(listed=[USER] if users is None else users),
-            resource_naming=UserResourceNaming(settings=service_config.user_resources),
-            fields=service_config.cluster_api.fields,
-            role=service_config.role,
+            resource_naming=UserResourceNaming(settings=UserResourcesSettings.load()),
+            fields=ClusterApiSettings.load().fields,
+            role=RoleApiSettings.load(),
         )
 
     return check

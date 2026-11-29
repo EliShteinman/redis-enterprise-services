@@ -5,11 +5,11 @@ from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
 from redis_enterprise_services.exceptions.edge import EdgeUnreachableError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.steps.crdb.delete_crdb import (
     DeleteCrdbInput,

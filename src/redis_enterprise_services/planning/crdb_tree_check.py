@@ -8,7 +8,7 @@ from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.tree_findings import TreeFindings
-from redis_enterprise_services.urls import is_same_url
+from redis_enterprise_services.urls.url_format import is_same_url
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 

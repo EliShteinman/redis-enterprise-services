@@ -7,9 +7,8 @@ from tests.unit.steps.crdb.conftest import CrdbTasksOver
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
-from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbSettings
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.new_database import NewDatabase
@@ -20,6 +19,7 @@ from redis_enterprise_services.exceptions.cluster import (
     UnreadableClusterResponseError,
 )
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput, CreateCrdbStep, CreatedCrdb
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
@@ -39,7 +39,7 @@ NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
 
 
 class StepHarness:
-    def __init__(self, *, crdb_tasks_over: CrdbTasksOver, config: ServiceConfig) -> None:
+    def __init__(self, *, crdb_tasks_over: CrdbTasksOver) -> None:
         self.repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
         self.task_waiter: MagicMock = MagicMock()
         self.kept: list[CreatedCrdb] = []
@@ -54,7 +54,7 @@ class StepHarness:
                     for member in STEP_INPUT.members
                 },
             ),
-            settings=config.crdb.task,
+            settings=CrdbSettings.load().task,
         )
 
     def find_outcome_with_task(self, *, task: JsonValue | Exception) -> CreatedCrdb | None:
@@ -73,8 +73,8 @@ class StepHarness:
 
 
 @pytest.fixture
-def harness(crdb_tasks_over: CrdbTasksOver, service_config: ServiceConfig) -> StepHarness:
-    return StepHarness(crdb_tasks_over=crdb_tasks_over, config=service_config)
+def harness(crdb_tasks_over: CrdbTasksOver) -> StepHarness:
+    return StepHarness(crdb_tasks_over=crdb_tasks_over)
 
 
 def test_a_creation_is_started_with_the_settings_of_its_input(harness: StepHarness) -> None:

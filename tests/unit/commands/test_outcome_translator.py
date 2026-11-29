@@ -4,15 +4,18 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
+from redis_enterprise_services.config.redis_api.redis_names_settings import RedisNamesSettings
+from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
 from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -32,24 +35,24 @@ USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
 
 
 @pytest.fixture
-def translator(service_config: ServiceConfig) -> OutcomeTranslator[PreparedCreation]:
+def translator() -> OutcomeTranslator[PreparedCreation]:
     return OutcomeTranslator(
         kind=SingleSiteCreation(
             spec_rules=SpecRules(
-                database_name_limit=service_config.redis_names.database,
+                database_name_limit=RedisNamesSettings.load().database,
                 resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-                redis_names=service_config.redis_names,
-                redis_rules=service_config.redis_rules,
+                redis_names=RedisNamesSettings.load(),
+                redis_rules=RedisRulesSettings.load(),
             ),
-            cluster_api=service_config.cluster_api,
-            database=service_config.database,
+            cluster_api=ClusterApiSettings.load(),
+            database=DatabaseSettings.load(),
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),
             clusters=[],
             database_defaults=create_autospec(spec=DatabaseDefaults, instance=True),
             name_availability=create_autospec(spec=NameAvailability, instance=True),
             planner=create_autospec(spec=SingleSiteCreationPlanner, instance=True),
         ),
-        errors=service_config.errors,
+        errors=ErrorSettings.load(),
     )
 
 

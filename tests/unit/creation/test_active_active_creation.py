@@ -4,10 +4,12 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
-from redis_enterprise_services.config.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
+from redis_enterprise_services.config.redis_api.redis_names_settings import RedisNamesSettings
+from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.creation.active_active_creation import (
     ActiveActiveCreation,
     PreparedActiveActiveCreation,
@@ -19,6 +21,7 @@ from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.planning import DuplicateSitesError, MixedNetworksError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -90,18 +93,16 @@ INTERRUPTION_ERROR: PublicError = PublicError(
 )
 
 
-def creation_kind(
-    *, config: ServiceConfig, database_defaults: DatabaseDefaults | MagicMock
-) -> ActiveActiveCreation:
+def creation_kind(*, database_defaults: DatabaseDefaults | MagicMock) -> ActiveActiveCreation:
     return ActiveActiveCreation(
         spec_rules=SpecRules(
-            database_name_limit=config.redis_names.database,
+            database_name_limit=RedisNamesSettings.load().database,
             resource_naming=NAMING,
-            redis_names=config.redis_names,
-            redis_rules=config.redis_rules,
+            redis_names=RedisNamesSettings.load(),
+            redis_rules=RedisRulesSettings.load(),
         ),
-        cluster_api=config.cluster_api,
-        database=config.database,
+        cluster_api=ClusterApiSettings.load(),
+        database=DatabaseSettings.load(),
         resource_naming=NAMING,
         clusters=[],
         database_defaults=database_defaults,
@@ -122,7 +123,6 @@ class PreparationOn:
 
 def preparation(
     *,
-    config: ServiceConfig,
     clusters: list[ConfiguredCluster],
     filled: list[NewDatabase],
     crdb_settings: list[CrdbCreationSettings] | None = None,
@@ -130,47 +130,37 @@ def preparation(
     defaults: MagicMock = create_autospec(spec=DatabaseDefaults, instance=True)
     defaults.fill_in.side_effect = filled
     defaults.crdb_settings.side_effect = crdb_settings or [CRDB_SETTINGS, CRDB_SETTINGS]
-    return PreparationOn(kind=creation_kind(config=config, database_defaults=defaults), clusters=clusters)
+    return PreparationOn(kind=creation_kind(database_defaults=defaults), clusters=clusters)
 
 
-def test_an_active_active_creation_is_prepared_on_every_site_in_request_order(
-    service_config: ServiceConfig,
-) -> None:
+def test_an_active_active_creation_is_prepared_on_every_site_in_request_order() -> None:
     prepared: PreparedActiveActiveCreation = preparation(
-        config=service_config, clusters=[NY, TLV], filled=[DATABASE, DATABASE]
+        clusters=[NY, TLV], filled=[DATABASE, DATABASE]
     ).prepare(request=REQUEST)
 
     assert [cluster.fqdn for cluster in prepared.clusters] == [NY_FQDN, TLV_FQDN]
 
 
-def test_sites_on_more_than_one_network_are_refused(service_config: ServiceConfig) -> None:
+def test_sites_on_more_than_one_network_are_refused() -> None:
     with pytest.raises(expected_exception=MixedNetworksError):
-        preparation(
-            config=service_config, clusters=[NY, TLV_ON_ANOTHER_NETWORK], filled=[DATABASE, DATABASE]
-        ).prepare(request=REQUEST)
-
-
-def test_two_sites_on_the_same_cluster_are_refused(service_config: ServiceConfig) -> None:
-    with pytest.raises(expected_exception=DuplicateSitesError):
-        preparation(config=service_config, clusters=[NY, NY], filled=[DATABASE, DATABASE]).prepare(
+        preparation(clusters=[NY, TLV_ON_ANOTHER_NETWORK], filled=[DATABASE, DATABASE]).prepare(
             request=REQUEST
         )
 
 
-def test_database_defaults_that_differ_between_sites_are_a_configuration_error(
-    service_config: ServiceConfig,
-) -> None:
+def test_two_sites_on_the_same_cluster_are_refused() -> None:
+    with pytest.raises(expected_exception=DuplicateSitesError):
+        preparation(clusters=[NY, NY], filled=[DATABASE, DATABASE]).prepare(request=REQUEST)
+
+
+def test_database_defaults_that_differ_between_sites_are_a_configuration_error() -> None:
     other: NewDatabase = DATABASE.model_copy(update={"replication": True})
 
     with pytest.raises(expected_exception=ConfigurationError):
-        preparation(config=service_config, clusters=[NY, TLV], filled=[DATABASE, other]).prepare(
-            request=REQUEST
-        )
+        preparation(clusters=[NY, TLV], filled=[DATABASE, other]).prepare(request=REQUEST)
 
 
-def test_a_persistence_mode_that_differs_between_sites_names_only_the_mode(
-    service_config: ServiceConfig,
-) -> None:
+def test_a_persistence_mode_that_differs_between_sites_names_only_the_mode() -> None:
     snapshot: NewDatabase = DATABASE.model_copy(
         update={"data_persistence": "snapshot", "snapshot_policy": [SnapshotRule(secs=3600, writes=1)]}
     )
@@ -179,21 +169,16 @@ def test_a_persistence_mode_that_differs_between_sites_names_only_the_mode(
     )
 
     with pytest.raises(expected_exception=ConfigurationError) as refusal:
-        preparation(config=service_config, clusters=[NY, TLV], filled=[aof, snapshot]).prepare(
-            request=REQUEST
-        )
+        preparation(clusters=[NY, TLV], filled=[aof, snapshot]).prepare(request=REQUEST)
 
     assert "['data_persistence']" in refusal.value.message
 
 
-def test_crdb_settings_that_differ_between_sites_are_a_configuration_error(
-    service_config: ServiceConfig,
-) -> None:
+def test_crdb_settings_that_differ_between_sites_are_a_configuration_error() -> None:
     encrypted: CrdbCreationSettings = CRDB_SETTINGS.model_copy(update={"encryption": True})
 
     with pytest.raises(expected_exception=ConfigurationError) as refusal:
         preparation(
-            config=service_config,
             clusters=[NY, TLV],
             filled=[DATABASE, DATABASE],
             crdb_settings=[CRDB_SETTINGS, encrypted],
@@ -202,38 +187,30 @@ def test_crdb_settings_that_differ_between_sites_are_a_configuration_error(
     assert "['encryption']" in refusal.value.message
 
 
-def refusal_of_different_default_user_passwords(*, config: ServiceConfig) -> ConfigurationError:
+def refusal_of_different_default_user_passwords() -> ConfigurationError:
     second: ConfiguredCluster = TLV.model_copy(
         update={"default_user_password": ANOTHER_DEFAULT_USER_PASSWORD}
     )
     with pytest.raises(expected_exception=ConfigurationError) as refusal:
-        preparation(config=config, clusters=[NY, second], filled=[DATABASE, DATABASE]).prepare(
-            request=REQUEST
-        )
+        preparation(clusters=[NY, second], filled=[DATABASE, DATABASE]).prepare(request=REQUEST)
     return refusal.value
 
 
-def test_clusters_with_different_default_user_passwords_are_a_configuration_error(
-    service_config: ServiceConfig,
-) -> None:
-    assert refusal_of_different_default_user_passwords(config=service_config).code == "configuration_error"
+def test_clusters_with_different_default_user_passwords_are_a_configuration_error() -> None:
+    assert refusal_of_different_default_user_passwords().code == "configuration_error"
 
 
-def test_the_refusal_of_different_default_user_passwords_shows_no_password(
-    service_config: ServiceConfig,
-) -> None:
-    message: str = refusal_of_different_default_user_passwords(config=service_config).message
+def test_the_refusal_of_different_default_user_passwords_shows_no_password() -> None:
+    message: str = refusal_of_different_default_user_passwords().message
 
     assert "default-user-secret" not in message
 
 
 @pytest.fixture
-def translator(service_config: ServiceConfig) -> OutcomeTranslator[PreparedActiveActiveCreation]:
+def translator() -> OutcomeTranslator[PreparedActiveActiveCreation]:
     return OutcomeTranslator(
-        kind=creation_kind(
-            config=service_config, database_defaults=create_autospec(spec=DatabaseDefaults, instance=True)
-        ),
-        errors=service_config.errors,
+        kind=creation_kind(database_defaults=create_autospec(spec=DatabaseDefaults, instance=True)),
+        errors=ErrorSettings.load(),
     )
 
 

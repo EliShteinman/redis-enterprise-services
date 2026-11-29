@@ -2,7 +2,7 @@ import logging
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 
-from redis_enterprise_services.enums.saga import SagaStatus
+from redis_enterprise_services.enums.saga import SagaStatus, StepOutcome
 from redis_enterprise_services.saga.contract.saga_lock import SagaLock
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.contract.saga_record_store import SagaRecordWriter
@@ -12,7 +12,7 @@ from redis_enterprise_services.saga.engine.point_of_no_return import (
     has_passed_point_of_no_return,
 )
 from redis_enterprise_services.saga.engine.step_recorder import StepRecorder
-from redis_enterprise_services.saga.engine.step_runner import AnyPreparedStep, StepOutcome, StepRunner
+from redis_enterprise_services.saga.engine.step_runner import AnyPreparedStep, StepRunner
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 

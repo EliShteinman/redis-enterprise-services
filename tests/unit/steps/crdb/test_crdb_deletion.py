@@ -5,10 +5,10 @@ from pydantic import SecretStr
 from tests.unit.steps.crdb.conftest import CrdbTasksOver
 
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
 TASK_ID: str = "16a0c036-6d3a-4ad0-9352-a56108ea8138"
