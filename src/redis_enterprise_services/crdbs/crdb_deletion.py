@@ -31,7 +31,7 @@ class CrdbDeletion:
 
     def wait_until_deleted(self, *, coordinator: ClusterTarget, guid: str, task_id: str) -> bool:
         try:
-            self._crdb_tasks.wait_until_finished(target=coordinator, task_id=task_id)
+            self._crdb_tasks.wait_after_send(target=coordinator, task_id=task_id)
         except CrdbTaskFailedError as failed:
             if not self._is_known_gone(coordinator=coordinator, guid=guid):
                 raise failed
