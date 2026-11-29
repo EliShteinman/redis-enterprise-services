@@ -233,7 +233,6 @@ errors:
     cluster_action_timeout: cluster_timeout
     crdb_task_failed: cluster_request_failed
     crdb_task_timeout: cluster_timeout
-    crdb_task_unreadable: cluster_request_failed
     unreadable_cluster_response: cluster_unavailable
     edge_unanswered: cluster_unavailable
     edge_unreachable: cluster_unavailable
