@@ -1,4 +1,4 @@
-from redis_enterprise_services.config.redis_rules_settings import RedisRulesSettings
+from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec

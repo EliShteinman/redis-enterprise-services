@@ -5,9 +5,9 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.planning import NameTakenError
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming, planned_resources_by_step_key
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
