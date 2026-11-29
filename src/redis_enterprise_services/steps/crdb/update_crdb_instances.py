@@ -173,7 +173,7 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
             ),
             task_id=task_id,
         )
-        self._crdb_tasks.wait_until_finished(target=coordinator, task_id=task_id)
+        self._crdb_tasks.wait_after_send(target=coordinator, task_id=task_id)
 
     def _coordinator(self, *, step_input: UpdateCrdbInstancesInput) -> ClusterTarget:
         return self._target_resolver.target_for(address=step_input.coordinator)
