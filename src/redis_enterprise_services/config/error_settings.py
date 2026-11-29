@@ -122,6 +122,7 @@ DEFAULT_PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     "cluster_action_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
     "crdb_task_failed": PublicErrorCode.CLUSTER_REQUEST_FAILED,
     "crdb_task_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
+    "crdb_task_unreadable": PublicErrorCode.CLUSTER_REQUEST_FAILED,
     "unreadable_cluster_response": PublicErrorCode.CLUSTER_UNAVAILABLE,
     "edge_unanswered": PublicErrorCode.CLUSTER_UNAVAILABLE,
     "edge_unreachable": PublicErrorCode.CLUSTER_UNAVAILABLE,
