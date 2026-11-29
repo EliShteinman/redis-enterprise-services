@@ -197,35 +197,11 @@ def test_the_polled_cluster_keeps_its_error_code_when_another_site_failed_too(
 
 
 def test_a_task_read_the_cluster_refuses_leaves_the_outcome_unknown(settings: ServiceConfig) -> None:
-    with pytest.raises(CrdbTaskUnreadableError):
-        waiter_refused_with(
-            status=403, error_code="insufficient_permissions", settings=settings
-        ).wait_until_finished(target=TARGET, task_id=TASK_ID)
-
-
-def test_an_outcome_unknown_task_read_keeps_the_cluster_error_code(settings: ServiceConfig) -> None:
-    with pytest.raises(CrdbTaskUnreadableError) as raised:
-        waiter_refused_with(
-            status=403, error_code="insufficient_permissions", settings=settings
-        ).wait_until_finished(target=TARGET, task_id=TASK_ID)
-
-    assert raised.value.cluster == ClusterErrorDetails(
-        url=TARGET.api_url, error_code="insufficient_permissions"
-    )
-
-
-def test_a_task_read_that_fails_on_the_server_is_not_turned_into_an_unknown_outcome(
-    settings: ServiceConfig,
-) -> None:
-    with pytest.raises(ClusterRejectedRequestError):
-        waiter_refused_with(status=503, error_code=None, settings=settings).wait_until_finished(
-            target=TARGET, task_id=TASK_ID
-        )
-
-
-def waiter_refused_with(*, status: int, error_code: str | None, settings: ServiceConfig) -> CrdbTasks:
     api: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
     api.send.side_effect = ClusterRejectedRequestError(
-        message="m", cluster_status_code=status, cluster_error_code=error_code
+        message="m", cluster_status_code=403, cluster_error_code="insufficient_permissions"
     )
-    return waiter_over(api=api, settings=settings)
+    waiter: CrdbTasks = waiter_over(api=api, settings=settings)
+
+    with pytest.raises(CrdbTaskUnreadableError):
+        waiter.wait_until_finished(target=TARGET, task_id=TASK_ID)

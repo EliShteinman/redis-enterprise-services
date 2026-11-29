@@ -199,7 +199,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 - **קריאת task שנדחית:** אחרי שהבקשה נשלחה, קלאסטר או relay שדוחים את קריאת ה-task (למשל `401`, `403`, `404`) ⇐
   תוצאה לא ידועה (`crdb_task_unreadable`), ולא כישלון ודאי. כישלון ודאי היה מסיים ב-`rolled_back` ומשחרר את הנעילה,
   בזמן שה-CRDB אולי נוצר. השירות מאתר את התוצאה לפי ה-task id, כמו בסעיף הבא, ואם גם זה נדחה ⇐
-  `requires_manual_intervention`. שגיאה זמנית (relay שלא עונה, `5xx`, קוד זמני) נשארת כמו שהייתה: מנסים שוב.
+  `requires_manual_intervention`.
 - **תוצאה לא ידועה של היצירה:** מאתרים לפי ה-`X-Task-ID` שלנו, לא לפי השם, כי שמות CRDB כפולים מותרים. task
   שעוד רץ ⇐ מחכים לו עד `crdb.task.wait.timeout`, ואז ממשיכים לפי מה שהוא הסתיים. task שלא נמצא (`404`) כשקיים
   CRDB באותו שם ⇐ `requires_manual_intervention`, כי ייתכן שהוא של היצירה הזו. task שלא נמצא בלי CRDB באותו שם
