@@ -5,7 +5,6 @@ from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestE
 from redis_enterprise_services.exceptions.edge import (
     EdgeConnectionFailedError,
     EdgeOutcomeUnknownError,
-    EdgeRejectedRequestError,
     EdgeRejectedResponseError,
     EdgeUnreachableError,
 )
@@ -39,18 +38,6 @@ def is_safe_to_read_again(*, error: RedisEnterpriseServicesError, transient_code
         return True
     if isinstance(error, ClusterRejectedRequestError):
         return is_server_failure(error=error) or has_transient_error_code(
-            error=error, transient_codes=transient_codes
-        )
-    return False
-
-
-def is_definite_refusal(*, error: RedisEnterpriseServicesError, transient_codes: frozenset[str]) -> bool:
-    if isinstance(error, EdgeRejectedRequestError):
-        return True
-    if isinstance(error, EdgeRejectedResponseError):
-        return is_cluster_refusal(error=error)
-    if isinstance(error, ClusterRejectedRequestError):
-        return not is_server_failure(error=error) and not has_transient_error_code(
             error=error, transient_codes=transient_codes
         )
     return False
