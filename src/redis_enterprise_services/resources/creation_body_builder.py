@@ -3,7 +3,7 @@ from typing import Protocol
 from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.redis_api_settings import RoleApiSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import RoleApiSettings
 from redis_enterprise_services.resources.models import NamedSpec, NewRole, RoleCreationBody, RoleResourceScope
 
 

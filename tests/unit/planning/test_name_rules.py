@@ -2,9 +2,8 @@ import re
 
 import pytest
 
-from redis_enterprise_services.config.redis_names_settings import NameLimit, RedisNamesSettings
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.redis_api.redis_names_settings import NameLimit, RedisNamesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.exceptions.planning import InvalidNameError
@@ -27,8 +26,8 @@ NAMING: UserResourceNaming = UserResourceNaming(
 
 
 @pytest.fixture
-def redis_names(service_config: ServiceConfig) -> RedisNamesSettings:
-    return service_config.redis_names
+def redis_names() -> RedisNamesSettings:
+    return RedisNamesSettings.load()
 
 
 @pytest.mark.parametrize(

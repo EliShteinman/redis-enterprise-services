@@ -5,12 +5,12 @@ from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.config.service_config import ServiceConfig
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings
 from redis_enterprise_services.edge.client import EdgeClient
 from redis_enterprise_services.edge.models import ClusterResponse
 from redis_enterprise_services.enums.cluster import HttpMethod
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 TARGET: ClusterTarget = ClusterTarget(
     network="local",
@@ -19,14 +19,14 @@ TARGET: ClusterTarget = ClusterTarget(
 )
 
 
-def test_a_cluster_rejection_keeps_the_cluster_status_and_error_code(service_config: ServiceConfig) -> None:
+def test_a_cluster_rejection_keeps_the_cluster_status_and_error_code() -> None:
     transport: MagicMock = create_autospec(spec=EdgeClient, instance=True)
     transport.send.return_value = ClusterResponse(
         status_code=409, body={"error_code": "name_already_exists"}, cluster_state_id=None
     )
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
-        EdgeClusterApiCaller(edge_client=transport, cluster_api=service_config.cluster_api).send(
+        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings.load()).send(
             target=TARGET, method=HttpMethod.POST, path="/v1/users"
         )
 
@@ -36,17 +36,17 @@ def test_a_cluster_rejection_keeps_the_cluster_status_and_error_code(service_con
     )
 
 
-def test_a_redirect_answer_is_a_cluster_rejection(service_config: ServiceConfig) -> None:
+def test_a_redirect_answer_is_a_cluster_rejection() -> None:
     transport: MagicMock = create_autospec(spec=EdgeClient, instance=True)
     transport.send.return_value = ClusterResponse(status_code=302, body=None, cluster_state_id=None)
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError):
-        EdgeClusterApiCaller(edge_client=transport, cluster_api=service_config.cluster_api).send(
+        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings.load()).send(
             target=TARGET, method=HttpMethod.POST, path="/v1/users"
         )
 
 
-def test_the_cluster_body_stays_out_of_the_rejection_message(service_config: ServiceConfig) -> None:
+def test_the_cluster_body_stays_out_of_the_rejection_message() -> None:
     transport: MagicMock = create_autospec(spec=EdgeClient, instance=True)
     transport.send.return_value = ClusterResponse(
         status_code=400,
@@ -55,7 +55,7 @@ def test_the_cluster_body_stays_out_of_the_rejection_message(service_config: Ser
     )
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
-        EdgeClusterApiCaller(edge_client=transport, cluster_api=service_config.cluster_api).send(
+        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings.load()).send(
             target=TARGET, method=HttpMethod.POST, path="/v1/bdbs"
         )
 

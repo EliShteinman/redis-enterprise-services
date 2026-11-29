@@ -47,7 +47,7 @@ select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "RUF", "BLE", "S", "ANN"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]
 "src/redis_enterprise_services/background/periodic_thread.py" = ["BLE001"]
-"src/redis_enterprise_services/config/server_settings.py" = ["S104"]
+"src/redis_enterprise_services/config/service/server_settings.py" = ["S104"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

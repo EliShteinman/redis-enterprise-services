@@ -3,9 +3,9 @@ from typing import Annotated, ClassVar
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.config.user_resources_settings import NAME_SEPARATOR
+from redis_enterprise_services.config.defaults.user_resources_settings import NAME_SEPARATOR
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.repeated_values import reject_repeated
+from redis_enterprise_services.sequences.repeated_values import reject_repeated
 
 USER_NAME_PATTERN: str = f"^[^{re.escape(NAME_SEPARATOR)}]+$"
 USER_NAME_REGEX: re.Pattern[str] = re.compile(USER_NAME_PATTERN)
