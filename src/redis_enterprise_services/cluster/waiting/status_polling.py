@@ -5,7 +5,7 @@ from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.bodies import required_string_field
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
-from redis_enterprise_services.config.redis_api_settings import ClusterApiSettings, WaitSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, WaitSettings
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 
 logger: logging.Logger = logging.getLogger(name=__name__)

@@ -3,14 +3,14 @@ from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
 
-from redis_enterprise_services.config.error_settings import ErrorSettings
-from redis_enterprise_services.config.redis_api_settings import ClusterApiFields
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
@@ -46,7 +46,7 @@ from redis_enterprise_services.resources.models import CreatedResource, NamedRes
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, CrdbInstanceSettings
-from redis_enterprise_services.urls import is_same_url
+from redis_enterprise_services.urls.url_format import is_same_url
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 

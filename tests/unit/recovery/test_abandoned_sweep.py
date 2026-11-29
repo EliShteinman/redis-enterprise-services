@@ -1,6 +1,6 @@
 import pytest
 
-from redis_enterprise_services.config.error_settings import ErrorSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.operations.operation import Operation

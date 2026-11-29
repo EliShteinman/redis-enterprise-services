@@ -1,18 +1,18 @@
 from pydantic import BaseModel, JsonValue, SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.database_defaults_settings import (
+from redis_enterprise_services.config.defaults.database_defaults_settings import (
     ActiveActiveDefaults,
     CrdbCreationSettings,
     DatabaseDefaultsSettings,
     SingleSiteDefaults,
 )
-from redis_enterprise_services.config.state_settings import LockKeyTemplates
-from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
 from redis_enterprise_services.enums.saga import StepKind
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
 from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation_steps import CreationSteps
