@@ -3,7 +3,7 @@ from collections.abc import Callable
 from functools import partial
 
 from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
-from redis_enterprise_services.config.error_settings import ErrorSettings
+from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
 from redis_enterprise_services.operations.errors.public_errors import internal_error
 from redis_enterprise_services.operations.operation import Operation

@@ -6,13 +6,13 @@ from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.redis_api_settings import DatabaseSettings
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     DatabaseDeletionTimeoutError,
 )
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.resources.models import (
     CreatedResource,
     DeletedResource,
