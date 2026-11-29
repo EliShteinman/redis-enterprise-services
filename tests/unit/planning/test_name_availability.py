@@ -3,14 +3,14 @@ from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.config.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.base import ClusterErrorDetails
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 from redis_enterprise_services.exceptions.planning import NameTakenError
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.name_availability import (
     NameAvailability,
     RequestedName,

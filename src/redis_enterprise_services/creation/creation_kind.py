@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )

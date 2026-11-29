@@ -2,7 +2,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from redis_enterprise_services.configured_cluster import ClusterCredentials
+from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 
 class ClusterAddress(BaseModel):
