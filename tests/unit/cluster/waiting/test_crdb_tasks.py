@@ -14,7 +14,14 @@ from redis_enterprise_services.config.redis_api_settings import WaitSettings
 from redis_enterprise_services.config.service_config import ServiceConfig, load_service_config
 from redis_enterprise_services.configured_cluster import ClusterCredentials
 from redis_enterprise_services.exceptions.base import ClusterErrorDetails, RedisEnterpriseServicesError
-from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, CrdbTaskTimeoutError
+from redis_enterprise_services.exceptions.cluster import (
+    ClusterRejectedRequestError,
+    CrdbTaskFailedError,
+    CrdbTaskReadRefusedError,
+    CrdbTaskTimeoutError,
+    CrdbTaskUnansweredError,
+)
+from redis_enterprise_services.exceptions.edge import EdgeRejectedRequestError, EdgeUnreachableError
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 
 TARGET: ClusterTarget = ClusterTarget(
@@ -54,6 +61,16 @@ def settings(config_dir: Path) -> ServiceConfig:
 def waiter_answering(*, task_body: JsonValue, settings: ServiceConfig) -> CrdbTasks:
     api: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
     api.send.return_value = SuccessfulClusterResponse(body=task_body, cluster_state_id=None)
+    return waiter_over(api=api, settings=settings)
+
+
+def waiter_failing_with(*, error: RedisEnterpriseServicesError, settings: ServiceConfig) -> CrdbTasks:
+    api: MagicMock = create_autospec(spec=EdgeClusterApiCaller, instance=True)
+    api.send.side_effect = error
+    return waiter_over(api=api, settings=settings)
+
+
+def waiter_over(*, api: MagicMock, settings: ServiceConfig) -> CrdbTasks:
     simulated_time: SimulatedTime = SimulatedTime()
     return CrdbTasks(
         cluster_api_caller=api,
@@ -185,3 +202,59 @@ def test_the_polled_cluster_keeps_its_error_code_when_another_site_failed_too(
         )
 
     assert failure.value.cluster == ClusterErrorDetails(url=TARGET.api_url, error_code="db_create_failed")
+
+
+REFUSALS: list[RedisEnterpriseServicesError] = [
+    ClusterRejectedRequestError(message="m", cluster_status_code=401, cluster_error_code=None),
+    ClusterRejectedRequestError(message="m", cluster_status_code=403, cluster_error_code="forbidden"),
+    ClusterRejectedRequestError(message="m", cluster_status_code=404, cluster_error_code="not_found"),
+    EdgeRejectedRequestError(message="m"),
+]
+TEMPORARY_ERRORS: list[RedisEnterpriseServicesError] = [
+    ClusterRejectedRequestError(message="m", cluster_status_code=503, cluster_error_code=None),
+    ClusterRejectedRequestError(message="m", cluster_status_code=409, cluster_error_code="busy"),
+    EdgeUnreachableError(message="m"),
+]
+
+
+@pytest.mark.parametrize(argnames="refusal", argvalues=REFUSALS)
+def test_a_refused_task_read_leaves_the_outcome_unknown(
+    refusal: RedisEnterpriseServicesError, settings: ServiceConfig
+) -> None:
+    with pytest.raises(CrdbTaskReadRefusedError):
+        waiter_failing_with(error=refusal, settings=settings).wait_until_finished(
+            target=TARGET, task_id=TASK_ID
+        )
+
+
+def test_a_refused_task_read_keeps_the_cluster_error_code_and_url(settings: ServiceConfig) -> None:
+    refusal: ClusterRejectedRequestError = ClusterRejectedRequestError(
+        message="m", cluster_status_code=403, cluster_error_code="forbidden"
+    )
+
+    with pytest.raises(CrdbTaskReadRefusedError) as raised:
+        waiter_failing_with(error=refusal, settings=settings).wait_until_finished(
+            target=TARGET, task_id=TASK_ID
+        )
+
+    assert raised.value.cluster == ClusterErrorDetails(url=TARGET.api_url, error_code="forbidden")
+
+
+@pytest.mark.parametrize(argnames="temporary", argvalues=TEMPORARY_ERRORS)
+def test_a_temporary_error_for_the_whole_wait_leaves_the_wait_as_it_is(
+    temporary: RedisEnterpriseServicesError, settings: ServiceConfig
+) -> None:
+    with pytest.raises(type(temporary)):
+        waiter_failing_with(error=temporary, settings=settings).wait_until_finished(
+            target=TARGET, task_id=TASK_ID
+        )
+
+
+@pytest.mark.parametrize(argnames="temporary", argvalues=TEMPORARY_ERRORS)
+def test_a_temporary_error_for_the_whole_wait_after_a_send_leaves_the_outcome_unknown(
+    temporary: RedisEnterpriseServicesError, settings: ServiceConfig
+) -> None:
+    with pytest.raises(CrdbTaskUnansweredError):
+        waiter_failing_with(error=temporary, settings=settings).wait_after_send(
+            target=TARGET, task_id=TASK_ID
+        )
