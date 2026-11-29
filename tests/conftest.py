@@ -29,4 +29,4 @@ def config_dir() -> Path:
 
 @pytest.fixture(scope="session")
 def error_settings() -> ErrorSettings:
-    return ErrorSettings()
+    return ErrorSettings.load()
