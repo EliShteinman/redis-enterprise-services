@@ -1,9 +1,9 @@
 from pydantic import JsonValue, ValidationError
 
-from redis_enterprise_services.config.redis_api_settings import ClusterApiFields
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.results.database_result import (
     ClusterDatabaseResult,
     DatabaseAccessResult,

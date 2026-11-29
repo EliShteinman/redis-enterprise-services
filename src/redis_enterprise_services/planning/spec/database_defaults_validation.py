@@ -1,7 +1,6 @@
 from pydantic import JsonValue, ValidationError
 
-from redis_enterprise_services.config.database_defaults_settings import DatabaseDefaultsSettings
-from redis_enterprise_services.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
 from redis_enterprise_services.databases.new_database import (
     PERSISTENCE_MODE_BY_FIELD,
     SHARD_KEY_REGEX_FIELD,
@@ -10,6 +9,7 @@ from redis_enterprise_services.databases.new_database import (
     DatabaseOptions,
 )
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.spec.database_defaults import (
     DATA_PERSISTENCE_FIELD,
     merged_default_values,
