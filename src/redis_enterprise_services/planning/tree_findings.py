@@ -1,3 +1,5 @@
+import logging
+
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.base import ErrorResource
 from redis_enterprise_services.exceptions.planning import (
@@ -6,6 +8,8 @@ from redis_enterprise_services.exceptions.planning import (
     LocalDatabaseMissingError,
     ResourceMismatchError,
 )
+
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class TreeFindings:
@@ -54,6 +58,17 @@ class TreeFindings:
             found=self._foreign,
             resource=ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name),
         )
+
+    def missing_object(
+        self, *, cluster_url: str, resource_type: ResourceType, uid: int, name: str, user_name: str | None
+    ) -> None:
+        logger.info(msg=f"{resource_type} {name} (uid {uid}) on {cluster_url} is already gone")
+
+    def missing_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
+        logger.info(msg=f"database {name} (uid {uid}) on {cluster_url} no longer links user {user_name}")
+
+    def role_left_by_its_deleted_database(self, *, cluster_url: str, uid: int, name: str) -> None:
+        logger.info(msg=f"role {name} (uid {uid}) on {cluster_url} was left by its deleted database")
 
     def raise_if_any(self) -> None:
         if self._mismatched:

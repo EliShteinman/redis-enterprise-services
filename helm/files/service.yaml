@@ -155,6 +155,10 @@ errors:
       kind: needs_investigation
       http_status: 500
       meaning: an object of the request holds another name or kind on the cluster than the request says
+    resource_missing:
+      kind: needs_investigation
+      http_status: 500
+      meaning: an object of the request is no longer on the cluster
     foreign_resources:
       kind: needs_investigation
       http_status: 500
@@ -216,6 +220,7 @@ errors:
     mixed_networks: mixed_networks
     duplicate_sites: duplicate_sites
     resource_mismatch: resource_mismatch
+    resource_missing: resource_missing
     foreign_resources: foreign_resources
     crdb_members_mismatch: crdb_members_mismatch
     local_database_missing: local_database_missing

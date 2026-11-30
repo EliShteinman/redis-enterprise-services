@@ -22,6 +22,7 @@ from redis_enterprise_services.exceptions.planning import (
     ForeignResourcesError,
     LocalDatabaseMissingError,
     ResourceMismatchError,
+    ResourceMissingError,
 )
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
@@ -276,3 +277,48 @@ def test_an_object_found_twice_is_listed_once_with_the_name_that_was_read() -> N
         findings.raise_if_any()
 
     assert [(item.uid, item.name) for item in refusal.value.resources or []] == [(4, "x-role")]
+
+
+LEFT_ROLE: CreatedResource = created(
+    uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": []}]}
+)
+
+
+@pytest.mark.parametrize(
+    argnames=("changes", "error"),
+    argvalues=[
+        pytest.param({"database": NOT_FOUND}, ResourceMissingError, id="database-gone"),
+        pytest.param({"role": NOT_FOUND}, ResourceMissingError, id="role-gone"),
+        pytest.param({"acl": NOT_FOUND}, ResourceMissingError, id="acl-gone"),
+        pytest.param({"users": []}, ResourceMissingError, id="user-gone"),
+        pytest.param(
+            {"database": created(uid=7, name="orders", fields={"roles_permissions": []})},
+            ResourceMismatchError,
+            id="pair-gone",
+        ),
+        pytest.param({"role": LEFT_ROLE}, ForeignResourcesError, id="role-scope-emptied"),
+    ],
+)
+def test_an_update_refuses_a_tree_the_cluster_no_longer_holds_whole(
+    check_of: CheckOf, changes: dict[str, object], error: type[RedisEnterpriseServicesError]
+) -> None:
+    with pytest.raises(expected_exception=error):
+        check_of(**changes).ensure_the_whole_tree(target=TARGET, tree=TREE, kept_user_names={"app"})
+
+
+def test_an_update_lists_exactly_what_is_missing(check_of: CheckOf) -> None:
+    with pytest.raises(expected_exception=ResourceMissingError) as refusal:
+        check_of(acl=NOT_FOUND).ensure_the_whole_tree(target=TARGET, tree=TREE, kept_user_names={"app"})
+
+    assert [
+        (item.cluster_url, item.resource_type, item.uid, item.name) for item in refusal.value.resources or []
+    ] == [(TARGET.api_url, ResourceType.ACL, 9, "orders-app-acl")]
+
+
+def test_an_update_skips_the_objects_already_gone_of_a_user_it_removes(check_of: CheckOf) -> None:
+    check_of(
+        database=created(uid=7, name="orders", fields={"roles_permissions": []}),
+        role=NOT_FOUND,
+        acl=NOT_FOUND,
+        users=[],
+    ).ensure_the_whole_tree(target=TARGET, tree=TREE, kept_user_names=set())
