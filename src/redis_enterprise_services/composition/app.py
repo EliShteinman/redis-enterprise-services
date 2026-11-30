@@ -47,7 +47,7 @@ def create_app() -> FastAPI:
     app.state.errors = errors
     app.state.api_settings = api
     app.state.wiring = ServiceWiring(errors=errors)
-    app.openapi = openapi_from_config(app=app, errors=errors, redis_rules=RedisRulesSettings.load())
+    app.openapi = openapi_from_config(app=app, errors=errors, redis_rules=RedisRulesSettings.load(), api=api)
     app.add_middleware(middleware_class=UnexpectedErrorMiddleware, errors=errors)
     app.add_exception_handler(
         exc_class_or_status_code=RedisEnterpriseServicesError,
