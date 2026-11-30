@@ -49,7 +49,6 @@ select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "RUF", "BLE", "S", "ANN"]
 "tests/**" = ["S101", "S105", "S106"]
 "src/redis_enterprise_services/background/periodic_thread.py" = ["BLE001"]
 "src/redis_enterprise_services/api/middleware/unexpected_error_middleware.py" = ["BLE001"]
-"src/redis_enterprise_services/creation/creation_execution.py" = ["BLE001"]
 "src/redis_enterprise_services/config/service/server_settings.py" = ["S104"]
 
 [tool.pytest.ini_options]
@@ -140,6 +139,7 @@ source_modules = [
     "redis_enterprise_services.steps",
     "redis_enterprise_services.api",
     "redis_enterprise_services.creation",
+    "redis_enterprise_services.commands",
     "redis_enterprise_services.planning",
     "redis_enterprise_services.recovery",
 ]
@@ -153,6 +153,7 @@ source_modules = [
     "redis_enterprise_services.steps",
     "redis_enterprise_services.api",
     "redis_enterprise_services.creation",
+    "redis_enterprise_services.commands",
     "redis_enterprise_services.planning",
     "redis_enterprise_services.recovery",
     "redis_enterprise_services.liveness",
