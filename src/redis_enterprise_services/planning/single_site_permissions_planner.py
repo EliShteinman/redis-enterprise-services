@@ -4,6 +4,7 @@ from typing import Protocol
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
+from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation_steps import CreationSteps
 from redis_enterprise_services.planning.keys import (
@@ -28,6 +29,7 @@ from redis_enterprise_services.planning.planned import (
     UserResources,
     user_resources,
 )
+from redis_enterprise_services.planning.planned_change import PlannedChange
 from redis_enterprise_services.planning.single_site_deletion_planner import (
     PlannedDeletion,
     SingleSiteDeletionPlanner,
@@ -146,6 +148,59 @@ class SingleSitePermissionsPlanner:
                 for planned in self.removals(update=update)
             ],
         )
+
+    def reversible_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
+        return [
+            *(
+                PlannedChange(
+                    step_key=resource.step_key,
+                    cluster=update.cluster,
+                    resource_type=resource.kind,
+                    name=resource.name,
+                    uid=None,
+                )
+                for user in update.diff.added
+                for resource in self.user_resources(update=update, user_name=user.name).in_creation_order()
+            ),
+            *(
+                PlannedChange(
+                    step_key=update.key_of(step_key=update_acl_step_key(user_name=user.held.user_name)),
+                    cluster=update.cluster,
+                    resource_type=ResourceType.ACL,
+                    name=self._resource_naming.acl_name(
+                        database_name=update.tree.name, user_name=user.held.user_name
+                    ),
+                    uid=user.held.acl_uid,
+                    new_acl_rule=user.desired.acl_rule,
+                )
+                for user in update.diff.kept
+            ),
+        ]
+
+    def password_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
+        return [
+            PlannedChange(
+                step_key=update.key_of(step_key=password_step_key(user_name=new.held.user_name)),
+                cluster=update.cluster,
+                resource_type=ResourceType.USER,
+                name=new.held.user_name,
+                uid=new.held.user_uid,
+            )
+            for new in update.diff.new_passwords()
+        ]
+
+    def pairs_change(self, *, update: SiteUpdate) -> list[PlannedChange]:
+        if not update.diff.changes_the_pairs():
+            return []
+        return [
+            PlannedChange(
+                step_key=PERMISSIONS_STEP_KEY,
+                cluster=update.cluster,
+                resource_type=ResourceType.PERMISSIONS,
+                name=update.tree.name,
+                uid=update.tree.db_uid,
+            )
+        ]
 
     def removals(self, *, update: SiteUpdate) -> list[PlannedDeletion]:
         return [
