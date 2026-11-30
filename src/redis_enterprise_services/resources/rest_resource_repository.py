@@ -19,6 +19,7 @@ from redis_enterprise_services.resources.models import (
     DeletionStarted,
     NamedResource,
     NamedSpec,
+    UpdateStarted,
 )
 
 OBJECT_LIST_ADAPTER: TypeAdapter[list[JsonValue]] = TypeAdapter(
@@ -63,6 +64,16 @@ class RestResourceRepository[TSpec: NamedSpec]:
             target=target, method=HttpMethod.DELETE, path=path
         ).body
         return DeletionStarted(
+            action_uid=string_field(body=response_body, name=self._cluster_api.fields.action_uid)
+        )
+
+    def start_update(self, *, target: ClusterTarget, uid: int, values: dict[str, JsonValue]) -> UpdateStarted:
+        path: str = self._api.item_path.format(uid=uid)
+        logger.info(msg=f"updating {sorted(values)} of {path}")
+        response_body: JsonValue = self._cluster_api_caller.send(
+            target=target, method=HttpMethod.PUT, path=path, body=values
+        ).body
+        return UpdateStarted(
             action_uid=string_field(body=response_body, name=self._cluster_api.fields.action_uid)
         )
 
