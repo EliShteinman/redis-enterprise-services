@@ -314,3 +314,39 @@ def test_a_failed_undo_lists_only_the_objects_it_left_changed(kind: SingleSitePe
     )
 
     assert [(item.resource_type, item.uid) for item in remaining] == [(ResourceType.ACL, 9)]
+
+
+@pytest.fixture
+def stop_with_a_failed_undo(kind: SingleSitePermissionsUpdate) -> SagaRecord:
+    undone: dict[str, StepStatus] = {
+        step.key: StepStatus.COMPENSATED for step in kind.plan(trace_id="t", prepared=PREPARED).steps
+    }
+    return record(
+        kind=kind,
+        status=SagaStatus.REQUIRES_MANUAL_INTERVENTION,
+        stopped_at="password/app",
+        statuses={
+            **undone,
+            "password/app": StepStatus.FAILED,
+            "role/new": StepStatus.COMPENSATION_FAILED,
+            "delete-user/old": StepStatus.PENDING,
+            "delete-role/old": StepStatus.PENDING,
+            "delete-acl/old": StepStatus.PENDING,
+        },
+    )
+
+
+def test_a_first_password_failure_with_a_failed_undo_returns_no_database(
+    kind: SingleSitePermissionsUpdate, stop_with_a_failed_undo: SagaRecord
+) -> None:
+    assert kind.database_after_failure(prepared=PREPARED, record=stop_with_a_failed_undo) is None
+
+
+def test_a_first_password_failure_with_a_failed_undo_lists_what_was_not_undone(
+    kind: SingleSitePermissionsUpdate, stop_with_a_failed_undo: SagaRecord
+) -> None:
+    remaining = kind.remaining_resources(
+        prepared=PREPARED, record=stop_with_a_failed_undo, errors=ErrorSettings.load()
+    )
+
+    assert [(item.resource_type, item.uid) for item in remaining] == [(ResourceType.ROLE, 22)]
