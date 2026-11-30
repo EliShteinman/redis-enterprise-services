@@ -8,7 +8,10 @@ from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.crdbs.models import Crdb, CrdbInstance, CrdbInstanceCluster
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
-from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.exceptions.cluster import (
+    ClusterRejectedRequestError,
+    UnreadableClusterResponseError,
+)
 from redis_enterprise_services.exceptions.planning import CrdbMembersMismatchError, ResourceMismatchError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck, same_members
@@ -109,6 +112,13 @@ def test_a_crdb_named_in_an_error_carries_its_guid() -> None:
         checked(crdb(), NOT_FOUND)
 
     assert [item.crdb_guid for item in refusal.value.resources or []] == [GUID]
+
+
+def test_an_unreadable_crdb_answer_names_the_cluster_it_came_from() -> None:
+    with pytest.raises(expected_exception=UnreadableClusterResponseError) as refusal:
+        checked(crdb(), UnreadableClusterResponseError(message="m"))
+
+    assert refusal.value.cluster is not None and refusal.value.cluster.url == TARGETS[1].api_url
 
 
 def test_a_site_named_twice_does_not_stand_for_two_members() -> None:
