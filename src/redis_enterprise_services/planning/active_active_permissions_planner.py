@@ -24,6 +24,7 @@ from redis_enterprise_services.planning.single_site_permissions_planner import (
     SitePermissions,
     SiteUpdate,
     locked_user_names,
+    site_update,
 )
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
@@ -132,7 +133,7 @@ class ActiveActivePermissionsPlanner:
 
 def site_updates(*, sites: list[PlacedSite], tree: CrdbTree, users: list[DesiredUser]) -> list[SiteUpdate]:
     return [
-        SiteUpdate(
+        site_update(
             cluster=cluster,
             tree=site.database_tree(name=tree.name),
             users=users,

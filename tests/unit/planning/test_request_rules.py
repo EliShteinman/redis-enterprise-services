@@ -78,6 +78,11 @@ def test_a_password_shorter_than_redis_allows_is_refused(rules: RedisRulesSettin
         check(rules=rules, password="1234567")
 
 
+def test_a_creation_password_longer_than_the_relay_lets_through_is_refused(rules: RedisRulesSettings) -> None:
+    with pytest.raises(expected_exception=InvalidRequestValueError):
+        check(rules=rules, password="x" * (rules.password_max_length + 1))
+
+
 def test_the_acl_rule_pattern_is_built_from_the_configured_words() -> None:
     only_get: RedisRulesSettings = RedisRulesSettings.load().model_copy(
         update={"acl_selector_words": ("[+]get",), "acl_user_flags": ("on",)}

@@ -21,7 +21,7 @@ from redis_enterprise_services.inventory.configured_cluster import ClusterCreden
 from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck, same_members
 from redis_enterprise_services.planning.creation_steps import RolePermission
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
-from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
+from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
 TARGETS: list[ClusterTarget] = [
@@ -132,14 +132,29 @@ def test_a_site_named_twice_does_not_stand_for_two_members() -> None:
     assert not same_members(instances=crdb().instances, sites=[(site_a, TARGETS[0]), (site_a, TARGETS[0])])
 
 
-def checked_whole(*reads: Crdb | Exception, stored_pairs: list[RolePermission] | None = None) -> None:
+def checked_whole(
+    *reads: Crdb | Exception,
+    stored_pairs: list[RolePermission] | None = None,
+    tree: CrdbTree = TREE,
+    kept_user_names: set[str] | None = None,
+) -> None:
     crdbs: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     crdbs.read.side_effect = list(reads)
     database_tree_check: MagicMock = create_autospec(spec=DatabaseTreeCheck, instance=True)
     database_tree_check.permissions_in.return_value = stored_pairs or []
     CrdbTreeCheck(crdbs=crdbs, database_tree_check=database_tree_check).ensure_the_whole_tree(
-        tree=TREE, targets=TARGETS, kept_user_names=set()
+        tree=tree, targets=TARGETS, kept_user_names=kept_user_names or set()
     )
+
+
+USERS: list[UserTree] = [
+    UserTree(user_uid=uid, user_name=name, role_uid=uid + 10, role_name=f"{name}-role", acl_uid=uid + 20)
+    for uid, name in ((1, "app"), (2, "old"))
+]
+TREE_WITH_USERS: CrdbTree = TREE.model_copy(
+    update={"sites": [site.model_copy(update={"permissions": USERS}) for site in TREE.sites]}
+)
+ONLY_APP_STORED: list[RolePermission] = [RolePermission(role_uid=11, redis_acl_uid=21)]
 
 
 def test_an_update_refuses_a_crdb_gone_on_every_site() -> None:
@@ -150,3 +165,14 @@ def test_an_update_refuses_a_crdb_gone_on_every_site() -> None:
 def test_an_update_refuses_pairs_the_crdb_stores_that_the_site_tree_does_not_hold() -> None:
     with pytest.raises(expected_exception=ResourceMismatchError):
         checked_whole(crdb(), crdb(), stored_pairs=[RolePermission(role_uid=4, redis_acl_uid=9)])
+
+
+def test_an_update_passes_when_the_crdb_no_longer_stores_the_pair_of_a_user_it_removes() -> None:
+    checked_whole(crdb(), crdb(), stored_pairs=ONLY_APP_STORED, tree=TREE_WITH_USERS, kept_user_names={"app"})
+
+
+def test_an_update_refuses_a_crdb_that_no_longer_stores_the_pair_of_a_user_it_keeps() -> None:
+    with pytest.raises(expected_exception=ResourceMismatchError):
+        checked_whole(
+            crdb(), crdb(), stored_pairs=ONLY_APP_STORED, tree=TREE_WITH_USERS, kept_user_names={"app", "old"}
+        )
