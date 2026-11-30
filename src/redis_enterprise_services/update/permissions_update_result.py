@@ -19,6 +19,10 @@ from redis_enterprise_services.saga.contract.saga_record import SagaRecord, Step
 from redis_enterprise_services.steps.read_permissions import PermissionsSnapshot
 from redis_enterprise_services.steps.update_acl import AclRuleSnapshot
 
+ROLLBACK_STEP_STATUSES: frozenset[StepStatus] = frozenset(
+    {StepStatus.COMPENSATING, StepStatus.COMPENSATED, StepStatus.COMPENSATION_FAILED}
+)
+
 
 def updated_cluster_result(
     *,
@@ -73,7 +77,11 @@ def passwords_set_by_the_update(
 
 def stopped_in_the_irreversible_part(*, record: SagaRecord) -> bool:
     stopped: StepRecord | None = record.stopped_step()
-    return stopped is not None and stopped.kind is StepKind.RETRIABLE
+    return stopped is not None and stopped.kind is StepKind.RETRIABLE and not a_rollback_ran(record=record)
+
+
+def a_rollback_ran(*, record: SagaRecord) -> bool:
+    return any(step.status in ROLLBACK_STEP_STATUSES for step in record.steps)
 
 
 def changes_not_undone(
