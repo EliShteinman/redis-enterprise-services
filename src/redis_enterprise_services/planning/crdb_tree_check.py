@@ -5,6 +5,7 @@ from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.crdbs.models import Crdb, CrdbInstance
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.tree_findings import TreeFindings
@@ -30,10 +31,7 @@ class CrdbTreeCheck:
         sites: list[SiteTarget] = list(zip(tree.sites, targets, strict=True))
         findings: TreeFindings = TreeFindings(database_name=tree.name, crdb_guid=guid)
         read_by_api_url: dict[str, Crdb | None] = {
-            target.api_url: none_if_not_found(
-                call=lambda target=target: self._crdbs.read(target=target, guid=guid)
-            )
-            for _, target in sites
+            target.api_url: self._read(target=target, guid=guid) for _, target in sites
         }
         crdb_is_gone: bool = all(crdb is None for crdb in read_by_api_url.values())
         if crdb_is_gone:
@@ -52,6 +50,13 @@ class CrdbTreeCheck:
                 crdb_is_gone=crdb_is_gone,
             )
         findings.raise_if_any()
+
+    def _read(self, *, target: ClusterTarget, guid: str) -> Crdb | None:
+        try:
+            return none_if_not_found(call=lambda: self._crdbs.read(target=target, guid=guid))
+        except RedisEnterpriseServicesError as error:
+            with_cluster_url(error=error, cluster_url=target.api_url)
+            raise
 
     def _check_crdb(
         self,
