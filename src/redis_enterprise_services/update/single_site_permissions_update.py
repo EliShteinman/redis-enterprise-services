@@ -25,6 +25,7 @@ from redis_enterprise_services.planning.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
     SiteUpdate,
     same_key,
+    site_update,
 )
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
@@ -54,7 +55,7 @@ class PreparedPermissionsUpdate(BaseModel):
     users: list[DesiredUser]
 
     def site_update(self) -> SiteUpdate:
-        return SiteUpdate(cluster=self.cluster, tree=self.tree, users=self.users, key_of=same_key)
+        return site_update(cluster=self.cluster, tree=self.tree, users=self.users, key_of=same_key)
 
 
 class SingleSitePermissionsUpdate:
