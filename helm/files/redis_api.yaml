@@ -89,6 +89,7 @@ crdb:
 
 redis_rules:
   password_min_length: 8
+  password_max_length: 100
   acl_selector_words:
     - "[+-]@[A-Za-z0-9_-]+"
     - "[+-][A-Za-z0-9_.-]+(?:\\|[A-Za-z0-9_.-]+)?"

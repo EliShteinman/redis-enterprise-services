@@ -6,9 +6,11 @@ from redis_enterprise_services.exceptions.planning import InvalidRequestValueErr
 from redis_enterprise_services.planning.request_rules import (
     ensure_valid_crdb,
     ensure_valid_database,
+    ensure_valid_desired_users,
     ensure_valid_users,
 )
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 
 ACCEPTED_BY_REDIS: list[str] = [
     "+@all ~*",
@@ -105,5 +107,15 @@ def test_a_shards_count_above_the_redis_rules_is_refused(rules: RedisRulesSettin
     with pytest.raises(expected_exception=InvalidRequestValueError):
         ensure_valid_database(
             database=NewDatabase(name="orders", memory_size=1, shards_count=rules.shards_count_max + 1),
+            rules=rules,
+        )
+
+
+def test_an_update_password_longer_than_the_relay_lets_through_is_refused(rules: RedisRulesSettings) -> None:
+    with pytest.raises(expected_exception=InvalidRequestValueError):
+        ensure_valid_desired_users(
+            users=[
+                DesiredUser(name="app", acl_rule="+@all ~*", password="x" * (rules.password_max_length + 1))
+            ],
             rules=rules,
         )

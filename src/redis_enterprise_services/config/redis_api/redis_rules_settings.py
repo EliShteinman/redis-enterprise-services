@@ -11,6 +11,7 @@ class RedisRulesSettings(TopicSettings):
     model_config = topic_config(section=section)
 
     password_min_length: PositiveInt = 8
+    password_max_length: PositiveInt = 100
     acl_selector_words: tuple[str, ...] = (
         r"[+-]@[A-Za-z0-9_-]+",
         r"[+-][A-Za-z0-9_.-]+(?:\|[A-Za-z0-9_.-]+)?",
