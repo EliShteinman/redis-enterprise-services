@@ -4,6 +4,8 @@ from uuid import UUID
 from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.commands.database_results import (
+    active_active_cluster_result,
+    crdb_result,
     created_resource,
     created_uid_or_none,
     database_cluster_result,
@@ -14,12 +16,10 @@ from redis_enterprise_services.config.service.error_settings import ErrorSetting
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
-    ActiveActiveClusterResult,
     ActiveActiveDatabaseResult,
 )
 from redis_enterprise_services.operations.results.database_result import (
@@ -47,8 +47,7 @@ from redis_enterprise_services.planning.spec.database_spec import (
 from redis_enterprise_services.resources.models import CreatedResource, NewAcl
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
-from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, CrdbInstanceSettings
-from redis_enterprise_services.urls.url_format import is_same_url
+from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -126,17 +125,12 @@ def created_active_active_result(
             "kind": DatabaseKind.ACTIVE_ACTIVE,
             "name": databases[0][fields.name],
             "memory_size": databases[0][fields.memory_size],
-            "crdb": {
-                "guid": created_crdb_guid(record=record),
-                "causal_consistency": crdb.causal_consistency,
-                "encryption": crdb.encryption,
-                "featureset_version": crdb.featureset_version,
-                "protocol_version": crdb.protocol_version,
-                "default_db_config": crdb.default_db_config,
-            },
+            "crdb": crdb_result(guid=created_crdb_guid(record=record), crdb=crdb),
             "clusters": [
-                ActiveActiveClusterResult(
-                    **database_cluster_result(
+                active_active_cluster_result(
+                    cluster=cluster,
+                    instances=crdb.instances,
+                    cluster_result=database_cluster_result(
                         cluster=cluster,
                         database=database,
                         endpoints_field=endpoints_field,
@@ -153,11 +147,7 @@ def created_active_active_result(
                             )
                             for user in spec.users
                         ],
-                    ).model_dump(),
-                    instance_id=crdb_instance_of_cluster(cluster=cluster, instances=crdb.instances).id,
-                    compression=crdb_instance_of_cluster(
-                        cluster=cluster, instances=crdb.instances
-                    ).compression,
+                    ),
                 )
                 for cluster, database in zip(clusters, databases, strict=True)
             ],
@@ -168,15 +158,6 @@ def created_active_active_result(
 def database_read_on(*, cluster: ConfiguredCluster, record: SagaRecord) -> dict[str, JsonValue]:
     read_step_key: str = on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY)
     return DatabaseFieldsSnapshot.model_validate(obj=record.step(key=read_step_key).result).values
-
-
-def crdb_instance_of_cluster(
-    *, cluster: ConfiguredCluster, instances: list[CrdbInstanceSettings]
-) -> CrdbInstanceSettings:
-    for instance in instances:
-        if is_same_url(url=instance.cluster_url, other_url=cluster.api_url):
-            return instance
-    raise IncompleteClusterObjectError(message=f"the CRDB has no instance on cluster {cluster.api_url}")
 
 
 def created_crdb_guid(*, record: SagaRecord) -> str:

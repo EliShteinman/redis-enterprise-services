@@ -1,7 +1,12 @@
 from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.operations.results.active_active_database_result import (
+    ActiveActiveClusterResult,
+    CrdbResult,
+)
 from redis_enterprise_services.operations.results.database_result import (
     ClusterDatabaseResult,
     DatabaseAccessResult,
@@ -10,6 +15,8 @@ from redis_enterprise_services.operations.results.database_result import (
 )
 from redis_enterprise_services.resources.models import CreatedResource, NamedResource
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
+from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, CrdbInstanceSettings
+from redis_enterprise_services.urls.url_format import is_same_url
 
 
 def database_cluster_result(
@@ -43,3 +50,37 @@ def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:
         return created_resource(record=record, step_key=step_key).uid
     except ValidationError:
         return None
+
+
+def crdb_result(*, guid: str, crdb: CrdbConfigSnapshot) -> CrdbResult:
+    return CrdbResult.model_validate(
+        obj={
+            "guid": guid,
+            "causal_consistency": crdb.causal_consistency,
+            "encryption": crdb.encryption,
+            "featureset_version": crdb.featureset_version,
+            "protocol_version": crdb.protocol_version,
+            "default_db_config": crdb.default_db_config,
+        }
+    )
+
+
+def active_active_cluster_result(
+    *,
+    cluster: ConfiguredCluster,
+    instances: list[CrdbInstanceSettings],
+    cluster_result: DatabaseClusterResult,
+) -> ActiveActiveClusterResult:
+    instance: CrdbInstanceSettings = crdb_instance_of_cluster(cluster=cluster, instances=instances)
+    return ActiveActiveClusterResult(
+        **cluster_result.model_dump(), instance_id=instance.id, compression=instance.compression
+    )
+
+
+def crdb_instance_of_cluster(
+    *, cluster: ConfiguredCluster, instances: list[CrdbInstanceSettings]
+) -> CrdbInstanceSettings:
+    for instance in instances:
+        if is_same_url(url=instance.cluster_url, other_url=cluster.api_url):
+            return instance
+    raise IncompleteClusterObjectError(message=f"the CRDB has no instance on cluster {cluster.api_url}")
