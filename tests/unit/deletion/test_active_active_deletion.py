@@ -12,9 +12,11 @@ from redis_enterprise_services.deletion.active_active_deletion import (
     ActiveActiveDeletion,
     PreparedCrdbDeletion,
 )
+from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
+from redis_enterprise_services.exceptions.planning import DuplicateSitesError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -177,3 +179,14 @@ def test_a_delete_stopped_at_the_crdb_reports_the_crdb_and_every_child(kind: Act
         (ResourceType.DATABASE, "https://cluster-b.net-a:9443"),
         (ResourceType.USER, "https://cluster-a.net-a:9443"),
     ]
+
+
+def test_two_sites_that_name_one_cluster_are_refused_at_once(kind: ActiveActiveDeletion) -> None:
+    site_a: SiteTree = TREE.sites[0]
+    same_cluster_in_capitals: SiteTree = site_a.model_copy(update={"cluster": site_a.cluster.upper()})
+    request: DeleteCrdbRequest = DeleteCrdbRequest(
+        crdb=TREE.model_copy(update={"sites": [site_a, same_cluster_in_capitals]})
+    )
+
+    with pytest.raises(expected_exception=DuplicateSitesError):
+        kind.prepare(request=request)

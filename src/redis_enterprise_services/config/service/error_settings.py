@@ -225,8 +225,8 @@ class ErrorDescriptions(BaseModel):
             "/v1/crdbs/delete": {
                 422: (
                     "The request does not match the contract or the traceparent header is missing or "
-                    "malformed (validation_error), or no configured cluster has the FQDN of a site's "
-                    "cluster (no_matching_cluster)."
+                    "malformed (validation_error), no configured cluster has the FQDN of a site's cluster "
+                    "(no_matching_cluster), or two sites name the same cluster (duplicate_sites)."
                 ),
                 500: (
                     "configuration_error (the service configuration cannot serve the request, and the "
