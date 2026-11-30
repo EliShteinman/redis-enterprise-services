@@ -123,34 +123,50 @@ class ActiveActiveDeletion:
     ) -> list[RemainingResource]:
         if record.status is SagaStatus.ROLLED_BACK:
             return []
-        crdb_step: StepRecord = record.step(key=DELETE_CRDB_STEP_KEY)
-        remaining_crdb: list[RemainingResource] = (
-            []
-            if crdb_step.status is StepStatus.DONE
-            else [
-                RemainingResource(
-                    cluster_url=prepared.coordinator().api_url,
-                    resource_type=ResourceType.CRDB,
-                    name=prepared.tree.name,
-                    uid=None,
-                    crdb_guid=prepared.tree.crdb_guid,
-                    last_error=public_code_and_message(errors=errors, error=crdb_step.last_error()),
-                ),
-                *(
-                    RemainingResource(
-                        cluster_url=cluster.api_url,
-                        resource_type=ResourceType.DATABASE,
-                        name=prepared.tree.name,
-                        uid=site.db_uid,
-                        last_error=None,
-                    )
-                    for cluster, site in prepared.placed_sites()
-                ),
-            ]
+        remaining_crdb: list[RemainingResource] = self._remaining_of_the_crdb(
+            prepared=prepared, crdb_step=record.step(key=DELETE_CRDB_STEP_KEY), errors=errors
         )
         return remaining_crdb + remaining_deletions(
             planned_deletions=self._children(prepared=prepared), record=record, errors=errors
         )
+
+    def _remaining_of_the_crdb(
+        self, *, prepared: PreparedCrdbDeletion, crdb_step: StepRecord, errors: ErrorSettings
+    ) -> list[RemainingResource]:
+        if crdb_step.status is StepStatus.DONE:
+            return []
+        last_error: str | None = public_code_and_message(errors=errors, error=crdb_step.last_error())
+        if crdb_step.result is not None:
+            return [
+                RemainingResource(
+                    cluster_url=local.cluster.api_url,
+                    resource_type=ResourceType.DATABASE,
+                    name=prepared.tree.name,
+                    uid=local.db_uid,
+                    last_error=last_error,
+                )
+                for local in DeletedCrdb.model_validate(crdb_step.result).local_databases_not_known_gone
+            ]
+        return [
+            RemainingResource(
+                cluster_url=prepared.coordinator().api_url,
+                resource_type=ResourceType.CRDB,
+                name=prepared.tree.name,
+                uid=None,
+                crdb_guid=prepared.tree.crdb_guid,
+                last_error=last_error,
+            ),
+            *(
+                RemainingResource(
+                    cluster_url=cluster.api_url,
+                    resource_type=ResourceType.DATABASE,
+                    name=prepared.tree.name,
+                    uid=site.db_uid,
+                    last_error=None,
+                )
+                for cluster, site in prepared.placed_sites()
+            ),
+        ]
 
     def cluster_of_step(self, *, prepared: PreparedCrdbDeletion, step_key: str) -> ConfiguredCluster:
         for cluster in prepared.clusters:
