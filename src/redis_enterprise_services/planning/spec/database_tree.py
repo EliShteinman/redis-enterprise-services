@@ -1,6 +1,8 @@
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from redis_enterprise_services.sequences.repeated_values import reject_repeated
 
 
 class UserTree(BaseModel):
@@ -24,6 +26,11 @@ class UserTree(BaseModel):
     """The uid of the user's ACL, from the creation result."""
 
 
+def reject_repeated_user_names(permissions: list[UserTree]) -> list[UserTree]:
+    reject_repeated(what="user names", values=[user.user_name for user in permissions])
+    return permissions
+
+
 class DatabaseTree(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(
         extra="forbid", frozen=True, use_attribute_docstrings=True
@@ -36,4 +43,9 @@ class DatabaseTree(BaseModel):
     """The database name, from the creation result."""
 
     permissions: list[UserTree] = Field(default_factory=list)
-    """Every permission of the creation result: one per user."""
+    """Every permission of the creation result: one per user. Each user name once."""
+
+    @field_validator("permissions")
+    @classmethod
+    def reject_a_user_named_twice(cls, permissions: list[UserTree]) -> list[UserTree]:
+        return reject_repeated_user_names(permissions)
