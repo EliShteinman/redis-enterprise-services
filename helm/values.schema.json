@@ -103,7 +103,27 @@
                 "Allow",
                 "Redirect"
               ]
+            },
+            "certificate": {
+              "$ref": "#/definitions/pem"
+            },
+            "key": {
+              "$ref": "#/definitions/pem"
+            },
+            "caCertificate": {
+              "$ref": "#/definitions/pem"
             }
+          },
+          "dependencies": {
+            "certificate": [
+              "key"
+            ],
+            "key": [
+              "certificate"
+            ],
+            "caCertificate": [
+              "certificate"
+            ]
           }
         }
       }
@@ -288,6 +308,10 @@
     }
   },
   "definitions": {
+    "pem": {
+      "type": "string",
+      "pattern": "^-----BEGIN [A-Z ]+-----"
+    },
     "absolutePath": {
       "type": "string",
       "pattern": "^/[^\\s]*$"
