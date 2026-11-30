@@ -58,6 +58,10 @@ class UpdateStarted(BaseModel):
     action_uid: str | None
 
 
+class AclRule(BaseModel):
+    acl: str
+
+
 class DeleteResourceInput(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
