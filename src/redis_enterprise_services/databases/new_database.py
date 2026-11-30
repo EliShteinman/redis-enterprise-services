@@ -23,19 +23,20 @@ UNSET_MEANS_DEFAULT_DESCRIPTION: str = (
 
 
 class ShardKeyRegex(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
-    regex: str = Field(
-        description="A regex whose named group `tag` is the part of the key that picks the shard.",
-        examples=[".*\\{(?<tag>.*)\\}.*"],
-    )
+    regex: str = Field(examples=[".*\\{(?<tag>.*)\\}.*"])
+    """A regex whose named group `tag` is the part of the key that picks the shard."""
 
 
 class SnapshotRule(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
-    secs: PositiveInt = Field(description="Seconds since the last snapshot.", examples=[3600])
-    writes: PositiveInt = Field(description="Keys changed since the last snapshot.", examples=[1])
+    secs: PositiveInt = Field(examples=[3600])
+    """Seconds since the last snapshot."""
+
+    writes: PositiveInt = Field(examples=[1])
+    """Keys changed since the last snapshot."""
 
 
 type EvictionPolicy = Literal[
@@ -53,7 +54,7 @@ type EvictionPolicy = Literal[
 
 
 class DatabaseOptions(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     version: str | None = Field(
         default=None,
@@ -72,22 +73,17 @@ class DatabaseOptions(BaseModel):
         + UNSET_MEANS_DEFAULT_DESCRIPTION,
         examples=[False],
     )
-    shards_count: int | None = Field(
-        default=None,
-        ge=1,
-        le=512,
-        description="The number of primary shards. Above 1 turns sharding on; 1 neither turns it on nor off. "
-        "When omitted or null, a sharded database gets the service's configured shards count for the target, "
-        "and a database without sharding gets 1.",
-        examples=[1],
-    )
+    shards_count: int | None = Field(default=None, ge=1, le=512, examples=[1])
+    """The number of primary shards. Above 1 turns sharding on; 1 neither turns it on nor off. When omitted
+    or null, a sharded database gets the service's configured shards count for the target, and a database
+    without sharding gets 1."""
+
     shard_key_regex: list[ShardKeyRegex] | None = Field(
-        default=None,
-        min_length=1,
-        description="How a key picks its shard, first match wins. Sending it turns sharding on. "
-        "When the database is sharded and this is omitted, the service's configured rules apply.",
-        examples=[[{"regex": ".*\\{(?<tag>.*)\\}.*"}, {"regex": "(?<tag>.*)"}]],
+        default=None, min_length=1, examples=[[{"regex": ".*\\{(?<tag>.*)\\}.*"}, {"regex": "(?<tag>.*)"}]]
     )
+    """How a key picks its shard, first match wins. Sending it turns sharding on. When the database is
+    sharded and this is omitted, the service's configured rules apply."""
+
     data_persistence: DataPersistence | None = Field(
         default=None,
         description="How the data survives a restart: not at all, periodic snapshots, "
@@ -146,15 +142,15 @@ class DatabaseOptions(BaseModel):
 
 
 class NewDatabase(NamedSpec, DatabaseOptions):
-    name: str = Field(
-        description="The database name. Letters, digits and '-' (not first or last), "
-        "up to the configured length. A name that breaks these rules is refused at once with invalid_name. "
-        "A name already taken on the cluster ends the operation as rejected with name_taken.",
-        examples=["orders"],
-    )
-    memory_size: PositiveInt = Field(
-        description="The memory limit of the database, in bytes.", examples=[1073741824]
-    )
+    model_config: ClassVar[ConfigDict] = ConfigDict(use_attribute_docstrings=True)
+
+    name: str = Field(examples=["orders"])
+    """The database name. Letters, digits and '-' (not first or last), up to the configured length. A name
+    that breaks these rules is refused at once with invalid_name. A name already taken on the cluster ends
+    the operation as rejected with name_taken."""
+
+    memory_size: PositiveInt = Field(examples=[1073741824])
+    """The memory limit of the database, in bytes."""
 
 
 def contradicts_sharding_off(*, sharding: object, shard_key_regex: object, shards_count: object) -> bool:
