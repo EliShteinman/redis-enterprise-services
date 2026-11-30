@@ -1,39 +1,38 @@
+from typing import ClassVar
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.enums.operation import ResourceType
 
 
 class RemainingResource(BaseModel):
-    cluster_url: str = Field(
-        description="The cluster the resource is on.", examples=["https://cluster-a.net-a:9443"]
-    )
-    resource_type: ResourceType = Field(
-        description="crdb is the Active-Active database itself, with its local databases on every site. "
-        "permissions are the role-to-ACL links of the database.",
-        examples=["crdb"],
-    )
-    name: str = Field(
-        description="The resource name. For permissions and crdb: the database name.",
-        examples=["orders"],
-    )
-    uid: int | None = Field(
-        description="The resource uid on the cluster, or null when it is unknown whether it was created. "
-        "For permissions: the database uid. Always null for crdb and for Active-Active permissions, which "
-        "crdb_guid identifies instead.",
-        examples=[None],
-    )
+    model_config: ClassVar[ConfigDict] = ConfigDict(use_attribute_docstrings=True)
+
+    cluster_url: str = Field(examples=["https://cluster-a.net-a:9443"])
+    """The cluster the resource is on."""
+
+    resource_type: ResourceType = Field(examples=["crdb"])
+    """crdb is the Active-Active database itself, with its local databases on every site. permissions are
+    the role-to-ACL links of the database."""
+
+    name: str = Field(examples=["orders"])
+    """The resource name. For permissions and crdb: the database name."""
+
+    uid: int | None = Field(examples=[None])
+    """The resource uid on the cluster, or null when it is unknown whether it was created. For permissions:
+    the database uid. Always null for crdb and for Active-Active permissions, which crdb_guid identifies
+    instead."""
+
     crdb_guid: UUID | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
-        description="Only for crdb and Active-Active permissions: the CRDB guid. For crdb, missing when it "
-        "is unknown whether the CRDB was created. A crdb item and an Active-Active permissions item, which "
-        "covers every site, are reported on the coordinator, the first site.",
         examples=["d71cefce-4e31-41fd-b654-37cbb2f39a01"],
     )
-    last_error: str | None = Field(
-        description="The last error of the resource, as '<code>: <message>': of its undo when the undo "
-        "failed, otherwise of its step. The code is one of the error.code values. Null when there was none.",
-        examples=["cluster_unavailable: relay is down"],
-    )
+    """Only for crdb and Active-Active permissions: the CRDB guid. For crdb, missing when it is unknown
+    whether the CRDB was created. A crdb item and an Active-Active permissions item, which covers every
+    site, are reported on the coordinator, the first site."""
+
+    last_error: str | None = Field(examples=["cluster_unavailable: relay is down"])
+    """The last error of the resource, as '<code>: <message>': of its undo when the undo failed, otherwise
+    of its step. The code is one of the error.code values. Null when there was none."""
