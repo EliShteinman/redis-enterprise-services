@@ -97,6 +97,14 @@ def test_a_database_and_a_role_left_by_a_stopped_delete_pass(check_of: CheckOf) 
     check_of(database=NOT_FOUND, role=left_role, acl=NOT_FOUND).ensure_only_the_tree(target=TARGET, tree=TREE)
 
 
+def test_a_role_uid_equal_to_an_acl_uid_of_another_database_is_not_ours(check_of: CheckOf) -> None:
+    other: ClusterObject = created(
+        uid=8, name="billing", fields={"roles_permissions": [{"role_uid": 9, "redis_acl_uid": 4}]}
+    )
+
+    check_of(other_databases=[other]).ensure_only_the_tree(target=TARGET, tree=TREE)
+
+
 @pytest.mark.parametrize(
     argnames=("changes", "error"),
     argvalues=[

@@ -70,14 +70,13 @@ class DatabaseTreeCheck:
     def _check_other_databases(
         self, *, findings: TreeFindings, target: ClusterTarget, tree: DatabaseTree
     ) -> None:
-        ours: set[int] = {user.role_uid for user in tree.permissions} | {
-            user.acl_uid for user in tree.permissions
-        }
+        our_roles: set[int] = {user.role_uid for user in tree.permissions}
+        our_acls: set[int] = {user.acl_uid for user in tree.permissions}
         for database in self._databases.list_objects(target=target):
             if database.uid == tree.db_uid:
                 continue
             for permission in self._permissions_of(database=database):
-                if permission.role_uid in ours or permission.redis_acl_uid in ours:
+                if permission.role_uid in our_roles or permission.redis_acl_uid in our_acls:
                     findings.foreign(
                         resource_type=ResourceType.DATABASE, uid=database.uid, name=database.name
                     )
