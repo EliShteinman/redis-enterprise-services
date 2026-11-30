@@ -166,6 +166,7 @@ What to fill:
 | `image.tag` | the image tag; empty means the `appVersion` of `Chart.yaml` |
 | `imagePullSecrets` | the pull secrets of the namespace that open the registry (`- name: <secret>`); `[]` when none is needed |
 | `route.host` | the full host name the adapter calls the service at |
+| `route.tls.certificate`, `route.tls.key`, `route.tls.caCertificate` | optional: the Route's own certificate (PEM), its private key and its CA chain; without them the router's default certificate is used. `certificate` and `key` come together. Keep the key out of git, like the secrets |
 | `edge.url` | the URL of the proxy; the service gets it as `RES_EDGE__URL` |
 | `files` | for each of the four files the service reads, the name of the file in `helm/files/` that is mounted under it |
 | `secret.RES_STATE__URL`, `secret.RES_STATE__KEY_PREFIX` | the access to the Redis that keeps the saga state |
