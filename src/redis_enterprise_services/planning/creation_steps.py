@@ -200,7 +200,8 @@ def permissions_input(
         cluster=address,
         uid=database_uid(step_results=step_results),
         values=roles_permissions_values(
-            field=roles_permissions_field, step_results=step_results, resources_of_users=resources_of_users
+            field=roles_permissions_field,
+            pairs=created_pairs(step_results=step_results, resources_of_users=resources_of_users),
         ),
     )
 
@@ -217,22 +218,25 @@ def read_database_input(
         cluster=address,
         uid=database_uid(step_results=step_results),
         expected_values=roles_permissions_values(
-            field=roles_permissions_field, step_results=step_results, resources_of_users=resources_of_users
+            field=roles_permissions_field,
+            pairs=created_pairs(step_results=step_results, resources_of_users=resources_of_users),
         )
         if resources_of_users
         else {},
     )
 
 
-def roles_permissions_values(
-    *, field: str, step_results: StepResults, resources_of_users: list[UserResources]
-) -> dict[str, JsonValue]:
-    return {
-        field: [
-            RolePermission(
-                role_uid=uid_created_by_step(step_results=step_results, step_key=resources.role.step_key),
-                redis_acl_uid=uid_created_by_step(step_results=step_results, step_key=resources.acl.step_key),
-            ).model_dump(mode="json")
-            for resources in resources_of_users
-        ]
-    }
+def roles_permissions_values(*, field: str, pairs: list[RolePermission]) -> dict[str, JsonValue]:
+    return {field: [pair.model_dump(mode="json") for pair in pairs]}
+
+
+def created_pairs(
+    *, step_results: StepResults, resources_of_users: list[UserResources]
+) -> list[RolePermission]:
+    return [
+        RolePermission(
+            role_uid=uid_created_by_step(step_results=step_results, step_key=resources.role.step_key),
+            redis_acl_uid=uid_created_by_step(step_results=step_results, step_key=resources.acl.step_key),
+        )
+        for resources in resources_of_users
+    ]

@@ -7,7 +7,11 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.creation_steps import fixed_input, roles_permissions_values
+from redis_enterprise_services.planning.creation_steps import (
+    created_pairs,
+    fixed_input,
+    roles_permissions_values,
+)
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     LOCAL_DATABASE_STEP_KEY,
@@ -162,7 +166,8 @@ def crdb_permissions_input(
         local_instance_of(
             step_results=step_results, cluster_fqdn=cluster_fqdn
         ).instance_id: roles_permissions_values(
-            field=roles_permissions_field, step_results=step_results, resources_of_users=resources_of_users
+            field=roles_permissions_field,
+            pairs=created_pairs(step_results=step_results, resources_of_users=resources_of_users),
         )
         for cluster_fqdn, resources_of_users in resources_of_users_by_fqdn.items()
     }

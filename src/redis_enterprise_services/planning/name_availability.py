@@ -75,13 +75,23 @@ class NameAvailability:
 def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:
     return [
         RequestedName(kind=ResourceType.DATABASE, name=spec.database.name),
-        *(
-            RequestedName(kind=resource.kind, name=resource.name)
-            for user in spec.users
-            for resource in user_resources(
-                naming=resource_naming, database_name=spec.database.name, user_name=user.name
-            ).in_creation_order()
+        *requested_user_names(
+            database_name=spec.database.name,
+            user_names=[user.name for user in spec.users],
+            resource_naming=resource_naming,
         ),
+    ]
+
+
+def requested_user_names(
+    *, database_name: str, user_names: list[str], resource_naming: UserResourceNaming
+) -> list[RequestedName]:
+    return [
+        RequestedName(kind=resource.kind, name=resource.name)
+        for user_name in user_names
+        for resource in user_resources(
+            naming=resource_naming, database_name=database_name, user_name=user_name
+        ).in_creation_order()
     ]
 
 

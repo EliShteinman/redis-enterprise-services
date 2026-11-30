@@ -28,9 +28,20 @@ def ensure_valid_name(*, name: str, limit: NameLimit) -> None:
 def ensure_valid_user_names(
     *, spec: DatabaseSpec, naming: UserResourceNaming, redis_names: RedisNamesSettings
 ) -> None:
-    for user in spec.users:
+    ensure_valid_names_of_users(
+        database_name=spec.database.name,
+        user_names=[user.name for user in spec.users],
+        naming=naming,
+        redis_names=redis_names,
+    )
+
+
+def ensure_valid_names_of_users(
+    *, database_name: str, user_names: list[str], naming: UserResourceNaming, redis_names: RedisNamesSettings
+) -> None:
+    for user_name in user_names:
         resources: UserResources = user_resources(
-            naming=naming, database_name=spec.database.name, user_name=user.name
+            naming=naming, database_name=database_name, user_name=user_name
         )
         ensure_valid_name(name=resources.user.name, limit=redis_names.user)
         for derived in (resources.acl, resources.role):
