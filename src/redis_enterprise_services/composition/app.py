@@ -62,6 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(router=operation_route.router)
     FastAPIInstrumentor.instrument_app(app=app, excluded_urls=excluded_urls(paths=quiet_paths))
     app.add_middleware(middleware_class=QuietPathsMiddleware, paths=quiet_paths)
+    app.openapi()
     return app
 
 
