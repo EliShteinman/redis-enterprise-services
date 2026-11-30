@@ -255,6 +255,22 @@ class ErrorDescriptions(BaseModel):
                     "fixed message; the details are in the service log, by trace_id)."
                 ),
             },
+            "/v1/crdbs/permissions/update": {
+                422: (
+                    "The request does not match the contract or the traceparent header is missing or "
+                    "malformed (validation_error; also a user added on any site without a password, a "
+                    "password outside redis_rules.password_min_length..password_max_length, or an acl_rule "
+                    "outside Redis's ACL syntax), the name of an added user or the ACL or role name built "
+                    "from it breaks the naming rules (invalid_name), no configured cluster has the FQDN of "
+                    "a site's cluster (no_matching_cluster), or two sites name the same cluster "
+                    "(duplicate_sites)."
+                ),
+                500: (
+                    "configuration_error (the service configuration cannot serve the request, and the "
+                    "message says what in the configuration is wrong or missing) or internal_error (a "
+                    "fixed message; the details are in the service log, by trace_id)."
+                ),
+            },
             "/v1/operations/{trace_id}": {
                 404: "The trace_id is not known, or its result has expired (operation_not_found).",
                 422: (

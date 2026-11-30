@@ -126,5 +126,6 @@ def remaining(
         resource_type=change.resource_type,
         name=change.name,
         uid=uid,
+        crdb_guid=change.crdb_guid,
         last_error=public_code_and_message(errors=errors, error=step.last_error()),
     )

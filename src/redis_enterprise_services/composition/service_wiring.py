@@ -66,6 +66,9 @@ from redis_enterprise_services.liveness.in_process_operation_heartbeats import I
 from redis_enterprise_services.operations.operation_starter import OperationStarter
 from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
 from redis_enterprise_services.planning.active_active_deletion_planner import ActiveActiveDeletionPlanner
+from redis_enterprise_services.planning.active_active_permissions_planner import (
+    ActiveActivePermissionsPlanner,
+)
 from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.creation_steps import CreationSteps
@@ -117,6 +120,10 @@ from redis_enterprise_services.steps.update_acl import UpdateAclStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseStep
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 from redis_enterprise_services.timing.sleep import sleep_for
+from redis_enterprise_services.update.active_active_permissions_update import (
+    ActiveActiveDatabasePermissionsUpdate,
+    ActiveActivePermissionsUpdate,
+)
 from redis_enterprise_services.update.single_site_permissions_update import (
     SingleSiteDatabasePermissionsUpdate,
     SingleSitePermissionsUpdate,
@@ -441,8 +448,10 @@ class ServiceWiring:
             resource_naming=resource_naming,
             operation_starter=operation_starter,
             creation_steps=steps,
+            active_active_steps=active_active_steps,
             name_availability=name_availability,
             redis_names=redis_names,
+            crdbs=crdbs,
             databases=databases,
             acls=acls,
             roles=roles,
@@ -516,8 +525,10 @@ class ServiceWiring:
         resource_naming: UserResourceNaming,
         operation_starter: OperationStarter,
         creation_steps: CreationSteps,
+        active_active_steps: ActiveActiveSteps,
         name_availability: NameAvailability,
         redis_names: RedisNamesSettings,
+        crdbs: RestCrdbRepository,
         databases: RestResourceRepository[NewDatabase],
         acls: RestResourceRepository[NewAcl],
         roles: RestResourceRepository[NewRole],
@@ -540,26 +551,44 @@ class ServiceWiring:
             ),
             roles_permissions_field=self._cluster_api.fields.roles_permissions,
         )
+        users_rules: DesiredUsersRules = DesiredUsersRules(
+            resource_naming=resource_naming, redis_names=redis_names, redis_rules=RedisRulesSettings.load()
+        )
+        tree_check: DatabaseTreeCheck = self._tree_check(
+            resource_naming=resource_naming, databases=databases, acls=acls, roles=roles, users=users
+        )
+        site_planner: SingleSitePermissionsPlanner = SingleSitePermissionsPlanner(
+            resource_naming=resource_naming,
+            creation_steps=creation_steps,
+            permissions_steps=permissions_steps,
+            deletion_planner=self._deletion_planner(
+                resource_naming=resource_naming, databases=databases, acls=acls, roles=roles, users=users
+            ),
+            lock_key_templates=StateSettings.load().lock_keys,
+        )
         single_site: SingleSitePermissionsUpdate = SingleSitePermissionsUpdate(
             clusters=self._clusters,
             target_resolver=self._target_resolver,
-            users_rules=DesiredUsersRules(
-                resource_naming=resource_naming,
-                redis_names=redis_names,
-                redis_rules=RedisRulesSettings.load(),
-            ),
-            tree_check=self._tree_check(
-                resource_naming=resource_naming, databases=databases, acls=acls, roles=roles, users=users
-            ),
+            users_rules=users_rules,
+            tree_check=tree_check,
             name_availability=name_availability,
             resource_naming=resource_naming,
-            planner=SingleSitePermissionsPlanner(
-                resource_naming=resource_naming,
-                creation_steps=creation_steps,
+            planner=site_planner,
+            fields=self._cluster_api.fields,
+            endpoints_field=self._database.endpoints_field,
+        )
+        active_active: ActiveActivePermissionsUpdate = ActiveActivePermissionsUpdate(
+            clusters=self._clusters,
+            target_resolver=self._target_resolver,
+            users_rules=users_rules,
+            tree_check=CrdbTreeCheck(crdbs=crdbs, database_tree_check=tree_check),
+            name_availability=name_availability,
+            resource_naming=resource_naming,
+            site_planner=site_planner,
+            planner=ActiveActivePermissionsPlanner(
+                site_planner=site_planner,
                 permissions_steps=permissions_steps,
-                deletion_planner=self._deletion_planner(
-                    resource_naming=resource_naming, databases=databases, acls=acls, roles=roles, users=users
-                ),
+                active_active_steps=active_active_steps,
                 lock_key_templates=StateSettings.load().lock_keys,
             ),
             fields=self._cluster_api.fields,
@@ -571,6 +600,17 @@ class ServiceWiring:
                 kind=single_site,
                 saga_executor=self._saga_executor,
                 outcome_translator=OutcomeTranslator(kind=single_site, errors=self._errors),
+                operation_store=self.operation_store,
+                errors=self._errors,
+            ),
+            operation_starter=operation_starter,
+        )
+        self.crdb_permissions_update: ActiveActiveDatabasePermissionsUpdate = CommandStarter(
+            kind=active_active,
+            execution=CommandExecution(
+                kind=active_active,
+                saga_executor=self._saga_executor,
+                outcome_translator=OutcomeTranslator(kind=active_active, errors=self._errors),
                 operation_store=self.operation_store,
                 errors=self._errors,
             ),
