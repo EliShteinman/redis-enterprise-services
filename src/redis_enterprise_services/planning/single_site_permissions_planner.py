@@ -1,6 +1,8 @@
 import logging
 from functools import partial
-from typing import Protocol
+from typing import ClassVar, Protocol, runtime_checkable
+
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
@@ -45,6 +47,7 @@ from redis_enterprise_services.steps.update_acl import UpdateAclInput
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
+@runtime_checkable
 class KeyOf(Protocol):
     def __call__(self, *, step_key: str) -> str: ...
 
@@ -53,40 +56,39 @@ def same_key(*, step_key: str) -> str:
     return step_key
 
 
-class SiteUpdate:
-    def __init__(
-        self,
-        *,
-        cluster: ConfiguredCluster,
-        tree: DatabaseTree,
-        users: list[DesiredUser],
-        key_of: KeyOf,
-    ) -> None:
-        self.cluster: ConfiguredCluster = cluster
-        self.address: ClusterAddress = address_of(cluster=cluster)
-        self.tree: DatabaseTree = tree
-        self.users: list[DesiredUser] = users
-        self.diff: UsersDiff = users_diff(held=tree.permissions, desired=users)
-        self.key_of: KeyOf = key_of
+class SiteUpdate(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    cluster: ConfiguredCluster
+    address: ClusterAddress
+    tree: DatabaseTree
+    users: list[DesiredUser]
+    diff: UsersDiff
+    key_of: KeyOf
 
 
-class SitePermissions:
-    def __init__(
-        self,
-        *,
-        creations: list[AnyPlannedStep],
-        acl_updates: list[AnyPlannedStep],
-        sources: list[PermissionSource],
-        reads: list[AnyPlannedStep],
-        passwords: list[AnyPlannedStep],
-        removals: list[AnyPlannedStep],
-    ) -> None:
-        self.creations: list[AnyPlannedStep] = creations
-        self.acl_updates: list[AnyPlannedStep] = acl_updates
-        self.sources: list[PermissionSource] = sources
-        self.reads: list[AnyPlannedStep] = reads
-        self.passwords: list[AnyPlannedStep] = passwords
-        self.removals: list[AnyPlannedStep] = removals
+def site_update(
+    *, cluster: ConfiguredCluster, tree: DatabaseTree, users: list[DesiredUser], key_of: KeyOf
+) -> SiteUpdate:
+    return SiteUpdate(
+        cluster=cluster,
+        address=address_of(cluster=cluster),
+        tree=tree,
+        users=users,
+        diff=users_diff(held=tree.permissions, desired=users),
+        key_of=key_of,
+    )
+
+
+class SitePermissions(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    creations: list[AnyPlannedStep]
+    acl_updates: list[AnyPlannedStep]
+    sources: list[PermissionSource]
+    reads: list[AnyPlannedStep]
+    passwords: list[AnyPlannedStep]
+    removals: list[AnyPlannedStep]
 
 
 class SingleSitePermissionsPlanner:
@@ -106,7 +108,7 @@ class SingleSitePermissionsPlanner:
         self._lock_key_templates: LockKeyTemplates = lock_key_templates
 
     def plan(self, *, cluster: ConfiguredCluster, tree: DatabaseTree, users: list[DesiredUser]) -> SagaPlan:
-        update: SiteUpdate = SiteUpdate(cluster=cluster, tree=tree, users=users, key_of=same_key)
+        update: SiteUpdate = site_update(cluster=cluster, tree=tree, users=users, key_of=same_key)
         site: SitePermissions = self.site_permissions(update=update)
         steps: list[AnyPlannedStep] = [
             *site.creations,

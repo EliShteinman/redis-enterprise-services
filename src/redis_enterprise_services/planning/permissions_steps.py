@@ -1,5 +1,5 @@
 from functools import partial
-from typing import Any, ClassVar, Protocol
+from typing import Any, ClassVar, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
@@ -27,6 +27,7 @@ from redis_enterprise_services.steps.update_database import UpdateDatabaseInput
 type AnyPlannedStep = PlannedStep[Any, Any]
 
 
+@runtime_checkable
 class PermissionSource(Protocol):
     def wanted(self, *, step_results: StepResults) -> WantedPermission: ...
 
