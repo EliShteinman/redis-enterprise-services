@@ -52,6 +52,7 @@ def errors_described(schema: OpenApiSchema) -> None:
     argvalues=[
         pytest.param(redis_rules_shown, DatabaseUserSpec, id="database-user"),
         pytest.param(redis_rules_shown, NewDatabase, id="new-database"),
+        pytest.param(redis_rules_shown, CrdbSpec, id="crdb"),
         pytest.param(errors_described, PublicError, id="public-error"),
         pytest.param(errors_described, RejectionError, id="rejection-error"),
     ],
