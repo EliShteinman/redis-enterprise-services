@@ -159,7 +159,7 @@ route נפרד ליצירת DB אחד על כמה אתרים (CRDB). אין שד
   וההודעה מונה את השדות השונים (במצב שמירה שונה: `data_persistence`, לא `aof_policy` ו-`snapshot_policy`). זה קורה בעיקר
   כשהבקשה מערבבת סביבות; שליחת השדות שבהודעה במפורש בבקשה עוקפת את זה.
 
-`mixed_networks` ו-`duplicate_sites` חוזרים רק מה-route הזה.
+`mixed_networks` חוזר רק מה-route הזה. `duplicate_sites` חוזר גם מ-`POST /v1/crdbs/delete` (סעיף 3ב).
 
 ### `spec.crdb`
 
@@ -221,6 +221,9 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 ```
 
 - `cluster` הוא ה-FQDN מהשדה `cluster` של התוצאה. כל שאר הערכים מאותה תוצאה.
+- **יוזר פעמיים:** שם יוזר שמופיע פעמיים ב-`permissions` של אותו DB או אותו אתר ⇐ `422 validation_error` מיד, על
+  `body.database.permissions` (ב-AA `body.crdb.sites.<n>.permissions`). אותו שם יוזר בשני אתרים תקין.
+- **אתר פעמיים (AA):** שני אתרים שה-FQDN שלהם מוביל לאותו קלאסטר ⇐ `422 duplicate_sites` מיד.
 - **כבר נמחק:** DB, CRDB או ילד שכבר לא קיים הוא לא שגיאה. המחיקה מצליחה, והאובייקט מסומן `already_gone`.
 - **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): `resource_mismatch`,
   `foreign_resources`, `crdb_members_mismatch`, `local_database_missing` (סעיף 6). קריאה של הבדיקה שנכשלת:
@@ -397,7 +400,8 @@ instance שייך לאחד הענפים.
   שבו ה-record לא נקרא: אז הקוד הוא של השגיאה שקטעה את הריצה.
 - ב-`rejected`: לא מופיע.
 - **במחיקה:** כל אובייקט שהצעד שלו לא הסתיים, כלומר מה שעוד לא נמחק. ב-AA, כל עוד מחיקת ה-CRDB לא הסתיימה:
-  ה-CRDB, ופריט `database` לכל DB מקומי.
+  ה-CRDB, ופריט `database` לכל DB מקומי. אם ה-CRDB נמחק אבל DB מקומי עדיין קיים או לא נקרא: אין פריט CRDB, ומופיע
+  רק פריט `database` לכל DB מקומי כזה, עם השגיאה של הצעד.
 
 ---
 
@@ -445,7 +449,7 @@ instance שייך לאחד הענפים.
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB לא עומד בכללי השמות |
 | `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד, או במחיקה: אין קלאסטר עם ה-FQDN |
 | `mixed_networks` | `customer_fixable` | מיד, `422` | רק ב-`POST /v1/crdbs/create`: אתרים ביותר מרשת אחת |
-| `duplicate_sites` | `customer_fixable` | מיד, `422` | רק ב-`POST /v1/crdbs/create`: שני אתרים שמתורגמים לאותו קלאסטר |
+| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create` וב-`POST /v1/crdbs/delete`: שני אתרים שמתורגמים לאותו קלאסטר |
 | `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת |
 | `operation_not_found` | `known_failure` | מיד, `404` | `trace_id` לא מוכר, או שהתוצאה שלו כבר פגה |
 | `method_not_allowed` | `needs_investigation` | מיד, `405` | method שהכתובת לא מקבלת |
