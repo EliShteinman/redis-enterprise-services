@@ -13,23 +13,22 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class SitePlacement(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
-    environment: Environment = Field(description="The environment of the cluster.", examples=["PROD"])
-    network: str = Field(
-        description="The network the cluster is in, as named in the service configuration.",
-        examples=["net-a"],
-    )
-    site: str = Field(
-        description="The site of the cluster, as named in the service configuration.",
-        examples=["NY"],
-    )
-    cluster: str = Field(
-        min_length=1,
-        description="generic: the service picks a generic cluster at the site. "
-        "Any other value: the FQDN of a dedicated cluster, as written in the service configuration.",
-        examples=["generic"],
-    )
+    environment: Environment = Field(examples=["PROD"])
+    """The environment of the cluster."""
+
+    network: str = Field(examples=["net-a"])
+    """The network the cluster is in, as named in the service configuration."""
+
+    site: str = Field(examples=["NY"])
+    """The site of the cluster, as named in the service configuration."""
+
+    cluster: str = Field(min_length=1, examples=["generic"])
+    """generic: the service picks a generic cluster at the site. Any other value: the FQDN of a dedicated
+    cluster, as written in the service configuration."""
 
     def describe(self) -> str:
         return f"{self.environment}/{self.network}/{self.site}/{self.cluster}"
