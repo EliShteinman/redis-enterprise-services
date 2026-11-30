@@ -1,7 +1,6 @@
-import logging
+from pydantic import ConfigDict, JsonValue, TypeAdapter
 
-from pydantic import JsonValue, ValidationError
-
+from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields, RoleApiSettings
@@ -21,7 +20,9 @@ from redis_enterprise_services.resources.models import (
 )
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 
-logger: logging.Logger = logging.getLogger(name=__name__)
+ROLE_PERMISSIONS_ADAPTER: TypeAdapter[list[RolePermission]] = TypeAdapter(
+    type=list[RolePermission], config=ConfigDict(hide_input_in_errors=True)
+)
 
 
 class DatabaseTreeCheck:
@@ -35,6 +36,7 @@ class DatabaseTreeCheck:
         resource_naming: UserResourceNaming,
         fields: ClusterApiFields,
         role: RoleApiSettings,
+        fields_defaulting_to_empty_list: frozenset[str],
     ) -> None:
         self._databases: RestResourceRepository[NewDatabase] = databases
         self._acls: RestResourceRepository[NewAcl] = acls
@@ -43,6 +45,7 @@ class DatabaseTreeCheck:
         self._resource_naming: UserResourceNaming = resource_naming
         self._fields: ClusterApiFields = fields
         self._role: RoleApiSettings = role
+        self._fields_defaulting_to_empty_list: frozenset[str] = fields_defaulting_to_empty_list
 
     def ensure_only_the_tree(self, *, target: ClusterTarget, tree: DatabaseTree) -> None:
         findings: TreeFindings = TreeFindings(cluster_url=target.api_url)
@@ -70,14 +73,13 @@ class DatabaseTreeCheck:
     def _check_other_databases(
         self, *, findings: TreeFindings, target: ClusterTarget, tree: DatabaseTree
     ) -> None:
-        ours: set[int] = {user.role_uid for user in tree.permissions} | {
-            user.acl_uid for user in tree.permissions
-        }
+        our_roles: set[int] = {user.role_uid for user in tree.permissions}
+        our_acls: set[int] = {user.acl_uid for user in tree.permissions}
         for database in self._databases.list_objects(target=target):
             if database.uid == tree.db_uid:
                 continue
             for permission in self._permissions_of(database=database):
-                if permission.role_uid in ours or permission.redis_acl_uid in ours:
+                if permission.role_uid in our_roles or permission.redis_acl_uid in our_acls:
                     findings.foreign(
                         resource_type=ResourceType.DATABASE, uid=database.uid, name=database.name
                     )
@@ -129,18 +131,14 @@ class DatabaseTreeCheck:
         return RoleResourceScope(type=self._role.database_resource_type, uids=uids).model_dump(mode="json")
 
     def _permissions_of(self, *, database: ClusterObject) -> list[RolePermission]:
-        listed: JsonValue = database.fields.get(self._fields.roles_permissions)
-        if not isinstance(listed, list):
+        name: str = self._fields.roles_permissions
+        if name not in database.fields and name in self._fields_defaulting_to_empty_list:
             return []
-        permissions: list[RolePermission] = []
-        for item in listed:
-            try:
-                permissions.append(RolePermission.model_validate(item))
-            except ValidationError:
-                logger.warning(
-                    msg=f"database {database.uid} lists a permission that cannot be read, it is ignored"
-                )
-        return permissions
+        return parse_cluster_body(
+            body=database.fields.get(name),
+            adapter=ROLE_PERMISSIONS_ADAPTER,
+            message_prefix=f"database {database.uid}, unreadable {name}",
+        )
 
 
 def expected_permissions(*, tree: DatabaseTree) -> set[tuple[int, int]]:
