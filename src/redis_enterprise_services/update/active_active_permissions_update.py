@@ -138,15 +138,16 @@ class ActiveActivePermissionsUpdate:
         )
 
     def check_before_start(self, *, prepared: PreparedCrdbPermissionsUpdate) -> None:
+        updates: list[SiteUpdate] = prepared.site_updates()
         self._tree_check.ensure_the_whole_tree(
             tree=prepared.tree,
             targets=[
                 self._target_resolver.target_for(address=address_of(cluster=cluster))
                 for cluster in prepared.clusters
             ],
-            kept_user_names={user.name for user in prepared.users},
+            kept_user_names={name for update in updates for name in update.diff.kept_user_names()},
         )
-        for update in prepared.site_updates():
+        for update in updates:
             if update.diff.added:
                 self._name_availability.ensure_free(
                     clusters=[update.cluster],
