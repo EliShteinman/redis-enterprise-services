@@ -75,10 +75,12 @@ from redis_enterprise_services.planning.name_availability import (
     names_listed_by,
     names_of_all,
 )
+from redis_enterprise_services.planning.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.planned import UserResourceNaming
-from redis_enterprise_services.planning.request_rules import SpecRules
+from redis_enterprise_services.planning.request_rules import DesiredUsersRules, SpecRules
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
+from redis_enterprise_services.planning.single_site_permissions_planner import SingleSitePermissionsPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
@@ -87,6 +89,7 @@ from redis_enterprise_services.resources.creation_body_builder import (
     spec_creation_body,
 )
 from redis_enterprise_services.resources.models import NamedSpec, NewAcl, NewRole, NewUser
+from redis_enterprise_services.resources.permission_reader import PermissionReader
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
@@ -108,9 +111,16 @@ from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
 from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
 from redis_enterprise_services.steps.failure_classifier import ClusterFailureClassifier
 from redis_enterprise_services.steps.read_database import ReadDatabaseStep
+from redis_enterprise_services.steps.read_permissions import ReadPermissionsStep
+from redis_enterprise_services.steps.set_user_password import SetUserPasswordStep
+from redis_enterprise_services.steps.update_acl import UpdateAclStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseStep
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 from redis_enterprise_services.timing.sleep import sleep_for
+from redis_enterprise_services.update.single_site_permissions_update import (
+    SingleSiteDatabasePermissionsUpdate,
+    SingleSitePermissionsUpdate,
+)
 
 OPERATION_HEARTBEAT_THREAD_NAME: str = "operation heartbeat"
 ABANDONED_SWEEP_THREAD_NAME: str = "abandoned operations sweep"
@@ -231,12 +241,13 @@ class ServiceWiring:
             cluster_api=self._cluster_api,
             errors=self._errors,
         )
+        self._polling_action_waiter: PollingActionWaiter = PollingActionWaiter(
+            cluster_api_caller=self._cluster_api_caller,
+            status_polling=status_polling,
+            settings=ActionSettings.load(),
+        )
         self._action_waiter: ActionCompletionWaiter = ActionCompletionWaiter(
-            action_waiter=PollingActionWaiter(
-                cluster_api_caller=self._cluster_api_caller,
-                status_polling=status_polling,
-                settings=ActionSettings.load(),
-            )
+            action_waiter=self._polling_action_waiter
         )
 
     def _wire_database_creation(self) -> None:
@@ -426,6 +437,17 @@ class ServiceWiring:
             roles=roles,
             users=users,
         )
+        self._wire_permissions_update(
+            resource_naming=resource_naming,
+            operation_starter=operation_starter,
+            creation_steps=steps,
+            name_availability=name_availability,
+            redis_names=redis_names,
+            databases=databases,
+            acls=acls,
+            roles=roles,
+            users=users,
+        )
 
     def _wire_database_deletion(
         self,
@@ -438,29 +460,11 @@ class ServiceWiring:
         roles: RestResourceRepository[NewRole],
         users: RestResourceRepository[NewUser],
     ) -> None:
-        tree_check: DatabaseTreeCheck = DatabaseTreeCheck(
-            databases=databases,
-            acls=acls,
-            roles=roles,
-            users=users,
-            resource_naming=resource_naming,
-            fields=self._cluster_api.fields,
-            role=RoleApiSettings.load(),
-            fields_defaulting_to_empty_list=self._database.fields_defaulting_to_empty_list,
+        tree_check: DatabaseTreeCheck = self._tree_check(
+            resource_naming=resource_naming, databases=databases, acls=acls, roles=roles, users=users
         )
-        site_planner: SingleSiteDeletionPlanner = SingleSiteDeletionPlanner(
-            delete_database=DeleteDatabaseStep(
-                repository=databases,
-                deletion_waiter=self._database_waiter,
-                target_resolver=self._target_resolver,
-                settings=self._database,
-                status_field=self._cluster_api.fields.status,
-            ),
-            delete_user=self._delete_step(repository=users),
-            delete_role=self._delete_step(repository=roles),
-            delete_acl=self._delete_step(repository=acls),
-            resource_naming=resource_naming,
-            lock_key_templates=StateSettings.load().lock_keys,
+        site_planner: SingleSiteDeletionPlanner = self._deletion_planner(
+            resource_naming=resource_naming, databases=databases, acls=acls, roles=roles, users=users
         )
         single_site: SingleSiteDeletion = SingleSiteDeletion(
             clusters=self._clusters,
@@ -504,6 +508,117 @@ class ServiceWiring:
                 errors=self._errors,
             ),
             operation_starter=operation_starter,
+        )
+
+    def _wire_permissions_update(
+        self,
+        *,
+        resource_naming: UserResourceNaming,
+        operation_starter: OperationStarter,
+        creation_steps: CreationSteps,
+        name_availability: NameAvailability,
+        redis_names: RedisNamesSettings,
+        databases: RestResourceRepository[NewDatabase],
+        acls: RestResourceRepository[NewAcl],
+        roles: RestResourceRepository[NewRole],
+        users: RestResourceRepository[NewUser],
+    ) -> None:
+        permissions_steps: PermissionsSteps = PermissionsSteps(
+            update_acl=UpdateAclStep(
+                repository=acls,
+                action_waiter=self._polling_action_waiter,
+                target_resolver=self._target_resolver,
+            ),
+            read_permissions=ReadPermissionsStep(
+                reader=PermissionReader(users=users, roles=roles, acls=acls, fields=self._cluster_api.fields),
+                target_resolver=self._target_resolver,
+            ),
+            set_password=SetUserPasswordStep(
+                repository=users,
+                action_waiter=self._polling_action_waiter,
+                target_resolver=self._target_resolver,
+            ),
+            roles_permissions_field=self._cluster_api.fields.roles_permissions,
+        )
+        single_site: SingleSitePermissionsUpdate = SingleSitePermissionsUpdate(
+            clusters=self._clusters,
+            target_resolver=self._target_resolver,
+            users_rules=DesiredUsersRules(
+                resource_naming=resource_naming,
+                redis_names=redis_names,
+                redis_rules=RedisRulesSettings.load(),
+            ),
+            tree_check=self._tree_check(
+                resource_naming=resource_naming, databases=databases, acls=acls, roles=roles, users=users
+            ),
+            name_availability=name_availability,
+            resource_naming=resource_naming,
+            planner=SingleSitePermissionsPlanner(
+                resource_naming=resource_naming,
+                creation_steps=creation_steps,
+                permissions_steps=permissions_steps,
+                deletion_planner=self._deletion_planner(
+                    resource_naming=resource_naming, databases=databases, acls=acls, roles=roles, users=users
+                ),
+                lock_key_templates=StateSettings.load().lock_keys,
+            ),
+            fields=self._cluster_api.fields,
+            endpoints_field=self._database.endpoints_field,
+        )
+        self.database_permissions_update: SingleSiteDatabasePermissionsUpdate = CommandStarter(
+            kind=single_site,
+            execution=CommandExecution(
+                kind=single_site,
+                saga_executor=self._saga_executor,
+                outcome_translator=OutcomeTranslator(kind=single_site, errors=self._errors),
+                operation_store=self.operation_store,
+                errors=self._errors,
+            ),
+            operation_starter=operation_starter,
+        )
+
+    def _tree_check(
+        self,
+        *,
+        resource_naming: UserResourceNaming,
+        databases: RestResourceRepository[NewDatabase],
+        acls: RestResourceRepository[NewAcl],
+        roles: RestResourceRepository[NewRole],
+        users: RestResourceRepository[NewUser],
+    ) -> DatabaseTreeCheck:
+        return DatabaseTreeCheck(
+            databases=databases,
+            acls=acls,
+            roles=roles,
+            users=users,
+            resource_naming=resource_naming,
+            fields=self._cluster_api.fields,
+            role=RoleApiSettings.load(),
+            fields_defaulting_to_empty_list=self._database.fields_defaulting_to_empty_list,
+        )
+
+    def _deletion_planner(
+        self,
+        *,
+        resource_naming: UserResourceNaming,
+        databases: RestResourceRepository[NewDatabase],
+        acls: RestResourceRepository[NewAcl],
+        roles: RestResourceRepository[NewRole],
+        users: RestResourceRepository[NewUser],
+    ) -> SingleSiteDeletionPlanner:
+        return SingleSiteDeletionPlanner(
+            delete_database=DeleteDatabaseStep(
+                repository=databases,
+                deletion_waiter=self._database_waiter,
+                target_resolver=self._target_resolver,
+                settings=self._database,
+                status_field=self._cluster_api.fields.status,
+            ),
+            delete_user=self._delete_step(repository=users),
+            delete_role=self._delete_step(repository=roles),
+            delete_acl=self._delete_step(repository=acls),
+            resource_naming=resource_naming,
+            lock_key_templates=StateSettings.load().lock_keys,
         )
 
     def _delete_step[TSpec: NamedSpec](

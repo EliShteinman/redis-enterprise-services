@@ -16,6 +16,7 @@ from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 
 MISSING_PATH: str = "/v1/not-a-route"
 
@@ -25,6 +26,12 @@ def complete_schema() -> OpenApiSchema:
         "components": {
             "schemas": {
                 DatabaseUserSpec.__name__: {"properties": {"password": {}, "acl_rule": {}}},
+                DesiredUser.__name__: {
+                    "properties": {
+                        "password": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                        "acl_rule": {},
+                    }
+                },
                 CrdbSpec.__name__: {
                     "properties": {"compression": {"anyOf": [{"type": "integer"}, {"type": "null"}]}}
                 },
@@ -51,6 +58,7 @@ def errors_described(schema: OpenApiSchema) -> None:
     argnames=("show_config", "model"),
     argvalues=[
         pytest.param(redis_rules_shown, DatabaseUserSpec, id="database-user"),
+        pytest.param(redis_rules_shown, DesiredUser, id="desired-user"),
         pytest.param(redis_rules_shown, NewDatabase, id="new-database"),
         pytest.param(redis_rules_shown, CrdbSpec, id="crdb"),
         pytest.param(errors_described, PublicError, id="public-error"),

@@ -14,10 +14,12 @@ from redis_enterprise_services.enums.errors import ApiErrorCode, PublicErrorCode
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 
 type OpenApiSchema = dict[str, Any]
 
 INTEGER_TYPE: str = "integer"
+STRING_TYPE: str = "string"
 
 
 def openapi_from_config(
@@ -83,6 +85,12 @@ def with_redis_rules(*, schema: OpenApiSchema, rules: RedisRulesSettings) -> Non
     field_schema(schema=schema, model=DatabaseUserSpec, field="acl_rule")["pattern"] = (
         rules.acl_rule_pattern()
     )
+    desired_password: OpenApiSchema = typed_schema(
+        schema=schema, model=DesiredUser, field="password", json_type=STRING_TYPE
+    )
+    desired_password["minLength"] = rules.password_min_length
+    desired_password["maxLength"] = rules.password_max_length
+    field_schema(schema=schema, model=DesiredUser, field="acl_rule")["pattern"] = rules.acl_rule_pattern()
     compression: OpenApiSchema = integer_schema(schema=schema, model=CrdbSpec, field="compression")
     compression["minimum"] = rules.crdb_compression_min
     compression["maximum"] = rules.crdb_compression_max
@@ -118,8 +126,14 @@ def field_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -
 
 
 def integer_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -> OpenApiSchema:
+    return typed_schema(schema=schema, model=model, field=field, json_type=INTEGER_TYPE)
+
+
+def typed_schema(
+    *, schema: OpenApiSchema, model: type[BaseModel], field: str, json_type: str
+) -> OpenApiSchema:
     found: OpenApiSchema = field_schema(schema=schema, model=model, field=field)
     for candidate in (found, *found.get("anyOf", [])):
-        if candidate.get("type") == INTEGER_TYPE:
+        if candidate.get("type") == json_type:
             return candidate
-    raise ConfigurationError(message=f"the OpenAPI schema of {model.__name__}.{field} is not an integer")
+    raise ConfigurationError(message=f"the OpenAPI schema of {model.__name__}.{field} is not {json_type}")
