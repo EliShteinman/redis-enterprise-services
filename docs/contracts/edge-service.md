@@ -102,7 +102,7 @@ x-target-cluster-state-id: 155          (אופציונלי)
 
 | endpoint | שיטה | תשובה |
 |---|---|---|
-| `/v1/bdbs`, `/v1/bdbs/{uid}` | GET (מלא; `fields` נתמך אבל השירות לא שולח אותו), POST, PUT, DELETE | bdb מלא או רשימה של bdbs מלאים |
+| `/v1/bdbs`, `/v1/bdbs/{uid}` | GET, POST, PUT, DELETE. ה-GET של הרשימה נשלח תמיד עם `?fields=uid,name,roles_permissions` (`database.list_fields` ב-`redis_api.yaml`); ה-GET של DB אחד נשלח בלי `fields` | bdb מלא. ברשימה: bdbs חלקיים, רק עם השדות שנשלחו ב-`fields` |
 | `/v1/redis_acls[/{uid}]` | GET, POST, DELETE | ACL או רשימה. ב-DELETE: `{action_uid}` |
 | `/v1/roles[/{uid}]` | GET, POST, DELETE | role או רשימה. ב-DELETE: `{action_uid}` |
 | `/v1/users[/{uid}]` | GET, POST, DELETE | user או רשימה. ב-DELETE: `{action_uid}` |
