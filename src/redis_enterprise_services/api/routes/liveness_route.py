@@ -1,11 +1,14 @@
-from typing import Literal
+from typing import ClassVar, Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class LivenessStatus(BaseModel):
-    status: Literal["ok"] = Field(description="ok while the process answers requests.", examples=["ok"])
+    model_config: ClassVar[ConfigDict] = ConfigDict(use_attribute_docstrings=True)
+
+    status: Literal["ok"] = Field(examples=["ok"])
+    """ok while the process answers requests."""
 
 
 def liveness() -> LivenessStatus:
