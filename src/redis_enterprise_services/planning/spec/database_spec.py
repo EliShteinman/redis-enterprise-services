@@ -65,33 +65,25 @@ class DatabaseSpec(BaseModel):
 
 
 class CrdbSpec(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
-    causal_consistency: bool | None = Field(
-        default=None,
-        description="Whether the Active-Active database keeps causal consistency between its sites. "
-        "Not sent: the value configured for the environment and network.",
-        examples=[False],
-    )
-    encryption: bool | None = Field(
-        default=None,
-        description="Whether the traffic between the sites of the Active-Active database is encrypted. "
-        "Not sent: the value configured for the environment and network.",
-        examples=[True],
-    )
-    compression: int | None = Field(
-        default=None,
-        description="The compression level of the traffic between the sites, from "
-        "redis_rules.crdb_compression_min (0, none) to redis_rules.crdb_compression_max (6, highest) of the "
-        "service config, "
-        "one value for every site. Not sent: the value configured for the environment and network.",
-        examples=[3],
-    )
+    causal_consistency: bool | None = Field(default=None, examples=[False])
+    """Whether the Active-Active database keeps causal consistency between its sites. Not sent: the value
+    configured for the environment and network."""
+
+    encryption: bool | None = Field(default=None, examples=[True])
+    """Whether the traffic between the sites of the Active-Active database is encrypted. Not sent: the
+    value configured for the environment and network."""
+
+    compression: int | None = Field(default=None, examples=[3])
+    """The compression level of the traffic between the sites, from redis_rules.crdb_compression_min (0,
+    none) to redis_rules.crdb_compression_max (6, highest) of the service config, one value for every site.
+    Not sent: the value configured for the environment and network."""
 
 
 class ActiveActiveSpec(DatabaseSpec):
-    crdb: CrdbSpec | None = Field(
-        default=None,
-        description="The settings of the Active-Active database itself. A field not sent, or the whole "
-        "object not sent, takes the values configured for the environment and network.",
-    )
+    model_config: ClassVar[ConfigDict] = ConfigDict(use_attribute_docstrings=True)
+
+    crdb: CrdbSpec | None = None
+    """The settings of the Active-Active database itself. A field not sent, or the whole object not sent,
+    takes the values configured for the environment and network."""
