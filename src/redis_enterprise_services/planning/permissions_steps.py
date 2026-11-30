@@ -14,6 +14,7 @@ from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
+from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
 from redis_enterprise_services.steps.read_database import ReadDatabaseInput
 from redis_enterprise_services.steps.read_permissions import (
     PermissionsSnapshot,
@@ -108,6 +109,25 @@ class PermissionsSteps:
             cluster=address,
             uid=database_uid,
             values=self.pairs_values(step_results=step_results, sources=sources),
+        )
+
+    def crdb_pairs_input(
+        self,
+        *,
+        step_results: StepResults,
+        coordinator: ClusterAddress,
+        guid: str,
+        sources_by_instance: dict[int, list[PermissionSource]],
+        task_id: str,
+    ) -> UpdateCrdbInstancesInput:
+        return UpdateCrdbInstancesInput(
+            coordinator=coordinator,
+            guid=guid,
+            values_by_instance={
+                instance_id: self.pairs_values(step_results=step_results, sources=sources)
+                for instance_id, sources in sources_by_instance.items()
+            },
+            task_id=task_id,
         )
 
     def read_database_input(
