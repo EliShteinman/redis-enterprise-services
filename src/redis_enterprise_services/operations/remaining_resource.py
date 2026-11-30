@@ -15,7 +15,8 @@ class RemainingResource(BaseModel):
     resource_type: ResourceType = Field(examples=["crdb"])
     """crdb is the Active-Active database itself; after a creation it stands for its local databases on
     every site too, after a delete each local database is its own database item. permissions are the
-    role-to-ACL links of the database."""
+    role-to-ACL links of the database. After a permissions update, a user item can also be a user whose new
+    password was not set, and an acl item an ACL whose new rule was not undone."""
 
     name: str = Field(examples=["orders"])
     """The resource name. For permissions and crdb: the database name."""
