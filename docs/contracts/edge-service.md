@@ -103,9 +103,9 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | endpoint | שיטה | תשובה |
 |---|---|---|
 | `/v1/bdbs`, `/v1/bdbs/{uid}` | GET, POST, PUT, DELETE. ה-GET של הרשימה נשלח תמיד עם `?fields=uid,name,roles_permissions` (`database.list_fields` ב-`redis_api.yaml`); ה-GET של DB אחד נשלח בלי `fields` | bdb מלא. ברשימה: bdbs חלקיים, רק עם השדות שנשלחו ב-`fields` |
-| `/v1/redis_acls[/{uid}]` | GET, POST, DELETE | ACL או רשימה. ב-DELETE: `{action_uid}` |
+| `/v1/redis_acls[/{uid}]` | GET, POST, PUT, DELETE. PUT עם `{acl}` בלבד | ACL או רשימה. ב-PUT: ה-ACL עם `action_uid`. ב-DELETE: `{action_uid}` |
 | `/v1/roles[/{uid}]` | GET, POST, DELETE | role או רשימה. ב-DELETE: `{action_uid}` |
-| `/v1/users[/{uid}]` | GET, POST, DELETE | user או רשימה. ב-DELETE: `{action_uid}` |
+| `/v1/users[/{uid}]` | GET, POST, PUT, DELETE. PUT עם `{password}` בלבד | user או רשימה. ב-PUT: היוזר עם `action_uid`. ב-DELETE: `{action_uid}` |
 | `/v1/actions/{uid}` | GET | action |
 | `/v1/crdbs`, `/v1/crdbs/{guid}` | GET, POST, PATCH, DELETE | CRDB, או `{"crdbs": [...]}`. ב-POST, PATCH ו-DELETE: task |
 | `/v1/crdb_tasks/{id}` | GET | task, או `404` אחרי שהתוצאה פגה |
@@ -116,7 +116,7 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | endpoint | לשם מה |
 |---|---|
 | `/v1/bdbs` עם `dry_run`, `/v1/cluster/stats/last` | בחירת קלאסטר לפי מקום |
-| PUT על `/v1/redis_acls`, `/v1/roles`, `/v1/users`, ו-`/v1/users/password` | עריכה |
+| PUT על `/v1/roles`, ו-`/v1/users/password` | עריכה |
 | כל endpoint, כל תשובה | קריאה ישירה לקלאסטר |
 
 ---
@@ -127,6 +127,6 @@ x-target-cluster-state-id: 155          (אופציונלי)
 |---|---|---|
 | C12 | שירות הקצה לא רושם ללוג את `x-target-authorization` | |
 | C13 | שירות הקצה לא רושם ללוג סודות מתוך גוף התשובה, גם ב-failure log | תשובות bdb ו-crdb כוללות `authentication_admin_pass` ו-`authentication_redis_pass` בטקסט גלוי. תשובת crdb כוללת גם `instances[].cluster.credentials.password` (בבדיקה ריק, אבל נמחק כמו סוד) |
-| C14 | שירות הקצה לא רושם ללוג את גוף הבקשה של `POST /v1/bdbs`, `POST /v1/users` ו-`POST /v1/crdbs`, ובהמשך גם של `PUT /v1/users` ו-`/v1/users/password` | הם כוללים סיסמאות. ב-`POST /v1/bdbs`: הסיסמה של `default_user` (`authentication_redis_pass`). ב-`POST /v1/crdbs`: אותה סיסמה, ופרטי הגישה של admin לכל קלאסטר |
+| C14 | שירות הקצה לא רושם ללוג את גוף הבקשה של `POST /v1/bdbs`, `POST /v1/users`, `PUT /v1/users` ו-`POST /v1/crdbs`, ובהמשך גם של `/v1/users/password` | הם כוללים סיסמאות. ב-`POST /v1/bdbs`: הסיסמה של `default_user` (`authentication_redis_pass`). ב-`POST /v1/crdbs`: אותה סיסמה, ופרטי הגישה של admin לכל קלאסטר |
 
 הדרישות חלות על כל רמות הלוג חוץ מ-DEBUG.
