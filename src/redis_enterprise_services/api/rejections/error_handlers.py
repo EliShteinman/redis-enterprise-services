@@ -16,6 +16,7 @@ from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesErr
 
 LOCATION_SEPARATOR: str = "."
 API_ERROR_CODE_BY_HTTP_STATUS: dict[int, ApiErrorCode] = {
+    HTTPStatus.BAD_REQUEST: ApiErrorCode.VALIDATION_ERROR,
     HTTPStatus.NOT_FOUND: ApiErrorCode.NOT_FOUND,
     HTTPStatus.METHOD_NOT_ALLOWED: ApiErrorCode.METHOD_NOT_ALLOWED,
 }
