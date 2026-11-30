@@ -1,12 +1,12 @@
-import logging
+from pydantic import ConfigDict, JsonValue, TypeAdapter
 
-from pydantic import JsonValue, ValidationError
-
+from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields, RoleApiSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
 from redis_enterprise_services.planning.creation_steps import RolePermission
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
@@ -20,7 +20,9 @@ from redis_enterprise_services.resources.models import (
 )
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 
-logger: logging.Logger = logging.getLogger(name=__name__)
+ROLE_PERMISSIONS_ADAPTER: TypeAdapter[list[RolePermission]] = TypeAdapter(
+    type=list[RolePermission], config=ConfigDict(hide_input_in_errors=True)
+)
 
 
 class DatabaseTreeCheck:
@@ -34,6 +36,7 @@ class DatabaseTreeCheck:
         resource_naming: UserResourceNaming,
         fields: ClusterApiFields,
         role: RoleApiSettings,
+        fields_defaulting_to_empty_list: frozenset[str],
     ) -> None:
         self._databases: RestResourceRepository[NewDatabase] = databases
         self._acls: RestResourceRepository[NewAcl] = acls
@@ -42,6 +45,7 @@ class DatabaseTreeCheck:
         self._resource_naming: UserResourceNaming = resource_naming
         self._fields: ClusterApiFields = fields
         self._role: RoleApiSettings = role
+        self._fields_defaulting_to_empty_list: frozenset[str] = fields_defaulting_to_empty_list
 
     def ensure_only_the_tree(self, *, target: ClusterTarget, tree: DatabaseTree) -> None:
         findings: TreeFindings = TreeFindings(database_name=tree.name)
@@ -56,6 +60,23 @@ class DatabaseTreeCheck:
         tree: DatabaseTree,
         crdb_guid: str | None,
         crdb_is_gone: bool = False,
+    ) -> None:
+        try:
+            self._collect(
+                findings=findings, target=target, tree=tree, crdb_guid=crdb_guid, crdb_is_gone=crdb_is_gone
+            )
+        except RedisEnterpriseServicesError as error:
+            with_cluster_url(error=error, cluster_url=target.api_url)
+            raise
+
+    def _collect(
+        self,
+        *,
+        findings: TreeFindings,
+        target: ClusterTarget,
+        tree: DatabaseTree,
+        crdb_guid: str | None,
+        crdb_is_gone: bool,
     ) -> None:
         database: ClusterObject | None = none_if_not_found(
             call=lambda: self._databases.read_created(target=target, uid=tree.db_uid)
@@ -190,18 +211,14 @@ class DatabaseTreeCheck:
         return RoleResourceScope(type=self._role.database_resource_type, uids=uids).model_dump(mode="json")
 
     def _permissions_of(self, *, database: ClusterObject) -> list[RolePermission]:
-        listed: JsonValue = database.fields.get(self._fields.roles_permissions)
-        if not isinstance(listed, list):
+        name: str = self._fields.roles_permissions
+        if name not in database.fields and name in self._fields_defaulting_to_empty_list:
             return []
-        permissions: list[RolePermission] = []
-        for item in listed:
-            try:
-                permissions.append(RolePermission.model_validate(item))
-            except ValidationError:
-                logger.warning(
-                    msg=f"database {database.uid} lists a permission that cannot be read, it is ignored"
-                )
-        return permissions
+        return parse_cluster_body(
+            body=database.fields.get(name),
+            adapter=ROLE_PERMISSIONS_ADAPTER,
+            message_prefix=f"database {database.uid}, unreadable {name}",
+        )
 
 
 def expected_permissions(*, tree: DatabaseTree) -> set[tuple[int, int]]:

@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from typing import Any
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -6,10 +7,17 @@ from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, RoleApiSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import (
+    ClusterApiSettings,
+    DatabaseSettings,
+    RoleApiSettings,
+)
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
-from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.exceptions.cluster import (
+    ClusterRejectedRequestError,
+    UnreadableClusterResponseError,
+)
 from redis_enterprise_services.exceptions.planning import (
     ForeignResourcesError,
     LocalDatabaseMissingError,
@@ -85,6 +93,7 @@ def check_of() -> CheckOf:
             resource_naming=UserResourceNaming(settings=UserResourcesSettings.load()),
             fields=ClusterApiSettings.load().fields,
             role=RoleApiSettings.load(),
+            fields_defaulting_to_empty_list=DatabaseSettings.load().fields_defaulting_to_empty_list,
         )
 
     return check
@@ -100,6 +109,49 @@ def test_a_database_and_a_role_left_by_a_stopped_delete_pass(check_of: CheckOf) 
     )
 
     check_of(database=NOT_FOUND, role=left_role, acl=NOT_FOUND).ensure_only_the_tree(target=TARGET, tree=TREE)
+
+
+@pytest.mark.parametrize(
+    argnames="checked",
+    argvalues=[
+        pytest.param(
+            {"database": created(uid=7, name="orders", fields={"roles_permissions": [{"role_uid": 4}]})},
+            id="own-database-item-without-acl",
+        ),
+        pytest.param(
+            {"database": created(uid=7, name="orders", fields={"roles_permissions": "oops"})},
+            id="own-database-not-a-list",
+        ),
+        pytest.param(
+            {
+                "other_databases": [
+                    created(
+                        uid=8,
+                        name="billing",
+                        fields={"roles_permissions": [{"role_uid": "x", "redis_acl_uid": 9}]},
+                    )
+                ]
+            },
+            id="other-database-item-unreadable",
+        ),
+    ],
+)
+def test_a_permission_list_that_cannot_be_read_refuses_the_delete(
+    check_of: CheckOf, checked: dict[str, Any]
+) -> None:
+    with pytest.raises(expected_exception=UnreadableClusterResponseError):
+        check_of(**checked).ensure_only_the_tree(target=TARGET, tree=TREE)
+
+
+def test_an_unreadable_answer_names_the_cluster_it_came_from(check_of: CheckOf) -> None:
+    other: ClusterObject = created(
+        uid=8, name="billing", fields={"roles_permissions": [{"role_uid": "x", "redis_acl_uid": 9}]}
+    )
+
+    with pytest.raises(expected_exception=UnreadableClusterResponseError) as refusal:
+        check_of(other_databases=[other]).ensure_only_the_tree(target=TARGET, tree=TREE)
+
+    assert refusal.value.cluster is not None and refusal.value.cluster.url == TARGET.api_url
 
 
 @pytest.mark.parametrize(
