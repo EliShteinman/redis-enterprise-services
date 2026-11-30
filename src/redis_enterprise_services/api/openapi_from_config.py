@@ -79,9 +79,9 @@ def described_route_rejections(*, schema: OpenApiSchema, errors: ErrorSettings) 
 
 
 def with_redis_rules(*, schema: OpenApiSchema, rules: RedisRulesSettings) -> None:
-    field_schema(schema=schema, model=DatabaseUserSpec, field="password")["minLength"] = (
-        rules.password_min_length
-    )
+    password: OpenApiSchema = field_schema(schema=schema, model=DatabaseUserSpec, field="password")
+    password["minLength"] = rules.password_min_length
+    password["maxLength"] = rules.password_max_length
     field_schema(schema=schema, model=DatabaseUserSpec, field="acl_rule")["pattern"] = (
         rules.acl_rule_pattern()
     )
