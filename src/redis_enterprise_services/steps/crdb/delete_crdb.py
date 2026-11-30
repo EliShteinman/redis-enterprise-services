@@ -1,7 +1,7 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
@@ -39,6 +39,7 @@ class DeletedCrdb(BaseModel):
     guid: str
     name: str
     already_gone: bool
+    local_databases_not_known_gone: list[LocalDatabase] = Field(default_factory=list)
 
 
 class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
@@ -67,8 +68,7 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         except CrdbTaskFailedError:
             self._reject_a_partial_delete(step_input=step_input)
             raise
-        self._ensure_every_local_database_is_gone(step_input=step_input)
-        keep_result(result=deleted_crdb(step_input=step_input, already_gone=already_gone))
+        self._keep_what_the_delete_left(step_input=step_input, already_gone=already_gone, keep=keep_result)
 
     def find_outcome(
         self,
@@ -83,10 +83,9 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
             coordinator=self._coordinator(step_input=step_input), guid=step_input.guid
         ):
             return None
-        self._ensure_every_local_database_is_gone(step_input=step_input)
-        found: DeletedCrdb = deleted_crdb(step_input=step_input, already_gone=False)
-        keep_result_if_none_kept(result=found)
-        return found
+        return self._keep_what_the_delete_left(
+            step_input=step_input, already_gone=False, keep=keep_result_if_none_kept
+        )
 
     def compensate(self, *, step_input: DeleteCrdbInput, result: DeletedCrdb) -> None:
         logger.info(msg=f"a deletion is not undone: CRDB {step_input.name} stays deleted")
@@ -101,15 +100,25 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
                 f"{not_known_to_exist} are gone or cannot be read, so the CRDB may be half deleted"
             )
 
-    def _ensure_every_local_database_is_gone(self, *, step_input: DeleteCrdbInput) -> None:
-        not_known_gone: list[int] = [
-            local.db_uid for local in step_input.local_databases if not self._is_known_gone(local=local)
+    def _keep_what_the_delete_left(
+        self, *, step_input: DeleteCrdbInput, already_gone: bool, keep: KeepResult[DeletedCrdb]
+    ) -> DeletedCrdb:
+        not_known_gone: list[LocalDatabase] = [
+            local for local in step_input.local_databases if not self._is_known_gone(local=local)
         ]
+        result: DeletedCrdb = DeletedCrdb(
+            guid=step_input.guid,
+            name=step_input.name,
+            already_gone=already_gone,
+            local_databases_not_known_gone=not_known_gone,
+        )
+        keep(result=result)
         if not_known_gone:
             raise StepNeedsManualInterventionError(
-                message=f"CRDB {step_input.guid} is deleted, but the local databases {not_known_gone} are "
-                "still there or cannot be read"
+                message=f"CRDB {step_input.guid} is deleted, but the local databases "
+                f"{[local.db_uid for local in not_known_gone]} are still there or cannot be read"
             )
+        return result
 
     def _is_known_gone(self, *, local: LocalDatabase) -> bool:
         try:
@@ -138,7 +147,3 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
 
     def _coordinator(self, *, step_input: DeleteCrdbInput) -> ClusterTarget:
         return self._target_resolver.target_for(address=step_input.coordinator)
-
-
-def deleted_crdb(*, step_input: DeleteCrdbInput, already_gone: bool) -> DeletedCrdb:
-    return DeletedCrdb(guid=step_input.guid, name=step_input.name, already_gone=already_gone)
