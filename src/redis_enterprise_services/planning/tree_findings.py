@@ -76,6 +76,12 @@ class TreeFindings:
     def stored_pairs_differ(self, *, cluster_url: str, uid: int, name: str) -> None:
         logger.info(msg=f"the CRDB stores other pairs for database {name} (uid {uid}) on {cluster_url}")
 
+    def missing_stored_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
+        logger.info(
+            msg=f"the CRDB no longer stores the pair of user {user_name} for database {name} (uid {uid}) "
+            f"on {cluster_url}"
+        )
+
     def role_left_by_its_deleted_database(self, *, cluster_url: str, uid: int, name: str) -> None:
         logger.info(msg=f"role {name} (uid {uid}) on {cluster_url} was left by its deleted database")
 
