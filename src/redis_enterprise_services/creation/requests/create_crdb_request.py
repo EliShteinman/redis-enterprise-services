@@ -7,20 +7,18 @@ from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSp
 
 
 class CreateCrdbTarget(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
-    sites: list[SitePlacement] = Field(
-        min_length=1,
-        description="Where the Active-Active database is created: the site of one cluster per instance, "
-        "all on one network. The first site coordinates the creation; one site gives a CRDB with a single "
-        "instance.",
-    )
+    sites: list[SitePlacement] = Field(min_length=1)
+    """Where the Active-Active database is created: the site of one cluster per instance, all on one
+    network. The first site coordinates the creation; one site gives a CRDB with a single instance."""
 
 
 class CreateCrdbRequest(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
-    target: CreateCrdbTarget = Field(description="Where to create the Active-Active database.")
-    spec: ActiveActiveSpec = Field(
-        description="What to create: the database, its users and the settings of the CRDB itself."
-    )
+    target: CreateCrdbTarget
+    """Where to create the Active-Active database."""
+
+    spec: ActiveActiveSpec
+    """What to create: the database, its users and the settings of the CRDB itself."""

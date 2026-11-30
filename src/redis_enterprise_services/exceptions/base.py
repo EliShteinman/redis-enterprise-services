@@ -13,24 +13,26 @@ class ClusterErrorDetails(BaseModel):
 
 
 class ErrorResource(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
 
-    cluster_url: str = Field(
-        description="The cluster the object is on.", examples=["https://cluster-a.net-a:9443"]
-    )
-    resource_type: ResourceType = Field(description="What kind of object it is.", examples=["role"])
-    uid: int | None = Field(default=None, description="The object's uid on the cluster.", examples=[4])
-    name: str | None = Field(
-        default=None,
-        description="The object's name on the cluster, when it was read.",
-        examples=["orders-app-role"],
-    )
+    cluster_url: str = Field(examples=["https://cluster-a.net-a:9443"])
+    """The cluster the object is on."""
+
+    resource_type: ResourceType = Field(examples=["role"])
+    """What kind of object it is."""
+
+    uid: int | None = Field(default=None, examples=[4])
+    """The object's uid on the cluster."""
+
+    name: str | None = Field(default=None, examples=["orders-app-role"])
+    """The object's name on the cluster, when it was read."""
+
     crdb_guid: str | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
-        description="Only for a crdb: its guid, since a crdb has no uid.",
         examples=["d71cefce-4e31-41fd-b654-37cbb2f39a01"],
     )
+    """Only for a crdb: its guid, since a crdb has no uid."""
 
 
 class RedisEnterpriseServicesError(Exception):
