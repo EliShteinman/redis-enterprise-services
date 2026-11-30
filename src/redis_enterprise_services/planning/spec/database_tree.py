@@ -67,7 +67,12 @@ class SiteTree(BaseModel):
     """The local database uid on this site, from the creation result."""
 
     permissions: list[UserTree] = Field(default_factory=list)
-    """Every permission of this site in the creation result: one per user."""
+    """Every permission of this site in the creation result: one per user. Each user name once."""
+
+    @field_validator("permissions")
+    @classmethod
+    def reject_a_user_named_twice(cls, permissions: list[UserTree]) -> list[UserTree]:
+        return reject_repeated_user_names(permissions)
 
     def database_tree(self, *, name: str) -> DatabaseTree:
         return DatabaseTree(db_uid=self.db_uid, name=name, permissions=self.permissions)
