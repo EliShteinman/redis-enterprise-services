@@ -4,20 +4,36 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class UserTree(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
-    user_uid: int = Field(description="The user's uid, from the permission in the creation result.")
-    user_name: str = Field(description="The user name, from the permission in the creation result.")
-    role_uid: int = Field(description="The uid of the user's role, from the creation result.")
-    role_name: str = Field(description="The name of the user's role, from the creation result.")
-    acl_uid: int = Field(description="The uid of the user's ACL, from the creation result.")
+    user_uid: int
+    """The user's uid, from the permission in the creation result."""
+
+    user_name: str
+    """The user name, from the permission in the creation result."""
+
+    role_uid: int
+    """The uid of the user's role, from the creation result."""
+
+    role_name: str
+    """The name of the user's role, from the creation result."""
+
+    acl_uid: int
+    """The uid of the user's ACL, from the creation result."""
 
 
 class DatabaseTree(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", frozen=True)
-
-    db_uid: int = Field(description="The database uid on this cluster, from the creation result.")
-    name: str = Field(description="The database name, from the creation result.")
-    permissions: list[UserTree] = Field(
-        default_factory=list, description="Every permission of the creation result: one per user."
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
     )
+
+    db_uid: int
+    """The database uid on this cluster, from the creation result."""
+
+    name: str
+    """The database name, from the creation result."""
+
+    permissions: list[UserTree] = Field(default_factory=list)
+    """Every permission of the creation result: one per user."""
