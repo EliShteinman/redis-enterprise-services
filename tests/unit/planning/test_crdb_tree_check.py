@@ -11,7 +11,7 @@ from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesErr
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.exceptions.planning import CrdbMembersMismatchError, ResourceMismatchError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
-from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
+from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck, same_members
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 
@@ -109,3 +109,9 @@ def test_a_crdb_named_in_an_error_carries_its_guid() -> None:
         checked(crdb(), NOT_FOUND)
 
     assert [item.crdb_guid for item in refusal.value.resources or []] == [GUID]
+
+
+def test_a_site_named_twice_does_not_stand_for_two_members() -> None:
+    site_a: SiteTree = TREE.sites[0]
+
+    assert not same_members(instances=crdb().instances, sites=[(site_a, TARGETS[0]), (site_a, TARGETS[0])])

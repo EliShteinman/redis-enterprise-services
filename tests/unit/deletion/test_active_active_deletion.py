@@ -12,9 +12,11 @@ from redis_enterprise_services.deletion.active_active_deletion import (
     ActiveActiveDeletion,
     PreparedCrdbDeletion,
 )
+from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
+from redis_enterprise_services.exceptions.planning import DuplicateSitesError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -23,7 +25,7 @@ from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbStep
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
@@ -177,3 +179,59 @@ def test_a_delete_stopped_at_the_crdb_reports_the_crdb_and_every_child(kind: Act
         (ResourceType.DATABASE, "https://cluster-b.net-a:9443"),
         (ResourceType.USER, "https://cluster-a.net-a:9443"),
     ]
+
+
+def test_two_sites_that_name_one_cluster_are_refused_at_once(kind: ActiveActiveDeletion) -> None:
+    site_a: SiteTree = TREE.sites[0]
+    same_cluster_in_capitals: SiteTree = site_a.model_copy(update={"cluster": site_a.cluster.upper()})
+    request: DeleteCrdbRequest = DeleteCrdbRequest(
+        crdb=TREE.model_copy(update={"sites": [site_a, same_cluster_in_capitals]})
+    )
+
+    with pytest.raises(expected_exception=DuplicateSitesError):
+        kind.prepare(request=request)
+
+
+def remaining_after_a_deleted_crdb(kind: ActiveActiveDeletion) -> list[RemainingResource]:
+    stopped: SagaRecord = record(crdb_done=False, children_done=False)
+    crdb_step: StepRecord = stopped.steps[0].model_copy(
+        update={
+            "status": StepStatus.UNRESOLVED,
+            "result": {
+                "guid": GUID,
+                "name": "orders",
+                "already_gone": False,
+                "local_databases_not_known_gone": [
+                    {"cluster": {"network": "net-a", "api_url": "https://cluster-b.net-a:9443"}, "db_uid": 5}
+                ],
+            },
+            "error": StepError(code="step_needs_manual_intervention", message="local database 5 is left"),
+        }
+    )
+    return kind.remaining_resources(
+        prepared=PREPARED,
+        record=stopped.model_copy(update={"steps": [crdb_step, *stopped.steps[1:]]}),
+        errors=ErrorSettings.load(),
+    )
+
+
+def test_a_deleted_crdb_with_a_local_database_left_reports_only_that_database(
+    kind: ActiveActiveDeletion,
+) -> None:
+    remaining: list[RemainingResource] = remaining_after_a_deleted_crdb(kind)
+
+    assert [(item.resource_type, item.cluster_url, item.uid) for item in remaining] == [
+        (ResourceType.DATABASE, "https://cluster-b.net-a:9443", 5),
+        (ResourceType.USER, "https://cluster-a.net-a:9443", 12),
+        (ResourceType.ROLE, "https://cluster-a.net-a:9443", 4),
+        (ResourceType.ACL, "https://cluster-a.net-a:9443", 9),
+        (ResourceType.USER, "https://cluster-b.net-a:9443", 8),
+        (ResourceType.ROLE, "https://cluster-b.net-a:9443", 3),
+        (ResourceType.ACL, "https://cluster-b.net-a:9443", 6),
+    ]
+
+
+def test_a_local_database_left_by_a_deleted_crdb_carries_the_step_error(kind: ActiveActiveDeletion) -> None:
+    left: RemainingResource = remaining_after_a_deleted_crdb(kind)[0]
+
+    assert (left.last_error or "").startswith("internal_error: ")

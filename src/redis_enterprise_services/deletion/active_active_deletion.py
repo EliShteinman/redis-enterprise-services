@@ -12,6 +12,7 @@ from redis_enterprise_services.deletion.requests.delete_crdb_request import Dele
 from redis_enterprise_services.deletion.single_site_deletion import cluster_named
 from redis_enterprise_services.enums.operation import OperationStatus, ResourceType
 from redis_enterprise_services.enums.saga import SagaStatus, StepStatus
+from redis_enterprise_services.exceptions.planning import DuplicateSitesError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -27,6 +28,7 @@ from redis_enterprise_services.planning.single_site_deletion_planner import Plan
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.sequences.repeated_values import repeated_values
 from redis_enterprise_services.steps.crdb.delete_crdb import DeletedCrdb
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -63,6 +65,7 @@ class ActiveActiveDeletion:
         clusters: list[ConfiguredCluster] = [
             cluster_named(clusters=self._clusters, fqdn=site.cluster) for site in request.crdb.sites
         ]
+        reject_a_cluster_named_by_two_sites(clusters=clusters)
         logger.info(
             msg=f"deleting Active-Active {request.crdb.name} on {[c.fqdn for c in clusters]} is prepared"
         )
@@ -120,34 +123,50 @@ class ActiveActiveDeletion:
     ) -> list[RemainingResource]:
         if record.status is SagaStatus.ROLLED_BACK:
             return []
-        crdb_step: StepRecord = record.step(key=DELETE_CRDB_STEP_KEY)
-        remaining_crdb: list[RemainingResource] = (
-            []
-            if crdb_step.status is StepStatus.DONE
-            else [
-                RemainingResource(
-                    cluster_url=prepared.coordinator().api_url,
-                    resource_type=ResourceType.CRDB,
-                    name=prepared.tree.name,
-                    uid=None,
-                    crdb_guid=prepared.tree.crdb_guid,
-                    last_error=public_code_and_message(errors=errors, error=crdb_step.last_error()),
-                ),
-                *(
-                    RemainingResource(
-                        cluster_url=cluster.api_url,
-                        resource_type=ResourceType.DATABASE,
-                        name=prepared.tree.name,
-                        uid=site.db_uid,
-                        last_error=None,
-                    )
-                    for cluster, site in prepared.placed_sites()
-                ),
-            ]
+        remaining_crdb: list[RemainingResource] = self._remaining_of_the_crdb(
+            prepared=prepared, crdb_step=record.step(key=DELETE_CRDB_STEP_KEY), errors=errors
         )
         return remaining_crdb + remaining_deletions(
             planned_deletions=self._children(prepared=prepared), record=record, errors=errors
         )
+
+    def _remaining_of_the_crdb(
+        self, *, prepared: PreparedCrdbDeletion, crdb_step: StepRecord, errors: ErrorSettings
+    ) -> list[RemainingResource]:
+        if crdb_step.status is StepStatus.DONE:
+            return []
+        last_error: str | None = public_code_and_message(errors=errors, error=crdb_step.last_error())
+        if crdb_step.result is not None:
+            return [
+                RemainingResource(
+                    cluster_url=local.cluster.api_url,
+                    resource_type=ResourceType.DATABASE,
+                    name=prepared.tree.name,
+                    uid=local.db_uid,
+                    last_error=last_error,
+                )
+                for local in DeletedCrdb.model_validate(crdb_step.result).local_databases_not_known_gone
+            ]
+        return [
+            RemainingResource(
+                cluster_url=prepared.coordinator().api_url,
+                resource_type=ResourceType.CRDB,
+                name=prepared.tree.name,
+                uid=None,
+                crdb_guid=prepared.tree.crdb_guid,
+                last_error=last_error,
+            ),
+            *(
+                RemainingResource(
+                    cluster_url=cluster.api_url,
+                    resource_type=ResourceType.DATABASE,
+                    name=prepared.tree.name,
+                    uid=site.db_uid,
+                    last_error=None,
+                )
+                for cluster, site in prepared.placed_sites()
+            ),
+        ]
 
     def cluster_of_step(self, *, prepared: PreparedCrdbDeletion, step_key: str) -> ConfiguredCluster:
         for cluster in prepared.clusters:
@@ -157,6 +176,12 @@ class ActiveActiveDeletion:
 
     def _children(self, *, prepared: PreparedCrdbDeletion) -> list[PlannedDeletion]:
         return self._planner.child_deletions(sites=prepared.placed_sites(), tree=prepared.tree)
+
+
+def reject_a_cluster_named_by_two_sites(*, clusters: list[ConfiguredCluster]) -> None:
+    repeated: set[str] = repeated_values(values=[cluster.api_url for cluster in clusters])
+    if repeated:
+        raise DuplicateSitesError(message=f"more than one site names the same cluster: {sorted(repeated)}")
 
 
 type ActiveActiveDatabaseDeletion = CommandStarter[DeleteCrdbRequest, PreparedCrdbDeletion]

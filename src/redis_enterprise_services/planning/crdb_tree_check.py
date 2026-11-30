@@ -8,7 +8,7 @@ from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.tree_findings import TreeFindings
-from redis_enterprise_services.urls.url_format import is_same_url
+from redis_enterprise_services.urls.url_format import comparable_url
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -81,13 +81,6 @@ class CrdbTreeCheck:
 
 
 def same_members(*, instances: list[CrdbInstance], sites: list[SiteTarget]) -> bool:
-    if len(instances) != len(sites):
-        return False
-    return all(
-        any(
-            instance.id == site.instance_id
-            and is_same_url(url=instance.cluster.url, other_url=target.api_url)
-            for instance in instances
-        )
-        for site, target in sites
-    )
+    return sorted(
+        (instance.id, comparable_url(url=instance.cluster.url)) for instance in instances
+    ) == sorted((site.instance_id, comparable_url(url=target.api_url)) for site, target in sites)
