@@ -1,8 +1,8 @@
 from http import HTTPStatus
-from typing import Annotated
+from typing import Annotated, ClassVar
 
 from fastapi import APIRouter, Body, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.api.app_state_dependencies import database_creation_from_app_state
 from redis_enterprise_services.api.rejections.rejection_openapi_responses import (
@@ -19,12 +19,11 @@ from redis_enterprise_services.telemetry.trace_id import current_trace_id
 
 
 class AcceptedOperation(BaseModel):
-    trace_id: str = Field(
-        description="The trace ID from the traceparent header. Read the operation's state and result with it "
-        "from GET /v1/operations/{trace_id}. One trace ID is one operation, so start a new trace for each "
-        "command.",
-        examples=["4bf92f3577b34da6a3ce929d0e0e4736"],
-    )
+    model_config: ClassVar[ConfigDict] = ConfigDict(use_attribute_docstrings=True)
+
+    trace_id: str = Field(examples=["4bf92f3577b34da6a3ce929d0e0e4736"])
+    """The trace ID from the traceparent header. Read the operation's state and result with it from GET
+    /v1/operations/{trace_id}. One trace ID is one operation, so start a new trace for each command."""
 
 
 router: APIRouter = APIRouter(
