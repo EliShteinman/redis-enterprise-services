@@ -6,9 +6,10 @@ from redis_enterprise_services.crdbs.models import Crdb, CrdbInstance
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
-from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck, expected_permissions
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.tree_findings import TreeFindings
+from redis_enterprise_services.planning.whole_tree_findings import WholeTreeFindings
 from redis_enterprise_services.urls.url_format import comparable_url
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -27,15 +28,35 @@ class CrdbTreeCheck:
         self._database_tree_check: DatabaseTreeCheck = database_tree_check
 
     def ensure_only_the_tree(self, *, tree: CrdbTree, targets: list[ClusterTarget]) -> None:
+        findings: TreeFindings = TreeFindings(database_name=tree.name, crdb_guid=str(tree.crdb_guid))
+        self._collect(findings=findings, tree=tree, targets=targets)
+        findings.raise_if_any()
+
+    def ensure_the_whole_tree(
+        self, *, tree: CrdbTree, targets: list[ClusterTarget], kept_user_names: set[str]
+    ) -> None:
+        findings: WholeTreeFindings = WholeTreeFindings(
+            database_name=tree.name, kept_user_names=kept_user_names, crdb_guid=str(tree.crdb_guid)
+        )
+        self._collect(findings=findings, tree=tree, targets=targets)
+        findings.raise_if_any()
+
+    def _collect(self, *, findings: TreeFindings, tree: CrdbTree, targets: list[ClusterTarget]) -> None:
         guid: str = str(tree.crdb_guid)
         sites: list[SiteTarget] = list(zip(tree.sites, targets, strict=True))
-        findings: TreeFindings = TreeFindings(database_name=tree.name, crdb_guid=guid)
         read_by_api_url: dict[str, Crdb | None] = {
             target.api_url: self._read(target=target, guid=guid) for _, target in sites
         }
         crdb_is_gone: bool = all(crdb is None for crdb in read_by_api_url.values())
         if crdb_is_gone:
             logger.info(msg=f"CRDB {guid} is gone on every site; only its users, roles and ACLs are checked")
+            findings.missing_object(
+                cluster_url=sites[0][1].api_url,
+                resource_type=ResourceType.CRDB,
+                uid=None,
+                name=tree.name,
+                user_name=None,
+            )
         for site, target in sites:
             crdb: Crdb | None = read_by_api_url[target.api_url]
             if crdb is None and not crdb_is_gone:
@@ -49,7 +70,6 @@ class CrdbTreeCheck:
                 crdb_guid=guid,
                 crdb_is_gone=crdb_is_gone,
             )
-        findings.raise_if_any()
 
     def _read(self, *, target: ClusterTarget, guid: str) -> Crdb | None:
         try:
@@ -83,6 +103,15 @@ class CrdbTreeCheck:
                 uid=site.db_uid,
                 name=None,
             )
+            return
+        stored: set[tuple[int, int]] = {
+            (pair.role_uid, pair.redis_acl_uid)
+            for pair in self._database_tree_check.permissions_in(
+                fields=local.db_config, subject=f"CRDB {crdb.guid} instance {local.id}"
+            )
+        }
+        if stored != expected_permissions(tree=site.database_tree(name=tree.name)):
+            findings.stored_pairs_differ(cluster_url=target.api_url, uid=site.db_uid, name=tree.name)
 
 
 def same_members(*, instances: list[CrdbInstance], sites: list[SiteTarget]) -> bool:

@@ -29,6 +29,7 @@ from redis_enterprise_services.planning.database_tree_check import DatabaseTreeC
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.tree_findings import TreeFindings
+from redis_enterprise_services.planning.whole_tree_findings import WholeTreeFindings
 from redis_enterprise_services.resources.models import ClusterObject, CreatedResource
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 
@@ -322,3 +323,11 @@ def test_an_update_skips_the_objects_already_gone_of_a_user_it_removes(check_of:
         acl=NOT_FOUND,
         users=[],
     ).ensure_the_whole_tree(target=TARGET, tree=TREE, kept_user_names=set())
+
+
+def test_an_update_calls_a_lost_local_database_of_the_crdb_missing(check_of: CheckOf) -> None:
+    findings: WholeTreeFindings = WholeTreeFindings(database_name=TREE.name, kept_user_names={"app"})
+    check_of(database=NOT_FOUND).collect(findings=findings, target=TARGET, tree=TREE, crdb_guid=GUID)
+
+    with pytest.raises(expected_exception=ResourceMissingError):
+        findings.raise_if_any()

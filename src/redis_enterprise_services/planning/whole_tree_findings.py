@@ -17,7 +17,13 @@ class WholeTreeFindings(TreeFindings):
         self._missing_objects: list[ErrorResource] = []
 
     def missing_object(
-        self, *, cluster_url: str, resource_type: ResourceType, uid: int, name: str, user_name: str | None
+        self,
+        *,
+        cluster_url: str,
+        resource_type: ResourceType,
+        uid: int | None,
+        name: str,
+        user_name: str | None,
     ) -> None:
         if self._is_removed(user_name=user_name):
             super().missing_object(
@@ -26,8 +32,22 @@ class WholeTreeFindings(TreeFindings):
             return
         add_once(
             found=self._missing_objects,
-            resource=ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name),
+            resource=ErrorResource(
+                cluster_url=cluster_url,
+                resource_type=resource_type,
+                uid=uid,
+                name=name,
+                crdb_guid=self._crdb_guid if resource_type is ResourceType.CRDB else None,
+            ),
         )
+
+    def missing(self, *, cluster_url: str, uid: int, name: str) -> None:
+        self.missing_object(
+            cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name, user_name=None
+        )
+
+    def stored_pairs_differ(self, *, cluster_url: str, uid: int, name: str) -> None:
+        self.mismatch(cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name)
 
     def missing_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
         if self._is_removed(user_name=user_name):

@@ -274,15 +274,18 @@ class DatabaseTreeCheck:
     def _scope(self, *, uids: list[str]) -> JsonValue:
         return [RoleResourceScope(type=self._role.database_resource_type, uids=uids).model_dump(mode="json")]
 
-    def _permissions_of(self, *, database: ClusterObject) -> list[RolePermission]:
+    def permissions_in(self, *, fields: dict[str, JsonValue], subject: str) -> list[RolePermission]:
         name: str = self._fields.roles_permissions
-        if name not in database.fields and name in self._fields_defaulting_to_empty_list:
+        if name not in fields and name in self._fields_defaulting_to_empty_list:
             return []
         return parse_cluster_body(
-            body=database.fields.get(name),
+            body=fields.get(name),
             adapter=ROLE_PERMISSIONS_ADAPTER,
-            message_prefix=f"database {database.uid}, unreadable {name}",
+            message_prefix=f"{subject}, unreadable {name}",
         )
+
+    def _permissions_of(self, *, database: ClusterObject) -> list[RolePermission]:
+        return self.permissions_in(fields=database.fields, subject=f"database {database.uid}")
 
 
 def expected_permissions(*, tree: DatabaseTree) -> set[tuple[int, int]]:
