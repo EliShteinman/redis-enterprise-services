@@ -138,3 +138,35 @@ def test_an_unknown_outcome_with_the_crdb_gone_still_checks_every_local_database
         step.find_outcome(
             step_input=STEP_INPUT, kept_result=None, keep_result_if_none_kept=lambda result: None
         )
+
+
+def test_a_deleted_crdb_keeps_the_local_databases_it_could_not_see_gone(
+    step: DeleteCrdbStep, deletion: MagicMock
+) -> None:
+    deletion.delete.return_value = False
+    kept: list[DeletedCrdb] = []
+
+    with pytest.raises(expected_exception=StepNeedsManualInterventionError):
+        step.execute(step_input=STEP_INPUT, keep_result=lambda result: kept.append(result))
+
+    assert [result.local_databases_not_known_gone for result in kept] == [
+        [LocalDatabase(cluster=ADDRESS, db_uid=3)]
+    ]
+
+
+def test_a_crdb_found_gone_keeps_the_local_databases_it_could_not_see_gone(
+    step: DeleteCrdbStep, deletion: MagicMock
+) -> None:
+    deletion.is_gone.return_value = True
+    kept: list[DeletedCrdb] = []
+
+    with pytest.raises(expected_exception=StepNeedsManualInterventionError):
+        step.find_outcome(
+            step_input=STEP_INPUT,
+            kept_result=None,
+            keep_result_if_none_kept=lambda result: kept.append(result),
+        )
+
+    assert [result.local_databases_not_known_gone for result in kept] == [
+        [LocalDatabase(cluster=ADDRESS, db_uid=3)]
+    ]

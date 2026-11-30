@@ -439,6 +439,7 @@ class ServiceWiring:
                 resource_naming=resource_naming,
                 fields=self._cluster_api.fields,
                 role=RoleApiSettings.load(),
+                fields_defaulting_to_empty_list=self._database.fields_defaulting_to_empty_list,
             ),
             planner=SingleSiteDeletionPlanner(
                 delete_database=DeleteDatabaseStep(
