@@ -143,6 +143,17 @@ def test_a_permission_list_that_cannot_be_read_refuses_the_delete(
         check_of(**checked).ensure_only_the_tree(target=TARGET, tree=TREE)
 
 
+def test_an_unreadable_answer_names_the_cluster_it_came_from(check_of: CheckOf) -> None:
+    other: ClusterObject = created(
+        uid=8, name="billing", fields={"roles_permissions": [{"role_uid": "x", "redis_acl_uid": 9}]}
+    )
+
+    with pytest.raises(expected_exception=UnreadableClusterResponseError) as refusal:
+        check_of(other_databases=[other]).ensure_only_the_tree(target=TARGET, tree=TREE)
+
+    assert refusal.value.cluster is not None and refusal.value.cluster.url == TARGET.api_url
+
+
 @pytest.mark.parametrize(
     argnames=("changes", "error"),
     argvalues=[
