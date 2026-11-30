@@ -65,12 +65,14 @@ class Operation(BaseModel):
         status: OperationStatus,
         error: PublicError,
         not_rolled_back: list[RemainingResource] | None = None,
+        database: DatabaseResult | ActiveActiveDatabaseResult | None = None,
     ) -> Self:
         return cls(
             trace_id=trace_id,
             status=status,
             error=error_fitting_status(error=error, status=status),
             not_rolled_back=not_rolled_back,
+            database=database,
         )
 
 

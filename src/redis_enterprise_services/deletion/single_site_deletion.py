@@ -86,6 +86,9 @@ class SingleSiteDeletion:
             planned_deletions=self._planned(prepared=prepared), record=record, errors=errors
         )
 
+    def database_after_failure(self, *, prepared: PreparedDeletion, record: SagaRecord) -> None:
+        return None
+
     def cluster_of_step(self, *, prepared: PreparedDeletion, step_key: str) -> ConfiguredCluster:
         return prepared.cluster
 

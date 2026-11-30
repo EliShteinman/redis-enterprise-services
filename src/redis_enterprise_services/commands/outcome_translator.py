@@ -42,6 +42,7 @@ class OutcomeTranslator[TPrepared]:
                 prepared=prepared, record=record, interruption_error=interruption_error
             ),
             not_rolled_back=self.remaining_resources(prepared=prepared, record=record),
+            database=self._kind.database_after_failure(prepared=prepared, record=record),
         )
 
     def remaining_resources(self, *, prepared: TPrepared, record: SagaRecord) -> list[RemainingResource]:
