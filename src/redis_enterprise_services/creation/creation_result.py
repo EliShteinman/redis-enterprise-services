@@ -3,7 +3,11 @@ from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
 
-from redis_enterprise_services.commands.database_results import database_cluster_result
+from redis_enterprise_services.commands.database_results import (
+    created_resource,
+    created_uid_or_none,
+    database_cluster_result,
+)
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields
 from redis_enterprise_services.config.service.error_settings import ErrorSettings
@@ -100,17 +104,6 @@ def created_permission(
         role_uid=created_role.uid,
         role_name=created_role.name,
     )
-
-
-def created_resource(*, record: SagaRecord, step_key: str) -> CreatedResource:
-    return CreatedResource.model_validate(obj=record.step(key=step_key).result)
-
-
-def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:
-    try:
-        return created_resource(record=record, step_key=step_key).uid
-    except ValidationError:
-        return None
 
 
 def created_active_active_result(
