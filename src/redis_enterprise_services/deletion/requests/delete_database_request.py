@@ -6,21 +6,19 @@ from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 
 
 class DeleteDatabaseTarget(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
-    cluster: str = Field(
-        description="The FQDN of the cluster that holds the database: the cluster field of the creation "
-        "result.",
-        examples=["cluster-a.net-a"],
-    )
+    cluster: str = Field(examples=["cluster-a.net-a"])
+    """The FQDN of the cluster that holds the database: the cluster field of the creation result."""
 
 
 class DeleteDatabaseRequest(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
-    target: DeleteDatabaseTarget = Field(description="Where the database is.")
-    database: DatabaseTree = Field(
-        description="What the creation made: the database and every user permission, as the creation "
-        "result reported them. The delete removes exactly these objects, and refuses when the cluster holds "
-        "anything else on them."
-    )
+    target: DeleteDatabaseTarget
+    """Where the database is."""
+
+    database: DatabaseTree
+    """What the creation made: the database and every user permission, as the creation result reported
+    them. The delete removes exactly these objects, and refuses when the cluster holds anything else on
+    them."""
