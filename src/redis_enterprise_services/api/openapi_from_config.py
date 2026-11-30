@@ -3,7 +3,9 @@ from typing import Any
 
 from fastapi import FastAPI
 
+from redis_enterprise_services.api.tracing import TRACE_ID_LOCATION, TRACEPARENT_LOCATION
 from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
+from redis_enterprise_services.config.service.api_settings import ApiSettings
 from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.enums.errors import ApiErrorCode, PublicErrorCode
 
@@ -11,7 +13,7 @@ type OpenApiSchema = dict[str, Any]
 
 
 def openapi_from_config(
-    *, app: FastAPI, errors: ErrorSettings, redis_rules: RedisRulesSettings
+    *, app: FastAPI, errors: ErrorSettings, redis_rules: RedisRulesSettings, api: ApiSettings
 ) -> Callable[[], OpenApiSchema]:
     def openapi() -> OpenApiSchema:
         if app.openapi_schema is None:
@@ -19,6 +21,7 @@ def openapi_from_config(
             described_errors(schema=schema, errors=errors)
             described_route_rejections(schema=schema, errors=errors)
             with_redis_rules(schema=schema, rules=redis_rules)
+            with_parameter_patterns(schema=schema, api=api)
         return app.openapi_schema or {}
 
     return openapi
@@ -67,3 +70,16 @@ def with_redis_rules(*, schema: OpenApiSchema, rules: RedisRulesSettings) -> Non
     database: OpenApiSchema | None = models.get("NewDatabase")
     if database is not None:
         database["properties"]["shards_count"]["anyOf"][0]["maximum"] = rules.shards_count_max
+
+
+def with_parameter_patterns(*, schema: OpenApiSchema, api: ApiSettings) -> None:
+    pattern_by_location: dict[tuple[str, str], str] = {
+        TRACEPARENT_LOCATION: api.traceparent_pattern.pattern,
+        TRACE_ID_LOCATION: api.trace_id_pattern.pattern,
+    }
+    for path_item in schema.get("paths", {}).values():
+        for operation in path_item.values():
+            for parameter in operation.get("parameters", []):
+                pattern: str | None = pattern_by_location.get((parameter["in"], parameter["name"]))
+                if pattern is not None:
+                    parameter["schema"]["pattern"] = pattern
