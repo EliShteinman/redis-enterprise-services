@@ -1,0 +1,273 @@
+import logging
+from functools import partial
+from typing import Protocol
+
+from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.planning.creation_steps import CreationSteps
+from redis_enterprise_services.planning.keys import (
+    PERMISSIONS_STEP_KEY,
+    READ_DATABASE_STEP_KEY,
+    READ_PERMISSIONS_STEP_KEY,
+    lock_keys,
+    password_step_key,
+    update_acl_step_key,
+)
+from redis_enterprise_services.planning.permissions_steps import (
+    AnyPlannedStep,
+    CreatedPermission,
+    HeldPermission,
+    PermissionSource,
+    PermissionsSteps,
+)
+from redis_enterprise_services.planning.placement import address_of
+from redis_enterprise_services.planning.planned import (
+    UserResource,
+    UserResourceNaming,
+    UserResources,
+    user_resources,
+)
+from redis_enterprise_services.planning.single_site_deletion_planner import (
+    PlannedDeletion,
+    SingleSiteDeletionPlanner,
+)
+from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
+from redis_enterprise_services.planning.spec.desired_user import DesiredUser
+from redis_enterprise_services.planning.users_diff import KeptUser, UsersDiff, as_new_user, users_diff
+from redis_enterprise_services.saga.plan.planned_step import PlannedStep
+from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.saga.plan.step_results import StepResults
+from redis_enterprise_services.steps.read_permissions import WantedPermission
+from redis_enterprise_services.steps.set_user_password import SetUserPasswordInput
+from redis_enterprise_services.steps.update_acl import UpdateAclInput
+
+logger: logging.Logger = logging.getLogger(name=__name__)
+
+
+class KeyOf(Protocol):
+    def __call__(self, *, step_key: str) -> str: ...
+
+
+def same_key(*, step_key: str) -> str:
+    return step_key
+
+
+class SiteUpdate:
+    def __init__(
+        self,
+        *,
+        cluster: ConfiguredCluster,
+        tree: DatabaseTree,
+        users: list[DesiredUser],
+        key_of: KeyOf,
+    ) -> None:
+        self.cluster: ConfiguredCluster = cluster
+        self.address: ClusterAddress = address_of(cluster=cluster)
+        self.tree: DatabaseTree = tree
+        self.users: list[DesiredUser] = users
+        self.diff: UsersDiff = users_diff(held=tree.permissions, desired=users)
+        self.key_of: KeyOf = key_of
+
+
+class SitePermissions:
+    def __init__(
+        self,
+        *,
+        creations: list[AnyPlannedStep],
+        acl_updates: list[AnyPlannedStep],
+        sources: list[PermissionSource],
+        reads: list[AnyPlannedStep],
+        passwords: list[AnyPlannedStep],
+        removals: list[AnyPlannedStep],
+    ) -> None:
+        self.creations: list[AnyPlannedStep] = creations
+        self.acl_updates: list[AnyPlannedStep] = acl_updates
+        self.sources: list[PermissionSource] = sources
+        self.reads: list[AnyPlannedStep] = reads
+        self.passwords: list[AnyPlannedStep] = passwords
+        self.removals: list[AnyPlannedStep] = removals
+
+
+class SingleSitePermissionsPlanner:
+    def __init__(
+        self,
+        *,
+        resource_naming: UserResourceNaming,
+        creation_steps: CreationSteps,
+        permissions_steps: PermissionsSteps,
+        deletion_planner: SingleSiteDeletionPlanner,
+        lock_key_templates: LockKeyTemplates,
+    ) -> None:
+        self._resource_naming: UserResourceNaming = resource_naming
+        self._creation_steps: CreationSteps = creation_steps
+        self._permissions_steps: PermissionsSteps = permissions_steps
+        self._deletion_planner: SingleSiteDeletionPlanner = deletion_planner
+        self._lock_key_templates: LockKeyTemplates = lock_key_templates
+
+    def plan(self, *, cluster: ConfiguredCluster, tree: DatabaseTree, users: list[DesiredUser]) -> SagaPlan:
+        update: SiteUpdate = SiteUpdate(cluster=cluster, tree=tree, users=users, key_of=same_key)
+        site: SitePermissions = self.site_permissions(update=update)
+        steps: list[AnyPlannedStep] = [
+            *site.creations,
+            *site.acl_updates,
+            *self._pairs_steps(update=update, sources=site.sources),
+            *site.reads,
+            *site.passwords,
+            *site.removals,
+        ]
+        logger.info(msg=f"updating the permissions of {tree.name} on {cluster.fqdn} plans {len(steps)} steps")
+        return SagaPlan(
+            steps=steps,
+            lock_keys=lock_keys(
+                templates=self._lock_key_templates,
+                clusters=[cluster],
+                database_name=tree.name,
+                user_names=locked_user_names(trees=[tree], users=users),
+            ),
+        )
+
+    def site_permissions(self, *, update: SiteUpdate) -> SitePermissions:
+        resources_by_name: dict[str, UserResources] = {
+            user.name: self.user_resources(update=update, user_name=user.name) for user in update.diff.added
+        }
+        sources: list[PermissionSource] = [
+            permission_source(user=user, diff=update.diff, resources_by_name=resources_by_name)
+            for user in update.users
+        ]
+        return SitePermissions(
+            creations=self._creations(update=update, resources_by_name=resources_by_name),
+            acl_updates=[self._acl_update(update=update, user=user) for user in update.diff.kept],
+            sources=sources,
+            reads=self._reads(update=update, sources=sources),
+            passwords=self._passwords(update=update),
+            removals=[
+                self._deletion_planner.planned_step(planned=planned)
+                for planned in self.removals(update=update)
+            ],
+        )
+
+    def removals(self, *, update: SiteUpdate) -> list[PlannedDeletion]:
+        return [
+            planned.model_copy(update={"step_key": update.key_of(step_key=planned.step_key)})
+            for planned in self._deletion_planner.user_deletions(
+                cluster=update.cluster,
+                tree=update.tree.model_copy(update={"permissions": update.diff.removed}),
+            )
+        ]
+
+    def user_resources(self, *, update: SiteUpdate, user_name: str) -> UserResources:
+        resources: UserResources = user_resources(
+            naming=self._resource_naming, database_name=update.tree.name, user_name=user_name
+        )
+        return UserResources(
+            acl=keyed(resource=resources.acl, key_of=update.key_of),
+            role=keyed(resource=resources.role, key_of=update.key_of),
+            user=keyed(resource=resources.user, key_of=update.key_of),
+        )
+
+    def _creations(
+        self, *, update: SiteUpdate, resources_by_name: dict[str, UserResources]
+    ) -> list[AnyPlannedStep]:
+        return [
+            step
+            for user in update.diff.added
+            for step in self._creation_steps.user_steps(
+                address=update.address,
+                user=as_new_user(user=user),
+                resources=resources_by_name[user.name],
+                database_uid=partial(fixed_uid, uid=update.tree.db_uid),
+            )
+        ]
+
+    def _acl_update(self, *, update: SiteUpdate, user: KeptUser) -> AnyPlannedStep:
+        return self._permissions_steps.update_acl_step(
+            key=update.key_of(step_key=update_acl_step_key(user_name=user.held.user_name)),
+            step_input=UpdateAclInput(
+                cluster=update.address,
+                uid=user.held.acl_uid,
+                name=self._resource_naming.acl_name(
+                    database_name=update.tree.name, user_name=user.held.user_name
+                ),
+                acl_rule=user.desired.acl_rule,
+            ),
+        )
+
+    def _pairs_steps(self, *, update: SiteUpdate, sources: list[PermissionSource]) -> list[AnyPlannedStep]:
+        if not update.diff.changes_the_pairs():
+            return []
+        return [
+            PlannedStep(
+                key=PERMISSIONS_STEP_KEY,
+                step=self._creation_steps.update_database,
+                build_input=partial(
+                    self._permissions_steps.update_pairs_input,
+                    address=update.address,
+                    database_uid=update.tree.db_uid,
+                    sources=sources,
+                ),
+            )
+        ]
+
+    def _reads(self, *, update: SiteUpdate, sources: list[PermissionSource]) -> list[AnyPlannedStep]:
+        return [
+            PlannedStep(
+                key=update.key_of(step_key=READ_DATABASE_STEP_KEY),
+                step=self._creation_steps.read_database,
+                build_input=partial(
+                    self._permissions_steps.read_database_input,
+                    address=update.address,
+                    database_uid=update.tree.db_uid,
+                    sources=sources,
+                ),
+            ),
+            self._permissions_steps.read_permissions_step(
+                key=update.key_of(step_key=READ_PERMISSIONS_STEP_KEY), address=update.address, sources=sources
+            ),
+        ]
+
+    def _passwords(self, *, update: SiteUpdate) -> list[AnyPlannedStep]:
+        return [
+            self._permissions_steps.password_step(
+                key=update.key_of(step_key=password_step_key(user_name=new.held.user_name)),
+                step_input=SetUserPasswordInput(
+                    cluster=update.address,
+                    uid=new.held.user_uid,
+                    name=new.held.user_name,
+                    password=new.password,
+                ),
+            )
+            for new in update.diff.new_passwords()
+        ]
+
+
+def permission_source(
+    *, user: DesiredUser, diff: UsersDiff, resources_by_name: dict[str, UserResources]
+) -> PermissionSource:
+    kept: KeptUser | None = diff.kept_named(name=user.name)
+    if kept is None:
+        return CreatedPermission(resources=resources_by_name[user.name], acl_rule=user.acl_rule)
+    return HeldPermission(
+        permission=WantedPermission(
+            user_uid=kept.held.user_uid,
+            role_uid=kept.held.role_uid,
+            acl_uid=kept.held.acl_uid,
+            acl_rule=user.acl_rule,
+        )
+    )
+
+
+def keyed(*, resource: UserResource, key_of: KeyOf) -> UserResource:
+    return resource.model_copy(update={"step_key": key_of(step_key=resource.step_key)})
+
+
+def fixed_uid(*, step_results: StepResults, uid: int) -> int:
+    return uid
+
+
+def locked_user_names(*, trees: list[DatabaseTree], users: list[DesiredUser]) -> list[str]:
+    return list(
+        dict.fromkeys(
+            [*(user.user_name for tree in trees for user in tree.permissions), *(user.name for user in users)]
+        )
+    )
