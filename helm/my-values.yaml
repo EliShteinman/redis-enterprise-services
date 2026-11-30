@@ -16,6 +16,17 @@ imagePullSecrets:
 route:
   # The full host name the adapter calls the service at.
   host: redis-enterprise-services.apps.prep.example.com
+  # Optional: the Route's own certificate instead of the router's default one (PEM).
+  # The key is a secret: put it in a values file that is not committed.
+  # tls:
+  #   termination: edge
+  #   insecureEdgeTerminationPolicy: Redirect
+  #   certificate: |
+  #     -----BEGIN CERTIFICATE-----
+  #   key: |
+  #     -----BEGIN PRIVATE KEY-----
+  #   caCertificate: |
+  #     -----BEGIN CERTIFICATE-----
 
 edge:
   # The URL of the proxy that every call to a cluster goes through.
