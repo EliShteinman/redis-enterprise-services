@@ -62,6 +62,10 @@ class AclRule(BaseModel):
     acl: str
 
 
+class UserPassword(BaseModel):
+    password: str = Field(repr=False)
+
+
 class DeleteResourceInput(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 

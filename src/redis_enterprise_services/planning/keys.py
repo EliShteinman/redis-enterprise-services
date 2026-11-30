@@ -32,6 +32,10 @@ def update_acl_step_key(*, user_name: str) -> str:
     return f"update-acl/{user_name}"
 
 
+def password_step_key(*, user_name: str) -> str:
+    return f"password/{user_name}"
+
+
 def delete_step_key(*, resource_type: ResourceType, user_name: str) -> str:
     return f"delete-{resource_type.value}/{user_name}"
 
