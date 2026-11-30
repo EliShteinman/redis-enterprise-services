@@ -1,19 +1,23 @@
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.planning.placement import SitePlacement
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 
 
 class CreateDatabaseTarget(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
-    site: SitePlacement = Field(description="Where the database is created: the site of one cluster.")
+    site: SitePlacement
+    """Where the database is created: the site of one cluster."""
 
 
 class CreateDatabaseRequest(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
-    target: CreateDatabaseTarget = Field(description="Where to create the database.")
-    spec: DatabaseSpec = Field(description="What to create: the database and its users.")
+    target: CreateDatabaseTarget
+    """Where to create the database."""
+
+    spec: DatabaseSpec
+    """What to create: the database and its users."""
