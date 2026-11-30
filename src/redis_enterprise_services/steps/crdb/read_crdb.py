@@ -23,8 +23,8 @@ class ReadCrdbInput(BaseModel):
 
     coordinator: ClusterAddress
     guid: str
-    expected_config: dict[str, JsonValue]
-    expected_settings: CrdbCreationSettings
+    expected_config: dict[str, JsonValue] | None = None
+    expected_settings: CrdbCreationSettings | None = None
 
 
 class CrdbInstanceSettings(BaseModel):
@@ -86,11 +86,17 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
             fields=crdb.default_db_config, names=self._database.secret_fields
         )
         raise_if_differing(
-            guid=step_input.guid,
-            differing=self._config_fields_not_holding(stored=stored, expected=step_input.expected_config)
-            + sync_settings_not_holding(crdb=crdb, expected=step_input.expected_settings),
+            guid=step_input.guid, differing=self._differing(crdb=crdb, stored=stored, step_input=step_input)
         )
-        return snapshot_of(crdb=crdb, stored_config=stored, checked_settings=step_input.expected_settings)
+        return snapshot_of(crdb=crdb, stored_config=stored)
+
+    def _differing(self, *, crdb: Crdb, stored: dict[str, JsonValue], step_input: ReadCrdbInput) -> list[str]:
+        differing: list[str] = []
+        if step_input.expected_config is not None:
+            differing += self._config_fields_not_holding(stored=stored, expected=step_input.expected_config)
+        if step_input.expected_settings is not None:
+            differing += sync_settings_not_holding(crdb=crdb, expected=step_input.expected_settings)
+        return differing
 
     def _config_fields_not_holding(
         self, *, stored: dict[str, JsonValue], expected: dict[str, JsonValue]
@@ -124,22 +130,32 @@ def raise_if_differing(*, guid: str, differing: list[str]) -> None:
         raise IncompleteClusterObjectError(message=f"CRDB {guid} does not hold what was sent for {differing}")
 
 
-def snapshot_of(
-    *, crdb: Crdb, stored_config: dict[str, JsonValue], checked_settings: CrdbCreationSettings
-) -> CrdbConfigSnapshot:
-    return CrdbConfigSnapshot(
-        default_db_config=stored_config,
-        causal_consistency=checked_settings.causal_consistency,
-        encryption=checked_settings.encryption,
-        featureset_version=crdb.featureset_version,
-        protocol_version=crdb.protocol_version,
-        instances=[
-            CrdbInstanceSettings(
-                cluster_url=instance.cluster.url, id=instance.id, compression=checked_settings.compression
-            )
-            for instance in crdb.instances
-        ],
+def snapshot_of(*, crdb: Crdb, stored_config: dict[str, JsonValue]) -> CrdbConfigSnapshot:
+    raise_if_settings_are_missing(crdb=crdb)
+    return CrdbConfigSnapshot.model_validate(
+        obj={
+            "default_db_config": stored_config,
+            "causal_consistency": crdb.causal_consistency,
+            "encryption": crdb.encryption,
+            "featureset_version": crdb.featureset_version,
+            "protocol_version": crdb.protocol_version,
+            "instances": [
+                {"cluster_url": instance.cluster.url, "id": instance.id, "compression": instance.compression}
+                for instance in crdb.instances
+            ],
+        }
     )
+
+
+def raise_if_settings_are_missing(*, crdb: Crdb) -> None:
+    held: list[tuple[str, object]] = [
+        ("causal_consistency", crdb.causal_consistency),
+        ("encryption", crdb.encryption),
+        *((f"instances[{instance.id}].compression", instance.compression) for instance in crdb.instances),
+    ]
+    missing: list[str] = [name for name, value in held if value is None]
+    if missing:
+        raise IncompleteClusterObjectError(message=f"CRDB {crdb.guid} came back without {missing}")
 
 
 def sync_settings_not_holding(*, crdb: Crdb, expected: CrdbCreationSettings) -> list[str]:
