@@ -55,6 +55,12 @@ class WholeTreeFindings(TreeFindings):
             return
         self.mismatch(cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name)
 
+    def missing_stored_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
+        if self._is_removed(user_name=user_name):
+            super().missing_stored_pair(cluster_url=cluster_url, uid=uid, name=name, user_name=user_name)
+            return
+        self.mismatch(cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name)
+
     def role_left_by_its_deleted_database(self, *, cluster_url: str, uid: int, name: str) -> None:
         self.foreign(cluster_url=cluster_url, resource_type=ResourceType.ROLE, uid=uid, name=name)
 

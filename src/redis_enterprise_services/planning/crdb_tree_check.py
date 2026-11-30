@@ -110,8 +110,13 @@ class CrdbTreeCheck:
                 fields=local.db_config, subject=f"CRDB {crdb.guid} instance {local.id}"
             )
         }
-        if stored != expected_permissions(tree=site.database_tree(name=tree.name)):
+        if stored - expected_permissions(tree=site.database_tree(name=tree.name)):
             findings.stored_pairs_differ(cluster_url=target.api_url, uid=site.db_uid, name=tree.name)
+        for user in site.permissions:
+            if (user.role_uid, user.acl_uid) not in stored:
+                findings.missing_stored_pair(
+                    cluster_url=target.api_url, uid=site.db_uid, name=tree.name, user_name=user.user_name
+                )
 
 
 def same_members(*, instances: list[CrdbInstance], sites: list[SiteTarget]) -> bool:
