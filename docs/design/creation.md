@@ -260,7 +260,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 | role | `management` | קונפיג, ברירת מחדל `db_viewer` | |
 | role | `resources` | נגזר: `[{type: db, uids: [ה-DB]}]` | מגביל את ה-role ל-DB של היוזר בלבד |
 | user | `name` | ה-UI, חובה | המפתח של היוזר. בלי `-`, וכל שם פעם אחת בבקשה. הקלאסטר אוכף ייחודיות, תלוית רישיות |
-| user | `password` | ה-UI, חובה, לפחות `redis_rules.password_min_length` תווים (8 כברירת מחדל) | |
+| user | `password` | ה-UI, חובה, לפחות `redis_rules.password_min_length` תווים (8 כברירת מחדל) ולכל היותר `redis_rules.password_max_length` (100) | |
 | user | `role_uids` | ה-Saga | |
 
 - **`email_alerts` של יוזר חדש דלוק כברירת מחדל**. מה לעשות איתו פתוח: `planned.md`.
