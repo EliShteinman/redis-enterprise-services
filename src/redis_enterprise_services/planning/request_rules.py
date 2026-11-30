@@ -26,6 +26,8 @@ def user_problems(*, index: int, user: DatabaseUserSpec, rules: RedisRulesSettin
     problems: list[str] = []
     if len(user.password) < rules.password_min_length:
         problems.append(f"users.{index}.password is shorter than {rules.password_min_length} characters")
+    if len(user.password) > rules.password_max_length:
+        problems.append(f"users.{index}.password is longer than {rules.password_max_length} characters")
     return problems + acl_rule_problems(index=index, acl_rule=user.acl_rule, rules=rules)
 
 
