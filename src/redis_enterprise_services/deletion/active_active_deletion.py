@@ -5,9 +5,10 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.config.service.error_settings import ErrorSettings
-from redis_enterprise_services.deletion.deletion_result import deleted_objects, remaining_deletions
+from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.enums.operation import OperationStatus, ResourceType
 from redis_enterprise_services.enums.saga import SagaStatus, StepStatus

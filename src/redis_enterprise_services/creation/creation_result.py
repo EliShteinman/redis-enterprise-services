@@ -3,11 +3,11 @@ from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
 
+from redis_enterprise_services.commands.database_results import database_cluster_result
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields
 from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
-from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
@@ -19,9 +19,6 @@ from redis_enterprise_services.operations.results.active_active_database_result 
     ActiveActiveDatabaseResult,
 )
 from redis_enterprise_services.operations.results.database_result import (
-    ClusterDatabaseResult,
-    DatabaseAccessResult,
-    DatabaseClusterResult,
     DatabasePermissionResult,
     DatabaseResult,
 )
@@ -43,7 +40,7 @@ from redis_enterprise_services.planning.spec.database_spec import (
     DatabaseSpec,
     DatabaseUserSpec,
 )
-from redis_enterprise_services.resources.models import CreatedResource, NamedResource, NewAcl
+from redis_enterprise_services.resources.models import CreatedResource, NewAcl
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, CrdbInstanceSettings
@@ -85,28 +82,6 @@ def created_database_result(
                 ],
             ),
         }
-    )
-
-
-def database_cluster_result(
-    *,
-    cluster: ConfiguredCluster,
-    database: dict[str, JsonValue],
-    endpoints_field: str,
-    permissions: list[DatabasePermissionResult],
-) -> DatabaseClusterResult:
-    return DatabaseClusterResult(
-        cluster=cluster.fqdn,
-        cluster_url=cluster.api_url,
-        network=cluster.network,
-        site=cluster.site,
-        environment=cluster.environment,
-        access=DatabaseAccessResult.model_validate(obj={"endpoints": database[endpoints_field]}),
-        db=ClusterDatabaseResult(
-            db_uid=NamedResource.model_validate(obj=database).uid,
-            settings={name: database[name] for name in NewDatabase.model_fields},
-            permissions=permissions,
-        ),
     )
 
 
