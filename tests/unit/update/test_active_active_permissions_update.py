@@ -93,6 +93,11 @@ USERS: list[DesiredUser] = [DesiredUser(name="app", acl_rule="+@all ~orders:*", 
 PREPARED: PreparedCrdbPermissionsUpdate = PreparedCrdbPermissionsUpdate(
     clusters=[CLUSTER_A, CLUSTER_B], tree=TREE, users=USERS
 )
+PREPARED_WITH_A_NEW_USER: PreparedCrdbPermissionsUpdate = PreparedCrdbPermissionsUpdate(
+    clusters=[CLUSTER_A, CLUSTER_B],
+    tree=TREE,
+    users=[*USERS, DesiredUser(name="new", acl_rule="+@read ~orders:*", password="Fr3sh-Passw0rd")],
+)
 
 
 def step(*, step_type: type, kind: StepKind = StepKind.COMPENSATABLE) -> MagicMock:
@@ -100,7 +105,12 @@ def step(*, step_type: type, kind: StepKind = StepKind.COMPENSATABLE) -> MagicMo
 
 
 @pytest.fixture
-def kind() -> ActiveActivePermissionsUpdate:
+def tree_check() -> MagicMock:
+    return create_autospec(spec=CrdbTreeCheck, instance=True)
+
+
+@pytest.fixture
+def kind(tree_check: MagicMock) -> ActiveActivePermissionsUpdate:
     retriable: StepKind = StepKind.RETRIABLE
     permissions_steps: PermissionsSteps = PermissionsSteps(
         update_acl=step(step_type=UpdateAclStep),
@@ -141,7 +151,7 @@ def kind() -> ActiveActivePermissionsUpdate:
             redis_names=RedisNamesSettings.load(),
             redis_rules=RedisRulesSettings.load(),
         ),
-        tree_check=create_autospec(spec=CrdbTreeCheck, instance=True),
+        tree_check=tree_check,
         name_availability=create_autospec(spec=NameAvailability, instance=True),
         resource_naming=NAMING,
         site_planner=site_planner,
@@ -205,6 +215,7 @@ RESULT_BY_STEP_KEY: dict[str, JsonValue] = {
     },
     "cluster-a.net-a/password/app": {"uid": 12, "name": "app"},
     "cluster-b.net-a/password/app": {"uid": 22, "name": "app"},
+    "cluster-a.net-a/role/new": {"uid": 31, "name": "orders-new-role", "fields": {}, "action_uid": None},
 }
 
 
@@ -279,3 +290,53 @@ def test_a_password_not_set_on_one_site_is_reported_on_that_site(kind: ActiveAct
         (item.cluster_url, item.resource_type, item.uid)
         for item in kind.remaining_resources(prepared=PREPARED, record=stopped, errors=ErrorSettings.load())
     ] == [(CLUSTER_B.api_url, "user", 22)]
+
+
+def test_under_the_lock_the_whole_tree_is_checked_with_the_kept_users(
+    kind: ActiveActivePermissionsUpdate, tree_check: MagicMock
+) -> None:
+    kind.check_before_start(prepared=PREPARED_WITH_A_NEW_USER)
+
+    assert tree_check.ensure_the_whole_tree.call_args.kwargs["kept_user_names"] == {"app"}
+
+
+@pytest.fixture
+def stop_with_a_failed_undo(kind: ActiveActivePermissionsUpdate) -> SagaRecord:
+    stopped_at: str = "cluster-a.net-a/password/app"
+    status_by_key: dict[str, StepStatus] = {
+        stopped_at: StepStatus.FAILED,
+        "cluster-a.net-a/role/new": StepStatus.COMPENSATION_FAILED,
+    }
+    return SagaRecord(
+        saga_id="t",
+        status=SagaStatus.REQUIRES_MANUAL_INTERVENTION,
+        steps=[
+            StepRecord(
+                key=planned.key,
+                kind=planned.kind,
+                status=status_by_key.get(planned.key, StepStatus.COMPENSATED),
+                result=RESULT_BY_STEP_KEY.get(planned.key),
+            )
+            for planned in kind.plan(trace_id="t", prepared=PREPARED_WITH_A_NEW_USER).steps
+        ],
+        stopped_at=stopped_at,
+    )
+
+
+def test_a_first_password_failure_with_a_failed_undo_returns_no_database(
+    kind: ActiveActivePermissionsUpdate, stop_with_a_failed_undo: SagaRecord
+) -> None:
+    assert (
+        kind.database_after_failure(prepared=PREPARED_WITH_A_NEW_USER, record=stop_with_a_failed_undo) is None
+    )
+
+
+def test_a_first_password_failure_with_a_failed_undo_lists_what_was_not_undone(
+    kind: ActiveActivePermissionsUpdate, stop_with_a_failed_undo: SagaRecord
+) -> None:
+    assert [
+        (item.cluster_url, item.resource_type, item.uid)
+        for item in kind.remaining_resources(
+            prepared=PREPARED_WITH_A_NEW_USER, record=stop_with_a_failed_undo, errors=ErrorSettings.load()
+        )
+    ] == [(CLUSTER_A.api_url, "role", 31)]
