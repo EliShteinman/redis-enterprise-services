@@ -25,10 +25,10 @@ def ensure_valid_name(*, name: str, limit: NameLimit) -> None:
         raise InvalidNameError(message=message)
 
 
-def ensure_valid_user_names(
+def ensure_valid_spec_user_names(
     *, spec: DatabaseSpec, naming: UserResourceNaming, redis_names: RedisNamesSettings
 ) -> None:
-    ensure_valid_names_of_users(
+    ensure_valid_database_user_names(
         database_name=spec.database.name,
         user_names=[user.name for user in spec.users],
         naming=naming,
@@ -36,7 +36,7 @@ def ensure_valid_user_names(
     )
 
 
-def ensure_valid_names_of_users(
+def ensure_valid_database_user_names(
     *, database_name: str, user_names: list[str], naming: UserResourceNaming, redis_names: RedisNamesSettings
 ) -> None:
     for user_name in user_names:

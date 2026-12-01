@@ -20,9 +20,9 @@ from redis_enterprise_services.resources.creation_body_builder import (
     spec_creation_body,
 )
 from redis_enterprise_services.resources.models import (
+    ActionStarted,
     ClusterObject,
     CreatedResource,
-    DeletionStarted,
     NewRole,
     NewUser,
 )
@@ -88,7 +88,7 @@ def test_a_deletion_keeps_only_its_action(
 ) -> None:
     assert repository_answering(answer={"action_uid": "c7d4bccf"}).start_deletion(
         target=TARGET, uid=6
-    ) == DeletionStarted(action_uid="c7d4bccf")
+    ) == ActionStarted(action_uid="c7d4bccf")
 
 
 @pytest.mark.parametrize(argnames="name", argvalues=["no-such-user", "APP-USER"])
