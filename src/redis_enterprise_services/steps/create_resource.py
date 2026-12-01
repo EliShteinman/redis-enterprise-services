@@ -8,9 +8,9 @@ from redis_enterprise_services.exceptions.cluster import (
     IncompleteClusterObjectError,
 )
 from redis_enterprise_services.resources.models import (
+    ActionStarted,
     CreatedResource,
     CreateResourceInput,
-    DeletionStarted,
     NamedResource,
     NamedSpec,
 )
@@ -102,7 +102,7 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
     def compensate(self, *, step_input: CreateResourceInput[TSpec], result: CreatedResource) -> None:
         logger.info(msg=f"removing created {result.name}")
         target: ClusterTarget = self._target_resolver.target_for(address=step_input.cluster)
-        deletion: DeletionStarted | None = none_if_not_found(
+        deletion: ActionStarted | None = none_if_not_found(
             call=lambda: self._repository.start_deletion(target=target, uid=result.uid)
         )
         if deletion is None:

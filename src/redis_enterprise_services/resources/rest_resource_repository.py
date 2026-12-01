@@ -14,12 +14,11 @@ from redis_enterprise_services.exceptions.cluster import DuplicateResourceNameEr
 from redis_enterprise_services.resources.cluster_object_body import cluster_object, without_fields
 from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
 from redis_enterprise_services.resources.models import (
+    ActionStarted,
     ClusterObject,
     CreatedResource,
-    DeletionStarted,
     NamedResource,
     NamedSpec,
-    UpdateStarted,
 )
 
 OBJECT_LIST_ADAPTER: TypeAdapter[list[JsonValue]] = TypeAdapter(
@@ -57,23 +56,23 @@ class RestResourceRepository[TSpec: NamedSpec]:
             action_uid=string_field(body=response_body, name=self._cluster_api.fields.action_uid),
         )
 
-    def start_deletion(self, *, target: ClusterTarget, uid: int) -> DeletionStarted:
+    def start_deletion(self, *, target: ClusterTarget, uid: int) -> ActionStarted:
         path: str = self._api.item_path.format(uid=uid)
         logger.info(msg=f"deleting {path}")
         response_body: JsonValue = self._cluster_api_caller.send(
             target=target, method=HttpMethod.DELETE, path=path
         ).body
-        return DeletionStarted(
+        return ActionStarted(
             action_uid=string_field(body=response_body, name=self._cluster_api.fields.action_uid)
         )
 
-    def start_update(self, *, target: ClusterTarget, uid: int, values: dict[str, JsonValue]) -> UpdateStarted:
+    def start_update(self, *, target: ClusterTarget, uid: int, values: dict[str, JsonValue]) -> ActionStarted:
         path: str = self._api.item_path.format(uid=uid)
         logger.info(msg=f"updating {sorted(values)} of {path}")
         response_body: JsonValue = self._cluster_api_caller.send(
             target=target, method=HttpMethod.PUT, path=path, body=values
         ).body
-        return UpdateStarted(
+        return ActionStarted(
             action_uid=string_field(body=response_body, name=self._cluster_api.fields.action_uid)
         )
 
