@@ -7,7 +7,7 @@ from redis_enterprise_services.config.redis_api.redis_names_settings import Name
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.exceptions.planning import InvalidNameError
-from redis_enterprise_services.planning.name_rules import (
+from redis_enterprise_services.planning.creation.name_rules import (
     ensure_valid_name,
     ensure_valid_spec_user_names,
     name_violations,
