@@ -8,7 +8,11 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.creation_steps import CreationSteps
+from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
+    PlannedDeletion,
+    SingleSiteDeletionPlanner,
+)
 from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
     READ_DATABASE_STEP_KEY,
@@ -17,13 +21,6 @@ from redis_enterprise_services.planning.keys import (
     password_step_key,
     update_acl_step_key,
 )
-from redis_enterprise_services.planning.permissions_steps import (
-    AnyPlannedStep,
-    CreatedPermission,
-    HeldPermission,
-    PermissionSource,
-    PermissionsSteps,
-)
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import (
     UserResource,
@@ -31,20 +28,23 @@ from redis_enterprise_services.planning.planned import (
     UserResources,
     user_resources,
 )
-from redis_enterprise_services.planning.planned_change import PlannedChange
-from redis_enterprise_services.planning.single_site_deletion_planner import (
-    PlannedDeletion,
-    SingleSiteDeletionPlanner,
-)
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
-from redis_enterprise_services.planning.users_diff import KeptUser, UsersDiff, as_new_user, users_diff
+from redis_enterprise_services.planning.update.permissions_steps import (
+    AnyPlannedStep,
+    CreatedPermission,
+    HeldPermission,
+    PermissionSource,
+    PermissionsSteps,
+)
+from redis_enterprise_services.planning.update.planned_change import PlannedChange
+from redis_enterprise_services.planning.update.users_diff import KeptUser, UsersDiff, as_new_user, users_diff
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
-from redis_enterprise_services.steps.read_permissions import WantedPermission
-from redis_enterprise_services.steps.set_user_password import SetUserPasswordInput
-from redis_enterprise_services.steps.update_acl import UpdateAclInput
+from redis_enterprise_services.steps.permissions.read_permissions import WantedPermission
+from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordInput
+from redis_enterprise_services.steps.permissions.update_acl import UpdateAclInput
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
