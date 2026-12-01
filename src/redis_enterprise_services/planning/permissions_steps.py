@@ -138,11 +138,14 @@ class PermissionsSteps:
         address: ClusterAddress,
         database_uid: int,
         sources: list[PermissionSource],
+        pairs_planned: bool,
     ) -> ReadDatabaseInput:
         return ReadDatabaseInput(
             cluster=address,
             uid=database_uid,
-            expected_values=self.pairs_values(step_results=step_results, sources=sources) if sources else {},
+            expected_values=self.pairs_values(step_results=step_results, sources=sources)
+            if pairs_planned or sources
+            else {},
         )
 
 

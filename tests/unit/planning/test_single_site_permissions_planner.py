@@ -9,13 +9,14 @@ from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.creation_steps import CreationSteps
-from redis_enterprise_services.planning.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.permissions_steps import AnyPlannedStep, PermissionsSteps
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.single_site_permissions_planner import SingleSitePermissionsPlanner
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
 from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
@@ -126,6 +127,13 @@ def test_the_pairs_are_not_sent_when_no_user_is_added_or_removed(
     )
 
     assert "permissions" not in [step.key for step in plan.steps]
+
+
+def test_removing_every_user_reads_back_an_empty_pairs_list(planner: SingleSitePermissionsPlanner) -> None:
+    plan: SagaPlan = planner.plan(cluster=CLUSTER, tree=TREE, users=[])
+    read_database: AnyPlannedStep = next(step for step in plan.steps if step.key == "read-database")
+
+    assert read_database.build_input(step_results=StepResults()).expected_values == {"roles_permissions": []}
 
 
 def test_the_lock_holds_the_database_and_every_user_name_held_or_added(
