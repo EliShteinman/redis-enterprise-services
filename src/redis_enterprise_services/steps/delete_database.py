@@ -9,10 +9,10 @@ from redis_enterprise_services.databases.polling_database_waiter import PollingD
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.resources.models import (
+    ActionStarted,
     ClusterObject,
     DeletedResource,
     DeleteResourceInput,
-    DeletionStarted,
 )
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
@@ -44,7 +44,7 @@ class DeleteDatabaseStep(SagaStep[DeleteResourceInput, DeletedResource]):
 
     def execute(self, *, step_input: DeleteResourceInput, keep_result: KeepResult[DeletedResource]) -> None:
         target: ClusterTarget = self._target_resolver.target_for(address=step_input.cluster)
-        deletion: DeletionStarted | None = none_if_not_found(
+        deletion: ActionStarted | None = none_if_not_found(
             call=lambda: self._start_or_join_deletion(target=target, uid=step_input.uid)
         )
         if deletion is None:
@@ -73,7 +73,7 @@ class DeleteDatabaseStep(SagaStep[DeleteResourceInput, DeletedResource]):
         keep_result_if_none_kept(result=found)
         return found
 
-    def _start_or_join_deletion(self, *, target: ClusterTarget, uid: int) -> DeletionStarted:
+    def _start_or_join_deletion(self, *, target: ClusterTarget, uid: int) -> ActionStarted:
         try:
             return self._repository.start_deletion(target=target, uid=uid)
         except ClusterRejectedRequestError as error:
@@ -82,7 +82,7 @@ class DeleteDatabaseStep(SagaStep[DeleteResourceInput, DeletedResource]):
             ):
                 raise
             logger.info(msg=f"database {uid} is already being deleted, waiting for it")
-            return DeletionStarted(action_uid=None)
+            return ActionStarted(action_uid=None)
 
     def _is_deleting(self, *, target: ClusterTarget, uid: int) -> bool:
         database: ClusterObject = self._repository.read_created(target=target, uid=uid)
