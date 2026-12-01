@@ -221,6 +221,7 @@ class SingleSitePermissionsPlanner:
                     address=update.address,
                     database_uid=update.tree.db_uid,
                     sources=sources,
+                    pairs_planned=update.diff.changes_the_pairs(),
                 ),
             ),
             self._permissions_steps.read_permissions_step(
