@@ -51,9 +51,11 @@ class Operation(BaseModel):
     """What stayed on the clusters when the operation did not succeed: for a creation what it created and
     did not undo, for a delete what it did not delete. For a permissions update that undid its changes
     (it stopped before its first password or user removal, or at the first one, and an undo failed): what
-    it created or changed and did not undo; when it stopped at or after that step with nothing undone: each
-    user whose password it did not set, and each user, role and ACL it did not remove. Empty when
-    everything was undone or nothing changed."""
+    it created or changed and did not undo; when it stopped before that step on an outcome it could not
+    find, with nothing undone because the first request may still reach the cluster: what it created or
+    changed, and the object of that step (such as an ACL whose rule may have changed) with the step's error;
+    when it stopped at or after that step with nothing undone: each user whose password it did not set, and
+    each user, role and ACL it did not remove. Empty when everything was undone or nothing changed."""
 
     def has_ended_cleanly(self) -> bool:
         return self.status in CLEANLY_ENDED_STATUSES
