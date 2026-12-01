@@ -9,7 +9,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarg
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
-from redis_enterprise_services.resources.models import AclRule, NewAcl, UpdateStarted
+from redis_enterprise_services.resources.models import AclRule, ActionStarted, NewAcl
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
@@ -101,7 +101,7 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
         ).acl
 
     def _put_rule(self, *, target: ClusterTarget, uid: int, rule: str) -> None:
-        started: UpdateStarted = self._repository.start_update(
+        started: ActionStarted = self._repository.start_update(
             target=target, uid=uid, values=AclRule(acl=rule).model_dump()
         )
         self._action_waiter.wait_until_completed(target=target, action_uid=started.action_uid)
