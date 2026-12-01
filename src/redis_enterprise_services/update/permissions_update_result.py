@@ -12,8 +12,8 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabasePermissionResult,
 )
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, READ_PERMISSIONS_STEP_KEY
-from redis_enterprise_services.planning.planned_change import PlannedChange
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
+from redis_enterprise_services.planning.update.planned_change import PlannedChange
 from redis_enterprise_services.planning.update.single_site_permissions_planner import KeyOf
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.steps.permissions.read_permissions import PermissionsSnapshot

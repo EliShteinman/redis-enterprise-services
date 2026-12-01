@@ -28,7 +28,6 @@ from redis_enterprise_services.planning.planned import (
     UserResources,
     user_resources,
 )
-from redis_enterprise_services.planning.planned_change import PlannedChange
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.permissions_steps import (
@@ -38,6 +37,7 @@ from redis_enterprise_services.planning.update.permissions_steps import (
     PermissionSource,
     PermissionsSteps,
 )
+from redis_enterprise_services.planning.update.planned_change import PlannedChange
 from redis_enterprise_services.planning.update.users_diff import KeptUser, UsersDiff, as_new_user, users_diff
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
