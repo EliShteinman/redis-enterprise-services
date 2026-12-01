@@ -64,27 +64,33 @@ from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
 from redis_enterprise_services.operations.operation_starter import OperationStarter
-from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
-from redis_enterprise_services.planning.active_active_deletion_planner import ActiveActiveDeletionPlanner
-from redis_enterprise_services.planning.active_active_permissions_planner import (
-    ActiveActivePermissionsPlanner,
+from redis_enterprise_services.planning.creation.active_active_creation_planner import (
+    ActiveActiveCreationPlanner,
 )
-from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
-from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
-from redis_enterprise_services.planning.creation_steps import CreationSteps
-from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
-from redis_enterprise_services.planning.name_availability import (
+from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
+from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
+from redis_enterprise_services.planning.creation.name_availability import (
     NameAvailability,
     names_listed_by,
     names_of_all,
 )
-from redis_enterprise_services.planning.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules, SpecRules
+from redis_enterprise_services.planning.creation.single_site_creation_planner import SingleSiteCreationPlanner
+from redis_enterprise_services.planning.deletion.active_active_deletion_planner import (
+    ActiveActiveDeletionPlanner,
+)
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.planned import UserResourceNaming
-from redis_enterprise_services.planning.request_rules import DesiredUsersRules, SpecRules
-from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
-from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.single_site_permissions_planner import SingleSitePermissionsPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
+from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
+from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.update.active_active_permissions_planner import (
+    ActiveActivePermissionsPlanner,
+)
+from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.single_site_permissions_planner import (
+    SingleSitePermissionsPlanner,
+)
 from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
 from redis_enterprise_services.resources.creation_body_builder import (
@@ -113,10 +119,10 @@ from redis_enterprise_services.steps.create_resource import CreateResourceStep
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
 from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
 from redis_enterprise_services.steps.failure_classifier import ClusterFailureClassifier
+from redis_enterprise_services.steps.permissions.read_permissions import ReadPermissionsStep
+from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordStep
+from redis_enterprise_services.steps.permissions.update_acl import UpdateAclStep
 from redis_enterprise_services.steps.read_database import ReadDatabaseStep
-from redis_enterprise_services.steps.read_permissions import ReadPermissionsStep
-from redis_enterprise_services.steps.set_user_password import SetUserPasswordStep
-from redis_enterprise_services.steps.update_acl import UpdateAclStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseStep
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 from redis_enterprise_services.timing.sleep import sleep_for

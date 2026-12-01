@@ -6,10 +6,13 @@ from redis_enterprise_services.crdbs.models import Crdb, CrdbInstance
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
-from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck, expected_permissions
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
-from redis_enterprise_services.planning.tree_findings import TreeFindings
-from redis_enterprise_services.planning.whole_tree_findings import WholeTreeFindings
+from redis_enterprise_services.planning.tree_check.database_tree_check import (
+    DatabaseTreeCheck,
+    expected_permissions,
+)
+from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
+from redis_enterprise_services.planning.tree_check.whole_tree_findings import WholeTreeFindings
 from redis_enterprise_services.urls.url_format import comparable_url
 
 logger: logging.Logger = logging.getLogger(name=__name__)

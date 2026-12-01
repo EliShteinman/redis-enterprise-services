@@ -10,7 +10,11 @@ from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearErr
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.resources.models import ActionStarted, CreatedResource
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
-from redis_enterprise_services.steps.update_acl import AclRuleSnapshot, UpdateAclInput, UpdateAclStep
+from redis_enterprise_services.steps.permissions.update_acl import (
+    AclRuleSnapshot,
+    UpdateAclInput,
+    UpdateAclStep,
+)
 
 CREDENTIALS: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")

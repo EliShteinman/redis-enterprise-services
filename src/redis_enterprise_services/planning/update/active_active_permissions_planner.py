@@ -4,8 +4,8 @@ from functools import partial
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
-from redis_enterprise_services.planning.creation_steps import fixed_input
+from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
+from redis_enterprise_services.planning.creation.creation_steps import fixed_input
 from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
     READ_CRDB_STEP_KEY,
@@ -13,21 +13,21 @@ from redis_enterprise_services.planning.keys import (
     lock_keys,
     on_site,
 )
-from redis_enterprise_services.planning.permissions_steps import (
+from redis_enterprise_services.planning.placement import address_of, coordinator_of
+from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
+from redis_enterprise_services.planning.spec.desired_user import DesiredUser
+from redis_enterprise_services.planning.update.permissions_steps import (
     AnyPlannedStep,
     PermissionSource,
     PermissionsSteps,
 )
-from redis_enterprise_services.planning.placement import address_of, coordinator_of
-from redis_enterprise_services.planning.single_site_permissions_planner import (
+from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
     SitePermissions,
     SiteUpdate,
     locked_user_names,
     site_update,
 )
-from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
-from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput

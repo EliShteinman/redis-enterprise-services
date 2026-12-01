@@ -19,20 +19,22 @@ from redis_enterprise_services.inventory.configured_cluster import ClusterCreden
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
-from redis_enterprise_services.planning.active_active_permissions_planner import (
-    ActiveActivePermissionsPlanner,
-)
-from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
-from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
-from redis_enterprise_services.planning.creation_steps import CreationSteps
-from redis_enterprise_services.planning.name_availability import NameAvailability
-from redis_enterprise_services.planning.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
+from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
+from redis_enterprise_services.planning.creation.name_availability import NameAvailability
+from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.planned import UserResourceNaming
-from redis_enterprise_services.planning.request_rules import DesiredUsersRules
-from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.single_site_permissions_planner import SingleSitePermissionsPlanner
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
+from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
+from redis_enterprise_services.planning.update.active_active_permissions_planner import (
+    ActiveActivePermissionsPlanner,
+)
+from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.single_site_permissions_planner import (
+    SingleSitePermissionsPlanner,
+)
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceStep
@@ -41,10 +43,10 @@ from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrd
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
 from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
+from redis_enterprise_services.steps.permissions.read_permissions import ReadPermissionsStep
+from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordStep
+from redis_enterprise_services.steps.permissions.update_acl import UpdateAclStep
 from redis_enterprise_services.steps.read_database import ReadDatabaseStep
-from redis_enterprise_services.steps.read_permissions import ReadPermissionsStep
-from redis_enterprise_services.steps.set_user_password import SetUserPasswordStep
-from redis_enterprise_services.steps.update_acl import UpdateAclStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseStep
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActivePermissionsUpdate,

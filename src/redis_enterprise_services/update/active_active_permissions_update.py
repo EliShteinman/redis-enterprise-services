@@ -18,18 +18,16 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
-from redis_enterprise_services.planning.active_active_permissions_planner import (
-    ActiveActivePermissionsPlanner,
-    PlacedSite,
-    site_updates,
+from redis_enterprise_services.planning.creation.name_availability import (
+    NameAvailability,
+    requested_user_names,
 )
-from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
+from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
     READ_CRDB_STEP_KEY,
     SITE_KEY_SEPARATOR,
 )
-from redis_enterprise_services.planning.name_availability import NameAvailability, requested_user_names
 from redis_enterprise_services.planning.placement import (
     address_of,
     cluster_named,
@@ -37,15 +35,20 @@ from redis_enterprise_services.planning.placement import (
     reject_a_cluster_named_by_two_sites,
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
-from redis_enterprise_services.planning.planned_change import PlannedChange
-from redis_enterprise_services.planning.request_rules import DesiredUsersRules
-from redis_enterprise_services.planning.single_site_permissions_planner import (
+from redis_enterprise_services.planning.spec.database_tree import CrdbTree
+from redis_enterprise_services.planning.spec.desired_user import DesiredUser
+from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
+from redis_enterprise_services.planning.update.active_active_permissions_planner import (
+    ActiveActivePermissionsPlanner,
+    PlacedSite,
+    site_updates,
+)
+from redis_enterprise_services.planning.update.planned_change import PlannedChange
+from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
     SiteUpdate,
 )
-from redis_enterprise_services.planning.spec.database_tree import CrdbTree
-from redis_enterprise_services.planning.spec.desired_user import DesiredUser
-from redis_enterprise_services.planning.users_diff import reject_added_users_without_a_password
+from redis_enterprise_services.planning.update.users_diff import reject_added_users_without_a_password
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot

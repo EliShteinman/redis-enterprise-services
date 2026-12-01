@@ -10,7 +10,7 @@ from redis_enterprise_services.exceptions.cluster import ClusterActionTimeoutErr
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.resources.models import ActionStarted
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
-from redis_enterprise_services.steps.set_user_password import (
+from redis_enterprise_services.steps.permissions.set_user_password import (
     PasswordSet,
     SetUserPasswordInput,
     SetUserPasswordStep,
