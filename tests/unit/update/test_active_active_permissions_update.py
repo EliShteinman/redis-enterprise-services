@@ -14,14 +14,22 @@ from redis_enterprise_services.config.service.state_settings import LockKeyTempl
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
-from redis_enterprise_services.exceptions.planning import DuplicateSitesError, InvalidRequestValueError
+from redis_enterprise_services.exceptions.planning import (
+    DuplicateSitesError,
+    InvalidRequestValueError,
+    NameTakenError,
+)
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
-from redis_enterprise_services.planning.creation.name_availability import NameAvailability
+from redis_enterprise_services.planning.creation.name_availability import (
+    NameAvailability,
+    RequestedName,
+    TakenName,
+)
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.planned import UserResourceNaming
@@ -112,7 +120,12 @@ def tree_check() -> MagicMock:
 
 
 @pytest.fixture
-def kind(tree_check: MagicMock) -> ActiveActivePermissionsUpdate:
+def name_availability() -> MagicMock:
+    return create_autospec(spec=NameAvailability, instance=True)
+
+
+@pytest.fixture
+def kind(tree_check: MagicMock, name_availability: MagicMock) -> ActiveActivePermissionsUpdate:
     retriable: StepKind = StepKind.RETRIABLE
     permissions_steps: PermissionsSteps = PermissionsSteps(
         update_acl=step(step_type=UpdateAclStep),
@@ -154,7 +167,7 @@ def kind(tree_check: MagicMock) -> ActiveActivePermissionsUpdate:
             redis_rules=RedisRulesSettings.load(),
         ),
         tree_check=tree_check,
-        name_availability=create_autospec(spec=NameAvailability, instance=True),
+        name_availability=name_availability,
         resource_naming=NAMING,
         site_planner=site_planner,
         planner=ActiveActivePermissionsPlanner(
@@ -300,6 +313,30 @@ def test_under_the_lock_the_whole_tree_is_checked_with_the_kept_users(
     kind.check_before_start(prepared=PREPARED_WITH_A_NEW_USER)
 
     assert tree_check.ensure_the_whole_tree.call_args.kwargs["kept_user_names"] == {"app"}
+
+
+def new_user_taken_on_every_cluster(
+    *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]
+) -> list[TakenName]:
+    return [
+        TakenName(kind=requested.kind, name=requested.name, cluster_fqdn=cluster.fqdn)
+        for cluster in clusters
+        for requested in requested_names
+        if requested.name == "new"
+    ]
+
+
+def test_a_name_taken_on_two_sites_is_reported_for_both(
+    kind: ActiveActivePermissionsUpdate, name_availability: MagicMock
+) -> None:
+    name_availability.find_taken_names.side_effect = new_user_taken_on_every_cluster
+
+    with pytest.raises(expected_exception=NameTakenError) as refused:
+        kind.check_before_start(prepared=PREPARED_WITH_A_NEW_USER)
+
+    assert (
+        refused.value.message == f"user new exists on {CLUSTER_A.fqdn}; user new exists on {CLUSTER_B.fqdn}"
+    )
 
 
 @pytest.fixture

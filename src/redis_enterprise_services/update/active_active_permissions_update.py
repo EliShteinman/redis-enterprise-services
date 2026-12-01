@@ -20,6 +20,7 @@ from redis_enterprise_services.operations.results.active_active_database_result 
 )
 from redis_enterprise_services.planning.creation.name_availability import (
     NameAvailability,
+    reject_taken_names,
     requested_user_names,
 )
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
@@ -150,9 +151,11 @@ class ActiveActivePermissionsUpdate:
             ],
             kept_user_names={name for update in updates for name in update.diff.kept_user_names()},
         )
-        for update in updates:
-            if update.diff.added:
-                self._name_availability.ensure_free(
+        reject_taken_names(
+            taken=[
+                taken
+                for update in updates
+                for taken in self._name_availability.find_taken_names(
                     clusters=[update.cluster],
                     requested_names=requested_user_names(
                         database_name=prepared.tree.name,
@@ -160,6 +163,8 @@ class ActiveActivePermissionsUpdate:
                         resource_naming=self._resource_naming,
                     ),
                 )
+            ]
+        )
 
     def fallback_cluster_url(self, *, prepared: PreparedCrdbPermissionsUpdate) -> str:
         return prepared.coordinator().api_url
