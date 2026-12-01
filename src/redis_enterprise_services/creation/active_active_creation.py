@@ -23,16 +23,18 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
-from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
+from redis_enterprise_services.planning.creation.active_active_creation_planner import (
+    ActiveActiveCreationPlanner,
+)
+from redis_enterprise_services.planning.creation.name_availability import NameAvailability, requested_names
+from redis_enterprise_services.planning.creation.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.keys import LOCAL_DATABASE_STEP_KEY, READ_DATABASE_STEP_KEY, on_site
-from redis_enterprise_services.planning.name_availability import NameAvailability, requested_names
 from redis_enterprise_services.planning.placement import coordinator_of, resolve_cluster
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
     active_active_planned_resources,
 )
-from redis_enterprise_services.planning.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord

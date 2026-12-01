@@ -8,10 +8,10 @@ from redis_enterprise_services.config.service.state_settings import LockKeyTempl
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
-from redis_enterprise_services.planning.creation_steps import CreationSteps
+from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.permissions_steps import AnyPlannedStep, PermissionsSteps
 from redis_enterprise_services.planning.planned import UserResourceNaming
-from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.single_site_permissions_planner import SingleSitePermissionsPlanner
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
@@ -20,10 +20,10 @@ from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
 from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
+from redis_enterprise_services.steps.permissions.read_permissions import ReadPermissionsStep
+from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordStep
+from redis_enterprise_services.steps.permissions.update_acl import UpdateAclStep
 from redis_enterprise_services.steps.read_database import ReadDatabaseStep
-from redis_enterprise_services.steps.read_permissions import ReadPermissionsStep
-from redis_enterprise_services.steps.set_user_password import SetUserPasswordStep
-from redis_enterprise_services.steps.update_acl import UpdateAclStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseStep
 
 CLUSTER: ConfiguredCluster = ConfiguredCluster(
