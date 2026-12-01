@@ -8,7 +8,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.creation_steps import fixed_input
+from redis_enterprise_services.planning.creation.creation_steps import fixed_input
 from redis_enterprise_services.planning.keys import DELETE_DATABASE_STEP_KEY, delete_step_key, lock_keys
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming

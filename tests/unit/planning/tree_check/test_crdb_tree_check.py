@@ -14,9 +14,9 @@ from redis_enterprise_services.exceptions.cluster import (
 )
 from redis_enterprise_services.exceptions.planning import CrdbMembersMismatchError, ResourceMismatchError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
-from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck, same_members
-from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
+from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck, same_members
+from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
 TARGETS: list[ClusterTarget] = [
