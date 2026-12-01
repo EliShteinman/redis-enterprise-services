@@ -2,7 +2,7 @@ from redis_enterprise_services.commands.step_errors import public_code_and_messa
 from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.enums.saga import StepStatus
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
-from redis_enterprise_services.planning.single_site_deletion_planner import PlannedDeletion
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import PlannedDeletion
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 
 

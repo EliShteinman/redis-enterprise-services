@@ -7,7 +7,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.creation_steps import (
+from redis_enterprise_services.planning.creation.creation_steps import (
     created_pairs,
     fixed_input,
     roles_permissions_values,
