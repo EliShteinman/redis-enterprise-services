@@ -3,7 +3,7 @@ import logging
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.base import ErrorResource
 from redis_enterprise_services.exceptions.planning import ResourceMissingError
-from redis_enterprise_services.planning.tree_findings import TreeFindings, add_once
+from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings, add_once
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 

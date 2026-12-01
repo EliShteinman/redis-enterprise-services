@@ -11,7 +11,7 @@ from redis_enterprise_services.inventory.configured_cluster import ClusterCreden
 from redis_enterprise_services.resources.models import CreatedResource
 from redis_enterprise_services.resources.permission_reader import PermissionReader
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
-from redis_enterprise_services.steps.read_permissions import (
+from redis_enterprise_services.steps.permissions.read_permissions import (
     PermissionsSnapshot,
     ReadPermission,
     ReadPermissionsInput,

@@ -43,11 +43,7 @@ class NameAvailability:
         self._target_resolver: ClusterTargetResolver = target_resolver
 
     def ensure_free(self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]) -> None:
-        taken: list[TakenName] = self.find_taken_names(clusters=clusters, requested_names=requested_names)
-        if taken:
-            message: str = "; ".join(taken_name.describe() for taken_name in taken)
-            logger.warning(msg=message)
-            raise NameTakenError(message=message)
+        reject_taken_names(taken=self.find_taken_names(clusters=clusters, requested_names=requested_names))
         logger.info(msg=f"{len(requested_names)} names are free on {[cluster.fqdn for cluster in clusters]}")
 
     def find_taken_names(
@@ -70,6 +66,13 @@ class NameAvailability:
         except RedisEnterpriseServicesError as error:
             with_cluster_url(error=error, cluster_url=target.api_url)
             raise
+
+
+def reject_taken_names(*, taken: list[TakenName]) -> None:
+    if taken:
+        message: str = "; ".join(taken_name.describe() for taken_name in taken)
+        logger.warning(msg=message)
+        raise NameTakenError(message=message)
 
 
 def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:

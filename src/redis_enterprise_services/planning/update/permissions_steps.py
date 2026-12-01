@@ -4,7 +4,7 @@ from typing import Any, ClassVar, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.planning.creation_steps import (
+from redis_enterprise_services.planning.creation.creation_steps import (
     RolePermission,
     fixed_input,
     roles_permissions_values,
@@ -15,14 +15,14 @@ from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
-from redis_enterprise_services.steps.read_database import ReadDatabaseInput
-from redis_enterprise_services.steps.read_permissions import (
+from redis_enterprise_services.steps.permissions.read_permissions import (
     PermissionsSnapshot,
     ReadPermissionsInput,
     WantedPermission,
 )
-from redis_enterprise_services.steps.set_user_password import PasswordSet, SetUserPasswordInput
-from redis_enterprise_services.steps.update_acl import AclRuleSnapshot, UpdateAclInput
+from redis_enterprise_services.steps.permissions.set_user_password import PasswordSet, SetUserPasswordInput
+from redis_enterprise_services.steps.permissions.update_acl import AclRuleSnapshot, UpdateAclInput
+from redis_enterprise_services.steps.read_database import ReadDatabaseInput
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput
 
 type AnyPlannedStep = PlannedStep[Any, Any]

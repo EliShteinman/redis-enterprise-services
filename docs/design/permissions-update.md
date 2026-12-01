@@ -14,7 +14,7 @@
   באתר אחד גם `target.cluster` (FQDN).
 - **`users`:** הרשימה המלאה של היוזרים אחרי העדכון, `{name, acl_rule, password?}`. חובה, ויכולה להיות ריקה (מסירה
   את כל היוזרים). ב-AA רשימה אחת לכל האתרים.
-- **ההשוואה לפי שם, מהבקשה בלבד** (`planning/users_diff.py`): ב-`users` ולא בעץ ⇐ נוסף; בשניהם ⇐ נשמר; בעץ ולא
+- **ההשוואה לפי שם, מהבקשה בלבד** (`planning/update/users_diff.py`): ב-`users` ולא בעץ ⇐ נוסף; בשניהם ⇐ נשמר; בעץ ולא
   ב-`users` ⇐ מוסר. ב-AA ההשוואה לכל אתר בנפרד, מול ה-`permissions` של אותו אתר.
 - **התוכנית נבנית מהבקשה, בלי קריאות,** ולכן המנוע לא משתנה. הדבר היחיד שתלוי בקלאסטר, אם כלל ה-ACL השתנה, נבדק
   בצעד עצמו (סעיף 3).
@@ -81,7 +81,7 @@
 | 6 | `password/<u>` | `RETRIABLE` | `SetUserPasswordStep` | לכל יוזר שנשמר ונשלחה לו `password` |
 | 7 | `delete-user/<u>`, `delete-role/<u>`, `delete-acl/<u>` | `RETRIABLE` | צעדי המחיקה (`DeleteResourceStep`) | לכל יוזר שמוסר |
 
-**`UpdateAclStep`** (`steps/update_acl.py`):
+**`UpdateAclStep`** (`steps/permissions/update_acl.py`):
 - קורא את ה-ACL ושומר `{uid, name, old_rule}`. אותו כלל ⇐ לא שולח כלום. אחרת `PUT {acl}` ומחכה ל-action: הכלל
   נכנס לתוקף ב-data path רק כשה-action מסתיים (P4).
 - **ביטול:** מחזיק את הכלל החדש ⇐ `PUT` של הישן ומחכה. מחזיק את הישן ⇐ כלום. אף אחד מהם ⇐
@@ -91,12 +91,12 @@
   עוד יגיע לקלאסטר. מחזיק את החדש ⇐ שולח את אותו כלל שוב ומחכה ל-action
   החדש: `PUT` חוזר של אותו כלל מחזיר action חדש שמסתיים (P1).
 
-**`SetUserPasswordStep`** (`steps/set_user_password.py`): `PUT /v1/users/{uid} {password}`, מחכה ל-action, ורק אז
+**`SetUserPasswordStep`** (`steps/permissions/set_user_password.py`): `PUT /v1/users/{uid} {password}`, מחכה ל-action, ורק אז
 שומר `{uid, name}`, בלי הסיסמה. הסיסמה נשמרת רק בקלט של הצעד, כמו בצעד היוזר של היצירה. בלי תוצאה שמורה ⇐ לא נמצא,
 והמנוע שולח שוב: אותה סיסמה פעמיים לא מזיקה (P2). אין ביטול: הסיסמה הישנה לא ידועה. חיבורים פתוחים ממשיכים לעבוד
 עם הסיסמה הישנה (P4).
 
-**`ReadPermissionsStep`** (`steps/read_permissions.py`), עם `PermissionReader` (`resources/permission_reader.py`): לכל
+**`ReadPermissionsStep`** (`steps/permissions/read_permissions.py`), עם `PermissionReader` (`resources/permission_reader.py`): לכל
 יוזר ברשימה, לפי הסדר של `users`, קורא את ה-user, ה-role וה-ACL. כלל שאינו הכלל שנקבע, או יוזר שלא מחזיק את ה-role
 שלו ⇐ `incomplete_cluster_object`. ה-reader הוא החלק שהקריאה ובדיקת הסטייה העתידיות ישתמשו בו.
 
