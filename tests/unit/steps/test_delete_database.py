@@ -14,10 +14,10 @@ from redis_enterprise_services.exceptions.cluster import (
 )
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.resources.models import (
+    ActionStarted,
     CreatedResource,
     DeletedResource,
     DeleteResourceInput,
-    DeletionStarted,
 )
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
@@ -62,7 +62,7 @@ def kept_by_execute(*, repository: MagicMock, waiter: MagicMock) -> list[Deleted
 def test_the_result_is_kept_before_the_wait_because_the_database_is_already_going(
     repository: MagicMock, waiter: MagicMock
 ) -> None:
-    repository.start_deletion.return_value = DeletionStarted(action_uid=None)
+    repository.start_deletion.return_value = ActionStarted(action_uid=None)
     waiter.wait_for_pending_deletion.side_effect = DatabaseDeletionTimeoutError(message="slow")
 
     assert kept_by_execute(repository=repository, waiter=waiter) == [GONE]

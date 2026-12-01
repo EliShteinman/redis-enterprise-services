@@ -7,7 +7,7 @@ from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTar
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.resources.models import NewUser, UpdateStarted, UserPassword
+from redis_enterprise_services.resources.models import ActionStarted, NewUser, UserPassword
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
@@ -46,7 +46,7 @@ class SetUserPasswordStep(SagaStep[SetUserPasswordInput, PasswordSet]):
 
     def execute(self, *, step_input: SetUserPasswordInput, keep_result: KeepResult[PasswordSet]) -> None:
         target: ClusterTarget = self._target_resolver.target_for(address=step_input.cluster)
-        started: UpdateStarted = self._repository.start_update(
+        started: ActionStarted = self._repository.start_update(
             target=target, uid=step_input.uid, values=UserPassword(password=step_input.password).model_dump()
         )
         self._action_waiter.wait_until_completed(target=target, action_uid=started.action_uid)

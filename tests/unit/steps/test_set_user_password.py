@@ -8,7 +8,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.exceptions.cluster import ClusterActionTimeoutError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
-from redis_enterprise_services.resources.models import UpdateStarted
+from redis_enterprise_services.resources.models import ActionStarted
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.steps.set_user_password import (
     PasswordSet,
@@ -35,7 +35,7 @@ def action_waiter() -> MagicMock:
 @pytest.fixture
 def step(action_waiter: MagicMock) -> SetUserPasswordStep:
     repository: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
-    repository.start_update.return_value = UpdateStarted(action_uid="a1")
+    repository.start_update.return_value = ActionStarted(action_uid="a1")
     return SetUserPasswordStep(
         repository=repository,
         action_waiter=action_waiter,
