@@ -5,10 +5,10 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields
-from redis_enterprise_services.resources.models import AclRule, ClusterObject, NewAcl, NewRole, NewUser
+from redis_enterprise_services.resources.acl_rule_body import acl_rule_of
+from redis_enterprise_services.resources.models import ClusterObject, NewAcl, NewRole, NewUser
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 
-ACL_RULE_ADAPTER: TypeAdapter[AclRule] = TypeAdapter(type=AclRule)
 ROLE_UIDS_ADAPTER: TypeAdapter[list[int]] = TypeAdapter(type=list[int])
 
 
@@ -59,7 +59,5 @@ class PermissionReader:
             role_uid=role.uid,
             role_name=role.name,
             acl_uid=acl.uid,
-            acl_rule=parse_cluster_body(
-                body=acl.fields, adapter=ACL_RULE_ADAPTER, message_prefix=f"ACL {acl.uid}, unreadable rule"
-            ).acl,
+            acl_rule=acl_rule_of(acl=acl),
         )
