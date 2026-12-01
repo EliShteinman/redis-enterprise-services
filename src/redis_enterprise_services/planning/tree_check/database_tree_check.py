@@ -7,10 +7,10 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import Cluste
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
-from redis_enterprise_services.planning.creation_steps import RolePermission
+from redis_enterprise_services.planning.creation.creation_steps import RolePermission
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
-from redis_enterprise_services.planning.tree_findings import TreeFindings
+from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.resources.models import (
     ClusterObject,
     NewAcl,

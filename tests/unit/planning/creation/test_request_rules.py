@@ -3,7 +3,7 @@ import pytest
 from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
-from redis_enterprise_services.planning.request_rules import (
+from redis_enterprise_services.planning.creation.request_rules import (
     ensure_valid_crdb,
     ensure_valid_database,
     ensure_valid_users,
