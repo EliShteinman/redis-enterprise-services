@@ -3,7 +3,7 @@ import logging
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.creation_steps import (
+from redis_enterprise_services.planning.creation.creation_steps import (
     AnyPlannedStep,
     CreationSteps,
     created_database_uid,
