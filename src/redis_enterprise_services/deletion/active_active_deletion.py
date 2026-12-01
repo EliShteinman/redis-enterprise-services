@@ -16,19 +16,19 @@ from redis_enterprise_services.inventory.configured_cluster import ConfiguredClu
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
-from redis_enterprise_services.planning.active_active_deletion_planner import (
+from redis_enterprise_services.planning.deletion.active_active_deletion_planner import (
     ActiveActiveDeletionPlanner,
     PlacedSite,
 )
-from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import PlannedDeletion
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, SITE_KEY_SEPARATOR
 from redis_enterprise_services.planning.placement import (
     address_of,
     cluster_named,
     reject_a_cluster_named_by_two_sites,
 )
-from redis_enterprise_services.planning.single_site_deletion_planner import PlannedDeletion
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
+from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.delete_crdb import DeletedCrdb

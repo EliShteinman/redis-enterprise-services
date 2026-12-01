@@ -14,13 +14,13 @@ from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
-from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
-from redis_enterprise_services.planning.placement import address_of, cluster_named
-from redis_enterprise_services.planning.single_site_deletion_planner import (
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
     PlannedDeletion,
     SingleSiteDeletionPlanner,
 )
+from redis_enterprise_services.planning.placement import address_of, cluster_named
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
+from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 
