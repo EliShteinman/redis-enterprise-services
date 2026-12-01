@@ -16,20 +16,23 @@ from redis_enterprise_services.inventory.configured_cluster import ConfiguredClu
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.database_result import DatabaseResult
-from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
-from redis_enterprise_services.planning.name_availability import NameAvailability, requested_user_names
+from redis_enterprise_services.planning.creation.name_availability import (
+    NameAvailability,
+    requested_user_names,
+)
+from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.placement import address_of, cluster_named
 from redis_enterprise_services.planning.planned import UserResourceNaming
-from redis_enterprise_services.planning.request_rules import DesiredUsersRules
-from redis_enterprise_services.planning.single_site_permissions_planner import (
+from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
+from redis_enterprise_services.planning.spec.desired_user import DesiredUser
+from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
     SiteUpdate,
     same_key,
     site_update,
 )
-from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
-from redis_enterprise_services.planning.spec.desired_user import DesiredUser
-from redis_enterprise_services.planning.users_diff import UsersDiff, added_without_password, users_diff
+from redis_enterprise_services.planning.update.users_diff import UsersDiff, added_without_password, users_diff
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.update.permissions_update_result import (
