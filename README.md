@@ -1,8 +1,8 @@
 # redis-enterprise-services
 
-Creates and deletes Redis Enterprise databases with their users, as a saga: each operation fully succeeds, rolls back,
-or stops for manual intervention. Today: single-site and Active-Active creation and delete. Planned: edit. What exists and what is
-missing: `docs/overview.md`.
+Creates and deletes Redis Enterprise databases with their users and updates their permissions, as a saga: each
+operation fully succeeds, rolls back, or stops for manual intervention. Today: single-site and Active-Active creation,
+delete and permissions update. Planned: settings edit. What exists and what is missing: `docs/overview.md`.
 
 ## Requirements
 
