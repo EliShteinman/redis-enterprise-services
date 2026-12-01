@@ -11,7 +11,7 @@ from redis_enterprise_services.planning.creation.creation_steps import RolePermi
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
-from redis_enterprise_services.planning.whole_tree_findings import WholeTreeFindings
+from redis_enterprise_services.planning.tree_check.whole_tree_findings import WholeTreeFindings
 from redis_enterprise_services.resources.models import (
     ClusterObject,
     NewAcl,
