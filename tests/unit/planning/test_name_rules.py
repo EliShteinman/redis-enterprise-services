@@ -9,7 +9,7 @@ from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.exceptions.planning import InvalidNameError
 from redis_enterprise_services.planning.name_rules import (
     ensure_valid_name,
-    ensure_valid_user_names,
+    ensure_valid_spec_user_names,
     name_violations,
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
@@ -60,7 +60,7 @@ def spec_with_user(*, name: str) -> DatabaseSpec:
 def test_names_redis_accepts_for_the_user_its_acl_and_role_pass(
     name: str, redis_names: RedisNamesSettings
 ) -> None:
-    ensure_valid_user_names(spec=spec_with_user(name=name), naming=NAMING, redis_names=redis_names)
+    ensure_valid_spec_user_names(spec=spec_with_user(name=name), naming=NAMING, redis_names=redis_names)
 
 
 @pytest.mark.parametrize(
@@ -74,4 +74,4 @@ def test_names_redis_accepts_for_the_user_its_acl_and_role_pass(
 )
 def test_names_redis_refuses_are_refused_at_once(name: str, redis_names: RedisNamesSettings) -> None:
     with pytest.raises(expected_exception=InvalidNameError):
-        ensure_valid_user_names(spec=spec_with_user(name=name), naming=NAMING, redis_names=redis_names)
+        ensure_valid_spec_user_names(spec=spec_with_user(name=name), naming=NAMING, redis_names=redis_names)

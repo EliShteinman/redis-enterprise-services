@@ -1,21 +1,19 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
-from redis_enterprise_services.resources.models import AclRule, NewAcl, UpdateStarted
+from redis_enterprise_services.resources.acl_rule_body import acl_rule_of
+from redis_enterprise_services.resources.models import AclRule, ActionStarted, NewAcl
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-ACL_RULE_ADAPTER: TypeAdapter[AclRule] = TypeAdapter(type=AclRule)
 
 
 class UpdateAclInput(BaseModel):
@@ -94,14 +92,10 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
         self._put_rule(target=target, uid=step_input.uid, rule=result.old_rule)
 
     def _held_rule(self, *, target: ClusterTarget, uid: int) -> str:
-        return parse_cluster_body(
-            body=self._repository.read_created(target=target, uid=uid).fields,
-            adapter=ACL_RULE_ADAPTER,
-            message_prefix=f"ACL {uid}, unreadable rule",
-        ).acl
+        return acl_rule_of(acl=self._repository.read_created(target=target, uid=uid))
 
     def _put_rule(self, *, target: ClusterTarget, uid: int, rule: str) -> None:
-        started: UpdateStarted = self._repository.start_update(
+        started: ActionStarted = self._repository.start_update(
             target=target, uid=uid, values=AclRule(acl=rule).model_dump()
         )
         self._action_waiter.wait_until_completed(target=target, action_uid=started.action_uid)

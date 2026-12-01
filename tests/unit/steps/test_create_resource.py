@@ -14,9 +14,9 @@ from redis_enterprise_services.exceptions.cluster import (
 )
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.resources.models import (
+    ActionStarted,
     CreatedResource,
     CreateResourceInput,
-    DeletionStarted,
     NamedResource,
     NewUser,
 )
@@ -53,7 +53,7 @@ def repository() -> MagicMock:
     repository.read_created.return_value = READ_BACK
     repository.missing_fields.return_value = []
     repository.without_secrets.side_effect = unchanged
-    repository.start_deletion.return_value = DeletionStarted(action_uid=DELETE_ACTION_UID)
+    repository.start_deletion.return_value = ActionStarted(action_uid=DELETE_ACTION_UID)
     return repository
 
 
