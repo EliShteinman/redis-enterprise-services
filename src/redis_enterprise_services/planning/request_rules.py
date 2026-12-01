@@ -2,7 +2,7 @@ from redis_enterprise_services.config.redis_api.redis_names_settings import Name
 from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
-from redis_enterprise_services.planning.name_rules import ensure_valid_name, ensure_valid_user_names
+from redis_enterprise_services.planning.name_rules import ensure_valid_name, ensure_valid_spec_user_names
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseSpec, DatabaseUserSpec
 
@@ -57,6 +57,6 @@ class SpecRules:
 
     def ensure_valid(self, *, spec: DatabaseSpec) -> None:
         ensure_valid_name(name=spec.database.name, limit=self._database_name_limit)
-        ensure_valid_user_names(spec=spec, naming=self._resource_naming, redis_names=self._redis_names)
+        ensure_valid_spec_user_names(spec=spec, naming=self._resource_naming, redis_names=self._redis_names)
         ensure_valid_database(database=spec.database, rules=self.redis_rules)
         ensure_valid_users(users=spec.users, rules=self.redis_rules)

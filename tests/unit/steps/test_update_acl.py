@@ -8,7 +8,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarg
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
-from redis_enterprise_services.resources.models import CreatedResource, UpdateStarted
+from redis_enterprise_services.resources.models import ActionStarted, CreatedResource
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.steps.update_acl import AclRuleSnapshot, UpdateAclInput, UpdateAclStep
 
@@ -39,7 +39,7 @@ def ignore_found(*, result: AclRuleSnapshot) -> None:
 @pytest.fixture
 def repository() -> MagicMock:
     repository: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
-    repository.start_update.return_value = UpdateStarted(action_uid="a1")
+    repository.start_update.return_value = ActionStarted(action_uid="a1")
     return repository
 
 
