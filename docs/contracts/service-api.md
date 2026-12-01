@@ -530,7 +530,7 @@ instance שייך לאחד הענפים.
 | `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר. בעדכון גם: זוג של יוזר שנשמר חסר ב-`roles_permissions`, או ב-AA ה-CRDB שומר זוגות אחרים מהעץ |
 | `resource_missing` | `needs_investigation` | בסטטוס, `rejected` | בעדכון הרשאות: אובייקט של הבקשה (DB, CRDB, או user, role או ACL של יוזר שנשמר) כבר לא בקלאסטר. `error.resources[]` מונה בדיוק מה חסר |
 | `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו. בעדכון גם: role עם `resources` ריק |
-| `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
+| `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות של AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
 | `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ה-DB המקומי של אתר חסר, ומחיקת ה-CRDB הייתה נתקעת |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`errors.messages.unnamed_cluster`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`) |
 | `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או שירות הקצה לא זמינים, או שהתשובה לא קריאה |
