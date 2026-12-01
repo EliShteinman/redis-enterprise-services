@@ -9,16 +9,16 @@ from redis_enterprise_services.config.service.state_settings import LockKeyTempl
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
-from redis_enterprise_services.planning.active_active_permissions_planner import (
-    ActiveActivePermissionsPlanner,
-    PlacedSite,
-)
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
+from redis_enterprise_services.planning.update.active_active_permissions_planner import (
+    ActiveActivePermissionsPlanner,
+    PlacedSite,
+)
 from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
