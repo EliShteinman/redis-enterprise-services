@@ -1,6 +1,6 @@
 from redis_enterprise_services.planning.spec.database_tree import UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
-from redis_enterprise_services.planning.users_diff import UsersDiff, users_diff
+from redis_enterprise_services.planning.update.users_diff import UsersDiff, users_diff
 
 APP: UserTree = UserTree(user_uid=12, user_name="app", role_uid=4, role_name="orders-app-role", acl_uid=9)
 OLD: UserTree = UserTree(user_uid=13, user_name="old", role_uid=5, role_name="orders-old-role", acl_uid=10)

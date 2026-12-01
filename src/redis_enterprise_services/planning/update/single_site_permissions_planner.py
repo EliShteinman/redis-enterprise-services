@@ -20,13 +20,6 @@ from redis_enterprise_services.planning.keys import (
     password_step_key,
     update_acl_step_key,
 )
-from redis_enterprise_services.planning.permissions_steps import (
-    AnyPlannedStep,
-    CreatedPermission,
-    HeldPermission,
-    PermissionSource,
-    PermissionsSteps,
-)
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import (
     UserResource,
@@ -36,7 +29,14 @@ from redis_enterprise_services.planning.planned import (
 )
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
-from redis_enterprise_services.planning.users_diff import KeptUser, UsersDiff, as_new_user, users_diff
+from redis_enterprise_services.planning.update.permissions_steps import (
+    AnyPlannedStep,
+    CreatedPermission,
+    HeldPermission,
+    PermissionSource,
+    PermissionsSteps,
+)
+from redis_enterprise_services.planning.update.users_diff import KeptUser, UsersDiff, as_new_user, users_diff
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
