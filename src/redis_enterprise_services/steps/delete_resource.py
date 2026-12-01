@@ -5,9 +5,9 @@ from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.cluster.rejection_kind import is_gone, none_if_not_found
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.resources.models import (
+    ActionStarted,
     DeletedResource,
     DeleteResourceInput,
-    DeletionStarted,
     NamedSpec,
 )
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
@@ -35,7 +35,7 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
 
     def execute(self, *, step_input: DeleteResourceInput, keep_result: KeepResult[DeletedResource]) -> None:
         target: ClusterTarget = self._target_resolver.target_for(address=step_input.cluster)
-        deletion: DeletionStarted | None = none_if_not_found(
+        deletion: ActionStarted | None = none_if_not_found(
             call=lambda: self._repository.start_deletion(target=target, uid=step_input.uid)
         )
         if deletion is None:
