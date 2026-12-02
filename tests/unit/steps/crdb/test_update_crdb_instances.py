@@ -1,20 +1,17 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue, SecretStr
-from tests.unit.steps.crdb.conftest import CrdbTasksOver
+from pydantic import JsonValue
+from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning, opened_clusters
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import undo_task_id
-from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
-from redis_enterprise_services.crdbs.models import Crdb
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.exceptions.cluster import (
     UnrestorableFieldsError,
     UpdateOutcomeUnclearError,
 )
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.steps.crdb.update_crdb_instances import (
     CrdbInstancesSnapshot,
     UpdateCrdbInstancesInput,
@@ -50,19 +47,14 @@ def step_reading(
 ) -> tuple[UpdateCrdbInstancesStep, MagicMock, MagicMock]:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.return_value = crdb_holding(db_config=db_config)
-    task_waiter: MagicMock = MagicMock()
-    task_waiter.read_task.return_value = task if task is not None else {"status": "finished"}
+    task_reads: MagicMock = MagicMock()
+    task_reads.read_task.return_value = task if task is not None else {"status": "finished"}
     step: UpdateCrdbInstancesStep = UpdateCrdbInstancesStep(
-        repository=repository,
-        crdb_tasks=crdb_tasks_over(task_waiter),
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={
-                "https://cluster-a:9443": ClusterCredentials(username="admin", password=SecretStr("secret"))
-            },
-        ),
-        database=DatabaseSettings.load(),
+        crdbs=crdbs_returning(repository),
+        crdb_tasks=crdb_tasks_over(task_reads),
+        clusters=opened_clusters(),
     )
-    return step, repository, task_waiter
+    return step, repository, task_reads
 
 
 def ignore(result: CrdbInstancesSnapshot) -> None:
@@ -125,7 +117,7 @@ def test_undoing_puts_the_old_values_back_on_each_instance(crdb_tasks_over: Crdb
 def test_a_patch_whose_task_is_still_running_is_waited_for_before_deciding(
     crdb_tasks_over: CrdbTasksOver,
 ) -> None:
-    step, _, task_waiter = step_reading(
+    step, _, task_reads = step_reading(
         crdb_tasks_over=crdb_tasks_over,
         db_config={"roles_permissions": NEW_PERMISSIONS},
         task={"status": "started"},
@@ -133,11 +125,11 @@ def test_a_patch_whose_task_is_still_running_is_waited_for_before_deciding(
 
     step.find_outcome(step_input=STEP_INPUT, kept_result=BEFORE, keep_result_if_none_kept=ignore)
 
-    task_waiter.wait_until_finished.assert_called_once()
+    task_reads.wait_until_finished.assert_called_once()
 
 
 def test_undoing_first_waits_for_both_the_update_and_an_earlier_undo(crdb_tasks_over: CrdbTasksOver) -> None:
-    step, _, task_waiter = step_reading(
+    step, _, task_reads = step_reading(
         crdb_tasks_over=crdb_tasks_over,
         db_config={"roles_permissions": []},
         task={"status": "started"},
@@ -145,7 +137,7 @@ def test_undoing_first_waits_for_both_the_update_and_an_earlier_undo(crdb_tasks_
 
     step.compensate(step_input=STEP_INPUT, result=BEFORE)
 
-    assert [call.kwargs["task_id"] for call in task_waiter.wait_until_finished.call_args_list] == [
+    assert [call.kwargs["task_id"] for call in task_reads.wait_until_finished.call_args_list] == [
         "t",
         undo_task_id(task_id="t"),
     ]

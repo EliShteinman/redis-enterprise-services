@@ -4,7 +4,6 @@ import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
@@ -70,13 +69,11 @@ def planner() -> SingleSitePermissionsPlanner:
             update_database=compensatable(UpdateDatabaseStep),
             read_database=compensatable(ReadDatabaseStep),
             role_management=UserResourcesSettings.load().role_management,
-            roles_permissions_field="roles_permissions",
         ),
         permissions_steps=PermissionsSteps(
             update_acl=compensatable(UpdateAclStep),
             read_permissions=compensatable(ReadPermissionsStep),
             set_password=retriable(SetUserPasswordStep),
-            roles_permissions_field="roles_permissions",
         ),
         deletion_planner=SingleSiteDeletionPlanner(
             delete_database=create_autospec(spec=DeleteDatabaseStep, instance=True, kind=StepKind.PIVOT),
@@ -84,9 +81,7 @@ def planner() -> SingleSitePermissionsPlanner:
             delete_role=retriable(DeleteResourceStep),
             delete_acl=retriable(DeleteResourceStep),
             resource_naming=naming,
-            lock_key_templates=LockKeyTemplates(),
         ),
-        lock_key_templates=LockKeyTemplates(),
     )
 
 

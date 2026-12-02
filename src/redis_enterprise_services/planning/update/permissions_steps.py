@@ -4,13 +4,9 @@ from typing import Any, ClassVar, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.planning.creation.creation_steps import (
-    RolePermission,
-    fixed_input,
-    roles_permissions_values,
-    uid_created_by_step,
-)
 from redis_enterprise_services.planning.planned import UserResources
+from redis_enterprise_services.planning.role_permissions import RolePermission, roles_permissions_values
+from redis_enterprise_services.planning.step_inputs import fixed_input, uid_created_by_step
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
@@ -63,12 +59,10 @@ class PermissionsSteps:
         update_acl: SagaStep[UpdateAclInput, AclRuleSnapshot],
         read_permissions: SagaStep[ReadPermissionsInput, PermissionsSnapshot],
         set_password: SagaStep[SetUserPasswordInput, PasswordSet],
-        roles_permissions_field: str,
     ) -> None:
         self.update_acl: SagaStep[UpdateAclInput, AclRuleSnapshot] = update_acl
         self.read_permissions: SagaStep[ReadPermissionsInput, PermissionsSnapshot] = read_permissions
         self.set_password: SagaStep[SetUserPasswordInput, PasswordSet] = set_password
-        self.roles_permissions_field: str = roles_permissions_field
 
     def update_acl_step(self, *, key: str, step_input: UpdateAclInput) -> AnyPlannedStep:
         return PlannedStep(
@@ -93,8 +87,9 @@ class PermissionsSteps:
         self, *, step_results: StepResults, sources: list[PermissionSource]
     ) -> dict[str, JsonValue]:
         return roles_permissions_values(
-            field=self.roles_permissions_field,
-            pairs=[pair_of(wanted=source.wanted(step_results=step_results)) for source in sources],
+            role_permissions=[
+                role_permission_of(wanted=source.wanted(step_results=step_results)) for source in sources
+            ]
         )
 
     def update_pairs_input(
@@ -137,5 +132,5 @@ def read_permissions_input(
     )
 
 
-def pair_of(*, wanted: WantedPermission) -> RolePermission:
+def role_permission_of(*, wanted: WantedPermission) -> RolePermission:
     return RolePermission(role_uid=wanted.role_uid, redis_acl_uid=wanted.acl_uid)

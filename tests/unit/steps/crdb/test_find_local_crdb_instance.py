@@ -1,6 +1,6 @@
 import pytest
 
-from redis_enterprise_services.crdbs.models import Crdb
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import local_instance
 

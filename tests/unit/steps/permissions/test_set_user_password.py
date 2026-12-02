@@ -1,15 +1,14 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
+from redis_enterprise_services.composition.resource_kinds import ResourceKinds
+from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted
 from redis_enterprise_services.exceptions.cluster import ClusterActionTimeoutError
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
-from redis_enterprise_services.resources.models import ActionStarted
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.permissions.set_user_password import (
     PasswordSet,
     SetUserPasswordInput,
@@ -36,14 +35,12 @@ def action_waiter() -> MagicMock:
 def step(action_waiter: MagicMock) -> SetUserPasswordStep:
     repository: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
     repository.start_update.return_value = ActionStarted(action_uid="a1")
+    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
+    clusters.open.return_value.of_kind.return_value = repository
     return SetUserPasswordStep(
-        repository=repository,
+        resource_kind=ResourceKinds(default_tags=[]).user,
         action_waiter=action_waiter,
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={
-                ADDRESS.api_url: ClusterCredentials(username="admin", password=SecretStr("secret"))
-            }
-        ),
+        clusters=clusters,
     )
 
 

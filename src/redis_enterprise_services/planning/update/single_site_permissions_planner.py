@@ -5,8 +5,7 @@ from typing import ClassVar, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
@@ -101,13 +100,11 @@ class SingleSitePermissionsPlanner:
         creation_steps: CreationSteps,
         permissions_steps: PermissionsSteps,
         deletion_planner: SingleSiteDeletionPlanner,
-        lock_key_templates: LockKeyTemplates,
     ) -> None:
         self._resource_naming: UserResourceNaming = resource_naming
         self._creation_steps: CreationSteps = creation_steps
         self._permissions_steps: PermissionsSteps = permissions_steps
         self._deletion_planner: SingleSiteDeletionPlanner = deletion_planner
-        self._lock_key_templates: LockKeyTemplates = lock_key_templates
 
     def plan(self, *, cluster: ConfiguredCluster, tree: DatabaseTree, users: list[DesiredUser]) -> SagaPlan:
         update: SiteUpdate = site_update(cluster=cluster, tree=tree, users=users, key_of=same_key)
@@ -124,7 +121,6 @@ class SingleSitePermissionsPlanner:
         return SagaPlan(
             steps=steps,
             lock_keys=lock_keys(
-                templates=self._lock_key_templates,
                 clusters=[cluster],
                 database_name=tree.name,
                 user_names=locked_user_names(trees=[tree], users=users),
@@ -168,7 +164,7 @@ class SingleSitePermissionsPlanner:
                 PlannedChange(
                     step_key=update.key_of(step_key=update_acl_step_key(user_name=user.held.user_name)),
                     cluster=update.cluster,
-                    resource_type=ResourceType.ACL,
+                    resource_type=ClusterResourceKind.ACL,
                     name=self._resource_naming.acl_name(
                         database_name=update.tree.name, user_name=user.held.user_name
                     ),
@@ -184,7 +180,7 @@ class SingleSitePermissionsPlanner:
             PlannedChange(
                 step_key=update.key_of(step_key=password_step_key(user_name=new.held.user_name)),
                 cluster=update.cluster,
-                resource_type=ResourceType.USER,
+                resource_type=ClusterResourceKind.USER,
                 name=new.held.user_name,
                 uid=new.held.user_uid,
             )
@@ -198,7 +194,7 @@ class SingleSitePermissionsPlanner:
             PlannedChange(
                 step_key=PERMISSIONS_STEP_KEY,
                 cluster=update.cluster,
-                resource_type=ResourceType.PERMISSIONS,
+                resource_type=ClusterResourceKind.PERMISSIONS,
                 name=update.tree.name,
                 uid=update.tree.db_uid,
             )

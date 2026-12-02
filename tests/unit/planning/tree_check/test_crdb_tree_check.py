@@ -2,30 +2,25 @@ from unittest.mock import MagicMock, create_autospec
 from uuid import UUID
 
 import pytest
-from pydantic import SecretStr
+from tests.unit.steps.crdb.conftest import crdbs_returning
 
-from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.crdbs.models import Crdb, CrdbInstance, CrdbInstanceCluster
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance, CrdbInstanceCluster
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     UnreadableClusterResponseError,
 )
 from redis_enterprise_services.exceptions.planning import CrdbMembersMismatchError, ResourceMismatchError
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck, same_members
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
-TARGETS: list[ClusterTarget] = [
-    ClusterTarget(
-        network="net-a",
-        api_url=f"https://cluster-{site}.net-a:9443",
-        credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
-    )
-    for site in ("a", "b")
+ADDRESSES: list[ClusterAddress] = [
+    ClusterAddress(network="net-a", api_url=f"https://cluster-{site}.net-a:9443") for site in ("a", "b")
 ]
 TREE: CrdbTree = CrdbTree(
     crdb_guid=UUID(GUID),
@@ -57,13 +52,27 @@ def crdb(*, name: str = "orders", instances: list[tuple[int, str, str]] | None =
     )
 
 
+def opened_at_addresses() -> MagicMock:
+    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
+
+    def opened(*, address: ClusterAddress) -> MagicMock:
+        cluster: MagicMock = MagicMock()
+        cluster.connection.api_url = address.api_url
+        return cluster
+
+    clusters.open.side_effect = opened
+    return clusters
+
+
 def checked(*reads: Crdb | Exception) -> MagicMock:
-    crdbs: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
-    crdbs.read.side_effect = list(reads)
+    repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
+    repository.read.side_effect = list(reads)
     database_tree_check: MagicMock = create_autospec(spec=DatabaseTreeCheck, instance=True)
-    CrdbTreeCheck(crdbs=crdbs, database_tree_check=database_tree_check).ensure_only_the_tree(
-        tree=TREE, targets=TARGETS
-    )
+    CrdbTreeCheck(
+        crdbs=crdbs_returning(repository),
+        database_tree_check=database_tree_check,
+        clusters=opened_at_addresses(),
+    ).ensure_only_the_tree(tree=TREE, addresses=ADDRESSES)
     return database_tree_check
 
 
@@ -118,10 +127,11 @@ def test_an_unreadable_crdb_answer_names_the_cluster_it_came_from() -> None:
     with pytest.raises(expected_exception=UnreadableClusterResponseError) as refusal:
         checked(crdb(), UnreadableClusterResponseError(message="m"))
 
-    assert refusal.value.cluster is not None and refusal.value.cluster.url == TARGETS[1].api_url
+    assert refusal.value.cluster is not None and refusal.value.cluster.url == ADDRESSES[1].api_url
 
 
 def test_a_site_named_twice_does_not_stand_for_two_members() -> None:
     site_a: SiteTree = TREE.sites[0]
+    member_a: tuple[int, str] = (site_a.instance_id, ADDRESSES[0].api_url)
 
-    assert not same_members(instances=crdb().instances, sites=[(site_a, TARGETS[0]), (site_a, TARGETS[0])])
+    assert not same_members(instances=crdb().instances, members=[member_a, member_a])
