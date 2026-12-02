@@ -49,7 +49,11 @@ class DatabaseTreeCheck:
     def ensure_only_the_tree(self, *, address: ClusterAddress, tree: DatabaseTree) -> None:
         findings: TreeFindings = TreeFindings(database_name=tree.name)
         self.collect(
-            findings=findings, cluster=self._clusters.open(address=address), tree=tree, crdb_guid=None
+            findings=findings,
+            cluster=self._clusters.open(address=address),
+            tree=tree,
+            crdb_guid=None,
+            crdb_is_gone=False,
         )
         findings.raise_if_any()
 
@@ -60,7 +64,7 @@ class DatabaseTreeCheck:
         cluster: ClusterResources,
         tree: DatabaseTree,
         crdb_guid: str | None,
-        crdb_is_gone: bool = False,
+        crdb_is_gone: bool,
     ) -> None:
         try:
             self._collect(
@@ -113,7 +117,7 @@ class DatabaseTreeCheck:
                 findings=findings, cluster_url=cluster_url, tree=tree, database=database, crdb_guid=crdb_guid
             )
         elif crdb_guid is not None and not crdb_is_gone:
-            findings.missing(cluster_url=cluster_url, uid=tree.db_uid, name=tree.name)
+            findings.local_database_missing(cluster_url=cluster_url, uid=tree.db_uid, name=tree.name)
 
     def _check_other_databases(
         self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree
@@ -201,7 +205,7 @@ def check_database(
     database: ClusterObject,
     crdb_guid: str | None,
 ) -> None:
-    if database.name != tree.name or not is_of_kind(database=database, crdb_guid=crdb_guid):
+    if database.name != tree.name or not has_expected_crdb(database=database, crdb_guid=crdb_guid):
         findings.mismatch(
             cluster_url=cluster_url,
             resource_type=ClusterResourceKind.DATABASE,
@@ -219,7 +223,7 @@ def check_database(
             )
 
 
-def is_of_kind(*, database: ClusterObject, crdb_guid: str | None) -> bool:
+def has_expected_crdb(*, database: ClusterObject, crdb_guid: str | None) -> bool:
     if crdb_guid is None:
         return database.fields.get(CRDT_FIELD) is not True
     return database.fields.get(CRDT_GUID_FIELD) == crdb_guid
