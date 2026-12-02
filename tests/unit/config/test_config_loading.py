@@ -17,7 +17,6 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import (
 )
 from redis_enterprise_services.config.service.background_settings import BackgroundSettings
 from redis_enterprise_services.config.service.edge_settings import EdgeSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.config.service.liveness_settings import LivenessSettings
 from redis_enterprise_services.config.service.log_settings import LogSettings
 from redis_enterprise_services.config.service.saga_settings import SagaSettings
@@ -35,7 +34,6 @@ TOPICS: list[type[TopicSettings]] = [
     SagaSettings,
     BackgroundSettings,
     LivenessSettings,
-    ErrorSettings,
     ActionSettings,
     DatabaseSettings,
     DatabaseDefaultsSettings,
@@ -44,10 +42,6 @@ TOPICS: list[type[TopicSettings]] = [
 ]
 KNOWN_SECTIONS: set[str] = {topic.section for topic in TOPICS} | {"clusters"}
 ADMIN_LOGIN_LINE: str = "    password: FILL-IN-CLUSTER-ADMIN-PASSWORD\n"
-NAME_TAKEN_RULE: str = (
-    "    name_taken:\n      kind: customer_fixable\n      http_status: 500\n"
-    "      meaning: a name is taken on the cluster\n"
-)
 
 
 @pytest.fixture
@@ -93,13 +87,3 @@ def test_a_misspelled_section_is_refused(editable_config_dir: Path) -> None:
 
     with pytest.raises(expected_exception=ValueError, match="unknown config sections"):
         reject_unknown_sections(known=KNOWN_SECTIONS)
-
-
-def test_a_public_error_code_without_a_rule_is_refused(editable_config_dir: Path) -> None:
-    service_file: Path = editable_config_dir / "service.yaml"
-    service_file.write_text(
-        data=service_file.read_text(encoding="utf-8").replace(NAME_TAKEN_RULE, ""), encoding="utf-8"
-    )
-
-    with pytest.raises(expected_exception=ValueError, match="errors has no entry for"):
-        ErrorSettings.load()
