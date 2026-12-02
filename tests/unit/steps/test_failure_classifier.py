@@ -1,7 +1,6 @@
 import pytest
 
 from redis_enterprise_services.cluster.rejection_kind import is_definite_refusal
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings
 from redis_enterprise_services.enums.saga import FailureCategory
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
@@ -34,7 +33,7 @@ from redis_enterprise_services.steps.failure_classifier import ClusterFailureCla
 
 @pytest.fixture
 def classifier() -> ClusterFailureClassifier:
-    return ClusterFailureClassifier(cluster_api=ClusterApiSettings.load())
+    return ClusterFailureClassifier()
 
 
 @pytest.mark.parametrize(
@@ -137,5 +136,5 @@ def test_a_definite_refusal_is_exactly_what_the_classifier_calls_failed(
     error: RedisEnterpriseServicesError, classifier: ClusterFailureClassifier
 ) -> None:
     assert is_definite_refusal(
-        error=error, transient_codes=ClusterApiSettings.load().transient_error_codes
+        error=error,
     ) is (classifier.classify_step_error(error=error) is FailureCategory.FAILED)

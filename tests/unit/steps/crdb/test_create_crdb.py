@@ -1,15 +1,13 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue, SecretStr
-from tests.unit.steps.crdb.conftest import CrdbTasksOver
+from pydantic import JsonValue
+from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning, opened_clusters
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbSettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
-from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     CrdbTaskFailedError,
@@ -17,7 +15,6 @@ from redis_enterprise_services.exceptions.cluster import (
     UnreadableClusterResponseError,
 )
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput, CreateCrdbStep, CreatedCrdb
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
@@ -27,7 +24,7 @@ STEP_INPUT: CreateCrdbInput = CreateCrdbInput(
         ClusterAddress(network="net-a", api_url="https://cluster-a:9443"),
         ClusterAddress(network="net-a", api_url="https://cluster-b:9443"),
     ],
-    database=NewDatabase(name="orders", memory_size=104857600),
+    database=DatabaseToCreate(name="orders", memory_size=104857600, default_user_password="secret"),
     settings=CrdbCreationSettings(causal_consistency=False, encryption=False, compression=3),
     task_id="16a0c036-6d3a-4ad0-9352-a56108ea8138",
 )
@@ -39,25 +36,19 @@ NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
 class StepHarness:
     def __init__(self, *, crdb_tasks_over: CrdbTasksOver) -> None:
         self.repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
-        self.task_waiter: MagicMock = MagicMock()
+        self.task_reads: MagicMock = MagicMock()
         self.kept: list[CreatedCrdb] = []
         self.step: CreateCrdbStep = CreateCrdbStep(
-            repository=self.repository,
-            crdb_tasks=crdb_tasks_over(self.task_waiter),
-            target_resolver=ClusterTargetResolver(
-                credentials_by_api_url={
-                    member.api_url: ClusterCredentials(username="admin", password=SecretStr("secret"))
-                    for member in STEP_INPUT.members
-                },
-            ),
-            settings=CrdbSettings.load().task,
+            crdbs=crdbs_returning(self.repository),
+            crdb_tasks=crdb_tasks_over(self.task_reads),
+            clusters=opened_clusters(),
         )
 
     def find_outcome_with_task(self, *, task: JsonValue | Exception) -> CreatedCrdb | None:
         if isinstance(task, Exception):
-            self.task_waiter.read_task.side_effect = task
+            self.task_reads.read_task.side_effect = task
         else:
-            self.task_waiter.read_task.return_value = task
+            self.task_reads.read_task.return_value = task
         return self.step.find_outcome(
             step_input=STEP_INPUT,
             kept_result=None,
@@ -74,7 +65,7 @@ def harness(crdb_tasks_over: CrdbTasksOver) -> StepHarness:
 
 
 def test_a_creation_is_started_with_the_settings_of_its_input(harness: StepHarness) -> None:
-    harness.task_waiter.wait_until_finished.return_value = {"status": "finished", "crdb_guid": GUID}
+    harness.task_reads.wait_until_finished.return_value = {"status": "finished", "crdb_guid": GUID}
 
     harness.step.execute(step_input=STEP_INPUT, keep_result=harness.keep)
 
@@ -82,7 +73,7 @@ def test_a_creation_is_started_with_the_settings_of_its_input(harness: StepHarne
 
 
 def test_a_finished_creation_keeps_the_guid_of_its_task(harness: StepHarness) -> None:
-    harness.task_waiter.wait_until_finished.return_value = {"status": "finished", "crdb_guid": GUID}
+    harness.task_reads.wait_until_finished.return_value = {"status": "finished", "crdb_guid": GUID}
 
     harness.step.execute(step_input=STEP_INPUT, keep_result=harness.keep)
 
@@ -97,7 +88,7 @@ def test_a_creation_whose_task_never_arrived_left_nothing(harness: StepHarness) 
 
 def failed_task_harness(*, harness: StepHarness, crdb_names: set[str]) -> StepHarness:
     harness.repository.list_crdb_names.return_value = crdb_names
-    harness.task_waiter.wait_until_finished.side_effect = CrdbTaskFailedError(
+    harness.task_reads.wait_until_finished.side_effect = CrdbTaskFailedError(
         message="failed", cluster_error_code=None
     )
     return harness
@@ -126,7 +117,7 @@ def test_a_creation_whose_task_finished_is_found_by_our_task_id(harness: StepHar
 
 
 def test_a_creation_whose_task_is_still_running_is_waited_for(harness: StepHarness) -> None:
-    harness.task_waiter.wait_until_finished.return_value = {"status": "finished", "crdb_guid": GUID}
+    harness.task_reads.wait_until_finished.return_value = {"status": "finished", "crdb_guid": GUID}
 
     assert harness.find_outcome_with_task(task={"status": "started"}) == CreatedCrdb(guid=GUID)
 
@@ -134,7 +125,7 @@ def test_a_creation_whose_task_is_still_running_is_waited_for(harness: StepHarne
 def test_a_creation_whose_task_outlives_the_wait_is_not_cancelled_but_left_unknown(
     harness: StepHarness,
 ) -> None:
-    harness.task_waiter.wait_until_finished.side_effect = CrdbTaskTimeoutError(message="still started")
+    harness.task_reads.wait_until_finished.side_effect = CrdbTaskTimeoutError(message="still started")
 
     with pytest.raises(expected_exception=CrdbTaskTimeoutError):
         harness.find_outcome_with_task(task={"status": "started"})
@@ -145,14 +136,14 @@ def test_deleting_a_crdb_that_is_already_gone_is_done(harness: StepHarness) -> N
 
     harness.step.compensate(step_input=STEP_INPUT, result=CreatedCrdb(guid=GUID))
 
-    harness.task_waiter.wait_until_finished.assert_not_called()
+    harness.task_reads.wait_until_finished.assert_not_called()
 
 
 def test_a_creation_sent_again_joins_the_task_that_already_reached_the_cluster(harness: StepHarness) -> None:
     harness.repository.start_creation.side_effect = ClusterRejectedRequestError(
         message="m", cluster_status_code=406, cluster_error_code="job_exists"
     )
-    harness.task_waiter.wait_until_finished.return_value = {"status": "finished", "crdb_guid": GUID}
+    harness.task_reads.wait_until_finished.return_value = {"status": "finished", "crdb_guid": GUID}
 
     harness.step.execute(step_input=STEP_INPUT, keep_result=harness.keep)
 
