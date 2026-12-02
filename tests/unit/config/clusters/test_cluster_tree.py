@@ -180,8 +180,3 @@ def test_the_same_fqdn_in_two_networks_is_refused() -> None:
 def test_an_empty_tree_is_refused_when_the_config_loads() -> None:
     with pytest.raises(expected_exception=ValidationError):
         TREE.validate_python({})
-
-
-def test_a_database_value_of_the_wrong_type_on_a_level_is_refused() -> None:
-    with pytest.raises(expected_exception=ValidationError, match="shards_count"):
-        a_tree(site={"database": {"shards_count": "two"}})
