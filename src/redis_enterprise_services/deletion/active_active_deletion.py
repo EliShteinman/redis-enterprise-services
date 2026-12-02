@@ -17,11 +17,11 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
 from redis_enterprise_services.planning.deletion.active_active_deletion_planner import (
     ActiveActiveDeletionPlanner,
-    PlacedSite,
 )
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import PlannedDeletion
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, SITE_KEY_SEPARATOR
 from redis_enterprise_services.planning.placement import (
+    PlacedSite,
     address_of,
     cluster_named,
     reject_a_cluster_named_by_two_sites,
