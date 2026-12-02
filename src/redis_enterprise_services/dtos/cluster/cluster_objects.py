@@ -26,5 +26,9 @@ class AclRule(BaseModel):
     acl: str
 
 
+class UserRoles(BaseModel):
+    role_uids: list[int]
+
+
 class UserPassword(BaseModel):
     password: str = Field(repr=False)

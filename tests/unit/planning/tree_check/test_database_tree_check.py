@@ -67,6 +67,10 @@ ROLE: CreatedResource = created(
 ACL: CreatedResource = created(uid=9, name="orders-app-acl")
 USER: ClusterObject = created(uid=12, name="app", fields={"role_uids": [4]})
 
+LEFT_ROLE: CreatedResource = created(
+    uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": []}]}
+)
+
 type CheckOf = Callable[..., DatabaseTreeCheck]
 
 
@@ -130,11 +134,7 @@ def test_the_tree_the_creation_made_passes(check_of: CheckOf) -> None:
 
 
 def test_a_database_and_a_role_left_by_a_stopped_delete_pass(check_of: CheckOf) -> None:
-    left_role: CreatedResource = created(
-        uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": []}]}
-    )
-
-    check_of(database=NOT_FOUND, role=left_role, acl=NOT_FOUND).ensure_only_the_tree(
+    check_of(database=NOT_FOUND, role=LEFT_ROLE, acl=NOT_FOUND).ensure_only_the_tree(
         address=ADDRESS, tree=TREE
     )
 
@@ -300,11 +300,6 @@ def test_an_object_found_twice_is_listed_once_with_the_name_that_was_read() -> N
         findings.raise_if_any()
 
     assert [(item.uid, item.name) for item in refusal.value.resources or []] == [(4, "x-role")]
-
-
-LEFT_ROLE: CreatedResource = created(
-    uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": []}]}
-)
 
 
 @pytest.mark.parametrize(

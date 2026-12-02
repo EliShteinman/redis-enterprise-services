@@ -48,22 +48,18 @@ class DatabaseTreeCheck:
         self._clusters: ClusterResourcesOpener = clusters
 
     def ensure_only_the_tree(self, *, address: ClusterAddress, tree: DatabaseTree) -> None:
-        findings: TreeFindings = TreeFindings(database_name=tree.name)
-        self.collect(
-            findings=findings,
-            cluster=self._clusters.open(address=address),
-            tree=tree,
-            crdb_guid=None,
-            crdb_is_gone=False,
-        )
-        findings.raise_if_any()
+        self._ensure(findings=TreeFindings(database_name=tree.name), address=address, tree=tree)
 
     def ensure_the_whole_tree(
         self, *, address: ClusterAddress, tree: DatabaseTree, kept_user_names: set[str]
     ) -> None:
-        findings: WholeTreeFindings = WholeTreeFindings(
-            database_name=tree.name, kept_user_names=kept_user_names
+        self._ensure(
+            findings=WholeTreeFindings(database_name=tree.name, kept_user_names=kept_user_names),
+            address=address,
+            tree=tree,
         )
+
+    def _ensure(self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree) -> None:
         self.collect(
             findings=findings,
             cluster=self._clusters.open(address=address),
@@ -217,28 +213,10 @@ class DatabaseTreeCheck:
             )
 
     def _check_users(self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree) -> None:
-        by_uid: dict[int, UserTree] = {user.user_uid: user for user in tree.permissions}
-        our_roles: set[int] = {user.role_uid for user in tree.permissions}
         listed_users: list[ClusterObject] = cluster.of_kind(kind=self._users).list_objects()
-        for listed in listed_users:
-            held: set[int] = held_role_uids(user=listed)
-            ours: UserTree | None = by_uid.get(listed.uid)
-            if ours is None:
-                if held & our_roles:
-                    findings.foreign(
-                        cluster_url=cluster.connection.api_url,
-                        resource_type=ClusterResourceKind.USER,
-                        uid=listed.uid,
-                        name=listed.name,
-                    )
-            elif listed.name != ours.user_name or held != {ours.role_uid}:
-                findings.mismatch(
-                    cluster_url=cluster.connection.api_url,
-                    resource_type=ClusterResourceKind.USER,
-                    uid=listed.uid,
-                    name=listed.name,
-                )
-
+        check_listed_users(
+            findings=findings, cluster_url=cluster.connection.api_url, tree=tree, listed_users=listed_users
+        )
         report_missing_users(
             findings=findings,
             cluster_url=cluster.connection.api_url,
@@ -292,6 +270,31 @@ def report_missing_database(
     )
     if crdb_guid is not None and not crdb_is_gone:
         findings.local_database_missing(cluster_url=cluster_url, uid=tree.db_uid, name=tree.name)
+
+
+def check_listed_users(
+    *, findings: TreeFindings, cluster_url: str, tree: DatabaseTree, listed_users: list[ClusterObject]
+) -> None:
+    by_uid: dict[int, UserTree] = {user.user_uid: user for user in tree.permissions}
+    our_roles: set[int] = {user.role_uid for user in tree.permissions}
+    for listed in listed_users:
+        held: set[int] = held_role_uids(user=listed)
+        ours: UserTree | None = by_uid.get(listed.uid)
+        if ours is None:
+            if held & our_roles:
+                findings.foreign(
+                    cluster_url=cluster_url,
+                    resource_type=ClusterResourceKind.USER,
+                    uid=listed.uid,
+                    name=listed.name,
+                )
+        elif listed.name != ours.user_name or held != {ours.role_uid}:
+            findings.mismatch(
+                cluster_url=cluster_url,
+                resource_type=ClusterResourceKind.USER,
+                uid=listed.uid,
+                name=listed.name,
+            )
 
 
 def report_missing_users(

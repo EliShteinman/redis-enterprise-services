@@ -35,6 +35,8 @@ from redis_enterprise_services.planning.update.permissions_steps import (
     HeldPermission,
     PermissionSource,
     PermissionsSteps,
+    read_database_input,
+    update_role_permissions_input,
 )
 from redis_enterprise_services.planning.update.planned_change import PlannedChange
 from redis_enterprise_services.planning.update.users_diff import KeptUser, UsersDiff, as_new_user, users_diff
@@ -112,7 +114,7 @@ class SingleSitePermissionsPlanner:
         steps: list[AnyPlannedStep] = [
             *site.creations,
             *site.acl_updates,
-            *self._pairs_steps(update=update, sources=site.sources),
+            *self._role_permissions_steps(update=update, sources=site.sources),
             *site.reads,
             *site.passwords,
             *site.removals,
@@ -128,23 +130,17 @@ class SingleSitePermissionsPlanner:
         )
 
     def site_permissions(self, *, update: SiteUpdate) -> SitePermissions:
-        resources_by_name: dict[str, UserResources] = {
-            user.name: self.user_resources(update=update, user_name=user.name) for user in update.diff.added
-        }
-        sources: list[PermissionSource] = [
-            permission_source(user=user, diff=update.diff, resources_by_name=resources_by_name)
-            for user in update.users
-        ]
+        resources_by_name: dict[str, UserResources] = self._added_resources(update=update)
+        sources: list[PermissionSource] = permission_sources(
+            update=update, resources_by_name=resources_by_name
+        )
         return SitePermissions(
             creations=self._creations(update=update, resources_by_name=resources_by_name),
-            acl_updates=[self._acl_update(update=update, user=user) for user in update.diff.kept],
+            acl_updates=self._acl_updates(update=update),
             sources=sources,
             reads=self._reads(update=update, sources=sources),
             passwords=self._passwords(update=update),
-            removals=[
-                self._deletion_planner.planned_step(planned=planned)
-                for planned in self.removals(update=update)
-            ],
+            removals=self._removal_steps(update=update),
         )
 
     def reversible_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
@@ -202,7 +198,7 @@ class SingleSitePermissionsPlanner:
 
     def removals(self, *, update: SiteUpdate) -> list[PlannedDeletion]:
         return [
-            planned.model_copy(update={"step_key": update.key_of(step_key=planned.step_key)})
+            keyed_deletion(planned=planned, key_of=update.key_of)
             for planned in self._deletion_planner.user_deletions(
                 cluster=update.cluster,
                 tree=update.tree.model_copy(update={"permissions": update.diff.removed}),
@@ -233,6 +229,19 @@ class SingleSitePermissionsPlanner:
             )
         ]
 
+    def _added_resources(self, *, update: SiteUpdate) -> dict[str, UserResources]:
+        return {
+            user.name: self.user_resources(update=update, user_name=user.name) for user in update.diff.added
+        }
+
+    def _acl_updates(self, *, update: SiteUpdate) -> list[AnyPlannedStep]:
+        return [self._acl_update(update=update, user=user) for user in update.diff.kept]
+
+    def _removal_steps(self, *, update: SiteUpdate) -> list[AnyPlannedStep]:
+        return [
+            self._deletion_planner.planned_step(planned=planned) for planned in self.removals(update=update)
+        ]
+
     def _acl_update(self, *, update: SiteUpdate, user: KeptUser) -> AnyPlannedStep:
         return self._permissions_steps.update_acl_step(
             key=update.key_of(step_key=update_acl_step_key(user_name=user.held.user_name)),
@@ -246,15 +255,17 @@ class SingleSitePermissionsPlanner:
             ),
         )
 
-    def _pairs_steps(self, *, update: SiteUpdate, sources: list[PermissionSource]) -> list[AnyPlannedStep]:
-        if not update.diff.changes_the_pairs():
+    def _role_permissions_steps(
+        self, *, update: SiteUpdate, sources: list[PermissionSource]
+    ) -> list[AnyPlannedStep]:
+        if not update.diff.changes_the_role_permissions():
             return []
         return [
             PlannedStep(
                 key=PERMISSIONS_STEP_KEY,
                 step=self._creation_steps.update_database,
                 build_input=partial(
-                    self._permissions_steps.update_pairs_input,
+                    update_role_permissions_input,
                     address=update.address,
                     database_uid=update.tree.db_uid,
                     sources=sources,
@@ -268,11 +279,11 @@ class SingleSitePermissionsPlanner:
                 key=update.key_of(step_key=READ_DATABASE_STEP_KEY),
                 step=self._creation_steps.read_database,
                 build_input=partial(
-                    self._permissions_steps.read_database_input,
+                    read_database_input,
                     address=update.address,
                     database_uid=update.tree.db_uid,
                     sources=sources,
-                    pairs_planned=update.diff.changes_the_pairs(),
+                    role_permissions_planned=update.diff.changes_the_role_permissions(),
                 ),
             ),
             self._permissions_steps.read_permissions_step(
@@ -295,6 +306,15 @@ class SingleSitePermissionsPlanner:
         ]
 
 
+def permission_sources(
+    *, update: SiteUpdate, resources_by_name: dict[str, UserResources]
+) -> list[PermissionSource]:
+    return [
+        permission_source(user=user, diff=update.diff, resources_by_name=resources_by_name)
+        for user in update.users
+    ]
+
+
 def permission_source(
     *, user: DesiredUser, diff: UsersDiff, resources_by_name: dict[str, UserResources]
 ) -> PermissionSource:
@@ -309,6 +329,10 @@ def permission_source(
             acl_rule=user.acl_rule,
         )
     )
+
+
+def keyed_deletion(*, planned: PlannedDeletion, key_of: KeyOf) -> PlannedDeletion:
+    return planned.model_copy(update={"step_key": key_of(step_key=planned.step_key)})
 
 
 def keyed(*, resource: UserResource, key_of: KeyOf) -> UserResource:

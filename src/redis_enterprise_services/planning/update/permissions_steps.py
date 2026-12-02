@@ -83,46 +83,6 @@ class PermissionsSteps:
             build_input=partial(read_permissions_input, address=address, sources=sources),
         )
 
-    def pairs_values(
-        self, *, step_results: StepResults, sources: list[PermissionSource]
-    ) -> dict[str, JsonValue]:
-        return roles_permissions_values(
-            role_permissions=[
-                role_permission_of(wanted=source.wanted(step_results=step_results)) for source in sources
-            ]
-        )
-
-    def update_pairs_input(
-        self,
-        *,
-        step_results: StepResults,
-        address: ClusterAddress,
-        database_uid: int,
-        sources: list[PermissionSource],
-    ) -> UpdateDatabaseInput:
-        return UpdateDatabaseInput(
-            cluster=address,
-            uid=database_uid,
-            values=self.pairs_values(step_results=step_results, sources=sources),
-        )
-
-    def read_database_input(
-        self,
-        *,
-        step_results: StepResults,
-        address: ClusterAddress,
-        database_uid: int,
-        sources: list[PermissionSource],
-        pairs_planned: bool,
-    ) -> ReadDatabaseInput:
-        return ReadDatabaseInput(
-            cluster=address,
-            uid=database_uid,
-            expected_values=self.pairs_values(step_results=step_results, sources=sources)
-            if pairs_planned or sources
-            else {},
-        )
-
 
 def read_permissions_input(
     *, step_results: StepResults, address: ClusterAddress, sources: list[PermissionSource]
@@ -134,3 +94,44 @@ def read_permissions_input(
 
 def role_permission_of(*, wanted: WantedPermission) -> RolePermission:
     return RolePermission(role_uid=wanted.role_uid, redis_acl_uid=wanted.acl_uid)
+
+
+def planned_roles_permissions(
+    *, step_results: StepResults, sources: list[PermissionSource]
+) -> dict[str, JsonValue]:
+    return roles_permissions_values(
+        role_permissions=[
+            role_permission_of(wanted=source.wanted(step_results=step_results)) for source in sources
+        ]
+    )
+
+
+def update_role_permissions_input(
+    *,
+    step_results: StepResults,
+    address: ClusterAddress,
+    database_uid: int,
+    sources: list[PermissionSource],
+) -> UpdateDatabaseInput:
+    return UpdateDatabaseInput(
+        cluster=address,
+        uid=database_uid,
+        values=planned_roles_permissions(step_results=step_results, sources=sources),
+    )
+
+
+def read_database_input(
+    *,
+    step_results: StepResults,
+    address: ClusterAddress,
+    database_uid: int,
+    sources: list[PermissionSource],
+    role_permissions_planned: bool,
+) -> ReadDatabaseInput:
+    return ReadDatabaseInput(
+        cluster=address,
+        uid=database_uid,
+        expected_values=planned_roles_permissions(step_results=step_results, sources=sources)
+        if role_permissions_planned or sources
+        else {},
+    )

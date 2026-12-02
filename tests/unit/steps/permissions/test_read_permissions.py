@@ -1,17 +1,15 @@
-from typing import Any
+from http import HTTPMethod
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from pydantic import JsonValue
 
+from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
-from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
-from redis_enterprise_services.resources.resource_kind import ResourceKind
-from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.resources.permission_reader import PermissionReader
 from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
-from redis_enterprise_services.steps.permissions.permission_reader import PermissionReader
 from redis_enterprise_services.steps.permissions.read_permissions import (
     PermissionsSnapshot,
     ReadPermission,
@@ -27,35 +25,27 @@ STEP_INPUT: ReadPermissionsInput = ReadPermissionsInput(
 )
 
 
-def cluster_object(*, uid: int, name: str, fields: dict[str, JsonValue]) -> CreatedResource:
-    return CreatedResource(uid=uid, name=name, action_uid=None, fields={"uid": uid, "name": name, **fields})
-
-
-def repository(*, read: CreatedResource) -> MagicMock:
-    mock: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
-    mock.read_created.return_value = read
-    return mock
+def answer(*, uid: int, name: str, fields: dict[str, JsonValue]) -> MagicMock:
+    response: MagicMock = MagicMock()
+    response.body = {"uid": uid, "name": name, **fields}
+    return response
 
 
 def step_reading(*, user_role_uids: list[JsonValue] | None = None, rule: str = RULE) -> ReadPermissionsStep:
-    kinds: ResourceKinds = ResourceKinds(default_tags=[])
-    repositories: dict[str, MagicMock] = {
-        kinds.user.api.collection_path: repository(
-            read=cluster_object(uid=12, name="app", fields={"role_uids": user_role_uids or [4]})
-        ),
-        kinds.role.api.collection_path: repository(
-            read=cluster_object(uid=4, name="orders-app-role", fields={})
-        ),
-        kinds.acl.api.collection_path: repository(
-            read=cluster_object(uid=9, name="orders-app-acl", fields={"acl": rule})
-        ),
+    answers: dict[str, MagicMock] = {
+        "/v1/users/12": answer(uid=12, name="app", fields={"role_uids": user_role_uids or [4]}),
+        "/v1/roles/4": answer(uid=4, name="orders-app-role", fields={}),
+        "/v1/redis_acls/9": answer(uid=9, name="orders-app-acl", fields={"acl": rule}),
     }
+    connection: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
 
-    def of_kind(*, kind: ResourceKind[Any]) -> MagicMock:
-        return repositories[kind.api.collection_path]
+    def send(*, method: HTTPMethod, path: str) -> MagicMock:
+        return answers[path]
 
+    connection.send.side_effect = send
     clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-    clusters.open.return_value.of_kind.side_effect = of_kind
+    clusters.open.return_value.connection = connection
+    kinds: ResourceKinds = ResourceKinds(default_tags=[])
     return ReadPermissionsStep(
         reader=PermissionReader(users=kinds.user, roles=kinds.role, acls=kinds.acl), clusters=clusters
     )
