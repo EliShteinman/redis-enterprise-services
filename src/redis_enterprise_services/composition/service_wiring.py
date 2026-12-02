@@ -23,6 +23,7 @@ from redis_enterprise_services.config.defaults.user_resources_settings import Us
 from redis_enterprise_services.config.redis_api.redis_api_settings import (
     ActionSettings,
     CrdbSettings,
+    CrdbTaskSettings,
     DatabaseSettings,
 )
 from redis_enterprise_services.config.service.background_settings import BackgroundSettings
@@ -45,7 +46,6 @@ from redis_enterprise_services.creation.single_site_creation import (
 )
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.edge.client import EdgeClient, session_without_cookies
-from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
 from redis_enterprise_services.models.name_limit import NameLimit
@@ -54,11 +54,8 @@ from redis_enterprise_services.planning.active_active_creation_planner import Ac
 from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation_steps import CreationSteps
 from redis_enterprise_services.planning.name_availability import (
-    ListNames,
     NameAvailability,
-    crdb_name_lister_of,
-    name_lister_of,
-    names_of_all,
+    name_listers_counting_crdb_names,
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.request_rules import SpecRules
@@ -97,6 +94,7 @@ class ServiceWiring:
         self._clusters: list[ConfiguredCluster] = configured_clusters(tree=cluster_tree_from_files())
         reject_inconsistent_config(clusters=self._clusters)
         self._database_settings: DatabaseSettings = DatabaseSettings.load()
+        self._crdb_task_settings: CrdbTaskSettings = CrdbSettings.load().task
         self._deadline_polling: DeadlinePolling = DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for)
         self._wire_state()
         self._wire_background()
@@ -193,7 +191,7 @@ class ServiceWiring:
             action_waiter=PollingActionWaiter(status_polling=status_polling, settings=ActionSettings.load())
         )
         self._crdb_tasks: CrdbTasks = CrdbTasks(
-            status_polling=status_polling, settings=CrdbSettings.load().task
+            status_polling=status_polling, settings=self._crdb_task_settings
         )
 
     def _wire_database_creation(self) -> None:
@@ -201,7 +199,7 @@ class ServiceWiring:
         resource_naming: UserResourceNaming = UserResourceNaming(settings=user_resources)
         resource_kinds: ResourceKinds = ResourceKinds(default_tags=self._database_settings.default_tags)
         crdbs: CrdbRepositories = CrdbRepositories(
-            database_body_builder=resource_kinds.database.build_body, task_settings=CrdbSettings.load().task
+            database_body_builder=resource_kinds.database.build_body, task_settings=self._crdb_task_settings
         )
         database_defaults: DatabaseDefaults = DatabaseDefaults(settings=DatabaseDefaultsSettings.load())
         spec_rules: SpecRules = SpecRules(
@@ -210,17 +208,10 @@ class ServiceWiring:
             ),
             resource_naming=resource_naming,
         )
-        name_listers: dict[ClusterResourceKind, ListNames] = {
-            kind: name_lister_of(kind=resource_kind)
-            for kind, resource_kind in resource_kinds.by_cluster_resource_kind().items()
-        }
         name_availability: NameAvailability = NameAvailability(
-            list_names_by_kind={
-                **name_listers,
-                ClusterResourceKind.DATABASE: names_of_all(
-                    name_listers[ClusterResourceKind.DATABASE], crdb_name_lister_of(crdbs=crdbs)
-                ),
-            },
+            list_names_by_kind=name_listers_counting_crdb_names(
+                resource_kinds=resource_kinds.by_cluster_resource_kind(), crdbs=crdbs
+            ),
             cluster_resources=self._cluster_resources,
         )
         steps: CreationSteps = CreationSteps(

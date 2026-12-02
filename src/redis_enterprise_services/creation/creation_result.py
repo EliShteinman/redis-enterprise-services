@@ -164,33 +164,54 @@ def created_active_active_result(
                 "default_db_config": crdb.default_db_config,
             },
             "clusters": [
-                ActiveActiveClusterResult(
-                    **database_cluster_result(
-                        cluster=cluster,
-                        database=database,
-                        permissions=[
-                            created_permission(
-                                record=record,
-                                user=user,
-                                resources=site_user_resources(
-                                    naming=resource_naming,
-                                    database_name=spec.database.name,
-                                    user_name=user.name,
-                                    cluster_fqdn=cluster.fqdn,
-                                ),
-                            )
-                            for user in spec.users
-                        ],
-                    ).model_dump(),
-                    instance_id=crdb_instance_of_cluster(cluster=cluster, instances=crdb.instances).id,
-                    compression=crdb_instance_of_cluster(
-                        cluster=cluster, instances=crdb.instances
-                    ).compression,
+                active_active_cluster_result(
+                    cluster=cluster,
+                    database=database,
+                    permissions=created_site_permissions(
+                        record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
+                    ),
+                    instance=crdb_instance_of_cluster(cluster=cluster, instances=crdb.instances),
                 )
                 for cluster, database in zip(clusters, databases, strict=True)
             ],
         }
     )
+
+
+def active_active_cluster_result(
+    *,
+    cluster: ConfiguredCluster,
+    database: dict[str, JsonValue],
+    permissions: list[DatabasePermissionResult],
+    instance: CrdbInstanceSettings,
+) -> ActiveActiveClusterResult:
+    return ActiveActiveClusterResult(
+        **database_cluster_result(cluster=cluster, database=database, permissions=permissions).model_dump(),
+        instance_id=instance.id,
+        compression=instance.compression,
+    )
+
+
+def created_site_permissions(
+    *,
+    record: SagaRecord,
+    spec: ActiveActiveSpec,
+    resource_naming: UserResourceNaming,
+    cluster: ConfiguredCluster,
+) -> list[DatabasePermissionResult]:
+    return [
+        created_permission(
+            record=record,
+            user=user,
+            resources=site_user_resources(
+                naming=resource_naming,
+                database_name=spec.database.name,
+                user_name=user.name,
+                cluster_fqdn=cluster.fqdn,
+            ),
+        )
+        for user in spec.users
+    ]
 
 
 def database_read_on(*, cluster: ConfiguredCluster, record: SagaRecord) -> dict[str, JsonValue]:

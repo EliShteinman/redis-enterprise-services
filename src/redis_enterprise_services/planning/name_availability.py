@@ -117,3 +117,15 @@ def crdb_name_lister_of(*, crdbs: CrdbRepositories) -> ListNames:
         return crdbs.on(connection=resources.connection).list_crdb_names()
 
     return list_names
+
+
+def name_listers_counting_crdb_names(
+    *, resource_kinds: dict[ClusterResourceKind, ResourceKind[Any]], crdbs: CrdbRepositories
+) -> dict[ClusterResourceKind, ListNames]:
+    name_listers: dict[ClusterResourceKind, ListNames] = {
+        kind: name_lister_of(kind=resource_kind) for kind, resource_kind in resource_kinds.items()
+    }
+    name_listers[ClusterResourceKind.DATABASE] = names_of_all(
+        name_listers[ClusterResourceKind.DATABASE], crdb_name_lister_of(crdbs=crdbs)
+    )
+    return name_listers
