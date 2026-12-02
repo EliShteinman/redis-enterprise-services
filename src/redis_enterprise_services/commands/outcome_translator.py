@@ -28,11 +28,7 @@ class OutcomeTranslator[TPrepared]:
         self._kind: CommandKind[Any, TPrepared] = kind
 
     def operation_from_ended_record(
-        self,
-        *,
-        trace_id: str,
-        prepared: TPrepared,
-        record: SagaRecord,
+        self, *, trace_id: str, prepared: TPrepared, record: SagaRecord
     ) -> Operation:
         if record.status is SagaStatus.SUCCEEDED:
             return self._kind.succeeded_operation(trace_id=trace_id, prepared=prepared, record=record)

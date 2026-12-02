@@ -66,9 +66,7 @@ class CommandExecution[TPrepared]:
     ) -> Operation:
         try:
             return self._outcome_translator.operation_from_ended_record(
-                trace_id=trace_id,
-                prepared=prepared,
-                record=record,
+                trace_id=trace_id, prepared=prepared, record=record
             )
         except Exception as error:
             logger.critical(

@@ -102,10 +102,10 @@ class SingleSiteCreation:
         self, *, prepared: PreparedCreation, record: SagaRecord
     ) -> list[RemainingResource]:
         return remaining_resources(
-            planned_by_step_key=self.planned_resources(prepared=prepared), record=record
+            planned_by_step_key=self._planned_resources(prepared=prepared), record=record
         )
 
-    def planned_resources(self, *, prepared: PreparedCreation) -> dict[str, PlannedResource]:
+    def _planned_resources(self, *, prepared: PreparedCreation) -> dict[str, PlannedResource]:
         return planned_resources_by_step_key(
             spec=prepared.spec,
             resource_naming=self._resource_naming,

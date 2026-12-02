@@ -122,10 +122,10 @@ class ActiveActiveCreation:
         self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord
     ) -> list[RemainingResource]:
         return remaining_resources(
-            planned_by_step_key=self.planned_resources(prepared=prepared), record=record
+            planned_by_step_key=self._planned_resources(prepared=prepared), record=record
         )
 
-    def planned_resources(self, *, prepared: PreparedActiveActiveCreation) -> dict[str, PlannedResource]:
+    def _planned_resources(self, *, prepared: PreparedActiveActiveCreation) -> dict[str, PlannedResource]:
         return active_active_planned_resources(
             spec=prepared.spec,
             resource_naming=self._resource_naming,
@@ -133,7 +133,7 @@ class ActiveActiveCreation:
         )
 
     def cluster_of_step(self, *, prepared: PreparedActiveActiveCreation, step_key: str) -> ConfiguredCluster:
-        planned: PlannedResource | None = self.planned_resources(prepared=prepared).get(step_key)
+        planned: PlannedResource | None = self._planned_resources(prepared=prepared).get(step_key)
         if planned is not None:
             return planned.cluster
         return next(
