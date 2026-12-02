@@ -13,6 +13,10 @@ class ClusterConnection:
         self._cluster_api_caller: EdgeClusterApiCaller = cluster_api_caller
 
     @property
+    def target(self) -> ClusterTarget:
+        return self._target
+
+    @property
     def api_url(self) -> str:
         return self._target.address.api_url
 

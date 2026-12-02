@@ -4,3 +4,7 @@ CRDB_TASK_FAILED_STATUSES: frozenset[str] = frozenset({"failed", "canceled"})
 CRDB_TASK_ERRORS_FIELD: str = "errors"
 CRDB_TASK_ERROR_CLUSTER_FIELD: str = "cluster_name"
 CRDB_TASK_ERROR_CODE_FIELD: str = "error_code"
+CRDB_COLLECTION_PATH: str = "/v1/crdbs"
+CRDB_ITEM_PATH: str = "/v1/crdbs/{uid}"
+CRDB_LIST_FIELD: str = "crdbs"
+CRDB_TASK_ID_FIELD: str = "id"
