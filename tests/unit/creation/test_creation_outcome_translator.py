@@ -2,14 +2,16 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.preparation.creation_preparation import PreparedCreation
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
+from redis_enterprise_services.enums.cluster import (
+    ClusterResourceKind,
+    ClusterType,
+    Environment,
+    RoleManagement,
+)
 from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
-from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.errors.public_error import PublicError
@@ -30,9 +32,6 @@ USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
 def translator() -> CreationOutcomeTranslator:
     return CreationOutcomeTranslator(
         resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-        errors=ErrorSettings.load(),
-        cluster_api=ClusterApiSettings.load(),
-        database=DatabaseSettings.load(),
     )
 
 
@@ -147,14 +146,14 @@ def test_a_creation_that_needs_intervention_lists_what_was_not_rolled_back(
     assert operation.not_rolled_back == [
         RemainingResource(
             cluster_url="https://c1:9443",
-            resource_type=ResourceType.DATABASE,
+            resource_type=ClusterResourceKind.DATABASE,
             name="orders",
             uid=7,
             last_error=None,
         ),
         RemainingResource(
             cluster_url="https://c1:9443",
-            resource_type=ResourceType.ACL,
+            resource_type=ClusterResourceKind.ACL,
             name="orders-app-acl",
             uid=11,
             last_error="cluster_unavailable: relay is down",

@@ -4,8 +4,6 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.creation.creation_execution import CreationExecution
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.preparation.creation_preparation import PreparedCreation
@@ -110,7 +108,6 @@ def saga_record_with_steps(*, status: SagaStatus, step_status: StepStatus) -> Sa
 
 class ExecutionHarness:
     def __init__(self) -> None:
-        errors: ErrorSettings = ErrorSettings.load()
         self.name_availability: MagicMock = create_autospec(spec=NameAvailability, instance=True)
         self.saga_executor: MagicMock = create_autospec(spec=SagaExecutor, instance=True)
         self.operation_store: MagicMock = create_autospec(spec=OperationStore, instance=True)
@@ -122,12 +119,8 @@ class ExecutionHarness:
             saga_executor=self.saga_executor,
             outcome_translator=CreationOutcomeTranslator(
                 resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-                errors=errors,
-                cluster_api=ClusterApiSettings.load(),
-                database=DatabaseSettings.load(),
             ),
             operation_store=self.operation_store,
-            errors=errors,
         )
 
     def run_and_save(self) -> Operation:

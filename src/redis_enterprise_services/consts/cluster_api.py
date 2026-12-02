@@ -7,3 +7,4 @@ TRANSIENT_ERROR_CODES: frozenset[str] = frozenset({"busy", "db_busy", "wrong_clu
 ACTION_UID_FIELD: str = "action_uid"
 NAME_FIELD: str = "name"
 ROLES_PERMISSIONS_FIELD: str = "roles_permissions"
+MEMORY_SIZE_FIELD: str = "memory_size"
