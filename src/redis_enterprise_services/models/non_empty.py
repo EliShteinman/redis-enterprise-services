@@ -1,8 +1,12 @@
-from typing import Annotated
+from typing import Annotated, TypeVar
 
 from pydantic import Field, SecretStr
 
-type NonEmptyStr = Annotated[str, Field(min_length=1)]
-type NonEmptySecret = Annotated[SecretStr, Field(min_length=1)]
-type NonEmptyList[T] = Annotated[list[T], Field(min_length=1)]
-type NonEmptyMap[K, V] = Annotated[dict[K, V], Field(min_length=1)]
+Item = TypeVar("Item")
+Key = TypeVar("Key")
+Value = TypeVar("Value")
+
+NonEmptyStr = Annotated[str, Field(min_length=1)]
+NonEmptySecret = Annotated[SecretStr, Field(min_length=1)]
+NonEmptyList = Annotated[list[Item], Field(min_length=1)]
+NonEmptyMap = Annotated[dict[Key, Value], Field(min_length=1)]
