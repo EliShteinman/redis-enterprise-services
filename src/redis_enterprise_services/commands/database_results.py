@@ -1,6 +1,8 @@
 from pydantic import JsonValue, ValidationError
 
+from redis_enterprise_services.consts.databases import DATABASE_ENDPOINTS_FIELD
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.results.active_active_database_result import (
@@ -13,7 +15,6 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabaseClusterResult,
     DatabasePermissionResult,
 )
-from redis_enterprise_services.resources.models import CreatedResource, NamedResource
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.urls.url_format import is_same_url
@@ -23,7 +24,6 @@ def database_cluster_result(
     *,
     cluster: ConfiguredCluster,
     database: dict[str, JsonValue],
-    endpoints_field: str,
     permissions: list[DatabasePermissionResult],
 ) -> DatabaseClusterResult:
     return DatabaseClusterResult(
@@ -32,7 +32,7 @@ def database_cluster_result(
         network=cluster.network,
         site=cluster.site,
         environment=cluster.environment,
-        access=DatabaseAccessResult.model_validate(obj={"endpoints": database[endpoints_field]}),
+        access=DatabaseAccessResult.model_validate(obj={"endpoints": database[DATABASE_ENDPOINTS_FIELD]}),
         db=ClusterDatabaseResult(
             db_uid=NamedResource.model_validate(obj=database).uid,
             settings={name: database[name] for name in NewDatabase.model_fields},
@@ -68,12 +68,14 @@ def crdb_result(*, guid: str, crdb: CrdbConfigSnapshot) -> CrdbResult:
 def active_active_cluster_result(
     *,
     cluster: ConfiguredCluster,
-    instances: list[CrdbInstanceSettings],
-    cluster_result: DatabaseClusterResult,
+    database: dict[str, JsonValue],
+    permissions: list[DatabasePermissionResult],
+    instance: CrdbInstanceSettings,
 ) -> ActiveActiveClusterResult:
-    instance: CrdbInstanceSettings = crdb_instance_of_cluster(cluster=cluster, instances=instances)
     return ActiveActiveClusterResult(
-        **cluster_result.model_dump(), instance_id=instance.id, compression=instance.compression
+        **database_cluster_result(cluster=cluster, database=database, permissions=permissions).model_dump(),
+        instance_id=instance.id,
+        compression=instance.compression,
     )
 
 

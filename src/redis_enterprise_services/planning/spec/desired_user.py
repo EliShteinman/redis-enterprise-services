@@ -26,8 +26,8 @@ class DesiredUser(BaseModel):
 
     password: str | None = Field(default=None, min_length=1, examples=["N3w-Passw0rd"])
     """Required for a user that is added. For a kept user: a new password, or not sent to keep the current
-    one. From redis_rules.password_min_length (8) to redis_rules.password_max_length (100) characters of
-    the service config. A password cannot be undone: the cluster never returns the old one."""
+    one. At least 8 and at most 100 characters. A password cannot be undone: the cluster never returns the
+    old one."""
 
 
 def reject_repeated_desired_users(users: list[DesiredUser]) -> list[DesiredUser]:

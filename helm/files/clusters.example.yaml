@@ -3,7 +3,7 @@
 # the lowest level that sets a value wins.
 # active_active (its database and crdb) may be set only on the environment or the network, not on a site
 # or a cluster: every site of an Active-Active database takes the same settings.
-# The network name is sent as is in the relay's network header (edge.headers.network).
+# The network name is sent as is in the relay's network header (x-network).
 clusters:
   prod:
     username: FILL-IN-CLUSTER-ADMIN-USERNAME

@@ -1,12 +1,17 @@
+from unittest.mock import MagicMock, create_autospec
+
 import pytest
 from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import (
+    ClusterResourceKind,
+    ClusterType,
+    Environment,
+    RoleManagement,
+)
 from redis_enterprise_services.exceptions.base import ClusterErrorDetails
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 from redis_enterprise_services.exceptions.planning import NameTakenError
@@ -18,6 +23,7 @@ from redis_enterprise_services.planning.creation.name_availability import (
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
+from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
 
 
 class CountingLister:
@@ -25,9 +31,16 @@ class CountingLister:
         self._url_name_pairs: set[tuple[str, str]] = url_name_pairs
         self.calls: int = 0
 
-    def names(self, *, target: ClusterTarget) -> set[str]:
+    def names(self, *, resources: ClusterResources) -> set[str]:
         self.calls += 1
-        return {name for url, name in self._url_name_pairs if url == target.api_url}
+        return {name for url, name in self._url_name_pairs if url == resources.connection.api_url}
+
+
+class UnreadableOnC2Lister(CountingLister):
+    def names(self, *, resources: ClusterResources) -> set[str]:
+        if resources.connection.api_url == "https://c2":
+            raise UnreadableClusterResponseError(message="the list came back unreadable")
+        return super().names(resources=resources)
 
 
 ADMIN: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
@@ -50,24 +63,30 @@ def cluster(*, fqdn: str) -> ConfiguredCluster:
 C1: ConfiguredCluster = cluster(fqdn="c1")
 C2: ConfiguredCluster = cluster(fqdn="c2")
 NAMES: list[RequestedName] = [
-    RequestedName(kind=ResourceType.DATABASE, name="orders"),
-    RequestedName(kind=ResourceType.USER, name="app"),
+    RequestedName(kind=ClusterResourceKind.DATABASE, name="orders"),
+    RequestedName(kind=ClusterResourceKind.USER, name="app"),
 ]
+
+
+def opened_on(*, address: ClusterAddress) -> MagicMock:
+    resources: MagicMock = MagicMock()
+    resources.connection.api_url = address.api_url
+    return resources
 
 
 def availability(
     *, database_url_name_pairs: set[tuple[str, str]], user_lister: CountingLister
 ) -> NameAvailability:
+    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
+    clusters.open.side_effect = opened_on
     return NameAvailability(
         list_names_by_kind={
-            ResourceType.DATABASE: CountingLister(url_name_pairs=database_url_name_pairs).names,
-            ResourceType.ACL: CountingLister(url_name_pairs=set()).names,
-            ResourceType.ROLE: CountingLister(url_name_pairs=set()).names,
-            ResourceType.USER: user_lister.names,
+            ClusterResourceKind.DATABASE: CountingLister(url_name_pairs=database_url_name_pairs).names,
+            ClusterResourceKind.ACL: CountingLister(url_name_pairs=set()).names,
+            ClusterResourceKind.ROLE: CountingLister(url_name_pairs=set()).names,
+            ClusterResourceKind.USER: user_lister.names,
         },
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={configured.api_url: ADMIN for configured in (C1, C2)}
-        ),
+        cluster_resources=clusters,
     )
 
 
@@ -95,7 +114,7 @@ def test_each_taken_name_is_reported_with_its_cluster() -> None:
 def test_each_kind_is_listed_once_per_cluster() -> None:
     users: CountingLister = CountingLister(url_name_pairs=set())
     names: list[RequestedName] = [
-        RequestedName(kind=ResourceType.USER, name=name) for name in ("app", "report", "audit")
+        RequestedName(kind=ClusterResourceKind.USER, name=name) for name in ("app", "report", "audit")
     ]
 
     availability(database_url_name_pairs=set(), user_lister=users).find_taken_names(
@@ -140,13 +159,6 @@ def test_the_requested_names_are_the_database_then_each_users_acl_role_and_user(
         ("role", "orders-app-role"),
         ("user", "app"),
     ]
-
-
-class UnreadableOnC2Lister(CountingLister):
-    def names(self, *, target: ClusterTarget) -> set[str]:
-        if target.api_url == C2.api_url:
-            raise UnreadableClusterResponseError(message="the list came back unreadable")
-        return super().names(target=target)
 
 
 def test_a_lookup_that_fails_on_one_site_names_that_site() -> None:

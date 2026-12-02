@@ -1,22 +1,20 @@
 from functools import partial
-from typing import Any, ClassVar, Protocol
-
-from pydantic import BaseModel, ConfigDict, JsonValue
+from typing import Any, Protocol
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
-from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.planning.keys import DATABASE_STEP_KEY, PERMISSIONS_STEP_KEY
 from redis_enterprise_services.planning.planned import UserResources
-from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
-from redis_enterprise_services.resources.models import (
-    CreatedResource,
-    CreateResourceInput,
-    NewAcl,
-    NewRole,
-    NewUser,
+from redis_enterprise_services.planning.role_permissions import (
+    created_role_permissions,
+    roles_permissions_values,
 )
+from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
+from redis_enterprise_services.planning.step_inputs import fixed_input, uid_created_by_step
+from redis_enterprise_services.resources.models import CreateResourceInput, NewAcl, NewRole, NewUser
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
@@ -30,36 +28,29 @@ class UidFromStepResults(Protocol):
     def __call__(self, *, step_results: StepResults) -> int: ...
 
 
-class RolePermission(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    role_uid: int
-    redis_acl_uid: int
-
-
 class CreationSteps:
     def __init__(
         self,
         *,
-        create_database: SagaStep[CreateResourceInput[NewDatabase], CreatedResource],
+        create_database: SagaStep[CreateResourceInput[DatabaseToCreate], CreatedResource],
         create_acl: SagaStep[CreateResourceInput[NewAcl], CreatedResource],
         create_role: SagaStep[CreateResourceInput[NewRole], CreatedResource],
         create_user: SagaStep[CreateResourceInput[NewUser], CreatedResource],
         update_database: SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot],
         read_database: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot],
         role_management: RoleManagement,
-        roles_permissions_field: str,
     ) -> None:
-        self.create_database: SagaStep[CreateResourceInput[NewDatabase], CreatedResource] = create_database
+        self.create_database: SagaStep[CreateResourceInput[DatabaseToCreate], CreatedResource] = (
+            create_database
+        )
         self.create_acl: SagaStep[CreateResourceInput[NewAcl], CreatedResource] = create_acl
         self.create_role: SagaStep[CreateResourceInput[NewRole], CreatedResource] = create_role
         self.create_user: SagaStep[CreateResourceInput[NewUser], CreatedResource] = create_user
         self.update_database: SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot] = update_database
         self.read_database: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot] = read_database
         self.role_management: RoleManagement = role_management
-        self.roles_permissions_field: str = roles_permissions_field
 
-    def database_step(self, *, address: ClusterAddress, database: NewDatabase) -> AnyPlannedStep:
+    def database_step(self, *, address: ClusterAddress, database: DatabaseToCreate) -> AnyPlannedStep:
         return PlannedStep(
             key=DATABASE_STEP_KEY,
             step=self.create_database,
@@ -118,7 +109,6 @@ class CreationSteps:
                 step=self.update_database,
                 build_input=partial(
                     permissions_input,
-                    roles_permissions_field=self.roles_permissions_field,
                     address=address,
                     database_uid=database_uid,
                     resources_of_users=resources_of_users,
@@ -139,20 +129,11 @@ class CreationSteps:
             step=self.read_database,
             build_input=partial(
                 read_database_input,
-                roles_permissions_field=self.roles_permissions_field,
                 address=address,
                 database_uid=database_uid,
                 resources_of_users=resources_of_users,
             ),
         )
-
-
-def fixed_input[TInput: BaseModel](*, step_results: StepResults, step_input: TInput) -> TInput:
-    return step_input
-
-
-def uid_created_by_step(*, step_results: StepResults, step_key: str) -> int:
-    return step_results.result_of(key=step_key, result_type=CreatedResource).uid
 
 
 def created_database_uid(*, step_results: StepResults) -> int:
@@ -191,7 +172,6 @@ def user_input(
 def permissions_input(
     *,
     step_results: StepResults,
-    roles_permissions_field: str,
     address: ClusterAddress,
     database_uid: UidFromStepResults,
     resources_of_users: list[UserResources],
@@ -200,8 +180,9 @@ def permissions_input(
         cluster=address,
         uid=database_uid(step_results=step_results),
         values=roles_permissions_values(
-            field=roles_permissions_field,
-            pairs=created_pairs(step_results=step_results, resources_of_users=resources_of_users),
+            role_permissions=created_role_permissions(
+                step_results=step_results, resources_of_users=resources_of_users
+            )
         ),
     )
 
@@ -209,7 +190,6 @@ def permissions_input(
 def read_database_input(
     *,
     step_results: StepResults,
-    roles_permissions_field: str,
     address: ClusterAddress,
     database_uid: UidFromStepResults,
     resources_of_users: list[UserResources],
@@ -218,25 +198,10 @@ def read_database_input(
         cluster=address,
         uid=database_uid(step_results=step_results),
         expected_values=roles_permissions_values(
-            field=roles_permissions_field,
-            pairs=created_pairs(step_results=step_results, resources_of_users=resources_of_users),
+            role_permissions=created_role_permissions(
+                step_results=step_results, resources_of_users=resources_of_users
+            )
         )
         if resources_of_users
         else {},
     )
-
-
-def roles_permissions_values(*, field: str, pairs: list[RolePermission]) -> dict[str, JsonValue]:
-    return {field: [pair.model_dump(mode="json") for pair in pairs]}
-
-
-def created_pairs(
-    *, step_results: StepResults, resources_of_users: list[UserResources]
-) -> list[RolePermission]:
-    return [
-        RolePermission(
-            role_uid=uid_created_by_step(step_results=step_results, step_key=resources.role.step_key),
-            redis_acl_uid=uid_created_by_step(step_results=step_results, step_key=resources.acl.step_key),
-        )
-        for resources in resources_of_users
-    ]
