@@ -37,18 +37,19 @@ def reject_repeated_tag_keys(tags: list[DatabaseTag]) -> list[DatabaseTag]:
     return tags
 
 
+type DefaultTags = Annotated[list[DatabaseTag], AfterValidator(reject_repeated_tag_keys)]
+
+
 class ActionSettings(TopicSettings):
     section: ClassVar[str] = "action"
     model_config = topic_config(section=section)
 
-    wait: ActionWaitSettings = Field(default_factory=ActionWaitSettings)
+    wait: ActionWaitSettings = ActionWaitSettings()
 
 
 class DatabaseSettings(TopicSettings):
     section: ClassVar[str] = "database"
     model_config = topic_config(section=section)
 
-    default_tags: Annotated[list[DatabaseTag], AfterValidator(reject_repeated_tag_keys)] = Field(
-        default_factory=list
-    )
-    wait: DatabaseWaitSettings = Field(default_factory=DatabaseWaitSettings)
+    default_tags: DefaultTags = Field(default_factory=list)
+    wait: DatabaseWaitSettings = DatabaseWaitSettings()

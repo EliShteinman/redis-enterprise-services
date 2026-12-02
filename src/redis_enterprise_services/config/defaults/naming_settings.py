@@ -16,4 +16,4 @@ class NamingSettings(TopicSettings):
     section: ClassVar[str] = "naming"
     model_config = topic_config(section=section)
 
-    database: DatabaseNameRules = Field(default_factory=DatabaseNameRules)
+    database: DatabaseNameRules = DatabaseNameRules()

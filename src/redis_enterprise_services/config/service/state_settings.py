@@ -1,7 +1,7 @@
 from datetime import timedelta
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.config.field_types import Duration, PositiveDuration, RedisConnectionUrl
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
@@ -23,4 +23,4 @@ class StateSettings(TopicSettings):
     key_prefix: NonEmptyStr
     socket_timeout: PositiveDuration = timedelta(seconds=5)
     finished_ttl: PositiveDuration = timedelta(days=7)
-    lock: LockSettings = Field(default_factory=LockSettings)
+    lock: LockSettings = LockSettings()

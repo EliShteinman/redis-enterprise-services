@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
+from pydantic import BaseModel, ConfigDict, NonNegativeInt, PositiveInt
 
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
 from redis_enterprise_services.enums.log import LogFormat, LogLevel, LogStream
@@ -25,5 +25,5 @@ class LogSettings(TopicSettings):
     level: LogLevel = LogLevel.INFO
     stream: LogStream = LogStream.STDOUT
     console_format: LogFormat = LogFormat.LINE
-    file: LogFileSettings = Field(default_factory=LogFileSettings)
+    file: LogFileSettings = LogFileSettings()
     quiet_kept_level: LogLevel = LogLevel.WARNING
