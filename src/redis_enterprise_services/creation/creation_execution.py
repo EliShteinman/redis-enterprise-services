@@ -7,7 +7,6 @@ from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.operations.errors.public_errors import (
-    internal_error,
     rejection_error_of,
     unexpected_error,
 )
@@ -85,7 +84,6 @@ class CreationExecution:
                 trace_id=trace_id,
                 prepared_creation=prepared_creation,
                 record=record,
-                interruption_error=internal_error(),
             )
         except Exception as error:
             logger.critical(

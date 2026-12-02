@@ -15,6 +15,7 @@ from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.errors.public_error import PublicError
+from redis_enterprise_services.operations.errors.public_errors import internal_error
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.planning.planned import UserResourceNaming
@@ -58,9 +59,6 @@ REJECTED_BY_CLUSTER: StepError = StepError(
     message=REFUSED,
     remote_code="invalid_param",
 )
-INTERRUPTION_ERROR: PublicError = PublicError(
-    code=PublicErrorCode.INTERNAL_ERROR, kind=ErrorKind.NEEDS_INVESTIGATION, message="interrupted"
-)
 COMPENSATION_ERROR: StepError = StepError(
     code="unreadable_cluster_response",
     message="relay is down",
@@ -93,7 +91,6 @@ def translated_operation(
         trace_id="trace-1",
         prepared_creation=PREPARED_CREATION,
         record=SagaRecord(saga_id="trace-1", status=status, steps=steps, stopped_at=stopped_at),
-        interruption_error=INTERRUPTION_ERROR,
     )
 
 
@@ -186,4 +183,4 @@ def test_an_interrupted_creation_reports_an_internal_error(translator: CreationO
         stopped_at="database",
     )
 
-    assert operation.error == INTERRUPTION_ERROR
+    assert operation.error == internal_error()

@@ -38,19 +38,25 @@ def created_database_result(
             "cluster": database_cluster_result(
                 cluster=cluster,
                 database=database,
-                permissions=[
-                    created_permission(
-                        record=record,
-                        user=user,
-                        resources=user_resources(
-                            naming=resource_naming, database_name=spec.database.name, user_name=user.name
-                        ),
-                    )
-                    for user in spec.users
-                ],
+                permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
             ),
         }
     )
+
+
+def created_permissions(
+    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming
+) -> list[DatabasePermissionResult]:
+    return [
+        created_permission(
+            record=record,
+            user=user,
+            resources=user_resources(
+                naming=resource_naming, database_name=spec.database.name, user_name=user.name
+            ),
+        )
+        for user in spec.users
+    ]
 
 
 def database_cluster_result(
