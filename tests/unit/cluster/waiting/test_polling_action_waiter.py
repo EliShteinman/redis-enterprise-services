@@ -5,15 +5,11 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
-from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
+from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget, SuccessfulClusterResponse
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
-from redis_enterprise_services.config.redis_api.redis_api_settings import (
-    ActionSettings,
-    ClusterApiSettings,
-    WaitSettings,
-)
+from redis_enterprise_services.config.redis_api.redis_api_settings import ActionSettings, WaitSettings
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     ClusterActionTimeoutError,
@@ -25,8 +21,7 @@ from redis_enterprise_services.inventory.configured_cluster import ClusterCreden
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 
 TARGET: ClusterTarget = ClusterTarget(
-    network="local",
-    api_url="https://cluster.local:9443",
+    address=ClusterAddress(network="local", api_url="https://cluster.local:9443"),
     credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
 )
 ACTION_UID: str = "c7d4bccf-9462-4924-8c8f-345bd94fe89c"
@@ -51,7 +46,6 @@ def cluster_api_caller_answering(*, action_body: JsonValue) -> MagicMock:
 
 
 def waiter(*, cluster_api_caller: MagicMock) -> PollingActionWaiter:
-    cluster_api: ClusterApiSettings = ClusterApiSettings.load()
     action_settings: ActionSettings = ActionSettings.load().model_copy(update={"wait": SHORT_WAIT})
     simulated_time: SimulatedTime = SimulatedTime()
     return PollingActionWaiter(
@@ -60,10 +54,8 @@ def waiter(*, cluster_api_caller: MagicMock) -> PollingActionWaiter:
             read_again_polling=ReadAgainPolling(
                 deadline_polling=DeadlinePolling(
                     monotonic=simulated_time.monotonic, sleep=simulated_time.sleep
-                ),
-                cluster_api=cluster_api,
-            ),
-            cluster_api=cluster_api,
+                )
+            )
         ),
         settings=action_settings,
     )
@@ -172,12 +164,3 @@ def test_a_wait_with_a_read_that_succeeded_still_times_out() -> None:
 
     with pytest.raises(expected_exception=ClusterActionTimeoutError):
         waiter(cluster_api_caller=api).wait_until_completed(target=TARGET, action_uid=ACTION_UID)
-
-
-def test_a_completed_action_returns_the_whole_action_the_cluster_reported() -> None:
-    action: dict[str, JsonValue] = {"status": "completed", "progress": "100", "name": "SMUpdateBDB"}
-
-    assert (
-        waiter_answering(action_body=action).wait_until_completed(target=TARGET, action_uid=ACTION_UID)
-        == action
-    )

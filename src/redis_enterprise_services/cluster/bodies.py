@@ -2,7 +2,7 @@ from urllib.parse import urlencode
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
-from redis_enterprise_services.config.redis_api.redis_api_settings import FieldsQuery
+from redis_enterprise_services.consts.cluster_api import FIELDS_QUERY_NAME, FIELDS_QUERY_SEPARATOR
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 
 
@@ -31,5 +31,7 @@ def required_string_field(*, body: JsonValue, name: str, missing_message: str) -
     return value
 
 
-def fields_query_string(*, query: FieldsQuery, field_names: list[str]) -> str:
-    return urlencode(query={query.name: query.separator.join(field_names)}, safe=query.separator)
+def fields_query_string(*, field_names: list[str]) -> str:
+    return urlencode(
+        query={FIELDS_QUERY_NAME: FIELDS_QUERY_SEPARATOR.join(field_names)}, safe=FIELDS_QUERY_SEPARATOR
+    )

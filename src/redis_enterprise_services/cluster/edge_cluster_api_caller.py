@@ -1,30 +1,28 @@
 import logging
-from http import HTTPStatus
+from http import HTTPMethod, HTTPStatus
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.bodies import string_field
 from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings
+from redis_enterprise_services.consts.cluster_api import ERROR_CODE_FIELD
+from redis_enterprise_services.dtos.relay.cluster_messages import ClusterRequest, ClusterResponse
 from redis_enterprise_services.edge.client import EdgeClient
-from redis_enterprise_services.edge.models import ClusterRequest, ClusterResponse
-from redis_enterprise_services.enums.cluster import HttpMethod
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class EdgeClusterApiCaller:
-    def __init__(self, *, edge_client: EdgeClient, cluster_api: ClusterApiSettings) -> None:
+    def __init__(self, *, edge_client: EdgeClient) -> None:
         self._edge_client: EdgeClient = edge_client
-        self._error_code_field: str = cluster_api.fields.error_code
 
     def send(
         self,
         *,
         target: ClusterTarget,
-        method: HttpMethod,
+        method: HTTPMethod,
         path: str,
         query_string: str | None = None,
         body: JsonValue | None = None,
@@ -32,16 +30,14 @@ class EdgeClusterApiCaller:
     ) -> SuccessfulClusterResponse:
         request: ClusterRequest = ClusterRequest(
             method=method,
-            url=cluster_url(api_url=target.api_url, path=path, query_string=query_string),
+            url=cluster_url(api_url=target.address.api_url, path=path, query_string=query_string),
             credentials=target.credentials,
             body=body,
             cluster_state_id=cluster_state_id,
         )
-        response: ClusterResponse = self._edge_client.send(network=target.network, request=request)
+        response: ClusterResponse = self._edge_client.send(network=target.address.network, request=request)
         if is_cluster_rejection(status_code=response.status_code):
-            raise cluster_rejection(
-                request=request, response=response, error_code_field=self._error_code_field
-            )
+            raise cluster_rejection(request=request, response=response)
         return SuccessfulClusterResponse(body=response.body, cluster_state_id=response.cluster_state_id)
 
 
@@ -54,10 +50,8 @@ def cluster_url(*, api_url: str, path: str, query_string: str | None) -> str:
     return f"{url}?{query_string}" if query_string else url
 
 
-def cluster_rejection(
-    *, request: ClusterRequest, response: ClusterResponse, error_code_field: str
-) -> ClusterRejectedRequestError:
-    cluster_error_code: str | None = string_field(body=response.body, name=error_code_field)
+def cluster_rejection(*, request: ClusterRequest, response: ClusterResponse) -> ClusterRejectedRequestError:
+    cluster_error_code: str | None = string_field(body=response.body, name=ERROR_CODE_FIELD)
     refused_with: str = f"was refused with status {response.status_code}"
     refusal: str = f"{request.method} {url_without_query(url=request.url)} {refused_with}"
     logger.info(msg=f"{request.method} {request.url} {refused_with}: {response.body}")

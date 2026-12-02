@@ -1,23 +1,4 @@
-cluster_api:
-  scheme: https
-  fields:
-    status: status
-    error_code: error_code
-  fields_query:
-    name: fields
-    separator: ","
-  transient_error_codes:
-    - busy
-    - db_busy
-    - wrong_cluster_state_id
-
 action:
-  item_path: /v1/actions/{uid}
-  completed_status: completed
-  failed_statuses:
-    - failed
-    - cancelled
-    - aborted
   wait:
     poll_interval: 500ms
     timeout: 60s
@@ -27,14 +8,3 @@ database:
   wait:
     poll_interval: 1s
     timeout: 120s
-
-redis_names:
-  database:
-    pattern: "^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$"
-    max_length: 64
-  user:
-    pattern: "^[ !#-%'-;=?-~]+$"
-    max_length: 255
-  acl_and_role:
-    pattern: "^[a-zA-Z0-9_ ()\\[\\]@,.;#-]+$"
-    max_length: 255
