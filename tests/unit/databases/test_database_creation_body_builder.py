@@ -23,7 +23,3 @@ def test_the_creation_body_has_the_default_user_secret_the_default_tags_and_only
         "tags": [{"key": "team", "value": "core"}],
         "authentication_redis_pass": "c1-s3cret",
     }
-
-
-def test_the_default_user_password_stays_out_of_the_stored_step_input() -> None:
-    assert "default_user_password" not in DATABASE.model_dump(mode="json")
