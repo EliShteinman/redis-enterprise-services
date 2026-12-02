@@ -66,7 +66,7 @@ def test_the_kept_result_says_whether_the_crdb_was_already_gone(
 def test_an_unknown_outcome_is_done_only_when_the_crdb_is_gone(
     step: DeleteCrdbStep, deletion: MagicMock, databases: MagicMock, gone: bool, found: bool
 ) -> None:
-    deletion.is_gone.return_value = gone
+    deletion.crdb_is_gone.return_value = gone
     databases.read_created.side_effect = NOT_FOUND
 
     outcome: DeletedCrdb | None = step.find_outcome(
@@ -127,7 +127,7 @@ def test_a_deleted_crdb_whose_local_database_cannot_be_read_needs_an_operator(
 def test_an_unknown_outcome_with_the_crdb_gone_still_checks_every_local_database(
     step: DeleteCrdbStep, deletion: MagicMock
 ) -> None:
-    deletion.is_gone.return_value = True
+    deletion.crdb_is_gone.return_value = True
 
     with pytest.raises(expected_exception=StepNeedsManualInterventionError):
         step.find_outcome(
@@ -152,7 +152,7 @@ def test_a_deleted_crdb_keeps_the_local_databases_it_could_not_see_gone(
 def test_a_crdb_found_gone_keeps_the_local_databases_it_could_not_see_gone(
     step: DeleteCrdbStep, deletion: MagicMock
 ) -> None:
-    deletion.is_gone.return_value = True
+    deletion.crdb_is_gone.return_value = True
     kept: list[DeletedCrdb] = []
 
     with pytest.raises(expected_exception=StepNeedsManualInterventionError):
