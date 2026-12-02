@@ -1,7 +1,7 @@
 from pydantic import ConfigDict, JsonValue, TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
-from redis_enterprise_services.resources.models import ClusterObject, NamedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject, NamedResource
 
 OBJECT_ADAPTER: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(
     type=dict[str, JsonValue], config=ConfigDict(hide_input_in_errors=True)

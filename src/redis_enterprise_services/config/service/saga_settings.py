@@ -1,7 +1,7 @@
 from datetime import timedelta
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt
+from pydantic import BaseModel, ConfigDict, PositiveInt
 
 from redis_enterprise_services.config.field_types import Duration
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
@@ -26,5 +26,5 @@ class SagaSettings(TopicSettings):
     section: ClassVar[str] = "saga"
     model_config = topic_config(section=section)
 
-    step_retry: StepRetrySettings = Field(default_factory=StepRetrySettings)
-    compensation_retry: CompensationRetrySettings = Field(default_factory=CompensationRetrySettings)
+    step_retry: StepRetrySettings = StepRetrySettings()
+    compensation_retry: CompensationRetrySettings = CompensationRetrySettings()

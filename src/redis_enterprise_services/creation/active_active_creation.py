@@ -5,8 +5,6 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.creation.creation_result import (
     created_active_active_result,
     remaining_resources,
@@ -29,7 +27,7 @@ from redis_enterprise_services.planning.creation.active_active_creation_planner 
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability, requested_names
 from redis_enterprise_services.planning.creation.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.keys import LOCAL_DATABASE_STEP_KEY, READ_DATABASE_STEP_KEY, on_site
-from redis_enterprise_services.planning.placement import coordinator_of, resolve_cluster
+from redis_enterprise_services.planning.placement import coordinator_of, repeated_api_urls, resolve_cluster
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
@@ -39,7 +37,6 @@ from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSI
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
-from redis_enterprise_services.sequences.repeated_values import repeated_values
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -58,8 +55,6 @@ class ActiveActiveCreation:
         self,
         *,
         spec_rules: SpecRules,
-        cluster_api: ClusterApiSettings,
-        database: DatabaseSettings,
         resource_naming: UserResourceNaming,
         clusters: list[ConfiguredCluster],
         database_defaults: DatabaseDefaults,
@@ -67,8 +62,6 @@ class ActiveActiveCreation:
         planner: ActiveActiveCreationPlanner,
     ) -> None:
         self._spec_rules: SpecRules = spec_rules
-        self._cluster_api: ClusterApiSettings = cluster_api
-        self._database: DatabaseSettings = database
         self._resource_naming: UserResourceNaming = resource_naming
         self._clusters: list[ConfiguredCluster] = clusters
         self._database_defaults: DatabaseDefaults = database_defaults
@@ -77,7 +70,7 @@ class ActiveActiveCreation:
 
     def prepare(self, *, request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
         self._spec_rules.ensure_valid(spec=request.spec)
-        ensure_valid_crdb(crdb=request.spec.crdb, rules=self._spec_rules.redis_rules)
+        ensure_valid_crdb(crdb=request.spec.crdb)
         clusters: list[ConfiguredCluster] = [
             resolve_cluster(clusters=self._clusters, placement=site) for site in request.target.sites
         ]
@@ -120,8 +113,6 @@ class ActiveActiveCreation:
         self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord
     ) -> ActiveActiveDatabaseResult:
         return created_active_active_result(
-            fields=self._cluster_api.fields,
-            endpoints_field=self._database.endpoints_field,
             clusters=prepared.clusters,
             spec=prepared.spec,
             record=record,
@@ -129,13 +120,13 @@ class ActiveActiveCreation:
         )
 
     def remaining_resources(
-        self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord, errors: ErrorSettings
+        self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord
     ) -> list[RemainingResource]:
         return remaining_resources(
-            planned_by_step_key=self.planned_resources(prepared=prepared), record=record, errors=errors
+            planned_by_step_key=self._planned_resources(prepared=prepared), record=record
         )
 
-    def planned_resources(self, *, prepared: PreparedActiveActiveCreation) -> dict[str, PlannedResource]:
+    def _planned_resources(self, *, prepared: PreparedActiveActiveCreation) -> dict[str, PlannedResource]:
         return active_active_planned_resources(
             spec=prepared.spec,
             resource_naming=self._resource_naming,
@@ -146,7 +137,7 @@ class ActiveActiveCreation:
         return None
 
     def cluster_of_step(self, *, prepared: PreparedActiveActiveCreation, step_key: str) -> ConfiguredCluster:
-        planned: PlannedResource | None = self.planned_resources(prepared=prepared).get(step_key)
+        planned: PlannedResource | None = self._planned_resources(prepared=prepared).get(step_key)
         if planned is not None:
             return planned.cluster
         return next(
@@ -196,7 +187,7 @@ def reject_clusters_that_cannot_share_a_crdb(*, clusters: list[ConfiguredCluster
     networks: set[str] = {cluster.network for cluster in clusters}
     if len(networks) > 1:
         raise MixedNetworksError(message=f"the sites are on more than one network: {sorted(networks)}")
-    repeated: set[str] = repeated_values(values=[cluster.api_url for cluster in clusters])
+    repeated: set[str] = repeated_api_urls(clusters=clusters)
     if repeated:
         raise DuplicateSitesError(
             message=f"more than one site resolves to the same cluster: {sorted(repeated)}"
