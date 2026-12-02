@@ -4,14 +4,8 @@ server:
 
 log:
   level: INFO
-  line_format: "%(asctime)s | %(levelname)-8s | %(name)s | trace_id=%(otelTraceID)s | %(message)s"
-  line_format_defaults:
-    otelTraceID: "0"
-  date_format: "%Y-%m-%dT%H:%M:%S%z"
   stream: ext://sys.stdout
   console_format: line
-  json_dropped_fields:
-    - color_message
   file:
     enabled: false
     format: json
@@ -19,10 +13,6 @@ log:
     max_bytes: 10485760
     backup_count: 5
     encoding: utf-8
-  root_propagating_loggers:
-    - uvicorn
-    - uvicorn.error
-    - uvicorn.access
   quiet_kept_level: WARNING
 
 telemetry:

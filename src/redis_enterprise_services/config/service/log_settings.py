@@ -23,14 +23,7 @@ class LogSettings(TopicSettings):
     model_config = topic_config(section=section)
 
     level: LogLevel = LogLevel.INFO
-    line_format: str = "%(asctime)s | %(levelname)-8s | %(name)s | trace_id=%(otelTraceID)s | %(message)s"
-    line_format_defaults: dict[str, str] = Field(default_factory=lambda: {"otelTraceID": "0"})
-    date_format: str = "%Y-%m-%dT%H:%M:%S%z"
     stream: LogStream = LogStream.STDOUT
     console_format: LogFormat = LogFormat.LINE
-    json_dropped_fields: frozenset[str] = frozenset({"color_message"})
     file: LogFileSettings = Field(default_factory=LogFileSettings)
-    root_propagating_loggers: list[str] = Field(
-        default_factory=lambda: ["uvicorn", "uvicorn.error", "uvicorn.access"]
-    )
     quiet_kept_level: LogLevel = LogLevel.WARNING
