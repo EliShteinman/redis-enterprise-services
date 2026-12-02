@@ -122,12 +122,12 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         return result
 
     def _is_known_gone(self, *, local: LocalDatabase) -> bool:
-        return self._gone_or_unknown(local=local) is True
+        return self._is_gone_or_none(local=local) is True
 
     def _is_known_to_exist(self, *, local: LocalDatabase) -> bool:
-        return self._gone_or_unknown(local=local) is False
+        return self._is_gone_or_none(local=local) is False
 
-    def _gone_or_unknown(self, *, local: LocalDatabase) -> bool | None:
+    def _is_gone_or_none(self, *, local: LocalDatabase) -> bool | None:
         try:
             return self._is_gone(local=local)
         except RedisEnterpriseServicesError as error:
