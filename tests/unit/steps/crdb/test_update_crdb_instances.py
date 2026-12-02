@@ -1,20 +1,17 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue, SecretStr
-from tests.unit.steps.crdb.conftest import CrdbTasksOver
+from pydantic import JsonValue
+from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning, opened_clusters
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import undo_task_id
-from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
-from redis_enterprise_services.crdbs.models import Crdb
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.exceptions.cluster import (
     UnrestorableFieldsError,
     UpdateOutcomeUnclearError,
 )
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.steps.crdb.update_crdb_instances import (
     CrdbInstancesSnapshot,
     UpdateCrdbInstancesInput,
@@ -53,14 +50,9 @@ def step_reading(
     task_waiter: MagicMock = MagicMock()
     task_waiter.read_task.return_value = task if task is not None else {"status": "finished"}
     step: UpdateCrdbInstancesStep = UpdateCrdbInstancesStep(
-        repository=repository,
+        crdbs=crdbs_returning(repository),
         crdb_tasks=crdb_tasks_over(task_waiter),
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={
-                "https://cluster-a:9443": ClusterCredentials(username="admin", password=SecretStr("secret"))
-            },
-        ),
-        database=DatabaseSettings.load(),
+        clusters=opened_clusters(),
     )
     return step, repository, task_waiter
 

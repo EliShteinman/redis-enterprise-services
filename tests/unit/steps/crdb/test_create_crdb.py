@@ -1,15 +1,13 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue, SecretStr
-from tests.unit.steps.crdb.conftest import CrdbTasksOver
+from pydantic import JsonValue
+from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning, opened_clusters
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbSettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
-from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     CrdbTaskFailedError,
@@ -17,7 +15,6 @@ from redis_enterprise_services.exceptions.cluster import (
     UnreadableClusterResponseError,
 )
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput, CreateCrdbStep, CreatedCrdb
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
@@ -27,7 +24,7 @@ STEP_INPUT: CreateCrdbInput = CreateCrdbInput(
         ClusterAddress(network="net-a", api_url="https://cluster-a:9443"),
         ClusterAddress(network="net-a", api_url="https://cluster-b:9443"),
     ],
-    database=NewDatabase(name="orders", memory_size=104857600),
+    database=DatabaseToCreate(name="orders", memory_size=104857600, default_user_password="secret"),
     settings=CrdbCreationSettings(causal_consistency=False, encryption=False, compression=3),
     task_id="16a0c036-6d3a-4ad0-9352-a56108ea8138",
 )
@@ -42,15 +39,9 @@ class StepHarness:
         self.task_waiter: MagicMock = MagicMock()
         self.kept: list[CreatedCrdb] = []
         self.step: CreateCrdbStep = CreateCrdbStep(
-            repository=self.repository,
+            crdbs=crdbs_returning(self.repository),
             crdb_tasks=crdb_tasks_over(self.task_waiter),
-            target_resolver=ClusterTargetResolver(
-                credentials_by_api_url={
-                    member.api_url: ClusterCredentials(username="admin", password=SecretStr("secret"))
-                    for member in STEP_INPUT.members
-                },
-            ),
-            settings=CrdbSettings.load().task,
+            clusters=opened_clusters(),
         )
 
     def find_outcome_with_task(self, *, task: JsonValue | Exception) -> CreatedCrdb | None:

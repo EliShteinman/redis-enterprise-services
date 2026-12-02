@@ -2,17 +2,20 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.preparation.creation_preparation import PreparedCreation
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
+from redis_enterprise_services.enums.cluster import (
+    ClusterResourceKind,
+    ClusterType,
+    Environment,
+    RoleManagement,
+)
 from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
-from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.operations.errors.public_error import PublicError
+from redis_enterprise_services.operations.errors.public_errors import internal_error
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.planning.planned import UserResourceNaming
@@ -30,9 +33,6 @@ USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
 def translator() -> CreationOutcomeTranslator:
     return CreationOutcomeTranslator(
         resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-        errors=ErrorSettings.load(),
-        cluster_api=ClusterApiSettings.load(),
-        database=DatabaseSettings.load(),
     )
 
 
@@ -58,9 +58,6 @@ REJECTED_BY_CLUSTER: StepError = StepError(
     code="cluster_rejected_request",
     message=REFUSED,
     remote_code="invalid_param",
-)
-INTERRUPTION_ERROR: PublicError = PublicError(
-    code=PublicErrorCode.INTERNAL_ERROR, kind=ErrorKind.NEEDS_INVESTIGATION, message="interrupted"
 )
 COMPENSATION_ERROR: StepError = StepError(
     code="unreadable_cluster_response",
@@ -94,7 +91,6 @@ def translated_operation(
         trace_id="trace-1",
         prepared_creation=PREPARED_CREATION,
         record=SagaRecord(saga_id="trace-1", status=status, steps=steps, stopped_at=stopped_at),
-        interruption_error=INTERRUPTION_ERROR,
     )
 
 
@@ -147,14 +143,14 @@ def test_a_creation_that_needs_intervention_lists_what_was_not_rolled_back(
     assert operation.not_rolled_back == [
         RemainingResource(
             cluster_url="https://c1:9443",
-            resource_type=ResourceType.DATABASE,
+            resource_type=ClusterResourceKind.DATABASE,
             name="orders",
             uid=7,
             last_error=None,
         ),
         RemainingResource(
             cluster_url="https://c1:9443",
-            resource_type=ResourceType.ACL,
+            resource_type=ClusterResourceKind.ACL,
             name="orders-app-acl",
             uid=11,
             last_error="cluster_unavailable: relay is down",
@@ -187,4 +183,4 @@ def test_an_interrupted_creation_reports_an_internal_error(translator: CreationO
         stopped_at="database",
     )
 
-    assert operation.error == INTERRUPTION_ERROR
+    assert operation.error == internal_error()

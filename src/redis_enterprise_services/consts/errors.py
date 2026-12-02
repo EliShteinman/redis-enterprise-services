@@ -1,28 +1,14 @@
-from collections.abc import Iterable
 from http import HTTPStatus
-from typing import ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, ErrorKind, PublicErrorCode
+from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
 
-
-class ErrorCodeRule(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    kind: ErrorKind
-    http_status: HTTPStatus
-    shows_cluster_details: bool = False
-    meaning: str
-
-
-DEFAULT_KINDS: dict[ErrorKind, str] = {
+ERROR_KIND_MEANINGS: dict[ErrorKind, str] = {
     ErrorKind.CUSTOMER_FIXABLE: "the customer can understand and fix it alone",
     ErrorKind.KNOWN_FAILURE: "support knows the cause from the code",
     ErrorKind.NEEDS_INVESTIGATION: "someone has to follow the trace through the chain",
 }
-DEFAULT_CODES: dict[ErrorCode, ErrorCodeRule] = {
+ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
     PublicErrorCode.NAME_TAKEN: ErrorCodeRule(
         kind=ErrorKind.CUSTOMER_FIXABLE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -103,7 +89,7 @@ DEFAULT_CODES: dict[ErrorCode, ErrorCodeRule] = {
         meaning="another HTTP error, with its own status",
     ),
 }
-DEFAULT_PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
+PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     "resources_locked": PublicErrorCode.RESOURCES_LOCKED,
     "no_matching_cluster": PublicErrorCode.NO_MATCHING_CLUSTER,
     "mixed_networks": PublicErrorCode.MIXED_NETWORKS,
@@ -131,85 +117,9 @@ DEFAULT_PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     "edge_outcome_unknown": PublicErrorCode.CLUSTER_UNAVAILABLE,
     "edge_rejected_response": PublicErrorCode.CLUSTER_UNAVAILABLE,
 }
-
-
-class ErrorMessages(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    internal: str = "internal error"
-    unexpected: str = "internal error: unexpected {error_type}"
-    validation: str = "the request does not match the contract"
-    traceparent: str = "the traceparent header is not in the W3C format"
-    trace_id: str = "the trace_id is not 32 lowercase hex characters, or it is all zeros"
-    unnamed_cluster: str = "an unnamed cluster"
-
-
-class ErrorDescriptions(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    public_code: str = "What kind of failure: {meanings}."
-    public_kind: str = (
-        "What to do with it: {kinds}. Every requires_manual_intervention is needs_investigation. "
-        "A kind added later should be read as needs_investigation."
-    )
-    rejection_code: str = "What kind of failure: {meanings}."
-    rejection_kind: str = (
-        "What to do with it: {kinds}. A kind added later should be read as needs_investigation."
-    )
-    route_rejections: dict[str, dict[int, str]] = Field(
-        default_factory=lambda: {
-            "/v1/databases/create": {
-                422: (
-                    "The request does not match the contract, the traceparent header is missing or "
-                    "malformed, a name breaks the naming rules, or the target has no configured cluster."
-                ),
-                500: (
-                    "configuration_error (the service configuration cannot serve the request; the message"
-                    " says what is missing) or internal_error (a fixed message; the details are in the "
-                    "service log, by trace_id)."
-                ),
-            },
-            "/v1/operations/{trace_id}": {
-                404: "The trace_id is not known, or its result has expired.",
-                422: (
-                    "The traceparent header is missing or malformed, or the trace_id is not 32 lowercase "
-                    "hex characters, or it is all zeros."
-                ),
-                500: "internal_error (a fixed message; the details are in the service log, by trace_id).",
-            },
-        }
-    )
-
-
-class ErrorSettings(TopicSettings):
-    section: ClassVar[str] = "errors"
-    model_config = topic_config(section=section)
-
-    kinds: dict[ErrorKind, str] = Field(default_factory=lambda: dict(DEFAULT_KINDS))
-    codes: dict[ErrorCode, ErrorCodeRule] = Field(default_factory=lambda: dict(DEFAULT_CODES))
-    public_code_by_internal_code: dict[str, ErrorCode] = Field(
-        default_factory=lambda: dict(DEFAULT_PUBLIC_CODE_BY_INTERNAL_CODE)
-    )
-    messages: ErrorMessages = Field(default_factory=ErrorMessages)
-    descriptions: ErrorDescriptions = Field(default_factory=ErrorDescriptions)
-
-    @model_validator(mode="after")
-    def reject_a_code_or_kind_without_a_meaning(self) -> Self:
-        missing: set[ErrorCode | ErrorKind] = ({*PublicErrorCode, *ApiErrorCode} - set(self.codes)) | (
-            set(ErrorKind) - set(self.kinds)
-        )
-        if missing:
-            raise ValueError(f"errors has no entry for {sorted(missing)}")
-        return self
-
-    def public_code_of(self, *, internal_code: str) -> ErrorCode:
-        return self.public_code_by_internal_code.get(internal_code, PublicErrorCode.INTERNAL_ERROR)
-
-    def rule_of(self, *, code: ErrorCode) -> ErrorCodeRule:
-        return self.codes[code]
-
-    def meanings_description(self, *, codes: Iterable[ErrorCode]) -> str:
-        return ", ".join(f"{code} ({self.codes[code].meaning})" for code in codes)
-
-    def kinds_description(self) -> str:
-        return ", ".join(f"{kind} ({meaning})" for kind, meaning in self.kinds.items())
+INTERNAL_ERROR_MESSAGE: str = "internal error"
+UNEXPECTED_ERROR_MESSAGE: str = "internal error: unexpected {error_type}"
+VALIDATION_ERROR_MESSAGE: str = "the request does not match the contract"
+TRACEPARENT_ERROR_MESSAGE: str = "the traceparent header is not in the W3C format"
+TRACE_ID_ERROR_MESSAGE: str = "the trace_id is not 32 lowercase hex characters, or it is all zeros"
+UNNAMED_CLUSTER_MESSAGE: str = "an unnamed cluster"
