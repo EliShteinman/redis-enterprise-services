@@ -3,8 +3,7 @@ from http import HTTPMethod
 
 from pydantic import JsonValue
 
-from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
-from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.config.redis_api.redis_api_settings import WaitSettings
 from redis_enterprise_services.consts.actions import (
     ACTION_COMPLETED_STATUS,
@@ -20,13 +19,11 @@ class WatchedAction:
     def __init__(
         self,
         *,
-        cluster_api_caller: EdgeClusterApiCaller,
-        target: ClusterTarget,
+        connection: ClusterConnection,
         action_uid: str,
         wait: WaitSettings,
     ) -> None:
-        self._cluster_api_caller: EdgeClusterApiCaller = cluster_api_caller
-        self._target: ClusterTarget = target
+        self._connection: ClusterConnection = connection
         self._action_uid: str = action_uid
         self.wait: WaitSettings = wait
         self.subject: str = f"action {action_uid}"
@@ -34,8 +31,8 @@ class WatchedAction:
         self.failed_statuses: frozenset[str] = ACTION_FAILED_STATUSES
 
     def read(self) -> JsonValue:
-        return self._cluster_api_caller.send(
-            target=self._target, method=HTTPMethod.GET, path=ACTION_ITEM_PATH.format(uid=self._action_uid)
+        return self._connection.send(
+            method=HTTPMethod.GET, path=ACTION_ITEM_PATH.format(uid=self._action_uid)
         ).body
 
     def fields_of(self, answer: JsonValue) -> JsonValue:

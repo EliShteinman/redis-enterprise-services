@@ -1,6 +1,5 @@
 from pydantic import JsonValue
 
-from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.config.redis_api.redis_api_settings import WaitSettings
 from redis_enterprise_services.consts.databases import DATABASE_ACTIVE_STATUS, DATABASE_CREATION_FAILED_STATUS
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
@@ -16,12 +15,10 @@ class WatchedDatabase:
         self,
         *,
         fields_reader: RestDatabaseFieldsRepository,
-        target: ClusterTarget,
         uid: int,
         wait: WaitSettings,
     ) -> None:
         self._fields_reader: RestDatabaseFieldsRepository = fields_reader
-        self._target: ClusterTarget = target
         self._uid: int = uid
         self.wait: WaitSettings = wait
         self.subject: str = database_subject(uid=uid)
@@ -29,7 +26,7 @@ class WatchedDatabase:
         self.failed_statuses: frozenset[str] = frozenset({DATABASE_CREATION_FAILED_STATUS})
 
     def read(self) -> DatabaseFieldsSnapshot:
-        return self._fields_reader.read(target=self._target, uid=self._uid)
+        return self._fields_reader.read(uid=self._uid)
 
     def fields_of(self, answer: DatabaseFieldsSnapshot) -> JsonValue:
         return answer.values

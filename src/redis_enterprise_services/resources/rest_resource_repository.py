@@ -4,8 +4,7 @@ from http import HTTPMethod
 from pydantic import ConfigDict, JsonValue, TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import fields_query_string, parse_cluster_body, string_field
-from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
-from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.consts.cluster_api import ACTION_UID_FIELD, NAME_FIELD
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
     ClusterObject,
@@ -18,6 +17,7 @@ from redis_enterprise_services.models.resource_api import ResourceApi
 from redis_enterprise_services.resources.cluster_object_body import cluster_object, without_fields
 from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
 from redis_enterprise_services.resources.models import NamedSpec
+from redis_enterprise_services.resources.resource_kind import ResourceKind
 
 OBJECT_LIST_ADAPTER: TypeAdapter[list[JsonValue]] = TypeAdapter(
     type=list[JsonValue], config=ConfigDict(hide_input_in_errors=True)
@@ -27,22 +27,16 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class RestResourceRepository[TSpec: NamedSpec]:
-    def __init__(
-        self,
-        *,
-        cluster_api_caller: EdgeClusterApiCaller,
-        api: ResourceApi,
-        build_body: CreationBodyBuilder[TSpec],
-    ) -> None:
-        self._cluster_api_caller: EdgeClusterApiCaller = cluster_api_caller
-        self._api: ResourceApi = api
-        self._build_body: CreationBodyBuilder[TSpec] = build_body
+    def __init__(self, *, connection: ClusterConnection, kind: ResourceKind[TSpec]) -> None:
+        self._connection: ClusterConnection = connection
+        self._api: ResourceApi = kind.api
+        self._build_body: CreationBodyBuilder[TSpec] = kind.build_body
 
-    def start_creation(self, *, target: ClusterTarget, spec: TSpec) -> CreatedResource:
-        creation_body: dict[str, JsonValue] = self._build_body(spec=spec, cluster=target.address)
+    def start_creation(self, *, spec: TSpec) -> CreatedResource:
+        creation_body: dict[str, JsonValue] = self._build_body(spec=spec)
         logger.info(msg=f"creating {self._api.collection_path} {creation_body.get(NAME_FIELD)}")
-        response_body: JsonValue = self._cluster_api_caller.send(
-            target=target, method=HTTPMethod.POST, path=self._api.collection_path, body=creation_body
+        response_body: JsonValue = self._connection.send(
+            method=HTTPMethod.POST, path=self._api.collection_path, body=creation_body
         ).body
         return created_resource(
             response_body=response_body,
@@ -50,29 +44,20 @@ class RestResourceRepository[TSpec: NamedSpec]:
             action_uid=string_field(body=response_body, name=ACTION_UID_FIELD),
         )
 
-    def start_deletion(self, *, target: ClusterTarget, uid: int) -> DeletionStarted:
+    def start_deletion(self, *, uid: int) -> DeletionStarted:
         path: str = self._api.item_path.format(uid=uid)
         logger.info(msg=f"deleting {path}")
-        response_body: JsonValue = self._cluster_api_caller.send(
-            target=target, method=HTTPMethod.DELETE, path=path
-        ).body
+        response_body: JsonValue = self._connection.send(method=HTTPMethod.DELETE, path=path).body
         return DeletionStarted(action_uid=string_field(body=response_body, name=ACTION_UID_FIELD))
 
-    def read_created(self, *, target: ClusterTarget, uid: int) -> CreatedResource:
+    def read_created(self, *, uid: int) -> CreatedResource:
         path: str = self._api.item_path.format(uid=uid)
-        response_body: JsonValue = self._cluster_api_caller.send(
-            target=target, method=HTTPMethod.GET, path=path
-        ).body
+        response_body: JsonValue = self._connection.send(method=HTTPMethod.GET, path=path).body
         return created_resource(response_body=response_body, subject=f"read {path}", action_uid=None)
 
-    def list_objects(self, *, target: ClusterTarget) -> list[ClusterObject]:
-        response_body: JsonValue = self._cluster_api_caller.send(
-            target=target,
-            method=HTTPMethod.GET,
-            path=self._api.collection_path,
-            query_string=fields_query_string(field_names=list(self._api.list_fields))
-            if self._api.list_fields
-            else None,
+    def list_objects(self) -> list[ClusterObject]:
+        response_body: JsonValue = self._connection.send(
+            method=HTTPMethod.GET, path=self._api.collection_path, query_string=self._list_query_string()
         ).body
         listed: list[JsonValue] = parse_cluster_body(
             body=response_body,
@@ -84,11 +69,11 @@ class RestResourceRepository[TSpec: NamedSpec]:
             for index, body in enumerate(listed)
         ]
 
-    def find_by_name(self, *, target: ClusterTarget, name: str) -> list[ClusterObject]:
-        return [found for found in self.list_objects(target=target) if found.name == name]
+    def find_by_name(self, *, name: str) -> list[ClusterObject]:
+        return [found for found in self.list_objects() if found.name == name]
 
-    def missing_fields(self, *, target: ClusterTarget, spec: TSpec, created: CreatedResource) -> list[str]:
-        sent: dict[str, JsonValue] = self._build_body(spec=spec, cluster=target.address)
+    def missing_fields(self, *, spec: TSpec, created: CreatedResource) -> list[str]:
+        sent: dict[str, JsonValue] = self._build_body(spec=spec)
         return sorted(
             name
             for name in sent
@@ -99,6 +84,11 @@ class RestResourceRepository[TSpec: NamedSpec]:
         return created.model_copy(
             update={"fields": without_fields(fields=created.fields, names=self._api.secret_fields)}
         )
+
+    def _list_query_string(self) -> str | None:
+        if not self._api.list_fields:
+            return None
+        return fields_query_string(field_names=list(self._api.list_fields))
 
 
 def created_resource(*, response_body: JsonValue, subject: str, action_uid: str | None) -> CreatedResource:

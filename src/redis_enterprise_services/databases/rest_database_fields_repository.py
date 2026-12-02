@@ -4,8 +4,8 @@ from http import HTTPMethod
 from pydantic import JsonValue, TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
-from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
-from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
+from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.resources.cluster_object_body import object_body
@@ -18,21 +18,20 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class RestDatabaseFieldsRepository:
-    def __init__(self, *, cluster_api_caller: EdgeClusterApiCaller) -> None:
-        self._cluster_api_caller: EdgeClusterApiCaller = cluster_api_caller
+    def __init__(self, *, connection: ClusterConnection) -> None:
+        self._connection: ClusterConnection = connection
 
-    def read(self, *, target: ClusterTarget, uid: int) -> DatabaseFieldsSnapshot:
-        response: SuccessfulClusterResponse = self._cluster_api_caller.send(
-            target=target, method=HTTPMethod.GET, path=DATABASE_API.item_path.format(uid=uid)
+    def read(self, *, uid: int) -> DatabaseFieldsSnapshot:
+        response: SuccessfulClusterResponse = self._connection.send(
+            method=HTTPMethod.GET, path=DATABASE_API.item_path.format(uid=uid)
         )
         return fields_snapshot(response=response, uid=uid)
 
     def update_fields_if_state_unchanged(
-        self, *, target: ClusterTarget, uid: int, values: dict[str, JsonValue], cluster_state_id: int
+        self, *, uid: int, values: dict[str, JsonValue], cluster_state_id: int
     ) -> dict[str, JsonValue]:
         logger.info(msg=f"updating {sorted(values)} of database {uid}")
-        response_body: JsonValue = self._cluster_api_caller.send(
-            target=target,
+        response_body: JsonValue = self._connection.send(
             method=HTTPMethod.PUT,
             path=DATABASE_API.item_path.format(uid=uid),
             body=values,
