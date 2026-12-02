@@ -1,3 +1,4 @@
+# The field docstrings below are the field descriptions in the OpenAPI contract.
 import re
 from typing import Annotated, ClassVar
 
@@ -5,6 +6,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.config.defaults.user_resources_settings import NAME_SEPARATOR
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.models.non_empty import NonEmptyStr
 from redis_enterprise_services.sequences.repeated_values import reject_repeated
 
 USER_NAME_PATTERN: str = f"^[^{re.escape(NAME_SEPARATOR)}]+$"
@@ -28,11 +30,10 @@ class DatabaseUserSpec(BaseModel):
     (by its name templates) must fit Redis's rule for those names; otherwise the request is refused at once
     with invalid_name."""
 
-    password: str = Field(min_length=1, examples=["S3cure-Passw0rd"])
-    """The user's password, at least redis_rules.password_min_length characters of the service config (8,
-    Redis's lowest password_min_length; a cluster set higher refuses a shorter one). The result returns it
-    in the user's permission: the cluster never returns a password, so it is the one the cluster accepted
-    when it created the user."""
+    password: NonEmptyStr = Field(examples=["S3cure-Passw0rd"])
+    """The user's password, at least 8 characters (Redis's lowest password_min_length; a cluster set higher
+    refuses a shorter one). The result returns it in the user's permission: the cluster never returns a
+    password, so it is the one the cluster accepted when it created the user."""
 
     acl_rule: str = Field(examples=["+@all ~orders:*"])
     """A Redis ACL rule for this user on this database: which commands and which keys. Words separated by

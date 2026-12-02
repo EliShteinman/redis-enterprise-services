@@ -56,13 +56,13 @@ default. `run_local.py` passes `helm/files`.
 | File | What | Changed when |
 |---|---|---|
 | `helm/files/clusters.yaml` | the clusters, as a tree of environment, network, site and cluster, with their admin users and the settings of each level | a cluster, site or network is added, or a value differs for one place |
-| `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the naming rules | the defaults change |
-| `helm/files/service.yaml` | how the service runs: server, logs, telemetry, the relay and its headers and codes, saga state and its key templates, the public error codes and texts | the service is tuned, or the relay or the contract changes |
-| `helm/files/redis_api.yaml` | the Redis REST API: paths, field names, statuses, error codes, name rules, waits, default database tags, and the Redis rules a request is checked against (`redis_rules`: password length, ACL words, shard count) | Redis Enterprise changes, or the waits are tuned |
+| `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the service's own database name length limit | the defaults change |
+| `helm/files/service.yaml` | how the service runs: server, logs, telemetry, the relay timeouts, saga state, retries, background work, liveness | the service is tuned |
+| `helm/files/redis_api.yaml` | the waits on the Redis REST API and the default database tags | the waits or the tags are tuned |
 
 The service reads the files from the folder named by `RES_CONFIG_DIR`. Each top-level key in a file is one settings
 topic, and each topic loads itself: its own key from the files, then its own environment variables. No object holds the
-whole config. An unknown key is refused when the service starts. Every value has
+whole config. An unknown key is refused when the service starts. Facts about Redis, the relay and the contract with the adapter (REST paths, field names, statuses, headers, name rules, the Redis rules a request is checked against, the error catalog, log formats) are not config: they live in `src/redis_enterprise_services/consts/`. Every value has
 a default in its settings model, equal to what the files hold, and a value in a file overrides it. So without
 `defaults.yaml`, `service.yaml` and `redis_api.yaml` the service starts with the same values. Only these have no
 default and must be given: the clusters (`clusters.yaml`: environment, network, site, cluster FQDN, admin username and
@@ -124,7 +124,8 @@ clusters:
 Git holds only `helm/files/clusters.example.yaml`. Copy it to `helm/files/clusters.yaml` (or to a file per
 environment, such as `prep-clusters.yaml`) and fill it in; files ending in `clusters.yaml` in `helm/files/` are ignored.
 
-Traces and metrics are sent over OTLP when `telemetry.export_enabled` is true, to `telemetry.otlp_endpoint`.
+Traces and metrics are sent over OTLP when `telemetry.export_enabled` is true, to `telemetry.otlp_endpoint`: the
+collector's base URL, with no trailing slash and no `/v1/...` path. The service adds `/v1/traces` and `/v1/metrics`.
 
 Logs go to the console, as lines or JSON (`log.console_format`). With `log.file.enabled` they also go to a rotating
 file (`log.file`, JSON by default). Requests to `/health` are left out of the logs below

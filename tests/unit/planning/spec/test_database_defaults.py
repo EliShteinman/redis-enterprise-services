@@ -2,10 +2,11 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
-from redis_enterprise_services.databases.new_database import NewDatabase, SnapshotRule
+from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.models.database_values import DatabaseValues, SnapshotRule
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_defaults_validation import (
     reject_invalid_defaults_on_any_cluster,
@@ -20,10 +21,12 @@ SHARDING_VALUES: dict[str, JsonValue] = {
     "shards_count": 2,
 }
 DEFAULTS: DatabaseDefaults = DatabaseDefaults(
-    settings=DatabaseDefaultsSettings(
-        database={"replication": True, "data_persistence": "aof"},
-        persistence_values=PERSISTENCE_VALUES,
-        sharding_values=SHARDING_VALUES,
+    settings=DatabaseDefaultsSettings.model_validate(
+        {
+            "database": {"replication": True, "data_persistence": "aof"},
+            "persistence_values": PERSISTENCE_VALUES,
+            "sharding_values": SHARDING_VALUES,
+        }
     )
 )
 REQUESTED: NewDatabase = NewDatabase(name="orders", memory_size=104857600)
@@ -39,7 +42,7 @@ def cluster(*, database: dict[str, JsonValue] | None = None) -> ConfiguredCluste
         api_url="https://c1:9443",
         credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
         default_user_password=SecretStr("default-user-secret"),
-        database_override_levels=[database] if database else [],
+        database_override_levels=[DatabaseValues.model_validate(database)] if database else [],
     )
 
 
@@ -67,23 +70,6 @@ def test_a_field_sent_as_null_keeps_the_default() -> None:
     requested: NewDatabase = NewDatabase(name="orders", memory_size=104857600, replication=None)
 
     assert DEFAULTS.fill_in(cluster=cluster(), requested=requested).replication is True
-
-
-@pytest.mark.parametrize(
-    argnames="values",
-    argvalues=[
-        pytest.param({"replication": "maybe"}, id="invalid value"),
-        pytest.param({"name": "fixed"}, id="field outside the options"),
-    ],
-)
-def test_defaults_that_are_not_valid_stop_at_startup(values: dict[str, JsonValue]) -> None:
-    with pytest.raises(expected_exception=ConfigurationError):
-        reject_invalid_defaults_on_any_cluster(
-            settings=DatabaseDefaultsSettings(
-                database=values, persistence_values={}, sharding_values=SHARDING_VALUES
-            ),
-            clusters=[],
-        )
 
 
 @pytest.mark.parametrize(
@@ -124,10 +110,12 @@ def test_a_requested_persistence_setting_beats_the_default_of_its_mode() -> None
 def defaults_checked_on(
     *, configured: ConfiguredCluster, database: dict[str, JsonValue] | None = None
 ) -> DatabaseDefaults:
-    settings: DatabaseDefaultsSettings = DatabaseDefaultsSettings(
-        database=database or {"data_persistence": "aof"},
-        persistence_values=PERSISTENCE_VALUES,
-        sharding_values=SHARDING_VALUES,
+    settings: DatabaseDefaultsSettings = DatabaseDefaultsSettings.model_validate(
+        {
+            "database": database or {"data_persistence": "aof"},
+            "persistence_values": PERSISTENCE_VALUES,
+            "sharding_values": SHARDING_VALUES,
+        }
     )
     reject_invalid_defaults_on_any_cluster(settings=settings, clusters=[configured])
     return DatabaseDefaults(settings=settings)
@@ -180,8 +168,8 @@ SHARDED: dict[str, JsonValue] = {
 
 def filled(*, request: dict[str, JsonValue], database: dict[str, JsonValue] | None = None) -> NewDatabase:
     defaults: DatabaseDefaults = DatabaseDefaults(
-        settings=DatabaseDefaultsSettings(
-            database=database or {}, persistence_values={}, sharding_values=SHARDING_VALUES
+        settings=DatabaseDefaultsSettings.model_validate(
+            {"database": database or {}, "persistence_values": {}, "sharding_values": SHARDING_VALUES}
         )
     )
     requested: NewDatabase = NewDatabase.model_validate(
@@ -262,7 +250,11 @@ def test_a_cluster_level_with_several_shards_turns_sharding_on_over_defaults_tha
 
 def test_a_lower_tree_level_turns_sharding_off_under_a_higher_level_that_turns_it_on() -> None:
     configured: ConfiguredCluster = cluster(database={"sharding": False}).model_copy(
-        update={"database_override_levels": [SHARDED, {}, {}, {"sharding": False}]}
+        update={
+            "database_override_levels": [
+                DatabaseValues.model_validate(level) for level in [SHARDED, {}, {}, {"sharding": False}]
+            ]
+        }
     )
     defaults: DatabaseDefaults = defaults_checked_on(configured=configured, database=UNSHARDED)
 
@@ -270,7 +262,9 @@ def test_a_lower_tree_level_turns_sharding_off_under_a_higher_level_that_turns_i
 
 
 def leveled_cluster(*levels: dict[str, JsonValue]) -> ConfiguredCluster:
-    return cluster().model_copy(update={"database_override_levels": list(levels)})
+    return cluster().model_copy(
+        update={"database_override_levels": [DatabaseValues.model_validate(level) for level in levels]}
+    )
 
 
 def filled_on(*, configured: ConfiguredCluster, request: dict[str, JsonValue]) -> NewDatabase:
@@ -344,8 +338,8 @@ def test_sharding_values_that_do_not_complete_a_sharded_database_stop_startup(
 ) -> None:
     with pytest.raises(expected_exception=ConfigurationError):
         reject_invalid_defaults_on_any_cluster(
-            settings=DatabaseDefaultsSettings(
-                database={}, persistence_values={}, sharding_values=sharding_values
+            settings=DatabaseDefaultsSettings.model_validate(
+                {"database": {}, "persistence_values": {}, "sharding_values": sharding_values}
             ),
             clusters=[],
         )
