@@ -6,16 +6,11 @@ from datetime import UTC, datetime
 
 from pydantic import JsonValue
 
-NO_TRACE: str = "0"
-TRACE_FIELDS: dict[str, str] = {"trace_id": "otelTraceID", "span_id": "otelSpanID"}
-STANDARD_RECORD_FIELDS: frozenset[str] = frozenset(vars(logging.makeLogRecord(dict={}))) | {
-    "message",
-    "asctime",
-    "otelTraceID",
-    "otelSpanID",
-    "otelTraceSampled",
-    "otelServiceName",
-}
+from redis_enterprise_services.consts.log_formats import NO_TRACE, OTEL_RECORD_FIELDS, TRACE_FIELDS
+
+STANDARD_RECORD_FIELDS: frozenset[str] = (
+    frozenset(vars(logging.makeLogRecord(dict={}))) | {"message", "asctime"} | OTEL_RECORD_FIELDS
+)
 
 
 class JsonFormatter(logging.Formatter):

@@ -1,16 +1,15 @@
-from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
-from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
+from redis_enterprise_services.databases.watched_database import WatchedDatabase, database_subject
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import (
-    DatabaseActivationTimeoutError,
-    DatabaseCreationFailedError,
     DatabaseDeletionTimeoutError,
 )
-from redis_enterprise_services.resources.models import CreatedResource
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
 
 
@@ -18,39 +17,32 @@ class PollingDatabaseWaiter(ResourceCompletionWaiter):
     def __init__(
         self,
         *,
-        fields_reader: RestDatabaseFieldsRepository,
         read_again_polling: ReadAgainPolling,
         status_polling: StatusPolling,
         settings: DatabaseSettings,
     ) -> None:
-        self._fields_reader: RestDatabaseFieldsRepository = fields_reader
         self._read_again_polling: ReadAgainPolling = read_again_polling
         self._status_polling: StatusPolling = status_polling
         self._settings: DatabaseSettings = settings
 
-    def wait_until_active(self, *, target: ClusterTarget, uid: int) -> DatabaseFieldsSnapshot:
+    def wait_until_active(self, *, connection: ClusterConnection, uid: int) -> DatabaseFieldsSnapshot:
         return self._status_polling.wait_for(
-            read=lambda: self._fields_reader.read(target=target, uid=uid),
-            fields_of=lambda snapshot: snapshot.values,
-            done_status=self._settings.active_status,
-            failed_statuses=frozenset({self._settings.creation_failed_status}),
-            failed=lambda status, _snapshot: DatabaseCreationFailedError(
-                message=f"database {uid} is {status}"
-            ),
-            timed_out=lambda: DatabaseActivationTimeoutError(
-                message=f"database {uid} is not {self._settings.active_status} "
-                f"after {self._settings.wait.timeout}"
-            ),
-            subject=database_subject(uid=uid),
-            wait=self._settings.wait,
+            watched=WatchedDatabase(
+                fields_reader=RestDatabaseFieldsRepository(connection=connection),
+                uid=uid,
+                wait=self._settings.wait,
+            )
         )
 
-    def wait_for_pending_creation(self, *, target: ClusterTarget, resource: CreatedResource) -> None:
-        self.wait_until_active(target=target, uid=resource.uid)
+    def wait_for_pending_creation(self, *, connection: ClusterConnection, resource: CreatedResource) -> None:
+        self.wait_until_active(connection=connection, uid=resource.uid)
 
-    def wait_for_pending_deletion(self, *, target: ClusterTarget, uid: int, action_uid: str | None) -> None:
+    def wait_for_pending_deletion(
+        self, *, connection: ClusterConnection, uid: int, action_uid: str | None
+    ) -> None:
+        fields_reader: RestDatabaseFieldsRepository = RestDatabaseFieldsRepository(connection=connection)
         if self._read_again_polling.poll_until(
-            is_done=lambda: self._read_whether_deleted(target=target, uid=uid),
+            is_done=lambda: is_deleted(fields_reader=fields_reader, uid=uid),
             wait=self._settings.wait,
             subject=database_subject(uid=uid),
         ):
@@ -59,9 +51,6 @@ class PollingDatabaseWaiter(ResourceCompletionWaiter):
             message=f"database {uid} still exists after {self._settings.wait.timeout}"
         )
 
-    def _read_whether_deleted(self, *, target: ClusterTarget, uid: int) -> bool:
-        return is_gone(call=lambda: self._fields_reader.read(target=target, uid=uid))
 
-
-def database_subject(*, uid: int) -> str:
-    return f"database {uid}"
+def is_deleted(*, fields_reader: RestDatabaseFieldsRepository, uid: int) -> bool:
+    return is_gone(call=lambda: fields_reader.read(uid=uid))

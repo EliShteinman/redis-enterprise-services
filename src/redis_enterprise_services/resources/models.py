@@ -1,9 +1,10 @@
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import RoleManagement
+from redis_enterprise_services.models.non_empty import NonEmptyList, NonEmptyStr
 
 
 class NamedSpec(BaseModel):
@@ -11,51 +12,17 @@ class NamedSpec(BaseModel):
 
 
 class NewAcl(NamedSpec):
-    acl: str = Field(min_length=1)
+    acl: NonEmptyStr
 
 
 class NewUser(NamedSpec):
-    password: str = Field(min_length=1)
-    role_uids: list[int] = Field(min_length=1)
+    password: NonEmptyStr
+    role_uids: NonEmptyList[int]
 
 
 class NewRole(NamedSpec):
     management: RoleManagement
-    database_uids: list[int] = Field(min_length=1)
-
-
-class RoleResourceScope(BaseModel):
-    type: str
-    uids: list[str]
-
-
-class RoleCreationBody(BaseModel):
-    name: str
-    management: RoleManagement
-    resources: list[RoleResourceScope]
-
-
-class NamedResource(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(hide_input_in_errors=True)
-
-    uid: int
-    name: str
-
-
-class ClusterObject(NamedResource):
-    fields: dict[str, JsonValue]
-
-
-class CreatedResource(ClusterObject):
-    action_uid: str | None
-
-
-class ActionStarted(BaseModel):
-    action_uid: str | None
-
-
-class AclRule(BaseModel):
-    acl: str
+    database_uids: NonEmptyList[int]
 
 
 class DeleteResourceInput(BaseModel):

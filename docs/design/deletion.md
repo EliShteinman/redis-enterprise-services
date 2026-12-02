@@ -37,7 +37,7 @@
 - uid של role ו-uid של ACL הם מרחבים נפרדים, ולכן הם נבדקים בנפרד.
 - **`roles_permissions` שאי אפשר לקרוא** (לא רשימה, או פריט בלי `role_uid` ו-`redis_acl_uid` מספריים), ב-DB שלנו או
   ב-DB אחר ⇐ `cluster_unavailable`, `rejected`, עם הקלאסטר שממנו הגיעה התשובה: הבדיקה לא יכולה להוכיח שאף אחד אחר לא
-  משתמש ב-role או ב-ACL שלנו. שדה שחסר נחשב רשימה ריקה (`database.fields_defaulting_to_empty_list`).
+  משתמש ב-role או ב-ACL שלנו. שדה שחסר נחשב רשימה ריקה.
 - אובייקט שעונה `404` כבר נמחק, וזה לא ממצא. הצעד שלו מתוכנן בכל זאת ומסתיים מיד.
 - uid שעונה עם שם אחר הוא `resource_mismatch`, אף פעם לא "כבר נמחק".
 
@@ -67,15 +67,16 @@
 | # | מפתח | סוג | קריאה | כבר נמחק |
 |---|---|---|---|---|
 | 1 | `delete-database` (באתר אחד) | `PIVOT` | `DELETE /v1/bdbs/{uid}`, ואז `GET` עד `404` (`database.wait`) | `404` |
-| 1 | `delete-crdb` (ב-AA) | `PIVOT` | באתר הראשון: `GET /v1/crdbs/{guid}`, ורק אם קיים `DELETE` עם `X-Task-ID` קבוע, והמתנה ל-task (`crdb.task.wait`) | `404` ב-`GET` או ב-`DELETE`, או task שנכשל על CRDB שכבר לא קיים |
+| 1 | `delete-crdb` (ב-AA) | `PIVOT` | באתר הראשון: `GET /v1/crdbs/{guid}`, ורק אם קיים `DELETE` עם `X-Task-ID` קבוע, והמתנה ל-task (`crdb.task.wait`) | `404` ב-`GET` או ב-`DELETE` |
 | לכל יוזר | `delete-user/<user>`, `delete-role/<user>`, `delete-acl/<user>` (ב-AA עם הקידומת `<fqdn>/`) | `RETRIABLE` | `DELETE` לפי uid, והמתנה ל-action | `404` |
 
 - **קודם ה-DB, ואז הילדים.** מחיקת ה-DB או ה-CRDB לא נוגעת ביוזרים, ב-roles וב-ACLs. role שה-DB שלו נמחק נשאר עם
   `resources` ריק, והיוזר שלו לא רואה כלום. לכן מה שנשאר אחרי ה-pivot לא נותן גישה לשום דבר.
 - **DB שכבר נמחק:** `DELETE` חוזר על DB שנמצא ב-`delete-pending` עונה `409 db_busy`. הצעד קורא את ה-DB, ואם הוא
-  ב-`delete-pending` (`database.deleting_status`) הוא מצטרף ומחכה במקום להיכשל.
+  ב-`delete-pending` (`DATABASE_DELETING_STATUS` ו-`DATABASE_BUSY_ERROR_CODE` ב-`consts/databases.py`) הוא מצטרף ומחכה במקום להיכשל.
 - **CRDB שכבר נמחק** עונה ל-`DELETE` ב-`200` ו-task שנכשל אחר כך (`not_found`), ולא ב-`404`. לכן `GET` לפני השליחה,
-  ובדיקה חוזרת אחרי task שנכשל: CRDB שכבר לא קיים ⇐ `already_gone`. task שנכשל על CRDB שעוד קיים ⇐ הצעד קורא את
+  ובדיקה חוזרת אחרי task שנכשל: CRDB שכבר לא קיים ⇐ המחיקה הצליחה עכשיו (`already_gone: false`, כי ה-`GET` לפני
+  השליחה מצא אותו). task שנכשל על CRDB שעוד קיים ⇐ הצעד קורא את
   ה-DB המקומי בכל אתר. כולם ענו וקיימים ⇐ כישלון ודאי, `rolled_back`, שום דבר לא השתנה. אחד מהם חסר, או לא
   נקרא ⇐ ייתכן שה-CRDB נמחק בחלקו, `requires_manual_intervention`.
 - **אחרי מחיקה שהסתיימה, או כשתוצאה לא ידועה מראה שה-CRDB נמחק,** הצעד בודק שה-DB המקומי נעלם בכל אתר. DB מקומי
