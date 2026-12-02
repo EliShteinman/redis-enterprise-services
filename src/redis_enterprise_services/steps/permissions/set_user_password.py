@@ -46,11 +46,7 @@ class SetUserPasswordStep(SagaStep[SetUserPasswordInput, PasswordSet]):
         return StepKind.RETRIABLE
 
     def execute(self, *, step_input: SetUserPasswordInput, keep_result: KeepResult[PasswordSet]) -> None:
-        cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
-        started: ActionStarted = cluster.of_kind(kind=self._resource_kind).start_update(
-            uid=step_input.uid, values=UserPassword(password=step_input.password).model_dump()
-        )
-        self._action_waiter.wait_until_completed(connection=cluster.connection, action_uid=started.action_uid)
+        self._put_password(step_input=step_input)
         keep_result(result=PasswordSet(uid=step_input.uid, name=step_input.name))
 
     def find_outcome(
@@ -66,3 +62,10 @@ class SetUserPasswordStep(SagaStep[SetUserPasswordInput, PasswordSet]):
         logger.info(
             msg=f"a password is not undone: user {step_input.name} (uid {step_input.uid}) keeps the new one"
         )
+
+    def _put_password(self, *, step_input: SetUserPasswordInput) -> None:
+        cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
+        started: ActionStarted = cluster.of_kind(kind=self._resource_kind).start_update(
+            uid=step_input.uid, values=UserPassword(password=step_input.password).model_dump()
+        )
+        self._action_waiter.wait_until_completed(connection=cluster.connection, action_uid=started.action_uid)
