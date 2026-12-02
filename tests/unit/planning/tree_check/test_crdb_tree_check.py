@@ -175,13 +175,13 @@ def test_an_update_refuses_a_crdb_gone_on_every_site() -> None:
         checked_whole(NOT_FOUND, NOT_FOUND)
 
 
-def test_an_update_refuses_pairs_the_crdb_stores_that_the_site_tree_does_not_hold() -> None:
+def test_an_update_refuses_role_permissions_the_crdb_stores_that_the_site_tree_does_not_hold() -> None:
     stored: list[RolePermission] = [RolePermission(role_uid=4, redis_acl_uid=9)]
     with pytest.raises(expected_exception=ResourceMismatchError):
         checked_whole(crdb(stored_pairs=stored), crdb(stored_pairs=stored))
 
 
-def test_an_update_passes_when_the_crdb_no_longer_stores_the_pair_of_a_user_it_removes() -> None:
+def test_an_update_passes_when_the_crdb_no_longer_stores_the_role_permission_of_a_user_it_removes() -> None:
     checked_whole(
         crdb(stored_pairs=ONLY_APP_STORED),
         crdb(stored_pairs=ONLY_APP_STORED),
@@ -190,7 +190,7 @@ def test_an_update_passes_when_the_crdb_no_longer_stores_the_pair_of_a_user_it_r
     )
 
 
-def test_an_update_refuses_a_crdb_that_no_longer_stores_the_pair_of_a_user_it_keeps() -> None:
+def test_an_update_refuses_a_crdb_that_no_longer_stores_the_role_permission_of_a_user_it_keeps() -> None:
     with pytest.raises(expected_exception=ResourceMismatchError):
         checked_whole(
             crdb(stored_pairs=ONLY_APP_STORED),
