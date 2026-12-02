@@ -5,14 +5,10 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
-from redis_enterprise_services.config.redis_api.redis_api_settings import (
-    ClusterApiSettings,
-    DatabaseSettings,
-    WaitSettings,
-)
+from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings, WaitSettings
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
@@ -27,8 +23,7 @@ from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 from redis_enterprise_services.timing.sleep import sleep_for
 
 TARGET: ClusterTarget = ClusterTarget(
-    network="local",
-    api_url="https://cluster.local:9443",
+    address=ClusterAddress(network="local", api_url="https://cluster.local:9443"),
     credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
 )
 
@@ -40,19 +35,17 @@ def fields_reader() -> MagicMock:
 
 @pytest.fixture
 def waiter(fields_reader: MagicMock) -> PollingDatabaseWaiter:
-    cluster_api: ClusterApiSettings = ClusterApiSettings.load()
     short_wait: WaitSettings = WaitSettings(
         poll_interval=timedelta(milliseconds=1), timeout=timedelta(milliseconds=50)
     )
     database_settings: DatabaseSettings = DatabaseSettings.load().model_copy(update={"wait": short_wait})
     read_again_polling: ReadAgainPolling = ReadAgainPolling(
-        deadline_polling=DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for),
-        cluster_api=cluster_api,
+        deadline_polling=DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for)
     )
     return PollingDatabaseWaiter(
         fields_reader=fields_reader,
         read_again_polling=read_again_polling,
-        status_polling=StatusPolling(read_again_polling=read_again_polling, cluster_api=cluster_api),
+        status_polling=StatusPolling(read_again_polling=read_again_polling),
         settings=database_settings,
     )
 

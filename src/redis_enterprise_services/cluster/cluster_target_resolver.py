@@ -17,4 +17,4 @@ class ClusterTargetResolver:
             message: str = f"cluster {address.api_url} is not in the cluster file, so it has no credentials"
             logger.error(msg=message)
             raise ConfigurationError(message=message)
-        return ClusterTarget(network=address.network, api_url=address.api_url, credentials=credentials)
+        return ClusterTarget(address=address, credentials=credentials)

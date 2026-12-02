@@ -2,40 +2,50 @@ import logging
 from collections.abc import Callable
 
 from redis_enterprise_services.cluster.rejection_kind import is_safe_to_read_again
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, WaitSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import WaitSettings
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
+class ReadAttempts:
+    def __init__(self, *, is_done: Callable[[], bool], subject: str) -> None:
+        self._is_done: Callable[[], bool] = is_done
+        self._subject: str = subject
+        self._last_error: RedisEnterpriseServicesError | None = None
+        self._any_read_succeeded: bool = False
+
+    def is_done(self) -> bool:
+        try:
+            done: bool = self._is_done()
+        except RedisEnterpriseServicesError as error:
+            return self._after_failed_read(error=error)
+        self._any_read_succeeded = True
+        return done
+
+    def error_to_report(self) -> RedisEnterpriseServicesError | None:
+        return None if self._any_read_succeeded else self._last_error
+
+    def _after_failed_read(self, *, error: RedisEnterpriseServicesError) -> bool:
+        if not is_safe_to_read_again(error=error):
+            raise error
+        logger.warning(msg=f"reading {self._subject} failed, it is read again: {error.coded_message()}")
+        self._last_error = error
+        return False
+
+
 class ReadAgainPolling:
-    def __init__(self, *, deadline_polling: DeadlinePolling, cluster_api: ClusterApiSettings) -> None:
+    def __init__(self, *, deadline_polling: DeadlinePolling) -> None:
         self._deadline_polling: DeadlinePolling = deadline_polling
-        self._transient_codes: frozenset[str] = cluster_api.transient_error_codes
 
     def poll_until(self, *, is_done: Callable[[], bool], wait: WaitSettings, subject: str) -> bool:
-        read_errors: list[RedisEnterpriseServicesError] = []
-        reads_succeeded: list[bool] = []
-
-        def is_done_reading_again_on_safe_errors() -> bool:
-            try:
-                done: bool = is_done()
-            except RedisEnterpriseServicesError as error:
-                if not is_safe_to_read_again(error=error, transient_codes=self._transient_codes):
-                    raise
-                logger.warning(msg=f"reading {subject} failed, it is read again: {error.coded_message()}")
-                read_errors.append(error)
-                return False
-            reads_succeeded.append(True)
-            return done
-
+        attempts: ReadAttempts = ReadAttempts(is_done=is_done, subject=subject)
         done: bool = self._deadline_polling.poll_until(
-            is_done=is_done_reading_again_on_safe_errors,
-            timeout=wait.timeout,
-            poll_interval=wait.poll_interval,
+            is_done=attempts.is_done, timeout=wait.timeout, poll_interval=wait.poll_interval
         )
-        if not done and not reads_succeeded and read_errors:
+        error: RedisEnterpriseServicesError | None = attempts.error_to_report()
+        if not done and error is not None:
             logger.warning(msg=f"no read of {subject} succeeded in time, its last read error is reported")
-            raise read_errors[-1]
+            raise error
         return done

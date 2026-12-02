@@ -1,16 +1,14 @@
 import logging
+from http import HTTPMethod
 
 from pydantic import ConfigDict, JsonValue, TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import fields_query_string, parse_cluster_body, string_field
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.config.redis_api.redis_api_settings import (
-    ClusterApiSettings,
-    ResourceApiSettings,
-)
-from redis_enterprise_services.enums.cluster import HttpMethod
+from redis_enterprise_services.consts.cluster_api import ACTION_UID_FIELD, NAME_FIELD
 from redis_enterprise_services.exceptions.cluster import DuplicateResourceNameError
+from redis_enterprise_services.models.resource_api import ResourceApi
 from redis_enterprise_services.resources.cluster_object_body import cluster_object, without_fields
 from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
 from redis_enterprise_services.resources.models import (
@@ -33,54 +31,46 @@ class RestResourceRepository[TSpec: NamedSpec]:
         self,
         *,
         cluster_api_caller: EdgeClusterApiCaller,
-        cluster_api: ClusterApiSettings,
-        api: ResourceApiSettings,
+        api: ResourceApi,
         build_body: CreationBodyBuilder[TSpec],
     ) -> None:
         self._cluster_api_caller: EdgeClusterApiCaller = cluster_api_caller
-        self._cluster_api: ClusterApiSettings = cluster_api
-        self._api: ResourceApiSettings = api
+        self._api: ResourceApi = api
         self._build_body: CreationBodyBuilder[TSpec] = build_body
 
     def start_creation(self, *, target: ClusterTarget, spec: TSpec) -> CreatedResource:
-        creation_body: dict[str, JsonValue] = self._build_body(spec=spec, cluster=target)
-        logger.info(
-            msg=f"creating {self._api.collection_path} {creation_body.get(self._cluster_api.fields.name)}"
-        )
+        creation_body: dict[str, JsonValue] = self._build_body(spec=spec, cluster=target.address)
+        logger.info(msg=f"creating {self._api.collection_path} {creation_body.get(NAME_FIELD)}")
         response_body: JsonValue = self._cluster_api_caller.send(
-            target=target, method=HttpMethod.POST, path=self._api.collection_path, body=creation_body
+            target=target, method=HTTPMethod.POST, path=self._api.collection_path, body=creation_body
         ).body
         return created_resource(
             response_body=response_body,
-            subject=f"created {creation_body.get(self._cluster_api.fields.name)}",
-            action_uid=string_field(body=response_body, name=self._cluster_api.fields.action_uid),
+            subject=f"created {creation_body.get(NAME_FIELD)}",
+            action_uid=string_field(body=response_body, name=ACTION_UID_FIELD),
         )
 
     def start_deletion(self, *, target: ClusterTarget, uid: int) -> DeletionStarted:
         path: str = self._api.item_path.format(uid=uid)
         logger.info(msg=f"deleting {path}")
         response_body: JsonValue = self._cluster_api_caller.send(
-            target=target, method=HttpMethod.DELETE, path=path
+            target=target, method=HTTPMethod.DELETE, path=path
         ).body
-        return DeletionStarted(
-            action_uid=string_field(body=response_body, name=self._cluster_api.fields.action_uid)
-        )
+        return DeletionStarted(action_uid=string_field(body=response_body, name=ACTION_UID_FIELD))
 
     def read_created(self, *, target: ClusterTarget, uid: int) -> CreatedResource:
         path: str = self._api.item_path.format(uid=uid)
         response_body: JsonValue = self._cluster_api_caller.send(
-            target=target, method=HttpMethod.GET, path=path
+            target=target, method=HTTPMethod.GET, path=path
         ).body
         return created_resource(response_body=response_body, subject=f"read {path}", action_uid=None)
 
     def list_objects(self, *, target: ClusterTarget) -> list[ClusterObject]:
         response_body: JsonValue = self._cluster_api_caller.send(
             target=target,
-            method=HttpMethod.GET,
+            method=HTTPMethod.GET,
             path=self._api.collection_path,
-            query_string=fields_query_string(
-                query=self._cluster_api.fields_query, field_names=self._api.list_fields
-            )
+            query_string=fields_query_string(field_names=list(self._api.list_fields))
             if self._api.list_fields
             else None,
         ).body
@@ -98,7 +88,7 @@ class RestResourceRepository[TSpec: NamedSpec]:
         return [found for found in self.list_objects(target=target) if found.name == name]
 
     def missing_fields(self, *, target: ClusterTarget, spec: TSpec, created: CreatedResource) -> list[str]:
-        sent: dict[str, JsonValue] = self._build_body(spec=spec, cluster=target)
+        sent: dict[str, JsonValue] = self._build_body(spec=spec, cluster=target.address)
         return sorted(
             name
             for name in sent

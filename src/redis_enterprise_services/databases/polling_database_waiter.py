@@ -5,10 +5,9 @@ from redis_enterprise_services.cluster.waiting.status_polling import StatusPolli
 from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
 from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
+from redis_enterprise_services.databases.watched_database import WatchedDatabase, database_subject
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
-    DatabaseActivationTimeoutError,
-    DatabaseCreationFailedError,
     DatabaseDeletionTimeoutError,
 )
 from redis_enterprise_services.resources.models import CreatedResource
@@ -31,19 +30,9 @@ class PollingDatabaseWaiter(ResourceCompletionWaiter):
 
     def wait_until_active(self, *, target: ClusterTarget, uid: int) -> DatabaseFieldsSnapshot:
         return self._status_polling.wait_for(
-            read=lambda: self._fields_reader.read(target=target, uid=uid),
-            fields_of=lambda snapshot: snapshot.values,
-            done_status=self._settings.active_status,
-            failed_statuses=frozenset({self._settings.creation_failed_status}),
-            failed=lambda status, _snapshot: DatabaseCreationFailedError(
-                message=f"database {uid} is {status}"
-            ),
-            timed_out=lambda: DatabaseActivationTimeoutError(
-                message=f"database {uid} is not {self._settings.active_status} "
-                f"after {self._settings.wait.timeout}"
-            ),
-            subject=database_subject(uid=uid),
-            wait=self._settings.wait,
+            watched=WatchedDatabase(
+                fields_reader=self._fields_reader, target=target, uid=uid, wait=self._settings.wait
+            )
         )
 
     def wait_for_pending_creation(self, *, target: ClusterTarget, resource: CreatedResource) -> None:
@@ -68,7 +57,3 @@ class PollingDatabaseWaiter(ResourceCompletionWaiter):
                 return True
             raise
         return False
-
-
-def database_subject(*, uid: int) -> str:
-    return f"database {uid}"
