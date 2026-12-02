@@ -1,0 +1,1 @@
+SHARDS_COUNT_MAX: int = 512

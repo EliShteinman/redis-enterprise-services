@@ -1,6 +1,5 @@
 import pytest
 
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings
 from redis_enterprise_services.enums.saga import FailureCategory
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
@@ -27,7 +26,7 @@ from redis_enterprise_services.steps.failure_classifier import ClusterFailureCla
 
 @pytest.fixture
 def classifier() -> ClusterFailureClassifier:
-    return ClusterFailureClassifier(cluster_api=ClusterApiSettings.load())
+    return ClusterFailureClassifier()
 
 
 @pytest.mark.parametrize(
