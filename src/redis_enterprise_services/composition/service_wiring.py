@@ -448,7 +448,6 @@ class ServiceWiring:
             site_planner=site_planner,
             planner=ActiveActivePermissionsPlanner(
                 site_planner=site_planner,
-                permissions_steps=permissions_steps,
                 active_active_steps=active_active_steps,
             ),
         )
