@@ -124,8 +124,8 @@ clusters:
 Git holds only `helm/files/clusters.example.yaml`. Copy it to `helm/files/clusters.yaml` (or to a file per
 environment, such as `prep-clusters.yaml`) and fill it in; files ending in `clusters.yaml` in `helm/files/` are ignored.
 
-Traces and metrics are sent over OTLP when `telemetry.export_enabled` is true, to `telemetry.otlp_endpoint`: the collector's base URL, without a path. The service adds the OTLP paths
-`/v1/traces` and `/v1/metrics` itself.
+Traces and metrics are sent over OTLP when `telemetry.export_enabled` is true, to `telemetry.otlp_endpoint`: the
+collector's base URL, with no trailing slash and no `/v1/...` path. The service adds `/v1/traces` and `/v1/metrics`.
 
 Logs go to the console, as lines or JSON (`log.console_format`). With `log.file.enabled` they also go to a rotating
 file (`log.file`, JSON by default). Requests to `/health` are left out of the logs below
