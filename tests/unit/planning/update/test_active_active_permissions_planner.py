@@ -5,7 +5,6 @@ import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
@@ -87,7 +86,6 @@ def planner() -> ActiveActivePermissionsPlanner:
         update_acl=step(step_type=UpdateAclStep),
         read_permissions=step(step_type=ReadPermissionsStep),
         set_password=step(step_type=SetUserPasswordStep, kind=retriable),
-        roles_permissions_field="roles_permissions",
     )
     return ActiveActivePermissionsPlanner(
         site_planner=SingleSitePermissionsPlanner(
@@ -100,7 +98,6 @@ def planner() -> ActiveActivePermissionsPlanner:
                 update_database=step(step_type=UpdateDatabaseStep),
                 read_database=step(step_type=ReadDatabaseStep),
                 role_management=UserResourcesSettings.load().role_management,
-                roles_permissions_field="roles_permissions",
             ),
             permissions_steps=permissions_steps,
             deletion_planner=SingleSiteDeletionPlanner(
@@ -109,9 +106,7 @@ def planner() -> ActiveActivePermissionsPlanner:
                 delete_role=step(step_type=DeleteResourceStep, kind=retriable),
                 delete_acl=step(step_type=DeleteResourceStep, kind=retriable),
                 resource_naming=naming,
-                lock_key_templates=LockKeyTemplates(),
             ),
-            lock_key_templates=LockKeyTemplates(),
         ),
         permissions_steps=permissions_steps,
         active_active_steps=ActiveActiveSteps(
@@ -120,10 +115,7 @@ def planner() -> ActiveActivePermissionsPlanner:
             update_instances=step(step_type=UpdateCrdbInstancesStep),
             read_crdb=step(step_type=ReadCrdbStep),
             database_body_builder=MagicMock(),
-            database_secret_fields=frozenset(),
-            roles_permissions_field="roles_permissions",
         ),
-        lock_key_templates=LockKeyTemplates(),
     )
 
 

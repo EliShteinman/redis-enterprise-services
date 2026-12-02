@@ -1,16 +1,14 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue, SecretStr
+from pydantic import JsonValue
+from tests.unit.steps.crdb.conftest import crdbs_returning, opened_clusters
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbSettings, DatabaseSettings
-from redis_enterprise_services.crdbs.models import Crdb
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, ReadCrdbInput, ReadCrdbStep
 
 SENT: dict[str, JsonValue] = {
@@ -57,14 +55,8 @@ def read_with(
     repository.read.return_value = crdb_with(default_db_config=stored, settings=settings)
     kept: list[CrdbConfigSnapshot] = []
     ReadCrdbStep(
-        repository=repository,
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={
-                "https://cluster-a:9443": ClusterCredentials(username="admin", password=SecretStr("secret"))
-            },
-        ),
-        database=DatabaseSettings.load(),
-        crdb=CrdbSettings.load(),
+        crdbs=crdbs_returning(repository),
+        clusters=opened_clusters(),
     ).execute(
         step_input=ReadCrdbInput(
             coordinator=ClusterAddress(network="net-a", api_url="https://cluster-a:9443"),

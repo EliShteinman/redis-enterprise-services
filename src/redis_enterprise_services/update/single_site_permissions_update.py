@@ -3,11 +3,9 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
+from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
@@ -69,24 +67,18 @@ class SingleSitePermissionsUpdate:
         self,
         *,
         clusters: list[ConfiguredCluster],
-        target_resolver: ClusterTargetResolver,
         users_rules: DesiredUsersRules,
         tree_check: DatabaseTreeCheck,
         name_availability: NameAvailability,
         resource_naming: UserResourceNaming,
         planner: SingleSitePermissionsPlanner,
-        fields: ClusterApiFields,
-        endpoints_field: str,
     ) -> None:
         self._clusters: list[ConfiguredCluster] = clusters
-        self._target_resolver: ClusterTargetResolver = target_resolver
         self._users_rules: DesiredUsersRules = users_rules
         self._tree_check: DatabaseTreeCheck = tree_check
         self._name_availability: NameAvailability = name_availability
         self._resource_naming: UserResourceNaming = resource_naming
         self._planner: SingleSitePermissionsPlanner = planner
-        self._fields: ClusterApiFields = fields
-        self._endpoints_field: str = endpoints_field
 
     def prepare(self, *, request: UpdateDatabasePermissionsRequest) -> PreparedPermissionsUpdate:
         cluster: ConfiguredCluster = cluster_named(clusters=self._clusters, fqdn=request.target.cluster)
@@ -109,7 +101,7 @@ class SingleSitePermissionsUpdate:
     def check_before_start(self, *, prepared: PreparedPermissionsUpdate) -> None:
         update: SiteUpdate = prepared.site_update()
         self._tree_check.ensure_the_whole_tree(
-            target=self._target_resolver.target_for(address=address_of(cluster=prepared.cluster)),
+            address=address_of(cluster=prepared.cluster),
             tree=prepared.tree,
             kept_user_names=update.diff.kept_user_names(),
         )
@@ -143,24 +135,21 @@ class SingleSitePermissionsUpdate:
         return self._database_result(prepared=prepared, record=record)
 
     def remaining_resources(
-        self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord, errors: ErrorSettings
+        self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord
     ) -> list[RemainingResource]:
         if record.status is SagaStatus.ROLLED_BACK:
             return []
         update: SiteUpdate = prepared.site_update()
         if stopped_in_the_irreversible_part(record=record):
             return changes_not_done(
-                changes=self._planner.password_changes(update=update), record=record, errors=errors
-            ) + remaining_deletions(
-                planned_deletions=self._planner.removals(update=update), record=record, errors=errors
-            )
+                changes=self._planner.password_changes(update=update), record=record
+            ) + remaining_deletions(planned_deletions=self._planner.removals(update=update), record=record)
         return changes_not_undone(
             changes=[
                 *self._planner.reversible_changes(update=update),
-                *self._planner.pairs_change(update=update),
+                *self._planner.role_permissions_change(update=update),
             ],
             record=record,
-            errors=errors,
         )
 
     def cluster_of_step(self, *, prepared: PreparedPermissionsUpdate, step_key: str) -> ConfiguredCluster:
@@ -172,8 +161,8 @@ class SingleSitePermissionsUpdate:
         return DatabaseResult.model_validate(
             obj={
                 "kind": DatabaseKind.SINGLE_SITE,
-                "name": database[self._fields.name],
-                "memory_size": database[self._fields.memory_size],
+                "name": database[NAME_FIELD],
+                "memory_size": database[MEMORY_SIZE_FIELD],
                 "cluster": updated_cluster_result(
                     cluster=prepared.cluster,
                     record=record,
@@ -184,7 +173,6 @@ class SingleSitePermissionsUpdate:
                         password_changes=self._planner.password_changes(update=update),
                         record=record,
                     ),
-                    endpoints_field=self._endpoints_field,
                     key_of=update.key_of,
                 ),
             }

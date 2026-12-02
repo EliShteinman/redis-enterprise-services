@@ -3,14 +3,13 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.database_results import active_active_cluster_result, crdb_result
 from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
+from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.database import DatabaseKind
-from redis_enterprise_services.enums.operation import OperationStatus, ResourceType
+from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
@@ -90,26 +89,20 @@ class ActiveActivePermissionsUpdate:
         self,
         *,
         clusters: list[ConfiguredCluster],
-        target_resolver: ClusterTargetResolver,
         users_rules: DesiredUsersRules,
         tree_check: CrdbTreeCheck,
         name_availability: NameAvailability,
         resource_naming: UserResourceNaming,
         site_planner: SingleSitePermissionsPlanner,
         planner: ActiveActivePermissionsPlanner,
-        fields: ClusterApiFields,
-        endpoints_field: str,
     ) -> None:
         self._clusters: list[ConfiguredCluster] = clusters
-        self._target_resolver: ClusterTargetResolver = target_resolver
         self._users_rules: DesiredUsersRules = users_rules
         self._tree_check: CrdbTreeCheck = tree_check
         self._name_availability: NameAvailability = name_availability
         self._resource_naming: UserResourceNaming = resource_naming
         self._site_planner: SingleSitePermissionsPlanner = site_planner
         self._planner: ActiveActivePermissionsPlanner = planner
-        self._fields: ClusterApiFields = fields
-        self._endpoints_field: str = endpoints_field
 
     def prepare(self, *, request: UpdateCrdbPermissionsRequest) -> PreparedCrdbPermissionsUpdate:
         clusters: list[ConfiguredCluster] = [
@@ -145,10 +138,7 @@ class ActiveActivePermissionsUpdate:
         updates: list[SiteUpdate] = prepared.site_updates()
         self._tree_check.ensure_the_whole_tree(
             tree=prepared.tree,
-            targets=[
-                self._target_resolver.target_for(address=address_of(cluster=cluster))
-                for cluster in prepared.clusters
-            ],
+            addresses=[address_of(cluster=cluster) for cluster in prepared.clusters],
             kept_user_names={name for update in updates for name in update.diff.kept_user_names()},
         )
         reject_taken_names(
@@ -186,7 +176,7 @@ class ActiveActivePermissionsUpdate:
         return self._database_result(prepared=prepared, record=record)
 
     def remaining_resources(
-        self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord, errors: ErrorSettings
+        self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
     ) -> list[RemainingResource]:
         if record.status is SagaStatus.ROLLED_BACK:
             return []
@@ -199,13 +189,11 @@ class ActiveActivePermissionsUpdate:
                     for change in self._site_planner.password_changes(update=update)
                 ],
                 record=record,
-                errors=errors,
             ) + remaining_deletions(
                 planned_deletions=[
                     planned for update in updates for planned in self._site_planner.removals(update=update)
                 ],
                 record=record,
-                errors=errors,
             )
         return changes_not_undone(
             changes=[
@@ -217,7 +205,6 @@ class ActiveActivePermissionsUpdate:
                 *crdb_pairs_change(prepared=prepared, updates=updates),
             ],
             record=record,
-            errors=errors,
         )
 
     def cluster_of_step(self, *, prepared: PreparedCrdbPermissionsUpdate, step_key: str) -> ConfiguredCluster:
@@ -237,8 +224,8 @@ class ActiveActivePermissionsUpdate:
         return ActiveActiveDatabaseResult.model_validate(
             obj={
                 "kind": DatabaseKind.ACTIVE_ACTIVE,
-                "name": first[self._fields.name],
-                "memory_size": first[self._fields.memory_size],
+                "name": first[NAME_FIELD],
+                "memory_size": first[MEMORY_SIZE_FIELD],
                 "crdb": crdb_result(guid=str(prepared.tree.crdb_guid), crdb=crdb),
                 "clusters": [
                     active_active_cluster_result(
@@ -254,7 +241,6 @@ class ActiveActivePermissionsUpdate:
                                 password_changes=self._site_planner.password_changes(update=update),
                                 record=record,
                             ),
-                            endpoints_field=self._endpoints_field,
                             key_of=update.key_of,
                         ),
                     )
@@ -267,13 +253,13 @@ class ActiveActivePermissionsUpdate:
 def crdb_pairs_change(
     *, prepared: PreparedCrdbPermissionsUpdate, updates: list[SiteUpdate]
 ) -> list[PlannedChange]:
-    if not any(update.diff.changes_the_pairs() for update in updates):
+    if not any(update.diff.changes_the_role_permissions() for update in updates):
         return []
     return [
         PlannedChange(
             step_key=PERMISSIONS_STEP_KEY,
             cluster=prepared.coordinator(),
-            resource_type=ResourceType.PERMISSIONS,
+            resource_type=ClusterResourceKind.PERMISSIONS,
             name=prepared.tree.name,
             uid=None,
             crdb_guid=prepared.tree.crdb_guid,

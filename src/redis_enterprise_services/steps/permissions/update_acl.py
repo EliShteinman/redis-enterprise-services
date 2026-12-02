@@ -3,15 +3,16 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
+from redis_enterprise_services.dtos.cluster.cluster_objects import AclRule, ActionStarted
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
-from redis_enterprise_services.resources.acl_rule_body import acl_rule_of
-from redis_enterprise_services.resources.models import AclRule, ActionStarted, NewAcl
-from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.resources.cluster_object_fields import acl_rule_of
+from redis_enterprise_services.resources.models import NewAcl
+from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -35,26 +36,26 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
     def __init__(
         self,
         *,
-        repository: RestResourceRepository[NewAcl],
+        resource_kind: ResourceKind[NewAcl],
         action_waiter: PollingActionWaiter,
-        target_resolver: ClusterTargetResolver,
+        clusters: ClusterResourcesOpener,
     ) -> None:
-        self._repository: RestResourceRepository[NewAcl] = repository
+        self._resource_kind: ResourceKind[NewAcl] = resource_kind
         self._action_waiter: PollingActionWaiter = action_waiter
-        self._target_resolver: ClusterTargetResolver = target_resolver
+        self._clusters: ClusterResourcesOpener = clusters
 
     @property
     def kind(self) -> StepKind:
         return StepKind.COMPENSATABLE
 
     def execute(self, *, step_input: UpdateAclInput, keep_result: KeepResult[AclRuleSnapshot]) -> None:
-        target: ClusterTarget = self._target(step_input=step_input)
-        held_rule: str = self._held_rule(target=target, uid=step_input.uid)
+        cluster: ClusterResources = self._cluster(step_input=step_input)
+        held_rule: str = self._held_rule(cluster=cluster, uid=step_input.uid)
         keep_result(result=AclRuleSnapshot(uid=step_input.uid, name=step_input.name, old_rule=held_rule))
         if held_rule == step_input.acl_rule:
             logger.info(msg=f"ACL {step_input.name} (uid {step_input.uid}) already holds its rule")
             return
-        self._put_rule(target=target, uid=step_input.uid, rule=step_input.acl_rule)
+        self._put_rule(cluster=cluster, uid=step_input.uid, rule=step_input.acl_rule)
 
     def find_outcome(
         self,
@@ -65,11 +66,11 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
     ) -> AclRuleSnapshot | None:
         if kept_result is None:
             return None
-        target: ClusterTarget = self._target(step_input=step_input)
-        held_rule: str = self._held_rule(target=target, uid=step_input.uid)
+        cluster: ClusterResources = self._cluster(step_input=step_input)
+        held_rule: str = self._held_rule(cluster=cluster, uid=step_input.uid)
         if held_rule == step_input.acl_rule:
             if held_rule != kept_result.old_rule:
-                self._put_rule(target=target, uid=step_input.uid, rule=step_input.acl_rule)
+                self._put_rule(cluster=cluster, uid=step_input.uid, rule=step_input.acl_rule)
             return kept_result
         if held_rule == kept_result.old_rule:
             return None
@@ -78,8 +79,8 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
         )
 
     def compensate(self, *, step_input: UpdateAclInput, result: AclRuleSnapshot) -> None:
-        target: ClusterTarget = self._target(step_input=step_input)
-        held_rule: str = self._held_rule(target=target, uid=step_input.uid)
+        cluster: ClusterResources = self._cluster(step_input=step_input)
+        held_rule: str = self._held_rule(cluster=cluster, uid=step_input.uid)
         if held_rule == result.old_rule:
             logger.info(msg=f"ACL {step_input.name} (uid {step_input.uid}) already holds its old rule")
             return
@@ -89,16 +90,16 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
                 "not restored over that change"
             )
         logger.info(msg=f"restoring the rule of ACL {step_input.name} (uid {step_input.uid})")
-        self._put_rule(target=target, uid=step_input.uid, rule=result.old_rule)
+        self._put_rule(cluster=cluster, uid=step_input.uid, rule=result.old_rule)
 
-    def _held_rule(self, *, target: ClusterTarget, uid: int) -> str:
-        return acl_rule_of(acl=self._repository.read_created(target=target, uid=uid))
+    def _held_rule(self, *, cluster: ClusterResources, uid: int) -> str:
+        return acl_rule_of(acl=cluster.of_kind(kind=self._resource_kind).read_created(uid=uid))
 
-    def _put_rule(self, *, target: ClusterTarget, uid: int, rule: str) -> None:
-        started: ActionStarted = self._repository.start_update(
-            target=target, uid=uid, values=AclRule(acl=rule).model_dump()
+    def _put_rule(self, *, cluster: ClusterResources, uid: int, rule: str) -> None:
+        started: ActionStarted = cluster.of_kind(kind=self._resource_kind).start_update(
+            uid=uid, values=AclRule(acl=rule).model_dump()
         )
-        self._action_waiter.wait_until_completed(target=target, action_uid=started.action_uid)
+        self._action_waiter.wait_until_completed(connection=cluster.connection, action_uid=started.action_uid)
 
-    def _target(self, *, step_input: UpdateAclInput) -> ClusterTarget:
-        return self._target_resolver.target_for(address=step_input.cluster)
+    def _cluster(self, *, step_input: UpdateAclInput) -> ClusterResources:
+        return self._clusters.open(address=step_input.cluster)

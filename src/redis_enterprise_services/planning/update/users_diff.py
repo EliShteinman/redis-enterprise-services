@@ -32,7 +32,7 @@ class UsersDiff(BaseModel):
     kept: list[KeptUser]
     removed: list[UserTree]
 
-    def changes_the_pairs(self) -> bool:
+    def changes_the_role_permissions(self) -> bool:
         return bool(self.added or self.removed)
 
     def kept_user_names(self) -> set[str]:

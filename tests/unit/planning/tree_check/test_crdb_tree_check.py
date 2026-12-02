@@ -2,11 +2,11 @@ from unittest.mock import MagicMock, create_autospec
 from uuid import UUID
 
 import pytest
-from pydantic import SecretStr
+from tests.unit.steps.crdb.conftest import crdbs_returning
 
-from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.crdbs.models import Crdb, CrdbInstance, CrdbInstanceCluster
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance, CrdbInstanceCluster
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
@@ -17,20 +17,15 @@ from redis_enterprise_services.exceptions.planning import (
     ResourceMismatchError,
     ResourceMissingError,
 )
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
-from redis_enterprise_services.planning.creation.creation_steps import RolePermission
+from redis_enterprise_services.planning.role_permissions import RolePermission
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck, same_members
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
-TARGETS: list[ClusterTarget] = [
-    ClusterTarget(
-        network="net-a",
-        api_url=f"https://cluster-{site}.net-a:9443",
-        credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
-    )
-    for site in ("a", "b")
+ADDRESSES: list[ClusterAddress] = [
+    ClusterAddress(network="net-a", api_url=f"https://cluster-{site}.net-a:9443") for site in ("a", "b")
 ]
 TREE: CrdbTree = CrdbTree(
     crdb_guid=UUID(GUID),
@@ -45,7 +40,12 @@ NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
 )
 
 
-def crdb(*, name: str = "orders", instances: list[tuple[int, str, str]] | None = None) -> Crdb:
+def crdb(
+    *,
+    name: str = "orders",
+    instances: list[tuple[int, str, str]] | None = None,
+    stored_pairs: list[RolePermission] | None = None,
+) -> Crdb:
     listed: list[tuple[int, str, str]] = instances or [(1, "a", "3"), (2, "b", "5")]
     return Crdb(
         guid=GUID,
@@ -56,19 +56,34 @@ def crdb(*, name: str = "orders", instances: list[tuple[int, str, str]] | None =
                 id=instance_id,
                 cluster=CrdbInstanceCluster(url=f"https://cluster-{site}.net-a:9443"),
                 db_uid=uid,
+                db_config={"roles_permissions": [pair.model_dump() for pair in stored_pairs or []]},
             )
             for instance_id, site, uid in listed
         ],
     )
 
 
+def opened_at_addresses() -> MagicMock:
+    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
+
+    def opened(*, address: ClusterAddress) -> MagicMock:
+        cluster: MagicMock = MagicMock()
+        cluster.connection.api_url = address.api_url
+        return cluster
+
+    clusters.open.side_effect = opened
+    return clusters
+
+
 def checked(*reads: Crdb | Exception) -> MagicMock:
-    crdbs: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
-    crdbs.read.side_effect = list(reads)
+    repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
+    repository.read.side_effect = list(reads)
     database_tree_check: MagicMock = create_autospec(spec=DatabaseTreeCheck, instance=True)
-    CrdbTreeCheck(crdbs=crdbs, database_tree_check=database_tree_check).ensure_only_the_tree(
-        tree=TREE, targets=TARGETS
-    )
+    CrdbTreeCheck(
+        crdbs=crdbs_returning(repository),
+        database_tree_check=database_tree_check,
+        clusters=opened_at_addresses(),
+    ).ensure_only_the_tree(tree=TREE, addresses=ADDRESSES)
     return database_tree_check
 
 
@@ -123,28 +138,26 @@ def test_an_unreadable_crdb_answer_names_the_cluster_it_came_from() -> None:
     with pytest.raises(expected_exception=UnreadableClusterResponseError) as refusal:
         checked(crdb(), UnreadableClusterResponseError(message="m"))
 
-    assert refusal.value.cluster is not None and refusal.value.cluster.url == TARGETS[1].api_url
+    assert refusal.value.cluster is not None and refusal.value.cluster.url == ADDRESSES[1].api_url
 
 
 def test_a_site_named_twice_does_not_stand_for_two_members() -> None:
     site_a: SiteTree = TREE.sites[0]
+    member_a: tuple[int, str] = (site_a.instance_id, ADDRESSES[0].api_url)
 
-    assert not same_members(instances=crdb().instances, sites=[(site_a, TARGETS[0]), (site_a, TARGETS[0])])
+    assert not same_members(instances=crdb().instances, members=[member_a, member_a])
 
 
 def checked_whole(
-    *reads: Crdb | Exception,
-    stored_pairs: list[RolePermission] | None = None,
-    tree: CrdbTree = TREE,
-    kept_user_names: set[str] | None = None,
+    *reads: Crdb | Exception, tree: CrdbTree = TREE, kept_user_names: set[str] | None = None
 ) -> None:
-    crdbs: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
-    crdbs.read.side_effect = list(reads)
-    database_tree_check: MagicMock = create_autospec(spec=DatabaseTreeCheck, instance=True)
-    database_tree_check.permissions_in.return_value = stored_pairs or []
-    CrdbTreeCheck(crdbs=crdbs, database_tree_check=database_tree_check).ensure_the_whole_tree(
-        tree=tree, targets=TARGETS, kept_user_names=kept_user_names or set()
-    )
+    repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
+    repository.read.side_effect = list(reads)
+    CrdbTreeCheck(
+        crdbs=crdbs_returning(repository),
+        database_tree_check=create_autospec(spec=DatabaseTreeCheck, instance=True),
+        clusters=opened_at_addresses(),
+    ).ensure_the_whole_tree(tree=tree, addresses=ADDRESSES, kept_user_names=kept_user_names or set())
 
 
 USERS: list[UserTree] = [
@@ -163,16 +176,25 @@ def test_an_update_refuses_a_crdb_gone_on_every_site() -> None:
 
 
 def test_an_update_refuses_pairs_the_crdb_stores_that_the_site_tree_does_not_hold() -> None:
+    stored: list[RolePermission] = [RolePermission(role_uid=4, redis_acl_uid=9)]
     with pytest.raises(expected_exception=ResourceMismatchError):
-        checked_whole(crdb(), crdb(), stored_pairs=[RolePermission(role_uid=4, redis_acl_uid=9)])
+        checked_whole(crdb(stored_pairs=stored), crdb(stored_pairs=stored))
 
 
 def test_an_update_passes_when_the_crdb_no_longer_stores_the_pair_of_a_user_it_removes() -> None:
-    checked_whole(crdb(), crdb(), stored_pairs=ONLY_APP_STORED, tree=TREE_WITH_USERS, kept_user_names={"app"})
+    checked_whole(
+        crdb(stored_pairs=ONLY_APP_STORED),
+        crdb(stored_pairs=ONLY_APP_STORED),
+        tree=TREE_WITH_USERS,
+        kept_user_names={"app"},
+    )
 
 
 def test_an_update_refuses_a_crdb_that_no_longer_stores_the_pair_of_a_user_it_keeps() -> None:
     with pytest.raises(expected_exception=ResourceMismatchError):
         checked_whole(
-            crdb(), crdb(), stored_pairs=ONLY_APP_STORED, tree=TREE_WITH_USERS, kept_user_names={"app", "old"}
+            crdb(stored_pairs=ONLY_APP_STORED),
+            crdb(stored_pairs=ONLY_APP_STORED),
+            tree=TREE_WITH_USERS,
+            kept_user_names={"app", "old"},
         )

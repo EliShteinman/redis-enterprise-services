@@ -24,7 +24,7 @@
 | בדיקה | קוד |
 |---|---|
 | הגוף לא עומד בחוזה; שם יוזר פעמיים ב-`users` או ב-`permissions` של אותו DB או אתר | `validation_error` |
-| יוזר שנוסף (באתר כלשהו) בלי `password`; סיסמה קצרה מ-`redis_rules.password_min_length` (8) או ארוכה מ-`redis_rules.password_max_length` (100); `acl_rule` מחוץ ל-`redis_rules.acl_rule_pattern` | `validation_error` |
+| יוזר שנוסף (באתר כלשהו) בלי `password`; סיסמה קצרה מ-`PASSWORD_MIN_LENGTH` (8) או ארוכה מ-`PASSWORD_MAX_LENGTH` (100); `acl_rule` מחוץ ל-`ACL_RULE_REGEX` (המילים של `consts/redis_rules.py`) | `validation_error` |
 | שם של יוזר שנוסף, או שם ה-ACL או ה-role שנבנה ממנו, לא עומד בכללי השמות של Redis | `invalid_name` |
 | FQDN שלא בקונפיג | `no_matching_cluster` |
 | AA: שני אתרים שמובילים לאותו קלאסטר | `duplicate_sites` |

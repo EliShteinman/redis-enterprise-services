@@ -17,7 +17,7 @@ cluster-relay. מה בנוי ומה מתוכנן: `creation.md`, `planned.md`. P
 | ACL | כן. שם קיים ⇐ `409 name_already_exists`, תלוי רישיות | `GET /v1/redis_acls` |
 | role | כן, כמו ACL | `GET /v1/roles` |
 | user | כן, כמו ACL. גם בלי `email` | `GET /v1/users`. `fields` לא מצמצם, וחוזר הכל |
-| DB | **לא.** ה-API מקבל שני DBs עם אותו שם (ה-UI לא) | `GET /v1/bdbs?fields=uid,name,roles_permissions` (`database.list_fields`) |
+| DB | **לא.** ה-API מקבל שני DBs עם אותו שם (ה-UI לא) | `GET /v1/bdbs?fields=uid,name,roles_permissions` (`DATABASE_API.list_fields` ב-`consts/resource_apis.py`) |
 | CRDB | לפי `X-Task-ID` שאנחנו קובעים | `GET /v1/crdb_tasks/{id}` מחזיר את `crdb_guid` |
 
 ## 2. פעולות אסינכרוניות
@@ -78,7 +78,7 @@ cluster-relay. מה בנוי ומה מתוכנן: `creation.md`, `planned.md`. P
 
 - יצירה: `POST /v1/bdbs` מחזיר את ה-bdb המלא עם `uid`, `status: pending` ו-`action_uid`.
 - **התשובות ליצירה, ל-`GET` המלא ולמחיקה כוללות `authentication_redis_pass`, `authentication_admin_pass` ו-
-  `authentication_sasl_pass` בטקסט גלוי.** לכן השירות מוחק אותם (`database.secret_fields` ב-`redis_api.yaml`) מכל אובייקט לפני שהוא נשמר,
+  `authentication_sasl_pass` בטקסט גלוי.** לכן השירות מוחק אותם (`DATABASE_API.secret_fields` ב-`consts/resource_apis.py`) מכל אובייקט לפני שהוא נשמר,
   אחרי בדיקת השלמות.
 - `default_user: true` עם `authentication_redis_pass` ⇐ חיבור בלי סיסמה נדחה (`NOAUTH`), ועם הסיסמה עובד. בלי
   סיסמה, כל אחד מתחבר.

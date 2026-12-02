@@ -3,10 +3,10 @@ import re
 import pytest
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_names_settings import NameLimit, RedisNamesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.exceptions.planning import InvalidNameError
+from redis_enterprise_services.models.name_limit import NameLimit
 from redis_enterprise_services.planning.creation.name_rules import (
     ensure_valid_name,
     ensure_valid_spec_user_names,
@@ -23,11 +23,6 @@ NAMING: UserResourceNaming = UserResourceNaming(
         role_management=RoleManagement.DB_VIEWER,
     )
 )
-
-
-@pytest.fixture
-def redis_names() -> RedisNamesSettings:
-    return RedisNamesSettings.load()
 
 
 @pytest.mark.parametrize(
@@ -57,10 +52,8 @@ def spec_with_user(*, name: str) -> DatabaseSpec:
 
 
 @pytest.mark.parametrize(argnames="name", argvalues=["app", "app_1", "a.b", "a@b", "a b"])
-def test_names_redis_accepts_for_the_user_its_acl_and_role_pass(
-    name: str, redis_names: RedisNamesSettings
-) -> None:
-    ensure_valid_spec_user_names(spec=spec_with_user(name=name), naming=NAMING, redis_names=redis_names)
+def test_names_redis_accepts_for_the_user_its_acl_and_role_pass(name: str) -> None:
+    ensure_valid_spec_user_names(spec=spec_with_user(name=name), naming=NAMING)
 
 
 @pytest.mark.parametrize(
@@ -72,6 +65,6 @@ def test_names_redis_accepts_for_the_user_its_acl_and_role_pass(
         pytest.param("a" * 250, id="derived names longer than 255"),
     ],
 )
-def test_names_redis_refuses_are_refused_at_once(name: str, redis_names: RedisNamesSettings) -> None:
+def test_names_redis_refuses_are_refused_at_once(name: str) -> None:
     with pytest.raises(expected_exception=InvalidNameError):
-        ensure_valid_spec_user_names(spec=spec_with_user(name=name), naming=NAMING, redis_names=redis_names)
+        ensure_valid_spec_user_names(spec=spec_with_user(name=name), naming=NAMING)

@@ -2,7 +2,6 @@ import logging
 from functools import partial
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import fixed_input
@@ -20,6 +19,7 @@ from redis_enterprise_services.planning.update.permissions_steps import (
     AnyPlannedStep,
     PermissionSource,
     PermissionsSteps,
+    crdb_role_permissions_input,
 )
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
@@ -44,12 +44,10 @@ class ActiveActivePermissionsPlanner:
         site_planner: SingleSitePermissionsPlanner,
         permissions_steps: PermissionsSteps,
         active_active_steps: ActiveActiveSteps,
-        lock_key_templates: LockKeyTemplates,
     ) -> None:
         self._site_planner: SingleSitePermissionsPlanner = site_planner
         self._permissions_steps: PermissionsSteps = permissions_steps
         self._active_active_steps: ActiveActiveSteps = active_active_steps
-        self._lock_key_templates: LockKeyTemplates = lock_key_templates
 
     def plan(
         self, *, saga_id: str, sites: list[PlacedSite], tree: CrdbTree, users: list[DesiredUser]
@@ -64,7 +62,7 @@ class ActiveActivePermissionsPlanner:
         steps: list[AnyPlannedStep] = [
             *(step for site in planned for step in site.creations),
             *(step for site in planned for step in site.acl_updates),
-            *self._pairs_steps(
+            *self._role_permissions_steps(
                 saga_id=saga_id,
                 coordinator=coordinator,
                 tree=tree,
@@ -81,7 +79,6 @@ class ActiveActivePermissionsPlanner:
         return SagaPlan(
             steps=steps,
             lock_keys=lock_keys(
-                templates=self._lock_key_templates,
                 clusters=[cluster for cluster, _ in sites],
                 database_name=tree.name,
                 user_names=locked_user_names(
@@ -90,7 +87,7 @@ class ActiveActivePermissionsPlanner:
             ),
         )
 
-    def _pairs_steps(
+    def _role_permissions_steps(
         self,
         *,
         saga_id: str,
@@ -103,7 +100,7 @@ class ActiveActivePermissionsPlanner:
         sources_by_instance: dict[int, list[PermissionSource]] = {
             site.instance_id: permissions.sources
             for (_, site), update, permissions in zip(sites, updates, planned, strict=True)
-            if update.diff.changes_the_pairs()
+            if update.diff.changes_the_role_permissions()
         }
         if not sources_by_instance:
             return []
@@ -112,7 +109,7 @@ class ActiveActivePermissionsPlanner:
                 key=PERMISSIONS_STEP_KEY,
                 step=self._active_active_steps.update_instances,
                 build_input=partial(
-                    self._permissions_steps.crdb_pairs_input,
+                    crdb_role_permissions_input,
                     coordinator=coordinator,
                     guid=str(tree.crdb_guid),
                     sources_by_instance=sources_by_instance,

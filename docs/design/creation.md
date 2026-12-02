@@ -33,8 +33,8 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 
 `SingleSiteCreation.prepare` באתר אחד, `ActiveActiveCreation.prepare` ב-Active-Active (שלב 4).
 
-1. **שם ה-DB** לפי `helm/files/defaults.yaml` (אחרת `invalid_name`), ו-`redis_rules` של `redis_api.yaml` (אורך
-   הסיסמה, המילים של כלל ה-ACL, `shards_count_max`; אחרת `422 validation_error`).
+1. **שם ה-DB** לפי `helm/files/defaults.yaml` (אחרת `invalid_name`), והכללים של Redis ב-`consts/redis_rules.py` (אורך
+   הסיסמה, המילים של כלל ה-ACL, `SHARDS_COUNT_MAX`; אחרת `422 validation_error`).
 2. **הקלאסטר** (`resolve_cluster`) מתוך `helm/files/clusters.yaml`, שבו המפתח של קלאסטר הוא ה-FQDN שלו, וכתובת ה-API
    נבנית ממנו. FQDN או כתובת API שחוזרים בקובץ עוצרים את השירות בעלייה. לפי `target.site`:
    - FQDN: הקלאסטר מסוג `dedicated` עם אותם סביבה, רשת, אתר ו-FQDN.
@@ -69,7 +69,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
      `shards_count: 1` לא מדליק ולא מכבה Sharding: ה-`sharding` של הרמות עובר כמו שהוא. `sharding: false` יחד עם
      `shard_key_regex` או `shards_count` מעל 1 באותה רמה ⇐ `422` בבקשה, ועצירה בעלייה בקונפיג. `sharding_values` חייב
      לכלול `shard_key_regex` ו-`shards_count`, ולא `sharding`, אחרת השירות לא עולה.
-   - כל רמה בקונפיג עוברת קודם את סוגי השדות של ה-DB, לפני המיזוג ולפני כל בדיקה: `null` נחשב לא נכתב, ו-`"false"` הוא
+   - כל רמה בקונפיג עוברת קודם את סוגי השדות של ה-DB, לפני המיזוג ולפני כל בדיקה: `null` נחשב לא נכתב (גם בערכי `crdb` של `active_active`), ו-`"false"` הוא
      false.
    - בעלייה: ערך שלא עובר את `DatabaseOptions` או את הגדרות ה-CRDB עוצר את השירות. כך גם הערכים שחלים יחד על כל
      קלאסטר בקונפיג, בכל אחד משני הסוגים: שתי רמות שכל אחת תקינה לבד ויחד לא, עוצרות את השירות.
@@ -77,7 +77,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 4. **ב-Active-Active** (`POST /v1/crdbs/create`, `target.sites`, `ActiveActiveCreation.prepare`): כל אתר עובר את שלב 2 לבד. אחר כך, לפני ברירות המחדל: כל האתרים באותה רשת (אחרת
    `mixed_networks`), כל אתר על קלאסטר אחר (אחרת `duplicate_sites`), וכל הקלאסטרים עם אותה
    `default_user_password` (אחרת `configuration_error`: הקונפיג של הקלאסטרים, לא הבקשה). FQDN או כתובת API כפולים
-   כבר עוצרים את השירות בעלייה. `spec.crdb.compression` נבדק מול `redis_rules.crdb_compression_min` ו-`crdb_compression_max`
+   כבר עוצרים את השירות בעלייה. `spec.crdb.compression` נבדק מול `CRDB_COMPRESSION_MIN` ו-`CRDB_COMPRESSION_MAX` ב-`consts/redis_rules.py`
    (אחרת `422 validation_error`). רק אז כל אתר עובר את שלב 3,
    וכל האתרים חייבים לצאת עם אותן הגדרות, של ה-DB ושל ה-CRDB (אחרת `configuration_error`, עם שמות השדות השונים). סעיף 5.
 
@@ -102,8 +102,8 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 - **אובייקט מלא:** כל צעד יצירה שומר את כל מה שהקלאסטר החזיר, חוץ מ-`secret_fields` של המשאב, ורק אז בודק שכל שדה
   שנשלח חזר עם ערך (חוץ מ-`unreturned_fields`, היום סיסמת היוזר). חסר ערך ⇐ `incomplete_cluster_object`, כישלון
   ודאי: ה-uid כבר שמור, ולכן הביטול מוחק גם את האובייקט הזה.
-- **צעד 6** קורא את ה-DB המלא: כל שדה של מודל היצירה ו-`required_fields` חייבים ערך, כל endpoint חייב
-  `endpoint_fields`, ו-`roles_permissions` חייב להכיל כל זוג שצעד 5 קבע, בלי חשיבות לסדר. אחרת ⇐ אותו כישלון ודאי.
+- **צעד 6** קורא את ה-DB המלא: כל שדה של מודל היצירה ו-`DATABASE_REQUIRED_FIELDS` חייבים ערך, כל endpoint חייב
+  `DATABASE_ENDPOINT_FIELDS` (שניהם ב-`consts/databases.py`), ו-`roles_permissions` חייב להכיל כל זוג שצעד 5 קבע, בלי חשיבות לסדר. אחרת ⇐ אותו כישלון ודאי.
 - **כל קריאה לקלאסטר מחזירה את האובייקט המלא,** ומי שקורא בוחר מה הוא צריך, כך שראוטים אחרים משתמשים באותן קריאות.
 - **התוצאה** (`service-api.md` סעיף 4) נבנית רק מהאובייקטים ששמורים ב-saga record. הסיסמה היא זו שהקלאסטר קיבל.
 - **המתנה בקלאסטר:** כל המתנה קוראת את המצב כל `poll_interval` עד `timeout` (`database.wait`, `action.wait`,
@@ -143,8 +143,8 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 - **`not_rolled_back`** (`OutcomeTranslator`): כל צעד שנשאר `done`, `unresolved`, `compensating` או
   `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית (`CommandKind.remaining_resources`), וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB (ב-Active-Active ה-uid הוא `null`, ו-`crdb_guid` מזהה את הפריט).
   `last_error` הוא `"<code>: <message>"` של השגיאה האחרונה: של הביטול אם נכשל, אחרת של הצעד, עם הקוד הציבורי.
-- **קודים ציבוריים** (`errors` ב-`service.yaml`): `public_code_by_internal_code` ממפה את הקוד הפנימי של כל חריגה לקוד
-  ציבורי, וקוד שלא מופיע שם הוא `internal_error`. `codes` נותן לכל קוד ציבורי את ה-`kind`, את סטטוס ה-HTTP, את המשמעות ואת
+- **קודים ציבוריים** (`consts/errors.py`): `PUBLIC_CODE_BY_INTERNAL_CODE` ממפה את הקוד הפנימי של כל חריגה לקוד
+  ציבורי, וקוד שלא מופיע שם הוא `internal_error`. `ERROR_CODE_RULES` נותן לכל קוד ציבורי את ה-`kind`, את סטטוס ה-HTTP, את המשמעות ואת
   `shows_cluster_details`: `cluster_url` ו-`cluster_error_code` נוספים רק לקודים שבהם הוא `true`. `Operation.failed`
   נותן ל-`requires_manual_intervention` תמיד `needs_investigation`.
 - **סדר השמירה:** המנוע משחרר את הנעילה, ורק אחר כך הפעולה נשמרת.
@@ -228,7 +228,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 **מה השירות מוסיף לגוף היצירה:**
 - `default_user: true` ו-`authentication_redis_pass`, עם `default_user_password` של הקלאסטר (`helm/files/clusters.yaml`). אותה סיסמה בכל ה-DBs של הקלאסטר, בכוונה (החלטת
   הבעלים): זו לא פרצה. חיבור בלי סיסמה נדחה (`NOAUTH`),
-  וחיבור עם הסיסמה עובד. הסיסמה לא נכנסת לקלט של הצעד ולא ל-saga record: היא ב-`database.secret_fields` של `redis_api.yaml`, ונמחקת
+  וחיבור עם הסיסמה עובד. הסיסמה לא נכנסת לקלט של הצעד ולא ל-saga record: היא ב-`DATABASE_API.secret_fields` ב-`consts/resource_apis.py`, ונמחקת
   מתשובת ה-bdb לפני שהיא נשמרת.
 - `tags` מ-`database.default_tags` (היום `[]`). כך השדה קיים תמיד, ועדכון שלו בהמשך יוכל לשמור snapshot.
 
@@ -260,7 +260,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 | role | `management` | קונפיג, ברירת מחדל `db_viewer` | |
 | role | `resources` | נגזר: `[{type: db, uids: [ה-DB]}]` | מגביל את ה-role ל-DB של היוזר בלבד |
 | user | `name` | ה-UI, חובה | המפתח של היוזר. בלי `-`, וכל שם פעם אחת בבקשה. הקלאסטר אוכף ייחודיות, תלוית רישיות |
-| user | `password` | ה-UI, חובה, לפחות `redis_rules.password_min_length` תווים (8 כברירת מחדל) ולכל היותר `redis_rules.password_max_length` (100) | |
+| user | `password` | ה-UI, חובה, לפחות `PASSWORD_MIN_LENGTH` (8) ולכל היותר `PASSWORD_MAX_LENGTH` (100) תווים, ב-`consts/redis_rules.py` | |
 | user | `role_uids` | ה-Saga | |
 
 - **`email_alerts` של יוזר חדש דלוק כברירת מחדל**. מה לעשות איתו פתוח: `planned.md`.
