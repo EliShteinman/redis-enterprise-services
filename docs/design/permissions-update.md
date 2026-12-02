@@ -30,9 +30,9 @@
 | AA: שני אתרים שמובילים לאותו קלאסטר | `duplicate_sites` |
 
 - **אורך הסיסמה:** הקלאסטר מקבל ב-REST עד 65536 תווים, אבל ה-data path מקבל עד 255, וסיסמה של 256 ומעלה נועלת את
-  היוזר בחוץ. חומת האש חוסמת מעל 100 (P2). לכן 100 בקונפיג. סיסמה ריקה מתקבלת בקלאסטר ועובדת ב-`AUTH`, והמינימום
+  היוזר בחוץ. חומת האש חוסמת מעל 100 (P2). לכן `PASSWORD_MAX_LENGTH` (100) ב-`consts/redis_rules.py`. סיסמה ריקה מתקבלת בקלאסטר ועובדת ב-`AUTH`, והמינימום
   (8) חוסם אותה.
-- **כלל ריק** מתקבל בקלאסטר בלי שינוי ובלי שגיאה (P9), ו-`acl_rule_pattern` חוסם אותו.
+- **כלל ריק** מתקבל בקלאסטר בלי שינוי ובלי שגיאה (P9), ו-`ACL_RULE_REGEX` (ב-`planning/creation/request_rules.py`, מהמילים של `consts/redis_rules.py`) חוסם אותו.
 
 ## 2. הבדיקה תחת הנעילה
 
@@ -46,12 +46,12 @@
 | נמצא | במחיקה | בעדכון |
 |---|---|---|
 | DB, role או ACL של יוזר שנשמר עונה `404` | כבר נמחק, עובר | `resource_missing` |
-| יוזר שנשמר לא ב-`GET /v1/users` | לא נבדק | `resource_missing` |
-| זוג (role, ACL) של יוזר שנשמר לא ב-`roles_permissions` של ה-DB | לא נבדק | `resource_mismatch` על ה-DB |
+| יוזר שנשמר לא ב-`GET /v1/users` | שורה בלוג, עובר | `resource_missing` |
+| זוג (role, ACL) של יוזר שנשמר לא ב-`roles_permissions` של ה-DB | שורה בלוג, עובר | `resource_mismatch` על ה-DB |
 | role עם `resources` ריק (נשאר אחרי DB שנמחק) | עובר | `foreign_resources` |
 | AA: ה-CRDB לא קיים באף אתר | עובר, ונבדקים רק הילדים | `resource_missing` (crdb) |
 | AA: ה-DB המקומי חסר | `local_database_missing` | `resource_missing` (database) |
-| AA: ב-`instances[].db_config.roles_permissions` שה-CRDB שומר יש זוג שאינו בעץ של אותו אתר, או חסר זוג של יוזר שנשמר | לא נבדק | `resource_mismatch` על ה-DB של האתר |
+| AA: ב-`instances[].db_config.roles_permissions` שה-CRDB שומר יש זוג שאינו בעץ של אותו אתר, או חסר זוג של יוזר שנשמר | שורה בלוג, עובר | `resource_mismatch` על ה-DB של האתר |
 | כל שאר הממצאים של המחיקה | | אותם קודים |
 
 - **יוזר שהעדכון מסיר וכבר לא קיים** (user, role או ACL), או שהזוג שלו כבר לא ב-DB או בערך השמור ב-CRDB: לא

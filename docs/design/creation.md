@@ -33,7 +33,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 
 `SingleSiteCreation.prepare` באתר אחד, `ActiveActiveCreation.prepare` ב-Active-Active (שלב 4).
 
-1. **שם ה-DB** לפי `helm/files/defaults.yaml` (אחרת `invalid_name`), והכללים של Redis ב-`consts/redis_rules.py` (אורך
+1. **שם ה-DB** לפי `DATABASE_NAME_LIMIT` ב-`consts/redis_names.py`, ועד `naming.database.max_length` ב-`helm/files/defaults.yaml` (אחרת `invalid_name`), והכללים של Redis ב-`consts/redis_rules.py` (אורך
    הסיסמה, המילים של כלל ה-ACL, `SHARDS_COUNT_MAX`; אחרת `422 validation_error`).
 2. **הקלאסטר** (`resolve_cluster`) מתוך `helm/files/clusters.yaml`, שבו המפתח של קלאסטר הוא ה-FQDN שלו, וכתובת ה-API
    נבנית ממנו. FQDN או כתובת API שחוזרים בקובץ עוצרים את השירות בעלייה. לפי `target.site`:

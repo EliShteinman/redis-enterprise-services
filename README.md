@@ -74,7 +74,7 @@ mounts the files into (`mounts.config`).
 | `helm/files/clusters.yaml` | the clusters, as a tree of environment, network, site and cluster, with their admin users and the settings of each level | a cluster, site or network is added, or a value differs for one place |
 | `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the service's own database name length limit | the defaults change |
 | `helm/files/service.yaml` | how the service runs: the liveness path, server, logs, telemetry, the relay timeouts, saga state, retries, background work, liveness | the service is tuned |
-| `helm/files/redis_api.yaml` | the waits on the Redis REST API and the default database tags | the waits or the tags are tuned |
+| `helm/files/redis_api.yaml` | the waits on the Redis REST API, how long a CRDB task result is kept, and the default database tags | the waits, the task result time or the tags are tuned |
 
 Each top-level key in a file is one settings topic, and each topic loads itself: its own key from the files, then its own environment variables. No object holds the
 whole config. An unknown key is refused when the service starts. Facts about Redis, the relay and the contract with the adapter (REST paths, field names, statuses, headers, name rules, the Redis rules a request is checked against, the error catalog, log formats) are not config: they live in `src/redis_enterprise_services/consts/`. Every value has
