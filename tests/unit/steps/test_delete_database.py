@@ -2,24 +2,18 @@ import contextlib
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
+from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted, CreatedResource
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     DatabaseDeletionTimeoutError,
 )
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
-from redis_enterprise_services.resources.models import (
-    ActionStarted,
-    CreatedResource,
-    DeletedResource,
-    DeleteResourceInput,
-)
+from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
 
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
@@ -42,16 +36,10 @@ def waiter() -> MagicMock:
 
 
 def kept_by_execute(*, repository: MagicMock, waiter: MagicMock) -> list[DeletedResource]:
+    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
+    clusters.open.return_value.of_kind.return_value = repository
     step: DeleteDatabaseStep = DeleteDatabaseStep(
-        repository=repository,
-        deletion_waiter=waiter,
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={
-                ADDRESS.api_url: ClusterCredentials(username="a", password=SecretStr("s"))
-            }
-        ),
-        settings=DatabaseSettings(),
-        status_field="status",
+        resource_kind=ResourceKinds(default_tags=[]).database, deletion_waiter=waiter, clusters=clusters
     )
     kept: list[DeletedResource] = []
     with contextlib.suppress(ClusterRejectedRequestError, DatabaseDeletionTimeoutError):

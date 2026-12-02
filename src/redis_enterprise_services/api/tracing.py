@@ -1,15 +1,11 @@
 import re
 from typing import Annotated
 
-from fastapi import Depends, Header, Path
+from fastapi import Header, Path
 from fastapi.exceptions import RequestValidationError
 
-from redis_enterprise_services.api.app_state_dependencies import (
-    api_settings_from_app_state,
-    errors_from_app_state,
-)
-from redis_enterprise_services.config.service.api_settings import ApiSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
+from redis_enterprise_services.consts.errors import TRACE_ID_ERROR_MESSAGE, TRACEPARENT_ERROR_MESSAGE
+from redis_enterprise_services.consts.trace_formats import TRACE_ID_PATTERN, TRACEPARENT_PATTERN
 
 TRACEPARENT_LOCATION: tuple[str, str] = ("header", "traceparent")
 TRACE_ID_LOCATION: tuple[str, str] = ("path", "trace_id")
@@ -24,14 +20,12 @@ def require_traceparent(
             examples=["00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"],
         ),
     ],
-    api: Annotated[ApiSettings, Depends(dependency=api_settings_from_app_state)],
-    errors: Annotated[ErrorSettings, Depends(dependency=errors_from_app_state)],
 ) -> None:
     ensure_matches(
         value=traceparent,
-        pattern=api.traceparent_pattern,
+        pattern=TRACEPARENT_PATTERN,
         location=TRACEPARENT_LOCATION,
-        message=errors.messages.traceparent,
+        message=TRACEPARENT_ERROR_MESSAGE,
     )
 
 
@@ -43,14 +37,12 @@ def checked_trace_id(
             examples=["4bf92f3577b34da6a3ce929d0e0e4736"],
         ),
     ],
-    api: Annotated[ApiSettings, Depends(dependency=api_settings_from_app_state)],
-    errors: Annotated[ErrorSettings, Depends(dependency=errors_from_app_state)],
 ) -> str:
     ensure_matches(
         value=trace_id,
-        pattern=api.trace_id_pattern,
+        pattern=TRACE_ID_PATTERN,
         location=TRACE_ID_LOCATION,
-        message=errors.messages.trace_id,
+        message=TRACE_ID_ERROR_MESSAGE,
     )
     return trace_id
 

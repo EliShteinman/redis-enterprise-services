@@ -3,28 +3,28 @@ from typing import Any, ClassVar, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.crdbs.crdb_repositories import CrdbRepositories
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming, user_resources
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
-from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.resources.resource_kind import ResourceKind
+from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class ListNames(Protocol):
-    def __call__(self, *, target: ClusterTarget) -> set[str]: ...
+    def __call__(self, *, resources: ClusterResources) -> set[str]: ...
 
 
 class RequestedName(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    kind: ResourceType
+    kind: ClusterResourceKind
     name: str
 
 
@@ -37,10 +37,13 @@ class TakenName(RequestedName):
 
 class NameAvailability:
     def __init__(
-        self, *, list_names_by_kind: dict[ResourceType, ListNames], target_resolver: ClusterTargetResolver
+        self,
+        *,
+        list_names_by_kind: dict[ClusterResourceKind, ListNames],
+        cluster_resources: ClusterResourcesOpener,
     ) -> None:
-        self._list_names_by_kind: dict[ResourceType, ListNames] = list_names_by_kind
-        self._target_resolver: ClusterTargetResolver = target_resolver
+        self._list_names_by_kind: dict[ClusterResourceKind, ListNames] = list_names_by_kind
+        self._cluster_resources: ClusterResourcesOpener = cluster_resources
 
     def ensure_free(self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]) -> None:
         reject_taken_names(taken=self.find_taken_names(clusters=clusters, requested_names=requested_names))
@@ -49,22 +52,32 @@ class NameAvailability:
     def find_taken_names(
         self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]
     ) -> list[TakenName]:
-        names_by_kind: dict[ResourceType, set[str]] = {}
+        names_by_kind: dict[ClusterResourceKind, set[str]] = {}
         for requested in requested_names:
             names_by_kind.setdefault(requested.kind, set()).add(requested.name)
         return [
-            TakenName(kind=kind, name=name, cluster_fqdn=cluster.fqdn)
+            taken
             for cluster in clusters
-            for kind, names in names_by_kind.items()
-            for name in sorted(self._existing(cluster=cluster, kind=kind, names=names))
+            for taken in self._taken_on_cluster(cluster=cluster, names_by_kind=names_by_kind)
         ]
 
-    def _existing(self, *, cluster: ConfiguredCluster, kind: ResourceType, names: set[str]) -> set[str]:
-        target: ClusterTarget = self._target_resolver.target_for(address=address_of(cluster=cluster))
+    def _taken_on_cluster(
+        self, *, cluster: ConfiguredCluster, names_by_kind: dict[ClusterResourceKind, set[str]]
+    ) -> list[TakenName]:
+        resources: ClusterResources = self._cluster_resources.open(address=address_of(cluster=cluster))
+        return [
+            TakenName(kind=kind, name=name, cluster_fqdn=cluster.fqdn)
+            for kind, names in names_by_kind.items()
+            for name in sorted(self._existing(resources=resources, kind=kind, names=names))
+        ]
+
+    def _existing(
+        self, *, resources: ClusterResources, kind: ClusterResourceKind, names: set[str]
+    ) -> set[str]:
         try:
-            return names & self._list_names_by_kind[kind](target=target)
+            return names & self._list_names_by_kind[kind](resources=resources)
         except RedisEnterpriseServicesError as error:
-            with_cluster_url(error=error, cluster_url=target.api_url)
+            with_cluster_url(error=error, cluster_url=resources.connection.api_url)
             raise
 
 
@@ -77,7 +90,7 @@ def reject_taken_names(*, taken: list[TakenName]) -> None:
 
 def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:
     return [
-        RequestedName(kind=ResourceType.DATABASE, name=spec.database.name),
+        RequestedName(kind=ClusterResourceKind.DATABASE, name=spec.database.name),
         *requested_user_names(
             database_name=spec.database.name,
             user_names=[user.name for user in spec.users],
@@ -98,15 +111,34 @@ def requested_user_names(
     ]
 
 
-def names_listed_by(*, repository: RestResourceRepository[Any]) -> ListNames:
-    def list_names(*, target: ClusterTarget) -> set[str]:
-        return {found.name for found in repository.list_objects(target=target)}
+def name_lister_of(*, kind: ResourceKind[Any]) -> ListNames:
+    def list_names(*, resources: ClusterResources) -> set[str]:
+        return {found.name for found in resources.of_kind(kind=kind).list_objects()}
 
     return list_names
 
 
 def names_of_all(*listers: ListNames) -> ListNames:
-    def list_names(*, target: ClusterTarget) -> set[str]:
-        return {name for lister in listers for name in lister(target=target)}
+    def list_names(*, resources: ClusterResources) -> set[str]:
+        return {name for lister in listers for name in lister(resources=resources)}
 
     return list_names
+
+
+def crdb_name_lister_of(*, crdbs: CrdbRepositories) -> ListNames:
+    def list_names(*, resources: ClusterResources) -> set[str]:
+        return crdbs.on(connection=resources.connection).list_crdb_names()
+
+    return list_names
+
+
+def name_listers_counting_crdb_names(
+    *, resource_kinds: dict[ClusterResourceKind, ResourceKind[Any]], crdbs: CrdbRepositories
+) -> dict[ClusterResourceKind, ListNames]:
+    name_listers: dict[ClusterResourceKind, ListNames] = {
+        kind: name_lister_of(kind=resource_kind) for kind, resource_kind in resource_kinds.items()
+    }
+    name_listers[ClusterResourceKind.DATABASE] = names_of_all(
+        name_listers[ClusterResourceKind.DATABASE], crdb_name_lister_of(crdbs=crdbs)
+    )
+    return name_listers

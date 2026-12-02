@@ -3,16 +3,9 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
-from redis_enterprise_services.config.redis_api.redis_names_settings import RedisNamesSettings
-from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.enums.cluster import ClusterType, Environment
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind, ClusterType, Environment
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
@@ -98,11 +91,8 @@ def kind(tree_check: MagicMock, name_availability: MagicMock) -> SingleSitePermi
     retriable: StepKind = StepKind.RETRIABLE
     return SingleSitePermissionsUpdate(
         clusters=[CLUSTER],
-        target_resolver=ClusterTargetResolver(credentials_by_api_url={CLUSTER.api_url: CLUSTER.credentials}),
         users_rules=DesiredUsersRules(
             resource_naming=NAMING,
-            redis_names=RedisNamesSettings.load(),
-            redis_rules=RedisRulesSettings.load(),
         ),
         tree_check=tree_check,
         name_availability=name_availability,
@@ -117,13 +107,11 @@ def kind(tree_check: MagicMock, name_availability: MagicMock) -> SingleSitePermi
                 update_database=step_mock(step_type=UpdateDatabaseStep, kind=compensatable),
                 read_database=step_mock(step_type=ReadDatabaseStep, kind=compensatable),
                 role_management=UserResourcesSettings.load().role_management,
-                roles_permissions_field="roles_permissions",
             ),
             permissions_steps=PermissionsSteps(
                 update_acl=step_mock(step_type=UpdateAclStep, kind=compensatable),
                 read_permissions=step_mock(step_type=ReadPermissionsStep, kind=compensatable),
                 set_password=step_mock(step_type=SetUserPasswordStep, kind=retriable),
-                roles_permissions_field="roles_permissions",
             ),
             deletion_planner=SingleSiteDeletionPlanner(
                 delete_database=step_mock(step_type=DeleteDatabaseStep, kind=StepKind.PIVOT),
@@ -131,12 +119,8 @@ def kind(tree_check: MagicMock, name_availability: MagicMock) -> SingleSitePermi
                 delete_role=step_mock(step_type=DeleteResourceStep, kind=retriable),
                 delete_acl=step_mock(step_type=DeleteResourceStep, kind=retriable),
                 resource_naming=NAMING,
-                lock_key_templates=LockKeyTemplates(),
             ),
-            lock_key_templates=LockKeyTemplates(),
         ),
-        fields=ClusterApiSettings.load().fields,
-        endpoints_field=DatabaseSettings.load().endpoints_field,
     )
 
 
@@ -228,9 +212,9 @@ def test_under_the_lock_the_names_of_added_users_are_checked(
     kind.check_before_start(prepared=PREPARED)
 
     assert name_availability.ensure_free.call_args.kwargs["requested_names"] == [
-        RequestedName(kind=ResourceType.ACL, name="orders-new-acl"),
-        RequestedName(kind=ResourceType.ROLE, name="orders-new-role"),
-        RequestedName(kind=ResourceType.USER, name="new"),
+        RequestedName(kind=ClusterResourceKind.ACL, name="orders-new-acl"),
+        RequestedName(kind=ClusterResourceKind.ROLE, name="orders-new-role"),
+        RequestedName(kind=ClusterResourceKind.USER, name="new"),
     ]
 
 
@@ -265,14 +249,13 @@ def test_a_stop_in_the_irreversible_part_lists_what_was_not_done(kind: SingleSit
             stopped_at="password/app",
             statuses=IRREVERSIBLE_STOP,
         ),
-        errors=ErrorSettings.load(),
     )
 
     assert [(item.resource_type, item.uid) for item in remaining] == [
-        (ResourceType.USER, 12),
-        (ResourceType.USER, 14),
-        (ResourceType.ROLE, 6),
-        (ResourceType.ACL, 11),
+        (ClusterResourceKind.USER, 12),
+        (ClusterResourceKind.USER, 14),
+        (ClusterResourceKind.ROLE, 6),
+        (ClusterResourceKind.ACL, 11),
     ]
 
 
@@ -312,10 +295,9 @@ def test_a_failed_undo_lists_only_the_objects_it_left_changed(kind: SingleSitePe
                 "password/app": StepStatus.PENDING,
             },
         ),
-        errors=ErrorSettings.load(),
     )
 
-    assert [(item.resource_type, item.uid) for item in remaining] == [(ResourceType.ACL, 9)]
+    assert [(item.resource_type, item.uid) for item in remaining] == [(ClusterResourceKind.ACL, 9)]
 
 
 @pytest.fixture
@@ -347,8 +329,6 @@ def test_a_first_password_failure_with_a_failed_undo_returns_no_database(
 def test_a_first_password_failure_with_a_failed_undo_lists_what_was_not_undone(
     kind: SingleSitePermissionsUpdate, stop_with_a_failed_undo: SagaRecord
 ) -> None:
-    remaining = kind.remaining_resources(
-        prepared=PREPARED, record=stop_with_a_failed_undo, errors=ErrorSettings.load()
-    )
+    remaining = kind.remaining_resources(prepared=PREPARED, record=stop_with_a_failed_undo)
 
-    assert [(item.resource_type, item.uid) for item in remaining] == [(ResourceType.ROLE, 22)]
+    assert [(item.resource_type, item.uid) for item in remaining] == [(ClusterResourceKind.ROLE, 22)]

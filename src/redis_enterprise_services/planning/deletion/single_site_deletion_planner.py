@@ -5,14 +5,13 @@ from typing import Any, ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.creation.creation_steps import fixed_input
 from redis_enterprise_services.planning.keys import DELETE_DATABASE_STEP_KEY, delete_step_key, lock_keys
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
+from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
@@ -28,7 +27,7 @@ class PlannedDeletion(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     step_key: str
-    resource_type: ResourceType
+    resource_type: ClusterResourceKind
     deletion: DeleteResourceInput
 
 
@@ -41,16 +40,14 @@ class SingleSiteDeletionPlanner:
         delete_role: DeleteStep,
         delete_acl: DeleteStep,
         resource_naming: UserResourceNaming,
-        lock_key_templates: LockKeyTemplates,
     ) -> None:
-        self._step_by_type: dict[ResourceType, DeleteStep] = {
-            ResourceType.DATABASE: delete_database,
-            ResourceType.USER: delete_user,
-            ResourceType.ROLE: delete_role,
-            ResourceType.ACL: delete_acl,
+        self._step_by_type: dict[ClusterResourceKind, DeleteStep] = {
+            ClusterResourceKind.DATABASE: delete_database,
+            ClusterResourceKind.USER: delete_user,
+            ClusterResourceKind.ROLE: delete_role,
+            ClusterResourceKind.ACL: delete_acl,
         }
         self._resource_naming: UserResourceNaming = resource_naming
-        self._lock_key_templates: LockKeyTemplates = lock_key_templates
 
     def plan(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> SagaPlan:
         deletions: list[PlannedDeletion] = self.planned_deletions(cluster=cluster, tree=tree)
@@ -58,7 +55,6 @@ class SingleSiteDeletionPlanner:
         return SagaPlan(
             steps=[self.planned_step(planned=planned) for planned in deletions],
             lock_keys=lock_keys(
-                templates=self._lock_key_templates,
                 clusters=[cluster],
                 database_name=tree.name,
                 user_names=[user.user_name for user in tree.permissions],
@@ -75,7 +71,7 @@ class SingleSiteDeletionPlanner:
     def planned_deletions(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> list[PlannedDeletion]:
         database: PlannedDeletion = planned(
             step_key=DELETE_DATABASE_STEP_KEY,
-            resource_type=ResourceType.DATABASE,
+            resource_type=ClusterResourceKind.DATABASE,
             address=address_of(cluster=cluster),
             uid=tree.db_uid,
             name=tree.name,
@@ -88,9 +84,9 @@ class SingleSiteDeletionPlanner:
         for user in tree.permissions:
             acl_name: str = self._resource_naming.acl_name(database_name=tree.name, user_name=user.user_name)
             for resource_type, uid, name in (
-                (ResourceType.USER, user.user_uid, user.user_name),
-                (ResourceType.ROLE, user.role_uid, user.role_name),
-                (ResourceType.ACL, user.acl_uid, acl_name),
+                (ClusterResourceKind.USER, user.user_uid, user.user_name),
+                (ClusterResourceKind.ROLE, user.role_uid, user.role_name),
+                (ClusterResourceKind.ACL, user.acl_uid, acl_name),
             ):
                 deletions.append(
                     planned(
@@ -105,7 +101,7 @@ class SingleSiteDeletionPlanner:
 
 
 def planned(
-    *, step_key: str, resource_type: ResourceType, address: ClusterAddress, uid: int, name: str
+    *, step_key: str, resource_type: ClusterResourceKind, address: ClusterAddress, uid: int, name: str
 ) -> PlannedDeletion:
     return PlannedDeletion(
         step_key=step_key,

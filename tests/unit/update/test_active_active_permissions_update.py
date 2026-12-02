@@ -4,13 +4,7 @@ from uuid import UUID
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
-from redis_enterprise_services.config.redis_api.redis_names_settings import RedisNamesSettings
-from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
@@ -131,7 +125,6 @@ def kind(tree_check: MagicMock, name_availability: MagicMock) -> ActiveActivePer
         update_acl=step(step_type=UpdateAclStep),
         read_permissions=step(step_type=ReadPermissionsStep),
         set_password=step(step_type=SetUserPasswordStep, kind=retriable),
-        roles_permissions_field="roles_permissions",
     )
     site_planner: SingleSitePermissionsPlanner = SingleSitePermissionsPlanner(
         resource_naming=NAMING,
@@ -143,7 +136,6 @@ def kind(tree_check: MagicMock, name_availability: MagicMock) -> ActiveActivePer
             update_database=step(step_type=UpdateDatabaseStep),
             read_database=step(step_type=ReadDatabaseStep),
             role_management=UserResourcesSettings.load().role_management,
-            roles_permissions_field="roles_permissions",
         ),
         permissions_steps=permissions_steps,
         deletion_planner=SingleSiteDeletionPlanner(
@@ -152,19 +144,12 @@ def kind(tree_check: MagicMock, name_availability: MagicMock) -> ActiveActivePer
             delete_role=step(step_type=DeleteResourceStep, kind=retriable),
             delete_acl=step(step_type=DeleteResourceStep, kind=retriable),
             resource_naming=NAMING,
-            lock_key_templates=LockKeyTemplates(),
         ),
-        lock_key_templates=LockKeyTemplates(),
     )
     return ActiveActivePermissionsUpdate(
         clusters=[CLUSTER_A, CLUSTER_B],
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={c.api_url: c.credentials for c in (CLUSTER_A, CLUSTER_B)}
-        ),
         users_rules=DesiredUsersRules(
             resource_naming=NAMING,
-            redis_names=RedisNamesSettings.load(),
-            redis_rules=RedisRulesSettings.load(),
         ),
         tree_check=tree_check,
         name_availability=name_availability,
@@ -179,13 +164,8 @@ def kind(tree_check: MagicMock, name_availability: MagicMock) -> ActiveActivePer
                 update_instances=step(step_type=UpdateCrdbInstancesStep),
                 read_crdb=step(step_type=ReadCrdbStep),
                 database_body_builder=MagicMock(),
-                database_secret_fields=frozenset(),
-                roles_permissions_field="roles_permissions",
             ),
-            lock_key_templates=LockKeyTemplates(),
         ),
-        fields=ClusterApiSettings.load().fields,
-        endpoints_field=DatabaseSettings.load().endpoints_field,
     )
 
 
@@ -303,7 +283,7 @@ def test_a_password_not_set_on_one_site_is_reported_on_that_site(kind: ActiveAct
 
     assert [
         (item.cluster_url, item.resource_type, item.uid)
-        for item in kind.remaining_resources(prepared=PREPARED, record=stopped, errors=ErrorSettings.load())
+        for item in kind.remaining_resources(prepared=PREPARED, record=stopped)
     ] == [(CLUSTER_B.api_url, "user", 22)]
 
 
@@ -376,6 +356,6 @@ def test_a_first_password_failure_with_a_failed_undo_lists_what_was_not_undone(
     assert [
         (item.cluster_url, item.resource_type, item.uid)
         for item in kind.remaining_resources(
-            prepared=PREPARED_WITH_A_NEW_USER, record=stop_with_a_failed_undo, errors=ErrorSettings.load()
+            prepared=PREPARED_WITH_A_NEW_USER, record=stop_with_a_failed_undo
         )
     ] == [(CLUSTER_A.api_url, "role", 31)]

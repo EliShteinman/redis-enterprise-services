@@ -3,16 +3,18 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbSettings, DatabaseSettings
-from redis_enterprise_services.crdbs.models import Crdb
-from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.consts.crdbs import CRDB_CLUSTER_ADDED_ITEM_FIELDS
+from redis_enterprise_services.consts.databases import ORDER_INSENSITIVE_DATABASE_FIELDS
+from redis_enterprise_services.consts.resource_apis import DATABASE_API
+from redis_enterprise_services.crdbs.crdb_repositories import CrdbRepositories
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.same_values import fields_not_holding
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -46,15 +48,11 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
     def __init__(
         self,
         *,
-        repository: RestCrdbRepository,
-        target_resolver: ClusterTargetResolver,
-        database: DatabaseSettings,
-        crdb: CrdbSettings,
+        crdbs: CrdbRepositories,
+        clusters: ClusterResourcesOpener,
     ) -> None:
-        self._repository: RestCrdbRepository = repository
-        self._target_resolver: ClusterTargetResolver = target_resolver
-        self._database: DatabaseSettings = database
-        self._cluster_added_item_fields: frozenset[str] = crdb.cluster_added_item_fields
+        self._crdbs: CrdbRepositories = crdbs
+        self._clusters: ClusterResourcesOpener = clusters
 
     @property
     def kind(self) -> StepKind:
@@ -79,41 +77,40 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
         logger.info(msg=f"nothing to undo for the read of CRDB {step_input.guid}")
 
     def _checked_config(self, *, step_input: ReadCrdbInput) -> CrdbConfigSnapshot:
-        crdb: Crdb = self._repository.read(
-            target=self._target_resolver.target_for(address=step_input.coordinator), guid=step_input.guid
-        )
+        crdb: Crdb = self._crdbs.on(
+            connection=self._clusters.open(address=step_input.coordinator).connection
+        ).read(guid=step_input.guid)
         stored: dict[str, JsonValue] = without_fields(
-            fields=crdb.default_db_config, names=self._database.secret_fields
+            fields=crdb.default_db_config, names=DATABASE_API.secret_fields
         )
         raise_if_differing(
-            guid=step_input.guid, differing=self._differing(crdb=crdb, stored=stored, step_input=step_input)
+            guid=step_input.guid, differing=differing(crdb=crdb, stored=stored, step_input=step_input)
         )
         return snapshot_of(crdb=crdb, stored_config=stored)
 
-    def _differing(self, *, crdb: Crdb, stored: dict[str, JsonValue], step_input: ReadCrdbInput) -> list[str]:
-        differing: list[str] = []
-        if step_input.expected_config is not None:
-            differing += self._config_fields_not_holding(stored=stored, expected=step_input.expected_config)
-        if step_input.expected_settings is not None:
-            differing += sync_settings_not_holding(crdb=crdb, expected=step_input.expected_settings)
-        return differing
 
-    def _config_fields_not_holding(
-        self, *, stored: dict[str, JsonValue], expected: dict[str, JsonValue]
-    ) -> list[str]:
-        return fields_not_holding(
-            current=self._comparable(config=stored),
-            expected=self._comparable(
-                config=without_fields(fields=expected, names=self._database.secret_fields)
-            ),
-            order_insensitive_fields=self._database.order_insensitive_fields,
-        )
+def differing(*, crdb: Crdb, stored: dict[str, JsonValue], step_input: ReadCrdbInput) -> list[str]:
+    found: list[str] = []
+    if step_input.expected_config is not None:
+        found += config_fields_not_holding(stored=stored, expected=step_input.expected_config)
+    if step_input.expected_settings is not None:
+        found += sync_settings_not_holding(crdb=crdb, expected=step_input.expected_settings)
+    return found
 
-    def _comparable(self, *, config: dict[str, JsonValue]) -> dict[str, JsonValue]:
-        return {
-            name: without_item_fields(value=value, names=self._cluster_added_item_fields)
-            for name, value in config.items()
-        }
+
+def config_fields_not_holding(*, stored: dict[str, JsonValue], expected: dict[str, JsonValue]) -> list[str]:
+    return fields_not_holding(
+        current=comparable(config=stored),
+        expected=comparable(config=without_fields(fields=expected, names=DATABASE_API.secret_fields)),
+        order_insensitive_fields=ORDER_INSENSITIVE_DATABASE_FIELDS,
+    )
+
+
+def comparable(*, config: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    return {
+        name: without_item_fields(value=value, names=CRDB_CLUSTER_ADDED_ITEM_FIELDS)
+        for name, value in config.items()
+    }
 
 
 def without_item_fields(*, value: JsonValue, names: frozenset[str]) -> JsonValue:

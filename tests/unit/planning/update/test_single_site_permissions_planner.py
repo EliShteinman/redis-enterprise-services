@@ -4,7 +4,6 @@ import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
@@ -70,13 +69,11 @@ def planner() -> SingleSitePermissionsPlanner:
             update_database=compensatable(UpdateDatabaseStep),
             read_database=compensatable(ReadDatabaseStep),
             role_management=UserResourcesSettings.load().role_management,
-            roles_permissions_field="roles_permissions",
         ),
         permissions_steps=PermissionsSteps(
             update_acl=compensatable(UpdateAclStep),
             read_permissions=compensatable(ReadPermissionsStep),
             set_password=retriable(SetUserPasswordStep),
-            roles_permissions_field="roles_permissions",
         ),
         deletion_planner=SingleSiteDeletionPlanner(
             delete_database=create_autospec(spec=DeleteDatabaseStep, instance=True, kind=StepKind.PIVOT),
@@ -84,9 +81,7 @@ def planner() -> SingleSitePermissionsPlanner:
             delete_role=retriable(DeleteResourceStep),
             delete_acl=retriable(DeleteResourceStep),
             resource_naming=naming,
-            lock_key_templates=LockKeyTemplates(),
         ),
-        lock_key_templates=LockKeyTemplates(),
     )
 
 
@@ -96,7 +91,7 @@ ADD_CHANGE_PASSWORD_REMOVE: list[DesiredUser] = [
 ]
 
 
-def test_the_steps_create_then_change_rules_then_pairs_then_read_then_set_passwords_then_remove(
+def test_the_steps_create_then_change_rules_then_role_permissions_then_read_then_set_passwords_then_remove(
     planner: SingleSitePermissionsPlanner,
 ) -> None:
     plan: SagaPlan = planner.plan(cluster=CLUSTER, tree=TREE, users=ADD_CHANGE_PASSWORD_REMOVE)
@@ -116,7 +111,7 @@ def test_the_steps_create_then_change_rules_then_pairs_then_read_then_set_passwo
     ]
 
 
-def test_the_pairs_are_not_sent_when_no_user_is_added_or_removed(
+def test_the_role_permissions_are_not_sent_when_no_user_is_added_or_removed(
     planner: SingleSitePermissionsPlanner,
 ) -> None:
     plan: SagaPlan = planner.plan(
@@ -131,7 +126,7 @@ def test_the_pairs_are_not_sent_when_no_user_is_added_or_removed(
     assert "permissions" not in [step.key for step in plan.steps]
 
 
-def test_removing_every_user_reads_back_an_empty_pairs_list(planner: SingleSitePermissionsPlanner) -> None:
+def test_removing_every_user_reads_back_empty_role_permissions(planner: SingleSitePermissionsPlanner) -> None:
     plan: SagaPlan = planner.plan(cluster=CLUSTER, tree=TREE, users=[])
     read_database: AnyPlannedStep = next(step for step in plan.steps if step.key == "read-database")
 
