@@ -253,7 +253,7 @@ def check_database(
             )
     for user in tree.permissions:
         if (user.role_uid, user.acl_uid) not in held:
-            findings.missing_pair(
+            findings.missing_role_permission(
                 cluster_url=cluster_url, uid=tree.db_uid, name=database.name, user_name=user.user_name
             )
 

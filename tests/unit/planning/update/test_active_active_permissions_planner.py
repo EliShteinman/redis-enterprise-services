@@ -11,12 +11,12 @@ from redis_enterprise_services.inventory.configured_cluster import ClusterCreden
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
+from redis_enterprise_services.planning.placement import PlacedSite
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.active_active_permissions_planner import (
     ActiveActivePermissionsPlanner,
-    PlacedSite,
 )
 from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
@@ -108,7 +108,6 @@ def planner() -> ActiveActivePermissionsPlanner:
                 resource_naming=naming,
             ),
         ),
-        permissions_steps=permissions_steps,
         active_active_steps=ActiveActiveSteps(
             create_crdb=step(step_type=CreateCrdbStep),
             find_local_instance=step(step_type=FindLocalCrdbInstanceStep),
@@ -119,7 +118,7 @@ def planner() -> ActiveActivePermissionsPlanner:
     )
 
 
-def test_every_site_gets_its_own_steps_and_one_crdb_update_sends_the_pairs(
+def test_every_site_gets_its_own_steps_and_one_crdb_update_sends_the_role_permissions(
     planner: ActiveActivePermissionsPlanner,
 ) -> None:
     plan: SagaPlan = planner.plan(
@@ -155,7 +154,7 @@ def test_every_site_gets_its_own_steps_and_one_crdb_update_sends_the_pairs(
     ]
 
 
-def test_the_crdb_update_names_only_the_sites_whose_pairs_change(
+def test_the_crdb_update_names_only_the_sites_whose_role_permissions_change(
     planner: ActiveActivePermissionsPlanner,
 ) -> None:
     plan: SagaPlan = planner.plan(

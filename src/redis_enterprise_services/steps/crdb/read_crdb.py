@@ -84,12 +84,13 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
             fields=crdb.default_db_config, names=DATABASE_API.secret_fields
         )
         raise_if_differing(
-            guid=step_input.guid, differing=differing(crdb=crdb, stored=stored, step_input=step_input)
+            guid=step_input.guid,
+            differing=unmet_expectations(crdb=crdb, stored=stored, step_input=step_input),
         )
         return snapshot_of(crdb=crdb, stored_config=stored)
 
 
-def differing(*, crdb: Crdb, stored: dict[str, JsonValue], step_input: ReadCrdbInput) -> list[str]:
+def unmet_expectations(*, crdb: Crdb, stored: dict[str, JsonValue], step_input: ReadCrdbInput) -> list[str]:
     found: list[str] = []
     if step_input.expected_config is not None:
         found += config_fields_not_holding(stored=stored, expected=step_input.expected_config)

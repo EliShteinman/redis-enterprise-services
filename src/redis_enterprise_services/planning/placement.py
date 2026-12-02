@@ -10,6 +10,7 @@ from redis_enterprise_services.exceptions.configuration import ConfigurationErro
 from redis_enterprise_services.exceptions.planning import DuplicateSitesError, NoMatchingClusterError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.models.non_empty import NonEmptyStr
+from redis_enterprise_services.planning.spec.database_tree import SiteTree
 from redis_enterprise_services.sequences.repeated_values import repeated_values
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -90,3 +91,6 @@ def reject_a_cluster_named_by_two_sites(*, clusters: list[ConfiguredCluster]) ->
 
 def repeated_api_urls(*, clusters: list[ConfiguredCluster]) -> set[str]:
     return repeated_values(values=[cluster.api_url for cluster in clusters])
+
+
+type PlacedSite = tuple[ConfiguredCluster, SiteTree]

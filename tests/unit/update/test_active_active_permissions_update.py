@@ -157,7 +157,6 @@ def kind(tree_check: MagicMock, name_availability: MagicMock) -> ActiveActivePer
         site_planner=site_planner,
         planner=ActiveActivePermissionsPlanner(
             site_planner=site_planner,
-            permissions_steps=permissions_steps,
             active_active_steps=ActiveActiveSteps(
                 create_crdb=step(step_type=CreateCrdbStep),
                 find_local_instance=step(step_type=FindLocalCrdbInstanceStep),
