@@ -199,7 +199,7 @@
 **`error`:** השגיאה של הצעד שעצר את הפעולה. `cluster_url` ו-`cluster_error_code` מופיעים רק ב-`cluster_request_failed`,
 `cluster_unavailable` ו-`cluster_timeout`. `cluster_error_code` מופיע רק כשהקלאסטר החזיר קוד שגיאה משלו.
 
-**`error.kind`:** מה עושים עם השגיאה. כל קוד ממופה לסוג אחד (`errors.codes` ב-`service.yaml`):
+**`error.kind`:** מה עושים עם השגיאה. כל קוד ממופה לסוג אחד (`ERROR_CODE_RULES` ב-`consts/errors.py`):
 
 | `kind` | משמעות |
 |---|---|
@@ -288,7 +288,7 @@
 אלה הקודים היחידים שחוזרים. בסכמה הם רשימות סגורות (`enum`): ב-`error` של הסטטוס `PublicErrorCode`, כלומר כל
 הקודים חוץ מחמשת הקודים של ה-API (`validation_error`, `not_found`, `operation_not_found`, `method_not_allowed`,
 `http_error`; `invalid_name` ו-`no_matching_cluster` חוזרים בפועל רק מיד); בתשובה המיידית כל הקודים. המיפוי מקוד פנימי לקוד ציבורי, הקודים והטקסטים של הדחיות המיידיות לכל route
-ב-OpenAPI (`descriptions.route_rejections`) ב-`errors` של `service.yaml`.
+ב-OpenAPI (`ROUTE_REJECTION_DESCRIPTIONS` ב-`consts/error_descriptions.py`).
 
 ---
 

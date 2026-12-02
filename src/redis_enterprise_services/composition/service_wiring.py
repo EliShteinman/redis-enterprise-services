@@ -71,6 +71,7 @@ ABANDONED_SWEEP_THREAD_NAME: str = "abandoned operations sweep"
 class ServiceWiring:
     def __init__(self) -> None:
         self._clusters: list[ConfiguredCluster] = configured_clusters(tree=cluster_tree_from_files())
+        self._database: DatabaseSettings = DatabaseSettings.load()
         reject_inconsistent_config(clusters=self._clusters)
         self._deadline_polling: DeadlinePolling = DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for)
         self._wire_state()
@@ -162,7 +163,7 @@ class ServiceWiring:
         self._database_waiter: PollingDatabaseWaiter = PollingDatabaseWaiter(
             read_again_polling=read_again_polling,
             status_polling=status_polling,
-            settings=DatabaseSettings.load(),
+            settings=self._database,
         )
         self._action_waiter: ActionCompletionWaiter = ActionCompletionWaiter(
             action_waiter=PollingActionWaiter(status_polling=status_polling, settings=ActionSettings.load())
@@ -171,7 +172,7 @@ class ServiceWiring:
     def _wire_database_creation(self) -> None:
         user_resources: UserResourcesSettings = UserResourcesSettings.load()
         resource_naming: UserResourceNaming = UserResourceNaming(settings=user_resources)
-        resource_kinds: ResourceKinds = ResourceKinds(default_tags=DatabaseSettings.load().default_tags)
+        resource_kinds: ResourceKinds = ResourceKinds(default_tags=self._database.default_tags)
         self.database_creation: DatabaseCreation = DatabaseCreation(
             preparation=CreationPreparation(
                 database_name_limit=NameLimit(

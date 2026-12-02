@@ -123,7 +123,7 @@ POST /v1/databases/create
 - **`not_rolled_back`** (`CreationOutcomeTranslator`): כל צעד שנשאר `done`, `unresolved`, `compensating` או
   `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית, וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB.
   `last_error` הוא `"<code>: <message>"` של השגיאה האחרונה: של הביטול אם נכשל, אחרת של הצעד, עם הקוד הציבורי.
-- **קודים ציבוריים** (`errors` ב-`service.yaml`): `public_code_by_internal_code` ממפה את הקוד הפנימי של כל חריגה לקוד
+- **קודים ציבוריים** (`consts/errors.py`): `PUBLIC_CODE_BY_INTERNAL_CODE` ממפה את הקוד הפנימי של כל חריגה לקוד
   ציבורי, וקוד שלא מופיע שם הוא `internal_error`. `codes` נותן לכל קוד ציבורי את ה-`kind`, את סטטוס ה-HTTP, את המשמעות ואת
   `shows_cluster_details`: `cluster_url` ו-`cluster_error_code` נוספים רק לקודים שבהם הוא `true`. `Operation.failed`
   נותן ל-`requires_manual_intervention` תמיד `needs_investigation`.
@@ -140,7 +140,7 @@ POST /v1/databases/create
 **מה השירות מוסיף לגוף היצירה:**
 - `default_user: true` ו-`authentication_redis_pass`, עם `default_user_password` של הקלאסטר (`helm/files/clusters.yaml`). אותה סיסמה בכל ה-DBs של הקלאסטר, בכוונה (החלטת
   הבעלים): זו לא פרצה. חיבור בלי סיסמה נדחה (`NOAUTH`),
-  וחיבור עם הסיסמה עובד. הסיסמה לא נכנסת לקלט של הצעד ולא ל-saga record: היא ב-`database.secret_fields` של `redis_api.yaml`, ונמחקת
+  וחיבור עם הסיסמה עובד. הסיסמה לא נכנסת לקלט של הצעד ולא ל-saga record: היא ב-`DATABASE_API.secret_fields` ב-`consts/resource_apis.py`, ונמחקת
   מתשובת ה-bdb לפני שהיא נשמרת.
 - `tags` מ-`database.default_tags` (היום `[]`). כך השדה קיים תמיד, ועדכון שלו בהמשך יוכל לשמור snapshot.
 

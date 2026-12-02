@@ -122,7 +122,7 @@
 - **הסיסמה של `default_user`:** `/v1/bdbs/{uid}/passwords` מוסיף, מחליף או מוחק סיסמה, ואפשר להחזיק שתיים במקביל בזמן
   ההחלפה.
 - הקלאסטר דוחה שינויים שהוא לא תומך בהם (למשל הקטנת `shards_count`), והשגיאה שלו חוזרת.
-- `UpdateDatabaseStep` משווה את הערכים בקלאסטר לערכים שנשלחו בשוויון מלא (רק סדר ברשימות ב-`database.order_insensitive_fields`
+- `UpdateDatabaseStep` משווה את הערכים בקלאסטר לערכים שנשלחו בשוויון מלא (רק סדר ברשימות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS`
   לא משנה). שדה שהקלאסטר מנרמל, למשל `tags` שמקבל `isSystem: false`, לא ייראה כמו הערך החדש, ו-`find_outcome` יחזיר
   `UpdateOutcomeUnclearError`. לפני שעורכים שדות כאלה צריך כלל השוואה ב-`consts/`. היום הצעד משמש רק ל-`roles_permissions`.
 - **AA:** `PATCH /v1/crdbs/{guid}` אחד עם `default_db_config`. לפני כן בודקים שאין override באתר לשדות האלה.

@@ -11,7 +11,7 @@ from redis_enterprise_services.api.openapi_contract_details import (
 from redis_enterprise_services.api.rejections.rejection_error import RejectionError
 from redis_enterprise_services.consts.redis_rules import SHARDS_COUNT_MAX
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.exceptions.configuration import ConfigurationError
+from redis_enterprise_services.exceptions.contract import OpenApiContractMismatchError
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 
@@ -41,7 +41,7 @@ def errors_described(schema: OpenApiSchema) -> None:
 
 
 @pytest.mark.parametrize(
-    argnames=("show_config", "model"),
+    argnames=("show_contract_details", "model"),
     argvalues=[
         pytest.param(redis_rules_shown, DatabaseUserSpec, id="database-user"),
         pytest.param(redis_rules_shown, NewDatabase, id="new-database"),
@@ -50,13 +50,13 @@ def errors_described(schema: OpenApiSchema) -> None:
     ],
 )
 def test_a_model_the_contract_details_are_shown_on_must_be_in_the_schema(
-    show_config: Callable[[OpenApiSchema], None], model: type[BaseModel]
+    show_contract_details: Callable[[OpenApiSchema], None], model: type[BaseModel]
 ) -> None:
     schema: OpenApiSchema = complete_schema()
     del schema["components"]["schemas"][model.__name__]
 
-    with pytest.raises(expected_exception=ConfigurationError):
-        show_config(schema)
+    with pytest.raises(expected_exception=OpenApiContractMismatchError):
+        show_contract_details(schema)
 
 
 def test_an_optional_integer_takes_its_limit_wherever_null_stands() -> None:

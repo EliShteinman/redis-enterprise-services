@@ -18,7 +18,7 @@ from redis_enterprise_services.consts.redis_rules import PASSWORD_MIN_LENGTH, SH
 from redis_enterprise_services.consts.trace_formats import TRACE_ID_PATTERN, TRACEPARENT_PATTERN
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, PublicErrorCode
-from redis_enterprise_services.exceptions.configuration import ConfigurationError
+from redis_enterprise_services.exceptions.contract import OpenApiContractMismatchError
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.planning.request_rules import ACL_RULE_REGEX
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
@@ -66,14 +66,14 @@ def described_route_rejections(*, schema: OpenApiSchema) -> None:
     paths: OpenApiSchema = schema.get("paths", {})
     for path, description_by_status in ROUTE_REJECTION_DESCRIPTIONS.items():
         if path not in paths:
-            raise ConfigurationError(
+            raise OpenApiContractMismatchError(
                 message=f"ROUTE_REJECTION_DESCRIPTIONS names {path}, which is not a route"
             )
         for operation in paths[path].values():
             responses: OpenApiSchema = operation.get("responses", {})
             for status, description in description_by_status.items():
                 if str(status) not in responses:
-                    raise ConfigurationError(
+                    raise OpenApiContractMismatchError(
                         message=f"ROUTE_REJECTION_DESCRIPTIONS names status {status} of {path}, "
                         "which the route does not declare"
                     )
@@ -101,16 +101,18 @@ def with_parameter_patterns(*, schema: OpenApiSchema) -> None:
                     patterned.add(location)
     unused: set[tuple[str, str]] = set(pattern_by_location) - patterned
     if unused:
-        raise ConfigurationError(message=f"no route takes the parameters {sorted(unused)}")
+        raise OpenApiContractMismatchError(message=f"no route takes the parameters {sorted(unused)}")
 
 
 def field_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -> OpenApiSchema:
     models: OpenApiSchema = schema.get("components", {}).get("schemas", {})
     if model.__name__ not in models:
-        raise ConfigurationError(message=f"the OpenAPI schema has no model {model.__name__}")
+        raise OpenApiContractMismatchError(message=f"the OpenAPI schema has no model {model.__name__}")
     properties: OpenApiSchema = models[model.__name__].get("properties", {})
     if field not in properties:
-        raise ConfigurationError(message=f"the OpenAPI schema of {model.__name__} has no field {field}")
+        raise OpenApiContractMismatchError(
+            message=f"the OpenAPI schema of {model.__name__} has no field {field}"
+        )
     return properties[field]
 
 
@@ -119,7 +121,9 @@ def integer_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str)
     for candidate in (found, *found.get("anyOf", [])):
         if candidate.get("type") == INTEGER_TYPE:
             return candidate
-    raise ConfigurationError(message=f"the OpenAPI schema of {model.__name__}.{field} is not an integer")
+    raise OpenApiContractMismatchError(
+        message=f"the OpenAPI schema of {model.__name__}.{field} is not an integer"
+    )
 
 
 def meanings_description(*, codes: Iterable[ErrorCode]) -> str:

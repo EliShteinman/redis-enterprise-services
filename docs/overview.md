@@ -81,7 +81,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | פקודות | `creation` | הכנה, ריצה ברקע, תרגום התוצאה |
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
 | צעדים, מצב וזיהוי קריסה | `steps`, `state`, `recovery` | צעדי ה-Saga מול הקלאסטר; המימושים ב-Redis; זיהוי קריסה |
-| משאבים | `databases`, `resources` | ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי הפרק של המשאב ב-`redis_api.yaml` |
+| משאבים | `databases`, `resources` | ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי ה-`ResourceApi` של המשאב ב-`consts/resource_apis.py` |
 | תעבורה | `cluster`, `edge` | קריאה ל-REST של הקלאסטר דרך cluster-relay |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
 | תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
