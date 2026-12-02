@@ -3,7 +3,6 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 
 from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.exceptions.planning import InvalidNameError
 from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
@@ -16,7 +15,7 @@ RUNNING_OPERATION: Operation = Operation(trace_id="trace-1")
 
 
 class OperationStarterHarness:
-    def __init__(self, *, errors: ErrorSettings) -> None:
+    def __init__(self) -> None:
         self.store: MagicMock = create_autospec(spec=OperationStore, instance=True)
         self.store.find.return_value = None
         self.store.create_if_absent.return_value = None
@@ -31,15 +30,14 @@ class OperationStarterHarness:
             store=self.store,
             task_runner=self.task_runner,
             operation_heartbeats=self.operation_heartbeats,
-            errors=errors,
         )
 
     def start_once(self) -> None:
         self.operation_starter.start_once(trace_id="trace-1", prepare_run=self.prepare_run)
 
 
-def test_a_new_operation_is_started_before_it_is_submitted(error_settings: ErrorSettings) -> None:
-    harness: OperationStarterHarness = OperationStarterHarness(errors=error_settings)
+def test_a_new_operation_is_started_before_it_is_submitted() -> None:
+    harness: OperationStarterHarness = OperationStarterHarness()
     calls: MagicMock = MagicMock()
     calls.attach_mock(mock=harness.store.create_if_absent, attribute="create_if_absent")
     calls.attach_mock(mock=harness.task_runner.submit, attribute="submit")
@@ -52,8 +50,8 @@ def test_a_new_operation_is_started_before_it_is_submitted(error_settings: Error
     ]
 
 
-def test_a_known_trace_starts_nothing_and_is_not_prepared(error_settings: ErrorSettings) -> None:
-    harness: OperationStarterHarness = OperationStarterHarness(errors=error_settings)
+def test_a_known_trace_starts_nothing_and_is_not_prepared() -> None:
+    harness: OperationStarterHarness = OperationStarterHarness()
     harness.store.find.return_value = RUNNING_OPERATION
 
     harness.start_once()
@@ -61,8 +59,8 @@ def test_a_known_trace_starts_nothing_and_is_not_prepared(error_settings: ErrorS
     assert (harness.prepare_run.called, harness.store.create_if_absent.called) == (False, False)
 
 
-def test_an_operation_started_meanwhile_is_not_submitted(error_settings: ErrorSettings) -> None:
-    harness: OperationStarterHarness = OperationStarterHarness(errors=error_settings)
+def test_an_operation_started_meanwhile_is_not_submitted() -> None:
+    harness: OperationStarterHarness = OperationStarterHarness()
     harness.store.create_if_absent.return_value = RUNNING_OPERATION
 
     harness.start_once()
@@ -70,8 +68,8 @@ def test_an_operation_started_meanwhile_is_not_submitted(error_settings: ErrorSe
     assert not harness.task_runner.submit.called
 
 
-def test_a_request_that_fails_its_preparation_starts_nothing(error_settings: ErrorSettings) -> None:
-    harness: OperationStarterHarness = OperationStarterHarness(errors=error_settings)
+def test_a_request_that_fails_its_preparation_starts_nothing() -> None:
+    harness: OperationStarterHarness = OperationStarterHarness()
     harness.prepare_run.side_effect = InvalidNameError(message="bad name")
 
     with pytest.raises(expected_exception=InvalidNameError):
@@ -80,8 +78,8 @@ def test_a_request_that_fails_its_preparation_starts_nothing(error_settings: Err
     assert not harness.store.create_if_absent.called
 
 
-def test_a_failed_submit_stores_the_operation_as_rejected(error_settings: ErrorSettings) -> None:
-    harness: OperationStarterHarness = OperationStarterHarness(errors=error_settings)
+def test_a_failed_submit_stores_the_operation_as_rejected() -> None:
+    harness: OperationStarterHarness = OperationStarterHarness()
     harness.task_runner.submit.side_effect = RuntimeError("cannot schedule new futures after shutdown")
 
     with pytest.raises(expected_exception=RuntimeError):
@@ -94,10 +92,8 @@ def test_a_failed_submit_stores_the_operation_as_rejected(error_settings: ErrorS
     )
 
 
-def test_an_operation_cancelled_while_it_was_queued_is_stored_as_rejected(
-    error_settings: ErrorSettings,
-) -> None:
-    harness: OperationStarterHarness = OperationStarterHarness(errors=error_settings)
+def test_an_operation_cancelled_while_it_was_queued_is_stored_as_rejected() -> None:
+    harness: OperationStarterHarness = OperationStarterHarness()
     harness.start_once()
 
     harness.task_runner.submit.call_args.kwargs["on_cancelled"]()
@@ -109,8 +105,8 @@ def test_an_operation_cancelled_while_it_was_queued_is_stored_as_rejected(
     )
 
 
-def test_a_started_operation_is_tracked_before_it_is_submitted(error_settings: ErrorSettings) -> None:
-    harness: OperationStarterHarness = OperationStarterHarness(errors=error_settings)
+def test_a_started_operation_is_tracked_before_it_is_submitted() -> None:
+    harness: OperationStarterHarness = OperationStarterHarness()
     calls: MagicMock = MagicMock()
     calls.attach_mock(mock=harness.operation_heartbeats.track, attribute="track")
     calls.attach_mock(mock=harness.task_runner.submit, attribute="submit")
@@ -120,8 +116,8 @@ def test_a_started_operation_is_tracked_before_it_is_submitted(error_settings: E
     assert [name for name, _, _ in calls.mock_calls] == ["track", "submit"]
 
 
-def test_an_operation_started_meanwhile_is_not_tracked(error_settings: ErrorSettings) -> None:
-    harness: OperationStarterHarness = OperationStarterHarness(errors=error_settings)
+def test_an_operation_started_meanwhile_is_not_tracked() -> None:
+    harness: OperationStarterHarness = OperationStarterHarness()
     harness.store.create_if_absent.return_value = RUNNING_OPERATION
 
     harness.start_once()
@@ -129,8 +125,8 @@ def test_an_operation_started_meanwhile_is_not_tracked(error_settings: ErrorSett
     assert not harness.operation_heartbeats.track.called
 
 
-def test_a_failed_submit_stops_the_heartbeat(error_settings: ErrorSettings) -> None:
-    harness: OperationStarterHarness = OperationStarterHarness(errors=error_settings)
+def test_a_failed_submit_stops_the_heartbeat() -> None:
+    harness: OperationStarterHarness = OperationStarterHarness()
     harness.task_runner.submit.side_effect = RuntimeError("cannot schedule new futures after shutdown")
 
     with pytest.raises(expected_exception=RuntimeError):

@@ -1,55 +1,9 @@
-cluster_api:
-  scheme: https
-  fields:
-    status: status
-    error_code: error_code
-    action_uid: action_uid
-    name: name
-    memory_size: memory_size
-    roles_permissions: roles_permissions
-  fields_query:
-    name: fields
-    separator: ","
-  transient_error_codes:
-    - busy
-    - db_busy
-    - wrong_cluster_state_id
-
 action:
-  item_path: /v1/actions/{uid}
-  completed_status: completed
-  failed_statuses:
-    - failed
-    - cancelled
-    - aborted
   wait:
     poll_interval: 500ms
     timeout: 60s
 
 database:
-  collection_path: /v1/bdbs
-  item_path: /v1/bdbs/{uid}
-  unreturned_fields: []
-  secret_fields:
-    - authentication_redis_pass
-    - authentication_admin_pass
-    - authentication_sasl_pass
-  list_fields: []
-  active_status: active
-  creation_failed_status: creation-failed
-  required_fields:
-    - uid
-    - status
-    - endpoints
-  endpoints_field: endpoints
-  endpoint_fields:
-    - dns_name
-    - port
-    - addr
-  order_insensitive_fields:
-    - roles_permissions
-  fields_defaulting_to_empty_list:
-    - roles_permissions
   default_tags: []
   wait:
     poll_interval: 1s
@@ -61,57 +15,3 @@ crdb:
     wait:
       poll_interval: 2s
       timeout: 600s
-redis_rules:
-  password_min_length: 8
-  acl_selector_words:
-    - "[+-]@[A-Za-z0-9_-]+"
-    - "[+-][A-Za-z0-9_.-]+(?:\\|[A-Za-z0-9_.-]+)?"
-    - "%(?:[Rr][Ww]?|[Ww][Rr]?)~\\S+"
-    - "~\\S*"
-    - "&\\S*"
-    - allkeys
-    - allcommands
-    - nocommands
-    - resetkeys
-    - allchannels
-    - resetchannels
-  acl_user_flags:
-    - "on"
-    - "off"
-  shards_count_max: 512
-  crdb_compression_min: 0
-  crdb_compression_max: 6
-
-redis_names:
-  database:
-    pattern: "^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$"
-    max_length: 64
-  user:
-    pattern: "^[ !#-%'-;=?-~]+$"
-    max_length: 255
-  acl_and_role:
-    pattern: "^[a-zA-Z0-9_ ()\\[\\]@,.;#-]+$"
-    max_length: 255
-
-acl:
-  collection_path: /v1/redis_acls
-  item_path: /v1/redis_acls/{uid}
-  unreturned_fields: []
-  secret_fields: []
-  list_fields: []
-
-role:
-  collection_path: /v1/roles
-  item_path: /v1/roles/{uid}
-  unreturned_fields: []
-  secret_fields: []
-  list_fields: []
-  database_resource_type: db
-
-user:
-  collection_path: /v1/users
-  item_path: /v1/users/{uid}
-  unreturned_fields:
-    - password
-  secret_fields: []
-  list_fields: []

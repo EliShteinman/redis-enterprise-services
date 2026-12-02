@@ -17,6 +17,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 from redis_enterprise_services.config.service.telemetry_settings import TelemetrySettings
+from redis_enterprise_services.consts.otlp import OTLP_METRICS_PATH, OTLP_TRACES_PATH
 
 MILLISECONDS_PER_SECOND: int = 1000
 
@@ -49,7 +50,7 @@ def build_tracer_provider(*, settings: TelemetrySettings, resource: Resource) ->
     endpoint: str | None = settings.export_endpoint()
     if endpoint is None:
         return provider
-    exporter: OTLPSpanExporter = OTLPSpanExporter(endpoint=endpoint + settings.traces_path)
+    exporter: OTLPSpanExporter = OTLPSpanExporter(endpoint=endpoint + OTLP_TRACES_PATH)
     provider.add_span_processor(span_processor=BatchSpanProcessor(span_exporter=exporter))
     return provider
 
@@ -58,7 +59,7 @@ def build_meter_provider(*, settings: TelemetrySettings, resource: Resource) -> 
     endpoint: str | None = settings.export_endpoint()
     if endpoint is None:
         return MeterProvider(resource=resource)
-    exporter: OTLPMetricExporter = OTLPMetricExporter(endpoint=endpoint + settings.metrics_path)
+    exporter: OTLPMetricExporter = OTLPMetricExporter(endpoint=endpoint + OTLP_METRICS_PATH)
     reader: MetricReader = PeriodicExportingMetricReader(
         exporter=exporter,
         export_interval_millis=settings.metrics_export_interval.total_seconds() * MILLISECONDS_PER_SECOND,
