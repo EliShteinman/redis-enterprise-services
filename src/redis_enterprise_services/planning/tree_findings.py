@@ -14,7 +14,7 @@ class TreeFindings:
         self._crdb_guid: str | None = crdb_guid
         self._mismatched: list[ErrorResource] = []
         self._members_mismatched: list[ErrorResource] = []
-        self._missing: list[ErrorResource] = []
+        self._local_databases_missing: list[ErrorResource] = []
         self._foreign: list[ErrorResource] = []
 
     def mismatch(
@@ -44,7 +44,7 @@ class TreeFindings:
 
     def local_database_missing(self, *, cluster_url: str, uid: int, name: str) -> None:
         add_once(
-            found=self._missing,
+            found=self._local_databases_missing,
             resource=ErrorResource(
                 cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name
             ),
@@ -71,11 +71,11 @@ class TreeFindings:
                 f"{len(self._members_mismatched)} clusters",
                 resources=self._members_mismatched,
             )
-        if self._missing:
+        if self._local_databases_missing:
             raise LocalDatabaseMissingError(
-                message=f"the CRDB {self._database_name} lost its local database on {len(self._missing)} "
-                "clusters; its delete would hang, so it is not sent",
-                resources=self._missing,
+                message=f"the CRDB {self._database_name} lost its local database on "
+                f"{len(self._local_databases_missing)} clusters; its delete would hang, so it is not sent",
+                resources=self._local_databases_missing,
             )
         if self._foreign:
             raise ForeignResourcesError(
