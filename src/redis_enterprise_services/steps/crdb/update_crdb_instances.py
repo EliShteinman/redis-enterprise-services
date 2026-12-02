@@ -7,7 +7,7 @@ from redis_enterprise_services.cluster.cluster_connection import ClusterConnecti
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.consts.databases import (
-    FIELDS_DEFAULTING_TO_EMPTY_LIST,
+    DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST,
     ORDER_INSENSITIVE_DATABASE_FIELDS,
 )
 from redis_enterprise_services.crdbs.crdb_repositories import CrdbRepositories
@@ -174,7 +174,7 @@ def instance_values(*, crdb: Crdb, instance_id: int, names: list[str]) -> dict[s
     unrestorable: list[str] = [
         name
         for name in names
-        if name not in instance.db_config and name not in FIELDS_DEFAULTING_TO_EMPTY_LIST
+        if name not in instance.db_config and name not in DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST
     ]
     if unrestorable:
         raise UnrestorableFieldsError(

@@ -47,14 +47,14 @@ def step_reading(
 ) -> tuple[UpdateCrdbInstancesStep, MagicMock, MagicMock]:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.return_value = crdb_holding(db_config=db_config)
-    task_waiter: MagicMock = MagicMock()
-    task_waiter.read_task.return_value = task if task is not None else {"status": "finished"}
+    task_reads: MagicMock = MagicMock()
+    task_reads.read_task.return_value = task if task is not None else {"status": "finished"}
     step: UpdateCrdbInstancesStep = UpdateCrdbInstancesStep(
         crdbs=crdbs_returning(repository),
-        crdb_tasks=crdb_tasks_over(task_waiter),
+        crdb_tasks=crdb_tasks_over(task_reads),
         clusters=opened_clusters(),
     )
-    return step, repository, task_waiter
+    return step, repository, task_reads
 
 
 def ignore(result: CrdbInstancesSnapshot) -> None:
@@ -117,7 +117,7 @@ def test_undoing_puts_the_old_values_back_on_each_instance(crdb_tasks_over: Crdb
 def test_a_patch_whose_task_is_still_running_is_waited_for_before_deciding(
     crdb_tasks_over: CrdbTasksOver,
 ) -> None:
-    step, _, task_waiter = step_reading(
+    step, _, task_reads = step_reading(
         crdb_tasks_over=crdb_tasks_over,
         db_config={"roles_permissions": NEW_PERMISSIONS},
         task={"status": "started"},
@@ -125,11 +125,11 @@ def test_a_patch_whose_task_is_still_running_is_waited_for_before_deciding(
 
     step.find_outcome(step_input=STEP_INPUT, kept_result=BEFORE, keep_result_if_none_kept=ignore)
 
-    task_waiter.wait_until_finished.assert_called_once()
+    task_reads.wait_until_finished.assert_called_once()
 
 
 def test_undoing_first_waits_for_both_the_update_and_an_earlier_undo(crdb_tasks_over: CrdbTasksOver) -> None:
-    step, _, task_waiter = step_reading(
+    step, _, task_reads = step_reading(
         crdb_tasks_over=crdb_tasks_over,
         db_config={"roles_permissions": []},
         task={"status": "started"},
@@ -137,7 +137,7 @@ def test_undoing_first_waits_for_both_the_update_and_an_earlier_undo(crdb_tasks_
 
     step.compensate(step_input=STEP_INPUT, result=BEFORE)
 
-    assert [call.kwargs["task_id"] for call in task_waiter.wait_until_finished.call_args_list] == [
+    assert [call.kwargs["task_id"] for call in task_reads.wait_until_finished.call_args_list] == [
         "t",
         undo_task_id(task_id="t"),
     ]

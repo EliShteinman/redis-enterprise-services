@@ -19,6 +19,7 @@ from redis_enterprise_services.consts.crdbs import (
     CRDB_TASK_COMPLETED_STATUS,
     CRDB_TASK_FAILED_STATUSES,
     EXISTING_CRDB_TASK_ERROR_CODE,
+    UNDO_TASK_ID_NAMESPACE,
 )
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
 from redis_enterprise_services.exceptions.cluster import (
@@ -29,8 +30,6 @@ from redis_enterprise_services.exceptions.cluster import (
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-UNDO_TASK_ID_NAMESPACE: str = "redis-enterprise-services/crdb-undo-task"
 
 
 class CrdbTasks:
