@@ -19,10 +19,12 @@ from redis_enterprise_services.operations.results.active_active_database_result 
 )
 from redis_enterprise_services.planning.creation.name_availability import (
     NameAvailability,
+    TakenName,
     reject_taken_names,
     requested_user_names,
 )
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import PlannedDeletion
 from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
     READ_CRDB_STEP_KEY,
@@ -116,10 +118,9 @@ class ActiveActivePermissionsUpdate:
         self._users_rules.ensure_valid(
             database_name=request.crdb.name,
             users=request.users,
-            added_names=list(dict.fromkeys(user.name for update in updates for user in update.diff.added)),
+            added_names=added_user_names(updates=updates),
         )
-        for update in updates:
-            reject_added_users_without_a_password(diff=update.diff)
+        reject_sites_adding_users_without_a_password(updates=updates)
         logger.info(
             msg=f"updating the permissions of Active-Active {request.crdb.name} on "
             f"{[cluster.fqdn for cluster in clusters]} is prepared"
@@ -139,21 +140,22 @@ class ActiveActivePermissionsUpdate:
         self._tree_check.ensure_the_whole_tree(
             tree=prepared.tree,
             addresses=[address_of(cluster=cluster) for cluster in prepared.clusters],
-            kept_user_names={name for update in updates for name in update.diff.kept_user_names()},
+            kept_user_names=kept_user_names(updates=updates),
         )
         reject_taken_names(
             taken=[
-                taken
-                for update in updates
-                for taken in self._name_availability.find_taken_names(
-                    clusters=[update.cluster],
-                    requested_names=requested_user_names(
-                        database_name=prepared.tree.name,
-                        user_names=[user.name for user in update.diff.added],
-                        resource_naming=self._resource_naming,
-                    ),
-                )
+                taken for update in updates for taken in self._taken_names(tree=prepared.tree, update=update)
             ]
+        )
+
+    def _taken_names(self, *, tree: CrdbTree, update: SiteUpdate) -> list[TakenName]:
+        return self._name_availability.find_taken_names(
+            clusters=[update.cluster],
+            requested_names=requested_user_names(
+                database_name=tree.name,
+                user_names=[user.name for user in update.diff.added],
+                resource_naming=self._resource_naming,
+            ),
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedCrdbPermissionsUpdate) -> str:
@@ -183,29 +185,26 @@ class ActiveActivePermissionsUpdate:
         updates: list[SiteUpdate] = prepared.site_updates()
         if stopped_in_the_irreversible_part(record=record):
             return changes_not_done(
-                changes=[
-                    change
-                    for update in updates
-                    for change in self._site_planner.password_changes(update=update)
-                ],
-                record=record,
-            ) + remaining_deletions(
-                planned_deletions=[
-                    planned for update in updates for planned in self._site_planner.removals(update=update)
-                ],
-                record=record,
-            )
+                changes=self._password_changes(updates=updates), record=record
+            ) + remaining_deletions(planned_deletions=self._removals(updates=updates), record=record)
         return changes_not_undone(
             changes=[
-                *(
-                    change
-                    for update in updates
-                    for change in self._site_planner.reversible_changes(update=update)
-                ),
-                *crdb_pairs_change(prepared=prepared, updates=updates),
+                *self._reversible_changes(updates=updates),
+                *crdb_role_permissions_change(prepared=prepared, updates=updates),
             ],
             record=record,
         )
+
+    def _password_changes(self, *, updates: list[SiteUpdate]) -> list[PlannedChange]:
+        return [change for update in updates for change in self._site_planner.password_changes(update=update)]
+
+    def _removals(self, *, updates: list[SiteUpdate]) -> list[PlannedDeletion]:
+        return [planned for update in updates for planned in self._site_planner.removals(update=update)]
+
+    def _reversible_changes(self, *, updates: list[SiteUpdate]) -> list[PlannedChange]:
+        return [
+            change for update in updates for change in self._site_planner.reversible_changes(update=update)
+        ]
 
     def cluster_of_step(self, *, prepared: PreparedCrdbPermissionsUpdate, step_key: str) -> ConfiguredCluster:
         for cluster in prepared.clusters:
@@ -250,7 +249,7 @@ class ActiveActivePermissionsUpdate:
         )
 
 
-def crdb_pairs_change(
+def crdb_role_permissions_change(
     *, prepared: PreparedCrdbPermissionsUpdate, updates: list[SiteUpdate]
 ) -> list[PlannedChange]:
     if not any(update.diff.changes_the_role_permissions() for update in updates):
@@ -270,3 +269,16 @@ def crdb_pairs_change(
 type ActiveActiveDatabasePermissionsUpdate = CommandStarter[
     UpdateCrdbPermissionsRequest, PreparedCrdbPermissionsUpdate
 ]
+
+
+def added_user_names(*, updates: list[SiteUpdate]) -> list[str]:
+    return list(dict.fromkeys(user.name for update in updates for user in update.diff.added))
+
+
+def kept_user_names(*, updates: list[SiteUpdate]) -> set[str]:
+    return {name for update in updates for name in update.diff.kept_user_names()}
+
+
+def reject_sites_adding_users_without_a_password(*, updates: list[SiteUpdate]) -> None:
+    for update in updates:
+        reject_added_users_without_a_password(diff=update.diff)
