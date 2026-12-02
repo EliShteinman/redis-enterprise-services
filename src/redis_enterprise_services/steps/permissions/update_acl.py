@@ -49,7 +49,7 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
         return StepKind.COMPENSATABLE
 
     def execute(self, *, step_input: UpdateAclInput, keep_result: KeepResult[AclRuleSnapshot]) -> None:
-        cluster: ClusterResources = self._opened(step_input=step_input)
+        cluster: ClusterResources = self._cluster(step_input=step_input)
         held_rule: str = self._held_rule(cluster=cluster, uid=step_input.uid)
         keep_result(result=AclRuleSnapshot(uid=step_input.uid, name=step_input.name, old_rule=held_rule))
         if held_rule == step_input.acl_rule:
@@ -66,7 +66,7 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
     ) -> AclRuleSnapshot | None:
         if kept_result is None:
             return None
-        cluster: ClusterResources = self._opened(step_input=step_input)
+        cluster: ClusterResources = self._cluster(step_input=step_input)
         held_rule: str = self._held_rule(cluster=cluster, uid=step_input.uid)
         if held_rule == step_input.acl_rule:
             if held_rule != kept_result.old_rule:
@@ -79,7 +79,7 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
         )
 
     def compensate(self, *, step_input: UpdateAclInput, result: AclRuleSnapshot) -> None:
-        cluster: ClusterResources = self._opened(step_input=step_input)
+        cluster: ClusterResources = self._cluster(step_input=step_input)
         held_rule: str = self._held_rule(cluster=cluster, uid=step_input.uid)
         if held_rule == result.old_rule:
             logger.info(msg=f"ACL {step_input.name} (uid {step_input.uid}) already holds its old rule")
@@ -101,5 +101,5 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
         )
         self._action_waiter.wait_until_completed(connection=cluster.connection, action_uid=started.action_uid)
 
-    def _opened(self, *, step_input: UpdateAclInput) -> ClusterResources:
+    def _cluster(self, *, step_input: UpdateAclInput) -> ClusterResources:
         return self._clusters.open(address=step_input.cluster)
