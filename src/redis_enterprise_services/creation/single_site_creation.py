@@ -3,7 +3,6 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
 from redis_enterprise_services.creation.creation_result import created_database_result
 from redis_enterprise_services.creation.database_creation import DatabaseCreation
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
@@ -40,8 +39,6 @@ class SingleSiteCreation:
         self,
         *,
         spec_rules: SpecRules,
-        cluster_api: ClusterApiSettings,
-        database: DatabaseSettings,
         resource_naming: UserResourceNaming,
         clusters: list[ConfiguredCluster],
         database_defaults: DatabaseDefaults,
@@ -49,8 +46,6 @@ class SingleSiteCreation:
         planner: SingleSiteCreationPlanner,
     ) -> None:
         self._spec_rules: SpecRules = spec_rules
-        self._cluster_api: ClusterApiSettings = cluster_api
-        self._database: DatabaseSettings = database
         self._resource_naming: UserResourceNaming = resource_naming
         self._clusters: list[ConfiguredCluster] = clusters
         self._database_defaults: DatabaseDefaults = database_defaults
@@ -90,8 +85,6 @@ class SingleSiteCreation:
 
     def database_result(self, *, prepared_creation: PreparedCreation, record: SagaRecord) -> DatabaseResult:
         return created_database_result(
-            fields=self._cluster_api.fields,
-            endpoints_field=self._database.endpoints_field,
             cluster=prepared_creation.cluster,
             spec=prepared_creation.spec,
             record=record,

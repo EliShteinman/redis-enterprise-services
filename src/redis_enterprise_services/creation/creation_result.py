@@ -3,9 +3,11 @@ from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
 
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields
-from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
+from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
+from redis_enterprise_services.consts.databases import DATABASE_ENDPOINTS_FIELD
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
+from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
@@ -38,7 +40,7 @@ from redis_enterprise_services.planning.spec.database_spec import (
     DatabaseSpec,
     DatabaseUserSpec,
 )
-from redis_enterprise_services.resources.models import CreatedResource, NamedResource, NewAcl
+from redis_enterprise_services.resources.models import NewAcl
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, CrdbInstanceSettings
@@ -53,8 +55,6 @@ def created_database_result(
     spec: DatabaseSpec,
     record: SagaRecord,
     resource_naming: UserResourceNaming,
-    fields: ClusterApiFields,
-    endpoints_field: str,
 ) -> DatabaseResult:
     database: dict[str, JsonValue] = DatabaseFieldsSnapshot.model_validate(
         obj=record.step(key=READ_DATABASE_STEP_KEY).result
@@ -62,32 +62,36 @@ def created_database_result(
     return DatabaseResult.model_validate(
         obj={
             "kind": DatabaseKind.SINGLE_SITE,
-            "name": database[fields.name],
-            "memory_size": database[fields.memory_size],
+            "name": database[NAME_FIELD],
+            "memory_size": database[MEMORY_SIZE_FIELD],
             "cluster": database_cluster_result(
                 cluster=cluster,
                 database=database,
-                endpoints_field=endpoints_field,
-                permissions=[
-                    created_permission(
-                        record=record,
-                        user=user,
-                        resources=user_resources(
-                            naming=resource_naming, database_name=spec.database.name, user_name=user.name
-                        ),
-                    )
-                    for user in spec.users
-                ],
+                permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
             ),
         }
     )
+
+
+def created_permissions(
+    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming
+) -> list[DatabasePermissionResult]:
+    return [
+        created_permission(
+            record=record,
+            user=user,
+            resources=user_resources(
+                naming=resource_naming, database_name=spec.database.name, user_name=user.name
+            ),
+        )
+        for user in spec.users
+    ]
 
 
 def database_cluster_result(
     *,
     cluster: ConfiguredCluster,
     database: dict[str, JsonValue],
-    endpoints_field: str,
     permissions: list[DatabasePermissionResult],
 ) -> DatabaseClusterResult:
     return DatabaseClusterResult(
@@ -96,7 +100,7 @@ def database_cluster_result(
         network=cluster.network,
         site=cluster.site,
         environment=cluster.environment,
-        access=DatabaseAccessResult.model_validate(obj={"endpoints": database[endpoints_field]}),
+        access=DatabaseAccessResult.model_validate(obj={"endpoints": database[DATABASE_ENDPOINTS_FIELD]}),
         db=ClusterDatabaseResult(
             db_uid=NamedResource.model_validate(obj=database).uid,
             settings={name: database[name] for name in NewDatabase.model_fields},
@@ -139,8 +143,6 @@ def created_active_active_result(
     spec: ActiveActiveSpec,
     record: SagaRecord,
     resource_naming: UserResourceNaming,
-    fields: ClusterApiFields,
-    endpoints_field: str,
 ) -> ActiveActiveDatabaseResult:
     crdb: CrdbConfigSnapshot = CrdbConfigSnapshot.model_validate(
         obj=record.step(key=READ_CRDB_STEP_KEY).result
@@ -151,8 +153,8 @@ def created_active_active_result(
     return ActiveActiveDatabaseResult.model_validate(
         obj={
             "kind": DatabaseKind.ACTIVE_ACTIVE,
-            "name": databases[0][fields.name],
-            "memory_size": databases[0][fields.memory_size],
+            "name": databases[0][NAME_FIELD],
+            "memory_size": databases[0][MEMORY_SIZE_FIELD],
             "crdb": {
                 "guid": created_crdb_guid(record=record),
                 "causal_consistency": crdb.causal_consistency,
@@ -162,34 +164,54 @@ def created_active_active_result(
                 "default_db_config": crdb.default_db_config,
             },
             "clusters": [
-                ActiveActiveClusterResult(
-                    **database_cluster_result(
-                        cluster=cluster,
-                        database=database,
-                        endpoints_field=endpoints_field,
-                        permissions=[
-                            created_permission(
-                                record=record,
-                                user=user,
-                                resources=site_user_resources(
-                                    naming=resource_naming,
-                                    database_name=spec.database.name,
-                                    user_name=user.name,
-                                    cluster_fqdn=cluster.fqdn,
-                                ),
-                            )
-                            for user in spec.users
-                        ],
-                    ).model_dump(),
-                    instance_id=crdb_instance_of_cluster(cluster=cluster, instances=crdb.instances).id,
-                    compression=crdb_instance_of_cluster(
-                        cluster=cluster, instances=crdb.instances
-                    ).compression,
+                active_active_cluster_result(
+                    cluster=cluster,
+                    database=database,
+                    permissions=created_site_permissions(
+                        record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
+                    ),
+                    instance=crdb_instance_of_cluster(cluster=cluster, instances=crdb.instances),
                 )
                 for cluster, database in zip(clusters, databases, strict=True)
             ],
         }
     )
+
+
+def active_active_cluster_result(
+    *,
+    cluster: ConfiguredCluster,
+    database: dict[str, JsonValue],
+    permissions: list[DatabasePermissionResult],
+    instance: CrdbInstanceSettings,
+) -> ActiveActiveClusterResult:
+    return ActiveActiveClusterResult(
+        **database_cluster_result(cluster=cluster, database=database, permissions=permissions).model_dump(),
+        instance_id=instance.id,
+        compression=instance.compression,
+    )
+
+
+def created_site_permissions(
+    *,
+    record: SagaRecord,
+    spec: ActiveActiveSpec,
+    resource_naming: UserResourceNaming,
+    cluster: ConfiguredCluster,
+) -> list[DatabasePermissionResult]:
+    return [
+        created_permission(
+            record=record,
+            user=user,
+            resources=site_user_resources(
+                naming=resource_naming,
+                database_name=spec.database.name,
+                user_name=user.name,
+                cluster_fqdn=cluster.fqdn,
+            ),
+        )
+        for user in spec.users
+    ]
 
 
 def database_read_on(*, cluster: ConfiguredCluster, record: SagaRecord) -> dict[str, JsonValue]:
