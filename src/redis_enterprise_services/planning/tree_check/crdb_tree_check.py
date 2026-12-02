@@ -50,6 +50,7 @@ class CrdbTreeCheck:
                 cluster=cluster,
                 crdb=crdb,
                 members=members,
+                guid=guid,
                 crdb_is_gone=crdb_is_gone,
             )
         findings.raise_if_any()
@@ -63,6 +64,7 @@ class CrdbTreeCheck:
         cluster: ClusterResources,
         crdb: Crdb | None,
         members: list[Member],
+        guid: str,
         crdb_is_gone: bool,
     ) -> None:
         cluster_url: str = cluster.connection.api_url
@@ -76,7 +78,7 @@ class CrdbTreeCheck:
             findings=findings,
             cluster=cluster,
             tree=site.database_tree(name=tree.name),
-            crdb_guid=str(tree.crdb_guid),
+            crdb_guid=guid,
             crdb_is_gone=crdb_is_gone,
         )
 

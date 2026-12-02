@@ -93,24 +93,7 @@ class ActiveActiveDeletion:
             trace_id=trace_id,
             status=OperationStatus.SUCCEEDED,
             deleted=[
-                DeletedObject(
-                    cluster_url=prepared.coordinator().api_url,
-                    resource_type=ClusterResourceKind.CRDB,
-                    uid=None,
-                    crdb_guid=prepared.tree.crdb_guid,
-                    name=crdb.name,
-                    already_gone=crdb.already_gone,
-                ),
-                *(
-                    DeletedObject(
-                        cluster_url=cluster.api_url,
-                        resource_type=ClusterResourceKind.DATABASE,
-                        uid=site.db_uid,
-                        name=crdb.name,
-                        already_gone=crdb.already_gone,
-                    )
-                    for cluster, site in prepared.placed_sites()
-                ),
+                *deleted_crdb_and_its_databases(prepared=prepared, crdb=crdb),
                 *deleted_objects(planned_deletions=self._children(prepared=prepared), record=record),
             ],
         )
@@ -134,36 +117,10 @@ class ActiveActiveDeletion:
             return []
         last_error: str | None = public_code_and_message(error=crdb_step.last_error())
         if crdb_step.result is not None:
-            return [
-                RemainingResource(
-                    cluster_url=local.cluster.api_url,
-                    resource_type=ClusterResourceKind.DATABASE,
-                    name=prepared.tree.name,
-                    uid=local.db_uid,
-                    last_error=last_error,
-                )
-                for local in DeletedCrdb.model_validate(crdb_step.result).local_databases_not_known_gone
-            ]
-        return [
-            RemainingResource(
-                cluster_url=prepared.coordinator().api_url,
-                resource_type=ClusterResourceKind.CRDB,
-                name=prepared.tree.name,
-                uid=None,
-                crdb_guid=prepared.tree.crdb_guid,
-                last_error=last_error,
-            ),
-            *(
-                RemainingResource(
-                    cluster_url=cluster.api_url,
-                    resource_type=ClusterResourceKind.DATABASE,
-                    name=prepared.tree.name,
-                    uid=site.db_uid,
-                    last_error=None,
-                )
-                for cluster, site in prepared.placed_sites()
-            ),
-        ]
+            return remaining_local_databases(
+                prepared=prepared, crdb=DeletedCrdb.model_validate(crdb_step.result), last_error=last_error
+            )
+        return remaining_crdb_and_its_databases(prepared=prepared, last_error=last_error)
 
     def cluster_of_step(self, *, prepared: PreparedCrdbDeletion, step_key: str) -> ConfiguredCluster:
         for cluster in prepared.clusters:
@@ -173,6 +130,71 @@ class ActiveActiveDeletion:
 
     def _children(self, *, prepared: PreparedCrdbDeletion) -> list[PlannedDeletion]:
         return self._planner.child_deletions(sites=prepared.placed_sites(), tree=prepared.tree)
+
+
+def deleted_crdb_and_its_databases(
+    *, prepared: PreparedCrdbDeletion, crdb: DeletedCrdb
+) -> list[DeletedObject]:
+    return [
+        DeletedObject(
+            cluster_url=prepared.coordinator().api_url,
+            resource_type=ClusterResourceKind.CRDB,
+            uid=None,
+            crdb_guid=prepared.tree.crdb_guid,
+            name=crdb.name,
+            already_gone=crdb.already_gone,
+        ),
+        *(
+            DeletedObject(
+                cluster_url=cluster.api_url,
+                resource_type=ClusterResourceKind.DATABASE,
+                uid=site.db_uid,
+                name=crdb.name,
+                already_gone=crdb.already_gone,
+            )
+            for cluster, site in prepared.placed_sites()
+        ),
+    ]
+
+
+def remaining_local_databases(
+    *, prepared: PreparedCrdbDeletion, crdb: DeletedCrdb, last_error: str | None
+) -> list[RemainingResource]:
+    return [
+        RemainingResource(
+            cluster_url=local.cluster.api_url,
+            resource_type=ClusterResourceKind.DATABASE,
+            name=prepared.tree.name,
+            uid=local.db_uid,
+            last_error=last_error,
+        )
+        for local in crdb.local_databases_not_known_gone
+    ]
+
+
+def remaining_crdb_and_its_databases(
+    *, prepared: PreparedCrdbDeletion, last_error: str | None
+) -> list[RemainingResource]:
+    return [
+        RemainingResource(
+            cluster_url=prepared.coordinator().api_url,
+            resource_type=ClusterResourceKind.CRDB,
+            name=prepared.tree.name,
+            uid=None,
+            crdb_guid=prepared.tree.crdb_guid,
+            last_error=last_error,
+        ),
+        *(
+            RemainingResource(
+                cluster_url=cluster.api_url,
+                resource_type=ClusterResourceKind.DATABASE,
+                name=prepared.tree.name,
+                uid=site.db_uid,
+                last_error=None,
+            )
+            for cluster, site in prepared.placed_sites()
+        ),
+    ]
 
 
 type ActiveActiveDatabaseDeletion = CommandStarter[DeleteCrdbRequest, PreparedCrdbDeletion]
