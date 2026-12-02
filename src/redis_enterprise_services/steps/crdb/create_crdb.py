@@ -5,19 +5,19 @@ from typing import ClassVar, Self
 from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 from redis_enterprise_services.cluster.bodies import required_string_field
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.cluster.rejection_kind import is_gone
+from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
+from redis_enterprise_services.consts.crdbs import CRDB_GUID_FIELD
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
-from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
-from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.crdbs.crdb_repositories import CrdbRepositories
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -27,7 +27,7 @@ class CreateCrdbInput(BaseModel):
 
     coordinator: ClusterAddress
     members: list[ClusterAddress]
-    database: NewDatabase
+    database: DatabaseToCreate
     settings: CrdbCreationSettings
     task_id: str
 
@@ -46,28 +46,25 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
     def __init__(
         self,
         *,
-        repository: RestCrdbRepository,
+        crdbs: CrdbRepositories,
         crdb_tasks: CrdbTasks,
         crdb_deletion: CrdbDeletion,
-        target_resolver: ClusterTargetResolver,
-        settings: CrdbTaskSettings,
+        clusters: ClusterResourcesOpener,
     ) -> None:
-        self._repository: RestCrdbRepository = repository
+        self._crdbs: CrdbRepositories = crdbs
         self._crdb_tasks: CrdbTasks = crdb_tasks
         self._crdb_deletion: CrdbDeletion = crdb_deletion
-        self._target_resolver: ClusterTargetResolver = target_resolver
-        self._guid_field: str = settings.guid_field
+        self._clusters: ClusterResourcesOpener = clusters
 
     @property
     def kind(self) -> StepKind:
         return StepKind.COMPENSATABLE
 
     def execute(self, *, step_input: CreateCrdbInput, keep_result: KeepResult[CreatedCrdb]) -> None:
-        coordinator: ClusterTarget = self._target(address=step_input.coordinator)
-        members: list[ClusterTarget] = [self._target(address=member) for member in step_input.members]
+        coordinator: ClusterConnection = self._connection(address=step_input.coordinator)
+        members: list[ClusterConnection] = [self._connection(address=member) for member in step_input.members]
         self._crdb_tasks.send_or_join(
-            send=lambda: self._repository.start_creation(
-                coordinator=coordinator,
+            send=lambda: self._crdbs.on(connection=coordinator).start_creation(
                 members=members,
                 database=step_input.database,
                 settings=step_input.settings,
@@ -77,9 +74,10 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
         )
         task: JsonValue = self._finished_task(
             step_input=step_input,
-            wait=lambda: self._crdb_tasks.wait_after_send(target=coordinator, task_id=step_input.task_id),
+            coordinator=coordinator,
+            wait=lambda: self._crdb_tasks.wait_after_send(connection=coordinator, task_id=step_input.task_id),
         )
-        keep_result(result=CreatedCrdb(guid=self._guid_of(task=task, task_id=step_input.task_id)))
+        keep_result(result=CreatedCrdb(guid=guid_of(task=task, task_id=step_input.task_id)))
 
     def find_outcome(
         self,
@@ -88,57 +86,63 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
         kept_result: CreatedCrdb | None,
         keep_result_if_none_kept: KeepResult[CreatedCrdb],
     ) -> CreatedCrdb | None:
+        coordinator: ClusterConnection = self._connection(address=step_input.coordinator)
         if kept_result is not None:
-            return kept_result if self._exists(step_input=step_input, guid=kept_result.guid) else None
-        coordinator: ClusterTarget = self._target(address=step_input.coordinator)
-        task: JsonValue | None = self._crdb_tasks.task_or_none(target=coordinator, task_id=step_input.task_id)
+            return kept_result if self._exists(coordinator=coordinator, guid=kept_result.guid) else None
+        task: JsonValue | None = self._crdb_tasks.task_or_none(
+            connection=coordinator, task_id=step_input.task_id
+        )
         if task is None:
-            self._reject_a_crdb_left_behind(step_input=step_input, why="is unknown, perhaps expired")
+            self._reject_a_crdb_left_behind(
+                step_input=step_input, coordinator=coordinator, why="is unknown, perhaps expired"
+            )
             logger.info(msg=f"CRDB task {step_input.task_id} never ran, which leaves nothing behind")
             return None
         finished: JsonValue = self._finished_task(
             step_input=step_input,
+            coordinator=coordinator,
             wait=lambda: self._crdb_tasks.finished_task(
-                target=coordinator, task=task, task_id=step_input.task_id
+                connection=coordinator, task=task, task_id=step_input.task_id
             ),
         )
-        found: CreatedCrdb = CreatedCrdb(guid=self._guid_of(task=finished, task_id=step_input.task_id))
-        return found
+        return CreatedCrdb(guid=guid_of(task=finished, task_id=step_input.task_id))
 
     def compensate(self, *, step_input: CreateCrdbInput, result: CreatedCrdb) -> None:
         logger.info(msg=f"deleting CRDB {result.guid}")
         self._crdb_deletion.delete(
-            coordinator=self._target(address=step_input.coordinator),
+            coordinator=self._connection(address=step_input.coordinator),
             guid=result.guid,
             task_id=undo_task_id(task_id=step_input.task_id),
         )
 
-    def _finished_task(self, *, step_input: CreateCrdbInput, wait: Callable[[], JsonValue]) -> JsonValue:
+    def _connection(self, *, address: ClusterAddress) -> ClusterConnection:
+        return self._clusters.open(address=address).connection
+
+    def _finished_task(
+        self, *, step_input: CreateCrdbInput, coordinator: ClusterConnection, wait: Callable[[], JsonValue]
+    ) -> JsonValue:
         try:
             return wait()
         except CrdbTaskFailedError:
-            self._reject_a_crdb_left_behind(step_input=step_input, why="failed")
+            self._reject_a_crdb_left_behind(step_input=step_input, coordinator=coordinator, why="failed")
             raise
 
-    def _reject_a_crdb_left_behind(self, *, step_input: CreateCrdbInput, why: str) -> None:
-        coordinator: ClusterTarget = self._target(address=step_input.coordinator)
-        if step_input.database.name in self._repository.list_crdb_names(target=coordinator):
+    def _reject_a_crdb_left_behind(
+        self, *, step_input: CreateCrdbInput, coordinator: ClusterConnection, why: str
+    ) -> None:
+        if step_input.database.name in self._crdbs.on(connection=coordinator).list_crdb_names():
             raise StepNeedsManualInterventionError(
                 message=f"CRDB task {step_input.task_id} {why}, but a CRDB named "
                 f"{step_input.database.name} exists, so it may be this creation's"
             )
 
-    def _exists(self, *, step_input: CreateCrdbInput, guid: str) -> bool:
-        return not is_gone(
-            call=lambda: self._repository.read(target=self._target(address=step_input.coordinator), guid=guid)
-        )
+    def _exists(self, *, coordinator: ClusterConnection, guid: str) -> bool:
+        return not self._crdb_deletion.crdb_is_gone(coordinator=coordinator, guid=guid)
 
-    def _guid_of(self, *, task: JsonValue, task_id: str) -> str:
-        return required_string_field(
-            body=task,
-            name=self._guid_field,
-            missing_message=f"CRDB task {task_id} finished without {self._guid_field}",
-        )
 
-    def _target(self, *, address: ClusterAddress) -> ClusterTarget:
-        return self._target_resolver.target_for(address=address)
+def guid_of(*, task: JsonValue, task_id: str) -> str:
+    return required_string_field(
+        body=task,
+        name=CRDB_GUID_FIELD,
+        missing_message=f"CRDB task {task_id} finished without {CRDB_GUID_FIELD}",
+    )

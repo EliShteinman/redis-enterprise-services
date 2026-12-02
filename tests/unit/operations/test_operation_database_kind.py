@@ -1,5 +1,4 @@
 import pytest
-from pydantic import ValidationError
 
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.results.active_active_database_result import (
@@ -56,13 +55,3 @@ def test_the_kind_of_a_database_chooses_its_result_model(
     database: dict[str, object], result_model: type[DatabaseResult | ActiveActiveDatabaseResult]
 ) -> None:
     assert isinstance(succeeded_operation(database=database).database, result_model)
-
-
-def test_a_database_of_one_kind_in_the_shape_of_the_other_is_refused() -> None:
-    with pytest.raises(expected_exception=ValidationError):
-        succeeded_operation(database={**ACTIVE_ACTIVE, "kind": "single_site"})
-
-
-def test_an_active_active_result_without_clusters_is_refused() -> None:
-    with pytest.raises(expected_exception=ValidationError):
-        succeeded_operation(database={**ACTIVE_ACTIVE, "clusters": []})

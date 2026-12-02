@@ -3,13 +3,14 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
+from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted, UserPassword
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.resources.models import ActionStarted, NewUser, UserPassword
-from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.resources.models import NewUser
+from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -32,24 +33,20 @@ class SetUserPasswordStep(SagaStep[SetUserPasswordInput, PasswordSet]):
     def __init__(
         self,
         *,
-        repository: RestResourceRepository[NewUser],
+        resource_kind: ResourceKind[NewUser],
         action_waiter: PollingActionWaiter,
-        target_resolver: ClusterTargetResolver,
+        clusters: ClusterResourcesOpener,
     ) -> None:
-        self._repository: RestResourceRepository[NewUser] = repository
+        self._resource_kind: ResourceKind[NewUser] = resource_kind
         self._action_waiter: PollingActionWaiter = action_waiter
-        self._target_resolver: ClusterTargetResolver = target_resolver
+        self._clusters: ClusterResourcesOpener = clusters
 
     @property
     def kind(self) -> StepKind:
         return StepKind.RETRIABLE
 
     def execute(self, *, step_input: SetUserPasswordInput, keep_result: KeepResult[PasswordSet]) -> None:
-        target: ClusterTarget = self._target_resolver.target_for(address=step_input.cluster)
-        started: ActionStarted = self._repository.start_update(
-            target=target, uid=step_input.uid, values=UserPassword(password=step_input.password).model_dump()
-        )
-        self._action_waiter.wait_until_completed(target=target, action_uid=started.action_uid)
+        self._put_password(step_input=step_input)
         keep_result(result=PasswordSet(uid=step_input.uid, name=step_input.name))
 
     def find_outcome(
@@ -65,3 +62,10 @@ class SetUserPasswordStep(SagaStep[SetUserPasswordInput, PasswordSet]):
         logger.info(
             msg=f"a password is not undone: user {step_input.name} (uid {step_input.uid}) keeps the new one"
         )
+
+    def _put_password(self, *, step_input: SetUserPasswordInput) -> None:
+        cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
+        started: ActionStarted = cluster.of_kind(kind=self._resource_kind).start_update(
+            uid=step_input.uid, values=UserPassword(password=step_input.password).model_dump()
+        )
+        self._action_waiter.wait_until_completed(connection=cluster.connection, action_uid=started.action_uid)

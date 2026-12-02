@@ -2,8 +2,8 @@ import pytest
 from pydantic import BaseModel, JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
@@ -12,7 +12,6 @@ from redis_enterprise_services.planning.creation.single_site_creation_planner im
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY
 from redis_enterprise_services.planning.planned import UserResourceNaming, planned_resources_by_step_key
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
-from redis_enterprise_services.resources.models import CreatedResource
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
@@ -54,9 +53,7 @@ PLANNER: SingleSiteCreationPlanner = SingleSiteCreationPlanner(
         update_database=IdleStep(),
         read_database=IdleStep(),
         role_management=USER_RESOURCES.role_management,
-        roles_permissions_field="roles_permissions",
     ),
-    lock_key_templates=LockKeyTemplates(database="{api_url}/database/{name}", user="{api_url}/user/{name}"),
 )
 CLUSTER: ConfiguredCluster = ConfiguredCluster(
     fqdn="c1",
