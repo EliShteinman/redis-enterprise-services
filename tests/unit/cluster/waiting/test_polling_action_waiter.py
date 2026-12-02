@@ -35,9 +35,9 @@ class SimulatedTime:
 
 
 def connection_answering(*, action_body: JsonValue) -> MagicMock:
-    api: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
-    api.send.return_value = SuccessfulClusterResponse(body=action_body, cluster_state_id=None)
-    return api
+    connection: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
+    connection.send.return_value = SuccessfulClusterResponse(body=action_body, cluster_state_id=None)
+    return connection
 
 
 def waiter() -> PollingActionWaiter:
