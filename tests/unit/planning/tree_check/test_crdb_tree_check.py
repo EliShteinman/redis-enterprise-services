@@ -44,7 +44,7 @@ def crdb(
     *,
     name: str = "orders",
     instances: list[tuple[int, str, str]] | None = None,
-    stored_pairs: list[RolePermission] | None = None,
+    stored_role_permissions: list[RolePermission] | None = None,
 ) -> Crdb:
     listed: list[tuple[int, str, str]] = instances or [(1, "a", "3"), (2, "b", "5")]
     return Crdb(
@@ -56,7 +56,11 @@ def crdb(
                 id=instance_id,
                 cluster=CrdbInstanceCluster(url=f"https://cluster-{site}.net-a:9443"),
                 db_uid=uid,
-                db_config={"roles_permissions": [pair.model_dump() for pair in stored_pairs or []]},
+                db_config={
+                    "roles_permissions": [
+                        permission.model_dump() for permission in stored_role_permissions or []
+                    ]
+                },
             )
             for instance_id, site, uid in listed
         ],
@@ -178,13 +182,13 @@ def test_an_update_refuses_a_crdb_gone_on_every_site() -> None:
 def test_an_update_refuses_role_permissions_the_crdb_stores_that_the_site_tree_does_not_hold() -> None:
     stored: list[RolePermission] = [RolePermission(role_uid=4, redis_acl_uid=9)]
     with pytest.raises(expected_exception=ResourceMismatchError):
-        checked_whole(crdb(stored_pairs=stored), crdb(stored_pairs=stored))
+        checked_whole(crdb(stored_role_permissions=stored), crdb(stored_role_permissions=stored))
 
 
 def test_an_update_passes_when_the_crdb_no_longer_stores_the_role_permission_of_a_user_it_removes() -> None:
     checked_whole(
-        crdb(stored_pairs=ONLY_APP_STORED),
-        crdb(stored_pairs=ONLY_APP_STORED),
+        crdb(stored_role_permissions=ONLY_APP_STORED),
+        crdb(stored_role_permissions=ONLY_APP_STORED),
         tree=TREE_WITH_USERS,
         kept_user_names={"app"},
     )
@@ -193,8 +197,8 @@ def test_an_update_passes_when_the_crdb_no_longer_stores_the_role_permission_of_
 def test_an_update_refuses_a_crdb_that_no_longer_stores_the_role_permission_of_a_user_it_keeps() -> None:
     with pytest.raises(expected_exception=ResourceMismatchError):
         checked_whole(
-            crdb(stored_pairs=ONLY_APP_STORED),
-            crdb(stored_pairs=ONLY_APP_STORED),
+            crdb(stored_role_permissions=ONLY_APP_STORED),
+            crdb(stored_role_permissions=ONLY_APP_STORED),
             tree=TREE_WITH_USERS,
             kept_user_names={"app", "old"},
         )
