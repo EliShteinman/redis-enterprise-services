@@ -5,4 +5,4 @@ from redis_enterprise_services.models.non_empty import NonEmptyStr
 
 
 class DatabaseToCreate(NewDatabase):
-    default_user_password: NonEmptyStr = Field(repr=False)
+    default_user_password: NonEmptyStr = Field(repr=False, exclude=True)
