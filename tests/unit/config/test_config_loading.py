@@ -13,7 +13,6 @@ from redis_enterprise_services.config.defaults.naming_settings import NamingSett
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import (
     ActionSettings,
-    ClusterApiSettings,
     DatabaseSettings,
 )
 from redis_enterprise_services.config.redis_api.redis_names_settings import RedisNamesSettings
@@ -38,7 +37,6 @@ TOPICS: list[type[TopicSettings]] = [
     BackgroundSettings,
     LivenessSettings,
     ErrorSettings,
-    ClusterApiSettings,
     ActionSettings,
     DatabaseSettings,
     DatabaseDefaultsSettings,
@@ -63,7 +61,7 @@ def editable_config_dir(config_dir: Path, tmp_path: Path, monkeypatch: pytest.Mo
 
 
 def test_the_shipped_cluster_file_configures_clusters() -> None:
-    assert configured_clusters(tree=cluster_tree_from_files(), api_scheme=ClusterApiSettings.load().scheme)
+    assert configured_clusters(tree=cluster_tree_from_files())
 
 
 @pytest.mark.parametrize(argnames="topic", argvalues=TOPICS, ids=[topic.section for topic in TOPICS])
@@ -86,7 +84,7 @@ def test_a_cluster_that_cannot_be_configured_is_refused(editable_config_dir: Pat
     )
 
     with pytest.raises(expected_exception=ValueError, match="has no password"):
-        configured_clusters(tree=cluster_tree_from_files(), api_scheme=ClusterApiSettings.load().scheme)
+        configured_clusters(tree=cluster_tree_from_files())
 
 
 def test_a_misspelled_section_is_refused(editable_config_dir: Path) -> None:

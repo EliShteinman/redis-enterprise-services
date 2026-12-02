@@ -5,7 +5,6 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.config.field_types import PositiveDuration
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
-from redis_enterprise_services.enums.cluster import ClusterApiScheme
 from redis_enterprise_services.sequences.repeated_values import reject_repeated
 
 
@@ -36,13 +35,6 @@ class DatabaseTag(BaseModel):
 def reject_repeated_tag_keys(tags: list[DatabaseTag]) -> list[DatabaseTag]:
     reject_repeated(what="default tag keys", values=[tag.key for tag in tags])
     return tags
-
-
-class ClusterApiSettings(TopicSettings):
-    section: ClassVar[str] = "cluster_api"
-    model_config = topic_config(section=section)
-
-    scheme: ClusterApiScheme = ClusterApiScheme.HTTPS
 
 
 class ActionSettings(TopicSettings):

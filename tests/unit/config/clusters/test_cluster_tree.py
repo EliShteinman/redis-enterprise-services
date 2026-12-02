@@ -10,7 +10,6 @@ SECRETS: dict[str, JsonValue] = {
     "password": "admin-secret",
     "default_user_password": "default-user-secret",
 }
-API_SCHEME: str = "https"
 
 
 def a_cluster(**values: JsonValue) -> dict[str, JsonValue]:
@@ -52,7 +51,7 @@ def a_tree(
 
 
 def only_cluster(*, tree: ClusterTree) -> ConfiguredCluster:
-    [configured] = configured_clusters(tree=tree, api_scheme=API_SCHEME)
+    [configured] = configured_clusters(tree=tree)
     return configured
 
 
@@ -121,7 +120,7 @@ def test_a_cluster_without_a_value_it_needs_on_any_level_is_refused(missing: str
     tree: ClusterTree = TREE.validate_python(data)
 
     with pytest.raises(expected_exception=ValueError, match=f"cluster c1.net-a has no {missing}"):
-        configured_clusters(tree=tree, api_scheme=API_SCHEME)
+        configured_clusters(tree=tree)
 
 
 def test_a_cluster_without_an_api_port_on_any_level_uses_the_redis_enterprise_port() -> None:
@@ -130,9 +129,7 @@ def test_a_cluster_without_an_api_port_on_any_level_uses_the_redis_enterprise_po
     assert isinstance(environment, dict)
     del environment["api_port"]
 
-    assert configured_clusters(tree=TREE.validate_python(data), api_scheme=API_SCHEME)[0].api_url.endswith(
-        ":9443"
-    )
+    assert configured_clusters(tree=TREE.validate_python(data))[0].api_url.endswith(":9443")
 
 
 @pytest.mark.parametrize(
@@ -160,7 +157,7 @@ def test_the_same_cluster_twice_is_refused(first_fqdn: str, second_fqdn: str) ->
     tree: ClusterTree = a_tree(clusters={first_fqdn: a_cluster(), second_fqdn: a_cluster()})
 
     with pytest.raises(expected_exception=ValueError, match="repeat"):
-        configured_clusters(tree=tree, api_scheme=API_SCHEME)
+        configured_clusters(tree=tree)
 
 
 def test_the_same_fqdn_in_two_networks_is_refused() -> None:
@@ -176,7 +173,7 @@ def test_the_same_fqdn_in_two_networks_is_refused() -> None:
     tree: ClusterTree = TREE.validate_python(data)
 
     with pytest.raises(expected_exception=ValueError, match="repeat"):
-        configured_clusters(tree=tree, api_scheme=API_SCHEME)
+        configured_clusters(tree=tree)
 
 
 def test_an_empty_tree_is_refused_when_the_config_loads() -> None:

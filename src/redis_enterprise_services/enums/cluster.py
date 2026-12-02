@@ -12,11 +12,11 @@ class ClusterType(StrEnum):
     DEDICATED = "dedicated"
 
 
-class ClusterApiScheme(StrEnum):
-    HTTP = "http"
-    HTTPS = "https"
-
-
 class RoleManagement(StrEnum):
+    NONE = "none"
     DB_VIEWER = "db_viewer"
     DB_MEMBER = "db_member"
+    CLUSTER_VIEWER = "cluster_viewer"
+    CLUSTER_MEMBER = "cluster_member"
+    USER_MANAGER = "user_manager"
+    ADMIN = "admin"

@@ -1,6 +1,3 @@
-cluster_api:
-  scheme: https
-
 action:
   wait:
     poll_interval: 500ms
