@@ -3,6 +3,7 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from redis_enterprise_services.config.clusters.cluster_tree import ClusterTree, configured_clusters
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.models.database_values import DatabaseValues
 
 TREE: TypeAdapter[ClusterTree] = TypeAdapter(ClusterTree)
 SECRETS: dict[str, JsonValue] = {
@@ -88,10 +89,10 @@ def test_the_database_values_of_every_level_are_kept_in_order_from_the_environme
     )
 
     assert configured.database_override_levels == [
-        {"version": "7.4"},
-        {"version": "7.8"},
-        {"sharding": False},
-        {"version": "8.2"},
+        DatabaseValues(version="7.4"),
+        DatabaseValues(version="7.8"),
+        DatabaseValues(sharding=False),
+        DatabaseValues(version="8.2"),
     ]
 
 
@@ -179,3 +180,8 @@ def test_the_same_fqdn_in_two_networks_is_refused() -> None:
 def test_an_empty_tree_is_refused_when_the_config_loads() -> None:
     with pytest.raises(expected_exception=ValidationError):
         TREE.validate_python({})
+
+
+def test_a_database_value_of_the_wrong_type_on_a_level_is_refused() -> None:
+    with pytest.raises(expected_exception=ValidationError, match="shards_count"):
+        a_tree(site={"database": {"shards_count": "two"}})
