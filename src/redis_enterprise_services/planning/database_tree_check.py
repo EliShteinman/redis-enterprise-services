@@ -9,7 +9,6 @@ from redis_enterprise_services.consts.cluster_api import (
     ROLE_UIDS_FIELD,
     ROLES_PERMISSIONS_FIELD,
 )
-from redis_enterprise_services.consts.databases import DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject
 from redis_enterprise_services.dtos.cluster.role_creation_body import RoleDatabaseScope
@@ -49,17 +48,22 @@ class DatabaseTreeCheck:
     def ensure_only_the_tree(self, *, address: ClusterAddress, tree: DatabaseTree) -> None:
         cluster: ClusterResources = self._clusters.open(address=address)
         findings: TreeFindings = TreeFindings(cluster_url=cluster.connection.api_url)
-        database: ClusterObject | None = none_if_not_found(
-            call=lambda: cluster.of_kind(kind=self._databases).read_created(uid=tree.db_uid)
-        )
-        if database is not None:
-            check_database(findings=findings, tree=tree, database=database)
+        self._check_database(findings=findings, cluster=cluster, tree=tree)
         self._check_other_databases(findings=findings, cluster=cluster, tree=tree)
         for user in tree.permissions:
             self._check_role(findings=findings, cluster=cluster, tree=tree, user=user)
             self._check_acl(findings=findings, cluster=cluster, tree=tree, user=user)
         self._check_users(findings=findings, cluster=cluster, tree=tree)
         findings.raise_if_any(database_name=tree.name)
+
+    def _check_database(
+        self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree
+    ) -> None:
+        database: ClusterObject | None = none_if_not_found(
+            call=lambda: cluster.of_kind(kind=self._databases).read_created(uid=tree.db_uid)
+        )
+        if database is not None:
+            check_database(findings=findings, tree=tree, database=database)
 
     def _check_other_databases(
         self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree
@@ -137,9 +141,7 @@ def database_scope(*, uids: list[str]) -> JsonValue:
 
 
 def permissions_of(*, database: ClusterObject) -> list[RolePermission]:
-    if ROLES_PERMISSIONS_FIELD not in database.fields and (
-        ROLES_PERMISSIONS_FIELD in DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST
-    ):
+    if ROLES_PERMISSIONS_FIELD not in database.fields:
         return []
     return parse_cluster_body(
         body=database.fields.get(ROLES_PERMISSIONS_FIELD),
