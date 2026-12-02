@@ -3,7 +3,7 @@
 מה redis-enterprise-services מצפה לקבל משירות הקצה (cluster-relay): שירות שיושב ברשת של הקלאסטרים, מקבל מאיתנו
 בקשה אחת לכל קריאה ל-REST API של קלאסטר, ומעביר אותה. ההתאמה של שירות הקצה לחוזה באחריות הבעלים שלו.
 
-שמות ה-headers וקודי השגיאה הם חלק מהחוזה. הם ב-`edge.headers` וב-`edge.error_codes` של `service.yaml`, כך ששינוי ב-relay הוא שינוי קונפיג.
+שמות ה-headers, קודי השגיאה וה-content-type הם החוזה עם ה-relay, ולכן הם קבועים בקוד (`consts/relay.py`), ולא בקונפיג.
 
 ---
 
@@ -102,7 +102,7 @@ x-target-cluster-state-id: 155          (אופציונלי)
 
 | endpoint | שיטה | תשובה |
 |---|---|---|
-| `/v1/bdbs`, `/v1/bdbs/{uid}` | GET, POST, PUT, DELETE. ה-GET של הרשימה נשלח תמיד עם `?fields=uid,name,roles_permissions` (`database.list_fields` ב-`redis_api.yaml`); ה-GET של DB אחד נשלח בלי `fields` | bdb מלא. ברשימה: bdbs חלקיים, רק עם השדות שנשלחו ב-`fields` |
+| `/v1/bdbs`, `/v1/bdbs/{uid}` | GET, POST, PUT, DELETE. ה-GET של הרשימה נשלח תמיד עם `?fields=uid,name,roles_permissions` (`DATABASE_API.list_fields` ב-`consts/resource_apis.py`); ה-GET של DB אחד נשלח בלי `fields` | bdb מלא. ברשימה: bdbs חלקיים, רק עם השדות שנשלחו ב-`fields` |
 | `/v1/redis_acls[/{uid}]` | GET, POST, DELETE | ACL או רשימה. ב-DELETE: `{action_uid}` |
 | `/v1/roles[/{uid}]` | GET, POST, DELETE | role או רשימה. ב-DELETE: `{action_uid}` |
 | `/v1/users[/{uid}]` | GET, POST, DELETE | user או רשימה. ב-DELETE: `{action_uid}` |
