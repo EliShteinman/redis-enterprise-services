@@ -32,8 +32,11 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 - **השירות לעולם לא פונה ישירות לקלאסטר.** כל קריאה עוברת דרך NGINX ו-cluster-relay של הרשת, וברשתות B ו-C
   גם דרך DataPower (`contracts/edge-service.md`). מזהה ה-trace (`traceparent`) עובר לאורך כל השרשרת.
 - **השירות לא בודק הרשאות עסקיות.** הבקשה כבר אושרה ב-UI.
-- **כל ערך שיכול להשתנות נמצא בקונפיג.** עובדות על Redis ועל ה-relay והחוזה שלנו בארבעת הקבצים של `helm/files/`, כך
-  שגרסה חדשה של Redis או של ה-relay היא שינוי קונפיג ולא שינוי קוד. מה בכל קובץ, ומה בלי ברירת מחדל: `README.md`.
+- **בקונפיג רק מה שמשתנה בין סביבות או שמכוונים אותו.** עובדות על Redis, על ה-relay ועל החוזה (נתיבי REST, שמות
+  שדות, headers, קודי שגיאה, הכללים של Redis, קטלוג השגיאות, תבניות המפתחות, פורמטי הלוג) כתובות ב-`consts/`, במקום
+  אחד. `enums/` מחזיקה קבוצות ערכים סגורות, `dtos/` את הגופים שיוצאים לקלאסטר ול-relay וחוזרים מהם (`dtos/cluster/`),
+  ו-`models/` את המודלים הנמוכים שהקונפיג והקוד שמעליו חולקים (ערכי DB, טיפוסי "לא ריק", המודלים של העובדות ב-`consts`).
+  מה בכל קובץ קונפיג, ומה בלי ברירת מחדל: `README.md`.
 - **כל נושא בקונפיג נטען בעצמו** (`config/topic_settings.py`): הקטע שלו ב-YAML ומשתני הסביבה שלו. אין אובייקט אחד
   שמחזיק את כל הקונפיג, וכל חלק בקוד מקבל רק את הנושאים שהוא צריך. התיקיות ב-`config/` הן לפי ארבעת הקבצים:
   `service/`, `defaults/`, `redis_api/` ו-`clusters/`.
@@ -82,7 +85,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | תעבורה | `cluster`, `edge` | קריאה ל-REST של הקלאסטר דרך cluster-relay |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
 | תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
-| בסיס | `inventory`, `urls`, `sequences`, `enums` | הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`) וה-enums |
+| בסיס | `dtos`, `consts`, `inventory`, `urls`, `sequences`, `models`, `enums` | הגופים מול הקלאסטר וה-relay (`dtos`), עובדות שמנוהלות במקום אחד (`consts`), הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`), המודלים הנמוכים וה-enums |
 
 - המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או שירות קצה.
 - המשאבים והתעבורה לא מכירים את ה-Saga.

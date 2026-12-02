@@ -1,24 +1,20 @@
 from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
-from pydantic import JsonValue, SecretStr
+from pydantic import JsonValue
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
-from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
+from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
+from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import UnrestorableFieldsError, UpdateOutcomeUnclearError
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput, UpdateDatabaseStep
 
 UID: int = 1
-CREDENTIALS: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
-TARGET: ClusterTarget = ClusterTarget(
-    network=ADDRESS.network, api_url=ADDRESS.api_url, credentials=CREDENTIALS
-)
+CONNECTION: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
 NEW_VALUES: dict[str, JsonValue] = {"memory_size": 200, "eviction_policy": "noeviction"}
 OLD_VALUES: dict[str, JsonValue] = {"memory_size": 100, "eviction_policy": "volatile-lru"}
 SNAPSHOT: DatabaseFieldsSnapshot = DatabaseFieldsSnapshot(values=OLD_VALUES, cluster_state_id=7)
@@ -44,12 +40,10 @@ def activation_waiter() -> MagicMock:
 
 @pytest.fixture
 def step(repository: MagicMock, activation_waiter: MagicMock) -> UpdateDatabaseStep:
-    return UpdateDatabaseStep(
-        repository=repository,
-        activation_waiter=activation_waiter,
-        target_resolver=ClusterTargetResolver(credentials_by_api_url={ADDRESS.api_url: CREDENTIALS}),
-        settings=DatabaseSettings.load(),
-    )
+    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
+    clusters.open.return_value.connection = CONNECTION
+    clusters.open.return_value.database_fields.return_value = repository
+    return UpdateDatabaseStep(clusters=clusters, activation_waiter=activation_waiter)
 
 
 def execute_and_collect_kept(*, step: UpdateDatabaseStep) -> list[DatabaseFieldsSnapshot]:
@@ -78,7 +72,7 @@ def test_execute_puts_the_new_values_with_the_snapshot_state_id(
     execute_and_collect_kept(step=step)
 
     repository.update_fields_if_state_unchanged.assert_called_once_with(
-        target=TARGET, uid=UID, values=NEW_VALUES, cluster_state_id=SNAPSHOT.cluster_state_id
+        uid=UID, values=NEW_VALUES, cluster_state_id=SNAPSHOT.cluster_state_id
     )
 
 
@@ -95,9 +89,9 @@ def test_execute_waits_for_active_after_the_put(
 
     assert call_order.mock_calls == [
         call.update_fields_if_state_unchanged(
-            target=TARGET, uid=UID, values=NEW_VALUES, cluster_state_id=SNAPSHOT.cluster_state_id
+            uid=UID, values=NEW_VALUES, cluster_state_id=SNAPSHOT.cluster_state_id
         ),
-        call.wait_until_active(target=TARGET, uid=UID),
+        call.wait_until_active(connection=CONNECTION, uid=UID),
     ]
 
 
@@ -120,7 +114,7 @@ def test_compensate_puts_the_snapshot_back_with_the_current_state_id(
     step.compensate(step_input=STEP_INPUT, result=SNAPSHOT)
 
     repository.update_fields_if_state_unchanged.assert_called_once_with(
-        target=TARGET, uid=UID, values=OLD_VALUES, cluster_state_id=UPDATED.cluster_state_id
+        uid=UID, values=OLD_VALUES, cluster_state_id=UPDATED.cluster_state_id
     )
 
 
@@ -177,7 +171,7 @@ def test_find_outcome_waits_for_active_before_reporting_the_update_done(
 
     step.find_outcome(step_input=STEP_INPUT, kept_result=SNAPSHOT, keep_result_if_none_kept=ignore_found)
 
-    activation_waiter.wait_until_active.assert_called_once_with(target=TARGET, uid=UID)
+    activation_waiter.wait_until_active.assert_called_once_with(connection=CONNECTION, uid=UID)
 
 
 def test_compensate_does_not_restore_over_a_change_made_after_the_update(

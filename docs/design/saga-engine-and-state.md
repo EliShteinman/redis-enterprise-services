@@ -141,7 +141,7 @@
 
 ה-Redis של המצב הוא Redis Enterprise של צוות אחר, ונחשב זמין. אין טיפול בנפילה שלו.
 
-**מפתחות.** כולם נבנים במקום אחד (`RedisKeys`) מהתבניות ב-`state.keys` וב-`state.lock_keys` של `service.yaml`, עם prefix ממשתנה הסביבה `RES_STATE__KEY_PREFIX` (כאן `res:`). ה-prefix נדרש כי ה-ACL של המשתמש מתיר
+**מפתחות.** כולם נבנים במקום אחד (`RedisKeys`) מהתבניות ב-`consts/state_keys.py`, עם prefix ממשתנה הסביבה `RES_STATE__KEY_PREFIX` (כאן `res:`). ה-prefix נדרש כי ה-ACL של המשתמש מתיר
 רק אותו. אין hash tag: ה-DB של המצב הוא shard אחד בלי sharding, ולכן סקריפט Lua יכול לגעת בכל מפתח. hash tag אחד היה
 שם את כל המפתחות ב-slot אחד, בלי שום פיזור.
 

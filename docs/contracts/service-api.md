@@ -79,9 +79,9 @@
 ### `spec.database`
 
 **כללים:** כל שדה עומד קודם בכללים של Redis עצמו (מהסכמה של הקלאסטר, `/v1/jsonschema`, ומבדיקה מול קלאסטר אמיתי), ועליהם
-הכללים של Redis ב-`redis_api.yaml`: `redis_names` לשמות, ו-`redis_rules` לאורך הסיסמה, למילים של כלל ה-ACL
-ול-`shards_count_max`. השירות יכול להחמיר את אורך שם ה-DB בקונפיג, ולא מעבר לכלל של Redis. ערך שלא עומד בהם נדחה
-מיד, לפני שמתחילה ריצה: שם ⇐ `422 invalid_name`; `redis_rules` נבדקים בהכנה ⇐ `422 validation_error`.
+הכללים של Redis ב-`consts/`: `redis_names.py` לשמות, ו-`redis_rules.py` לאורך הסיסמה, למילים של כלל ה-ACL
+ול-`SHARDS_COUNT_MAX`. השירות יכול להחמיר את אורך שם ה-DB בקונפיג, ולא מעבר לכלל של Redis. ערך שלא עומד בהם נדחה
+מיד, לפני שמתחילה ריצה: שם ⇐ `422 invalid_name`; הכללים של `redis_rules.py` נבדקים בהכנה ⇐ `422 validation_error`.
 
 **שם ה-DB:** הכלל של Redis: אותיות באנגלית, ספרות ו-`-`, לא מתחיל ולא נגמר ב-`-`, עד 64 תווים
 השירות מחמיר לעד 20 תווים (`naming.database.max_length`). אחרת ⇐ `422 invalid_name`, והכללים שהופרו
@@ -99,7 +99,7 @@
 
 ### `spec.users[]`
 
-`password` ו-`acl_rule` נבדקים בהכנה מול `redis_rules` (אורך הסיסמה, המילים של כלל ה-ACL), ואחרת ⇐ `422 validation_error`.
+`password` ו-`acl_rule` נבדקים בהכנה מול `consts/redis_rules.py` (אורך הסיסמה, המילים של כלל ה-ACL), ואחרת ⇐ `422 validation_error`.
 בתוך selector בסוגריים אין `on` ו-`off` (נבדק מול קלאסטר אמיתי). שהפקודות והקטגוריות קיימות בודק הקלאסטר.
 
 ### מה נוצר בקלאסטר
@@ -162,7 +162,7 @@
 מהקונפיג. `kind` הוא תמיד `single_site`.
 
 **מאיפה הערכים:** כל אובייקט חייב לחזור מלא כבר בתשובה ליצירה שלו: כל שדה שנשלח חוזר עם ערך. השדות שהקלאסטר אף
-פעם לא מחזיר מוגדרים בקונפיג (`unreturned_fields`, היום רק סיסמת היוזר). אחרי עדכון ההרשאות, צעד אחרון קורא את ה-DB
+פעם לא מחזיר קבועים בקוד (`unreturned_fields` ב-`consts/resource_apis.py`, היום רק סיסמת היוזר). אחרי עדכון ההרשאות, צעד אחרון קורא את ה-DB
 המלא, ובודק שיש ערך לכל שדות מודל היצירה, ל-`uid`, ל-`status` ול-`endpoints`, שכל endpoint מלא, ושההרשאות שנקבעו
 נמצאות ב-`roles_permissions`. אובייקט לא מלא, שדה בלי ערך, DB בלי endpoint עם `dns_name`,
 `port` ו-`addr`, או הרשאות שלא נמצאות ב-DB, הם כישלון ודאי (`incomplete_cluster_object`, בציבורי `cluster_request_failed`): הכל מתבטל.
@@ -207,8 +207,7 @@
 | `known_failure` | התמיכה מבינה את הסיבה מהקוד, למשל קלאסטר לא זמין. ב-`cluster_unavailable` וב-`cluster_timeout` אחרי ביטול מלא, אפשר לנסות שוב מאוחר יותר |
 | `needs_investigation` | צריך לעקוב אחרי ה-trace לאורך השרשרת: השירות, הריליי והקלאסטר |
 
-`requires_manual_intervention` הוא תמיד `needs_investigation`, בלי קשר לקוד. קוד שאין לו סוג בקונפיג מתפרסם
-כ-`needs_investigation`. קורא שמקבל סוג שהוא לא מכיר (סוג שיתווסף בעתיד) צריך לקרוא אותו כ-`needs_investigation`. הסוג
+`requires_manual_intervention` הוא תמיד `needs_investigation`, בלי קשר לקוד. קורא שמקבל סוג שהוא לא מכיר (סוג שיתווסף בעתיד) צריך לקרוא אותו כ-`needs_investigation`. הסוג
 של כל קוד בטבלה שבסעיף 6.
 
 **`error.message`:** טקסט של השירות, לא גוף גולמי ממי שמתחת, ובלי ערכים: הודעה שאומרת מה נכשל ואיפה, למשל
@@ -264,7 +263,7 @@
 
 | `code` | `kind` | איפה | מתי |
 |---|---|---|---|
-| `validation_error` | `customer_fixable` | מיד, `422` | הבקשה לא עומדת בחוזה, או ב-`redis_rules` |
+| `validation_error` | `customer_fixable` | מיד, `422` | הבקשה לא עומדת בחוזה, או בכללים של Redis (`consts/redis_rules.py`) |
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB לא עומד בכללי השמות |
 | `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד |
 | `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת |
@@ -280,7 +279,7 @@
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active` |
 
 ה-`message` של `internal_error`:
-- שגיאה לא צפויה (שאף טיפול לא תפס): `internal error: unexpected <type>` (`errors.messages.unexpected`), מיד ובסטטוס.
+- שגיאה לא צפויה (שאף טיפול לא תפס): `internal error: unexpected <type>` (`UNEXPECTED_ERROR_MESSAGE` ב-`consts/errors.py`), מיד ובסטטוס.
   הטקסט של השגיאה עצמה לא מתפרסם, כי הוא יכול להכיל ערכים.
 - שגיאה פנימית מוכרת: מיד, ההודעה הקבועה `internal error`. בסטטוס (וב-`last_error`), ההודעה המפורטת של השגיאה שעצרה:
   של הצעד, או של השגיאה שקטעה את הריצה כשלצעד אין שגיאה משלו, גם כשה-record לא נקרא.
