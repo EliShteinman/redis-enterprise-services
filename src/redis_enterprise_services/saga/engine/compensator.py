@@ -34,9 +34,8 @@ class Compensator:
     def _compensate_step(self, *, step: AnyPreparedStep, recorder: StepRecorder) -> bool:
         warn_if_found_not_kept(step=step)
         recorder.mark_compensating()
-        try:
-            self._compensate_with_retries(step=step)
-        except RedisEnterpriseServicesError as error:
+        error: RedisEnterpriseServicesError | None = self._error_after_compensation_attempts(step=step)
+        if error is not None:
             logger.error(msg=f"compensation of {step.key} gave up: {error.coded_message()}")
             recorder.mark_compensation_failed(error=StepError.from_exception(error=error))
             return False
@@ -44,20 +43,27 @@ class Compensator:
         recorder.mark_compensated()
         return True
 
-    def _compensate_with_retries(self, *, step: AnyPreparedStep) -> None:
-        attempts: int = self._settings.compensation_retry.attempts
-        for attempt in paced_attempts(retry=self._settings.compensation_retry, sleep=self._sleep):
-            try:
-                step.compensate()
-            except RedisEnterpriseServicesError as error:
-                logger.warning(msg=f"a compensation attempt of {step.key} failed: {error.coded_message()}")
-                if attempt == attempts or not self._is_retried(error=error):
-                    raise
-            else:
-                return
+    def _error_after_compensation_attempts(
+        self, *, step: AnyPreparedStep
+    ) -> RedisEnterpriseServicesError | None:
+        error: RedisEnterpriseServicesError | None = None
+        for _attempt in paced_attempts(retry=self._settings.compensation_retry, sleep=self._sleep):
+            error = compensation_error(step=step)
+            if error is None or not self._is_retried(error=error):
+                return error
+        return error
 
     def _is_retried(self, *, error: RedisEnterpriseServicesError) -> bool:
         return self._classifier.classify_step_error(error=error) in RETRIED_COMPENSATION_FAILURES
+
+
+def compensation_error(*, step: AnyPreparedStep) -> RedisEnterpriseServicesError | None:
+    try:
+        step.compensate()
+    except RedisEnterpriseServicesError as error:
+        logger.warning(msg=f"a compensation attempt of {step.key} failed: {error.coded_message()}")
+        return error
+    return None
 
 
 def steps_to_compensate(
