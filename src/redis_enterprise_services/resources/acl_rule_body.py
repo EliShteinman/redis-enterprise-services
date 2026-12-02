@@ -1,7 +1,7 @@
 from pydantic import TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
-from redis_enterprise_services.resources.models import AclRule, ClusterObject
+from redis_enterprise_services.dtos.cluster.cluster_objects import AclRule, ClusterObject
 
 ACL_RULE_ADAPTER: TypeAdapter[AclRule] = TypeAdapter(type=AclRule)
 

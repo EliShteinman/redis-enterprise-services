@@ -1,6 +1,6 @@
 import logging
 
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.base import ErrorResource
 from redis_enterprise_services.exceptions.planning import ResourceMissingError
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings, add_once
@@ -17,7 +17,13 @@ class WholeTreeFindings(TreeFindings):
         self._missing_objects: list[ErrorResource] = []
 
     def missing_object(
-        self, *, cluster_url: str, resource_type: ResourceType, uid: int, name: str, user_name: str | None
+        self,
+        *,
+        cluster_url: str,
+        resource_type: ClusterResourceKind,
+        uid: int,
+        name: str,
+        user_name: str | None,
     ) -> None:
         if self._is_removed(user_name=user_name):
             super().missing_object(
@@ -33,10 +39,10 @@ class WholeTreeFindings(TreeFindings):
         if self._is_removed(user_name=user_name):
             super().missing_pair(cluster_url=cluster_url, uid=uid, name=name, user_name=user_name)
             return
-        self.mismatch(cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name)
+        self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
 
     def role_left_by_its_deleted_database(self, *, cluster_url: str, uid: int, name: str) -> None:
-        self.foreign(cluster_url=cluster_url, resource_type=ResourceType.ROLE, uid=uid, name=name)
+        self.foreign(cluster_url=cluster_url, resource_type=ClusterResourceKind.ROLE, uid=uid, name=name)
 
     def raise_if_any(self) -> None:
         if self._missing_objects:

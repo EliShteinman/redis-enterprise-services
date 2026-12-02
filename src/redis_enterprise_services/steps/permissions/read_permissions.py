@@ -3,16 +3,16 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
-from redis_enterprise_services.resources.permission_reader import (
+from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
+from redis_enterprise_services.steps.permissions.permission_reader import (
     ClusterPermission,
     PermissionReader,
     PermissionUids,
 )
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -42,9 +42,9 @@ class PermissionsSnapshot(BaseModel):
 
 
 class ReadPermissionsStep(SagaStep[ReadPermissionsInput, PermissionsSnapshot]):
-    def __init__(self, *, reader: PermissionReader, target_resolver: ClusterTargetResolver) -> None:
+    def __init__(self, *, reader: PermissionReader, clusters: ClusterResourcesOpener) -> None:
         self._reader: PermissionReader = reader
-        self._target_resolver: ClusterTargetResolver = target_resolver
+        self._clusters: ClusterResourcesOpener = clusters
 
     @property
     def kind(self) -> StepKind:
@@ -68,10 +68,10 @@ class ReadPermissionsStep(SagaStep[ReadPermissionsInput, PermissionsSnapshot]):
         logger.info(msg=f"nothing to undo for the read of {len(result.permissions)} permissions")
 
     def _checked_permissions(self, *, step_input: ReadPermissionsInput) -> PermissionsSnapshot:
-        target: ClusterTarget = self._target_resolver.target_for(address=step_input.cluster)
+        cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
         return PermissionsSnapshot(
             permissions=[
-                checked(wanted=wanted, read=self._reader.read(target=target, uids=wanted))
+                checked(wanted=wanted, read=self._reader.read(cluster=cluster, uids=wanted))
                 for wanted in step_input.wanted
             ]
         )

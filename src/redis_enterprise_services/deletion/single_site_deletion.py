@@ -3,10 +3,8 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -39,12 +37,10 @@ class SingleSiteDeletion:
         self,
         *,
         clusters: list[ConfiguredCluster],
-        target_resolver: ClusterTargetResolver,
         tree_check: DatabaseTreeCheck,
         planner: SingleSiteDeletionPlanner,
     ) -> None:
         self._clusters: list[ConfiguredCluster] = clusters
-        self._target_resolver: ClusterTargetResolver = target_resolver
         self._tree_check: DatabaseTreeCheck = tree_check
         self._planner: SingleSiteDeletionPlanner = planner
 
@@ -61,8 +57,7 @@ class SingleSiteDeletion:
 
     def check_before_start(self, *, prepared: PreparedDeletion) -> None:
         self._tree_check.ensure_only_the_tree(
-            target=self._target_resolver.target_for(address=address_of(cluster=prepared.cluster)),
-            tree=prepared.tree,
+            address=address_of(cluster=prepared.cluster), tree=prepared.tree
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedDeletion) -> str:
@@ -78,13 +73,11 @@ class SingleSiteDeletion:
         )
 
     def remaining_resources(
-        self, *, prepared: PreparedDeletion, record: SagaRecord, errors: ErrorSettings
+        self, *, prepared: PreparedDeletion, record: SagaRecord
     ) -> list[RemainingResource]:
         if record.status is SagaStatus.ROLLED_BACK:
             return []
-        return remaining_deletions(
-            planned_deletions=self._planned(prepared=prepared), record=record, errors=errors
-        )
+        return remaining_deletions(planned_deletions=self._planned(prepared=prepared), record=record)
 
     def cluster_of_step(self, *, prepared: PreparedDeletion, step_key: str) -> ConfiguredCluster:
         return prepared.cluster
