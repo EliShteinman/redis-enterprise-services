@@ -9,7 +9,6 @@ from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesErr
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.tree_check.database_tree_check import (
     DatabaseTreeCheck,
-    expected_permissions,
     permissions_in,
 )
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
@@ -140,7 +139,7 @@ def check_crdb(
         )
         return
     check_stored_role_permissions(
-        findings=findings, tree=tree, site=site, cluster_url=cluster_url, crdb=crdb, local=local
+        findings=findings, tree=tree, site=site, cluster_url=cluster_url, guid=crdb.guid, local=local
     )
 
 
@@ -169,14 +168,15 @@ def check_stored_role_permissions(
     tree: CrdbTree,
     site: SiteTree,
     cluster_url: str,
-    crdb: Crdb,
+    guid: str,
     local: CrdbInstance,
 ) -> None:
     stored: set[tuple[int, int]] = {
-        (pair.role_uid, pair.redis_acl_uid)
-        for pair in permissions_in(fields=local.db_config, subject=f"CRDB {crdb.guid} instance {local.id}")
+        (permission.role_uid, permission.redis_acl_uid)
+        for permission in permissions_in(fields=local.db_config, subject=f"CRDB {guid} instance {local.id}")
     }
-    if stored - expected_permissions(tree=site.database_tree(name=tree.name)):
+    expected: set[tuple[int, int]] = {(user.role_uid, user.acl_uid) for user in site.permissions}
+    if stored - expected:
         findings.stored_role_permissions_differ(cluster_url=cluster_url, uid=site.db_uid, name=tree.name)
     for user in site.permissions:
         if (user.role_uid, user.acl_uid) not in stored:

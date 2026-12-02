@@ -41,15 +41,6 @@ class WholeTreeFindings(TreeFindings):
             ),
         )
 
-    def local_database_missing(self, *, cluster_url: str, uid: int, name: str) -> None:
-        self.missing_object(
-            cluster_url=cluster_url,
-            resource_type=ClusterResourceKind.DATABASE,
-            uid=uid,
-            name=name,
-            user_name=None,
-        )
-
     def stored_role_permissions_differ(self, *, cluster_url: str, uid: int, name: str) -> None:
         self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
 
