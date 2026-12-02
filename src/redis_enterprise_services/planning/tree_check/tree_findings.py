@@ -73,13 +73,15 @@ class TreeFindings:
     ) -> None:
         logger.info(msg=f"{resource_type} {name} (uid {uid}) on {cluster_url} is already gone")
 
-    def missing_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
+    def missing_role_permission(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
         logger.info(msg=f"database {name} (uid {uid}) on {cluster_url} no longer links user {user_name}")
 
-    def stored_pairs_differ(self, *, cluster_url: str, uid: int, name: str) -> None:
+    def stored_role_permissions_differ(self, *, cluster_url: str, uid: int, name: str) -> None:
         logger.info(msg=f"the CRDB stores other pairs for database {name} (uid {uid}) on {cluster_url}")
 
-    def missing_stored_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
+    def missing_stored_role_permission(
+        self, *, cluster_url: str, uid: int, name: str, user_name: str
+    ) -> None:
         logger.info(
             msg=f"the CRDB no longer stores the pair of user {user_name} for database {name} (uid {uid}) "
             f"on {cluster_url}"

@@ -2,9 +2,7 @@ import logging
 from functools import partial
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
-from redis_enterprise_services.planning.creation.creation_steps import fixed_input
 from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
     READ_CRDB_STEP_KEY,
@@ -12,13 +10,13 @@ from redis_enterprise_services.planning.keys import (
     lock_keys,
     on_site,
 )
-from redis_enterprise_services.planning.placement import address_of, coordinator_of
-from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
+from redis_enterprise_services.planning.placement import PlacedSite, address_of, coordinator_of
+from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
+from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.planning.update.permissions_steps import (
     AnyPlannedStep,
     PermissionSource,
-    PermissionsSteps,
     crdb_role_permissions_input,
 )
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
@@ -34,19 +32,15 @@ from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
-type PlacedSite = tuple[ConfiguredCluster, SiteTree]
-
 
 class ActiveActivePermissionsPlanner:
     def __init__(
         self,
         *,
         site_planner: SingleSitePermissionsPlanner,
-        permissions_steps: PermissionsSteps,
         active_active_steps: ActiveActiveSteps,
     ) -> None:
         self._site_planner: SingleSitePermissionsPlanner = site_planner
-        self._permissions_steps: PermissionsSteps = permissions_steps
         self._active_active_steps: ActiveActiveSteps = active_active_steps
 
     def plan(
