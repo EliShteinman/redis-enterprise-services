@@ -1,24 +1,27 @@
 from pydantic import ConfigDict, JsonValue, TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
-from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiFields, RoleApiSettings
-from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.consts.cluster_api import (
+    CRDT_FIELD,
+    RESOURCES_FIELD,
+    ROLE_UIDS_FIELD,
+    ROLES_PERMISSIONS_FIELD,
+)
+from redis_enterprise_services.consts.databases import DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject
+from redis_enterprise_services.dtos.cluster.role_creation_body import RoleDatabaseScope
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.base import ErrorResource
 from redis_enterprise_services.exceptions.planning import ForeignResourcesError, ResourceMismatchError
 from redis_enterprise_services.planning.creation_steps import RolePermission
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
-from redis_enterprise_services.resources.models import (
-    ClusterObject,
-    NewAcl,
-    NewRole,
-    NewUser,
-    RoleResourceScope,
-)
-from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.resources.models import NewAcl, NewRole, NewUser
+from redis_enterprise_services.resources.resource_kind import ResourceKind
+from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
 
 ROLE_PERMISSIONS_ADAPTER: TypeAdapter[list[RolePermission]] = TypeAdapter(
     type=list[RolePermission], config=ConfigDict(hide_input_in_errors=True)
@@ -29,116 +32,120 @@ class DatabaseTreeCheck:
     def __init__(
         self,
         *,
-        databases: RestResourceRepository[NewDatabase],
-        acls: RestResourceRepository[NewAcl],
-        roles: RestResourceRepository[NewRole],
-        users: RestResourceRepository[NewUser],
+        databases: ResourceKind[DatabaseToCreate],
+        acls: ResourceKind[NewAcl],
+        roles: ResourceKind[NewRole],
+        users: ResourceKind[NewUser],
         resource_naming: UserResourceNaming,
-        fields: ClusterApiFields,
-        role: RoleApiSettings,
-        fields_defaulting_to_empty_list: frozenset[str],
+        clusters: ClusterResourcesOpener,
     ) -> None:
-        self._databases: RestResourceRepository[NewDatabase] = databases
-        self._acls: RestResourceRepository[NewAcl] = acls
-        self._roles: RestResourceRepository[NewRole] = roles
-        self._users: RestResourceRepository[NewUser] = users
+        self._databases: ResourceKind[DatabaseToCreate] = databases
+        self._acls: ResourceKind[NewAcl] = acls
+        self._roles: ResourceKind[NewRole] = roles
+        self._users: ResourceKind[NewUser] = users
         self._resource_naming: UserResourceNaming = resource_naming
-        self._fields: ClusterApiFields = fields
-        self._role: RoleApiSettings = role
-        self._fields_defaulting_to_empty_list: frozenset[str] = fields_defaulting_to_empty_list
+        self._clusters: ClusterResourcesOpener = clusters
 
-    def ensure_only_the_tree(self, *, target: ClusterTarget, tree: DatabaseTree) -> None:
-        findings: TreeFindings = TreeFindings(cluster_url=target.api_url)
+    def ensure_only_the_tree(self, *, address: ClusterAddress, tree: DatabaseTree) -> None:
+        cluster: ClusterResources = self._clusters.open(address=address)
+        findings: TreeFindings = TreeFindings(cluster_url=cluster.connection.api_url)
         database: ClusterObject | None = none_if_not_found(
-            call=lambda: self._databases.read_created(target=target, uid=tree.db_uid)
+            call=lambda: cluster.of_kind(kind=self._databases).read_created(uid=tree.db_uid)
         )
         if database is not None:
-            self._check_database(findings=findings, tree=tree, database=database)
-        self._check_other_databases(findings=findings, target=target, tree=tree)
+            check_database(findings=findings, tree=tree, database=database)
+        self._check_other_databases(findings=findings, cluster=cluster, tree=tree)
         for user in tree.permissions:
-            self._check_role(findings=findings, target=target, tree=tree, user=user)
-            self._check_acl(findings=findings, target=target, tree=tree, user=user)
-        self._check_users(findings=findings, target=target, tree=tree)
+            self._check_role(findings=findings, cluster=cluster, tree=tree, user=user)
+            self._check_acl(findings=findings, cluster=cluster, tree=tree, user=user)
+        self._check_users(findings=findings, cluster=cluster, tree=tree)
         findings.raise_if_any(database_name=tree.name)
 
-    def _check_database(self, *, findings: TreeFindings, tree: DatabaseTree, database: ClusterObject) -> None:
-        if database.name != tree.name or database.fields.get(self._fields.crdt) is True:
-            findings.mismatch(resource_type=ResourceType.DATABASE, uid=tree.db_uid, name=database.name)
-        expected: set[tuple[int, int]] = expected_permissions(tree=tree)
-        for permission in self._permissions_of(database=database):
-            if (permission.role_uid, permission.redis_acl_uid) not in expected:
-                findings.foreign(resource_type=ResourceType.ROLE, uid=permission.role_uid)
-                findings.foreign(resource_type=ResourceType.ACL, uid=permission.redis_acl_uid)
-
     def _check_other_databases(
-        self, *, findings: TreeFindings, target: ClusterTarget, tree: DatabaseTree
+        self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree
     ) -> None:
         our_roles: set[int] = {user.role_uid for user in tree.permissions}
         our_acls: set[int] = {user.acl_uid for user in tree.permissions}
-        for database in self._databases.list_objects(target=target):
+        for database in cluster.of_kind(kind=self._databases).list_objects():
             if database.uid == tree.db_uid:
                 continue
-            for permission in self._permissions_of(database=database):
+            for permission in permissions_of(database=database):
                 if permission.role_uid in our_roles or permission.redis_acl_uid in our_acls:
                     findings.foreign(
-                        resource_type=ResourceType.DATABASE, uid=database.uid, name=database.name
+                        resource_type=ClusterResourceKind.DATABASE, uid=database.uid, name=database.name
                     )
 
     def _check_role(
-        self, *, findings: TreeFindings, target: ClusterTarget, tree: DatabaseTree, user: UserTree
+        self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree, user: UserTree
     ) -> None:
         role: ClusterObject | None = none_if_not_found(
-            call=lambda: self._roles.read_created(target=target, uid=user.role_uid)
+            call=lambda: cluster.of_kind(kind=self._roles).read_created(uid=user.role_uid)
         )
         if role is None:
             return
         if role.name != user.role_name:
-            findings.mismatch(resource_type=ResourceType.ROLE, uid=user.role_uid, name=role.name)
-        if role.fields.get(self._fields.resources) not in self._allowed_role_resources(tree=tree):
-            findings.foreign(resource_type=ResourceType.ROLE, uid=user.role_uid, name=role.name)
+            findings.mismatch(resource_type=ClusterResourceKind.ROLE, uid=user.role_uid, name=role.name)
+        if role.fields.get(RESOURCES_FIELD) not in allowed_role_resources(tree=tree):
+            findings.foreign(resource_type=ClusterResourceKind.ROLE, uid=user.role_uid, name=role.name)
 
     def _check_acl(
-        self, *, findings: TreeFindings, target: ClusterTarget, tree: DatabaseTree, user: UserTree
+        self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree, user: UserTree
     ) -> None:
         acl: ClusterObject | None = none_if_not_found(
-            call=lambda: self._acls.read_created(target=target, uid=user.acl_uid)
+            call=lambda: cluster.of_kind(kind=self._acls).read_created(uid=user.acl_uid)
         )
         expected_name: str = self._resource_naming.acl_name(database_name=tree.name, user_name=user.user_name)
         if acl is not None and acl.name != expected_name:
-            findings.mismatch(resource_type=ResourceType.ACL, uid=user.acl_uid, name=acl.name)
+            findings.mismatch(resource_type=ClusterResourceKind.ACL, uid=user.acl_uid, name=acl.name)
 
-    def _check_users(self, *, findings: TreeFindings, target: ClusterTarget, tree: DatabaseTree) -> None:
+    def _check_users(self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree) -> None:
         by_uid: dict[int, UserTree] = {user.user_uid: user for user in tree.permissions}
         our_roles: set[int] = {user.role_uid for user in tree.permissions}
-        for listed in self._users.list_objects(target=target):
-            role_uids: JsonValue = listed.fields.get(self._fields.role_uids)
-            held: set[int] = (
-                {uid for uid in role_uids if isinstance(uid, int)} if isinstance(role_uids, list) else set()
-            )
+        for listed in cluster.of_kind(kind=self._users).list_objects():
+            held: set[int] = held_role_uids(user=listed)
             ours: UserTree | None = by_uid.get(listed.uid)
             if ours is None:
                 if held & our_roles:
-                    findings.foreign(resource_type=ResourceType.USER, uid=listed.uid, name=listed.name)
+                    findings.foreign(resource_type=ClusterResourceKind.USER, uid=listed.uid, name=listed.name)
             elif listed.name != ours.user_name or held != {ours.role_uid}:
-                findings.mismatch(resource_type=ResourceType.USER, uid=listed.uid, name=listed.name)
+                findings.mismatch(resource_type=ClusterResourceKind.USER, uid=listed.uid, name=listed.name)
 
-    def _allowed_role_resources(self, *, tree: DatabaseTree) -> tuple[JsonValue, JsonValue]:
-        scoped: JsonValue = [self._scope(uids=[str(tree.db_uid)])]
-        left_by_its_deleted_database: JsonValue = [self._scope(uids=[])]
-        return scoped, left_by_its_deleted_database
 
-    def _scope(self, *, uids: list[str]) -> JsonValue:
-        return RoleResourceScope(type=self._role.database_resource_type, uids=uids).model_dump(mode="json")
+def check_database(*, findings: TreeFindings, tree: DatabaseTree, database: ClusterObject) -> None:
+    if database.name != tree.name or database.fields.get(CRDT_FIELD) is True:
+        findings.mismatch(resource_type=ClusterResourceKind.DATABASE, uid=tree.db_uid, name=database.name)
+    expected: set[tuple[int, int]] = expected_permissions(tree=tree)
+    for permission in permissions_of(database=database):
+        if (permission.role_uid, permission.redis_acl_uid) not in expected:
+            findings.foreign(resource_type=ClusterResourceKind.ROLE, uid=permission.role_uid)
+            findings.foreign(resource_type=ClusterResourceKind.ACL, uid=permission.redis_acl_uid)
 
-    def _permissions_of(self, *, database: ClusterObject) -> list[RolePermission]:
-        name: str = self._fields.roles_permissions
-        if name not in database.fields and name in self._fields_defaulting_to_empty_list:
-            return []
-        return parse_cluster_body(
-            body=database.fields.get(name),
-            adapter=ROLE_PERMISSIONS_ADAPTER,
-            message_prefix=f"database {database.uid}, unreadable {name}",
-        )
+
+def held_role_uids(*, user: ClusterObject) -> set[int]:
+    role_uids: JsonValue = user.fields.get(ROLE_UIDS_FIELD)
+    return {uid for uid in role_uids if isinstance(uid, int)} if isinstance(role_uids, list) else set()
+
+
+def allowed_role_resources(*, tree: DatabaseTree) -> tuple[JsonValue, JsonValue]:
+    scoped: JsonValue = [database_scope(uids=[str(tree.db_uid)])]
+    left_by_its_deleted_database: JsonValue = [database_scope(uids=[])]
+    return scoped, left_by_its_deleted_database
+
+
+def database_scope(*, uids: list[str]) -> JsonValue:
+    return RoleDatabaseScope(database_uids=uids).model_dump(mode="json", by_alias=True)
+
+
+def permissions_of(*, database: ClusterObject) -> list[RolePermission]:
+    if ROLES_PERMISSIONS_FIELD not in database.fields and (
+        ROLES_PERMISSIONS_FIELD in DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST
+    ):
+        return []
+    return parse_cluster_body(
+        body=database.fields.get(ROLES_PERMISSIONS_FIELD),
+        adapter=ROLE_PERMISSIONS_ADAPTER,
+        message_prefix=f"database {database.uid}, unreadable {ROLES_PERMISSIONS_FIELD}",
+    )
 
 
 def expected_permissions(*, tree: DatabaseTree) -> set[tuple[int, int]]:
@@ -151,12 +158,12 @@ class TreeFindings:
         self._mismatched: list[ErrorResource] = []
         self._foreign: list[ErrorResource] = []
 
-    def mismatch(self, *, resource_type: ResourceType, uid: int, name: str | None = None) -> None:
+    def mismatch(self, *, resource_type: ClusterResourceKind, uid: int, name: str | None = None) -> None:
         add_once(
             found=self._mismatched, resource=self._resource(resource_type=resource_type, uid=uid, name=name)
         )
 
-    def foreign(self, *, resource_type: ResourceType, uid: int, name: str | None = None) -> None:
+    def foreign(self, *, resource_type: ClusterResourceKind, uid: int, name: str | None = None) -> None:
         add_once(
             found=self._foreign, resource=self._resource(resource_type=resource_type, uid=uid, name=name)
         )
@@ -175,7 +182,7 @@ class TreeFindings:
                 resources=self._foreign,
             )
 
-    def _resource(self, *, resource_type: ResourceType, uid: int, name: str | None) -> ErrorResource:
+    def _resource(self, *, resource_type: ClusterResourceKind, uid: int, name: str | None) -> ErrorResource:
         return ErrorResource(cluster_url=self._cluster_url, resource_type=resource_type, uid=uid, name=name)
 
 

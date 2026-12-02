@@ -2,7 +2,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 
 
 class ClusterErrorDetails(BaseModel):
@@ -18,7 +18,7 @@ class ErrorResource(BaseModel):
     cluster_url: str = Field(examples=["https://cluster-a.net-a:9443"])
     """The cluster the object is on."""
 
-    resource_type: ResourceType = Field(examples=["role"])
+    resource_type: ClusterResourceKind = Field(examples=["role"])
     """What kind of object it is."""
 
     uid: int | None = Field(default=None, examples=[4])

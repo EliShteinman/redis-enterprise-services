@@ -1,10 +1,7 @@
 from typing import ClassVar
-from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.urls.url_format import BaseUrl, is_same_url
 
 
@@ -88,33 +85,4 @@ def instances_change(*, values_by_instance: dict[int, dict[str, JsonValue]]) -> 
             CrdbInstanceChange(id=instance_id, db_config=values)
             for instance_id, values in values_by_instance.items()
         ]
-    )
-
-
-def crdb_creation_body(
-    *,
-    name: str,
-    default_db_config: dict[str, JsonValue],
-    members: list[ClusterTarget],
-    settings: CrdbCreationSettings,
-) -> CrdbCreationBody:
-    return CrdbCreationBody(
-        name=name,
-        default_db_config=default_db_config,
-        causal_consistency=settings.causal_consistency,
-        encryption=settings.encryption,
-        instances=[
-            CrdbInstanceInfo(
-                compression=settings.compression,
-                cluster=CrdbClusterInfo(
-                    url=member.api_url,
-                    name=urlsplit(member.api_url).hostname or "",
-                    credentials=CrdbClusterCredentials(
-                        username=member.credentials.username,
-                        password=member.credentials.password.get_secret_value(),
-                    ),
-                ),
-            )
-            for member in members
-        ],
     )

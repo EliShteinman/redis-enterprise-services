@@ -1,21 +1,17 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.consts.resource_apis import USER_API
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, DeletionStarted
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
-from redis_enterprise_services.resources.models import (
-    CreatedResource,
-    DeletedResource,
-    DeleteResourceInput,
-    DeletionStarted,
-    NewUser,
-)
+from redis_enterprise_services.resources.creation_body_builder import spec_creation_body
+from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput, NewUser
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
+from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
 
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
@@ -36,15 +32,18 @@ def waiter() -> MagicMock:
 
 
 @pytest.fixture
-def step(repository: MagicMock, waiter: MagicMock) -> DeleteResourceStep[NewUser]:
+def clusters(repository: MagicMock) -> MagicMock:
+    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
+    clusters.open.return_value.of_kind.return_value = repository
+    return clusters
+
+
+@pytest.fixture
+def step(clusters: MagicMock, waiter: MagicMock) -> DeleteResourceStep[NewUser]:
     return DeleteResourceStep(
-        repository=repository,
+        resource_kind=ResourceKind(api=USER_API, build_body=spec_creation_body),
         completion_waiter=waiter,
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={
-                ADDRESS.api_url: ClusterCredentials(username="admin", password=SecretStr("secret"))
-            }
-        ),
+        clusters=clusters,
     )
 
 
