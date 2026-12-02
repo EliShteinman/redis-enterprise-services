@@ -1,6 +1,7 @@
 from uuid import NAMESPACE_URL, uuid5
 
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
+from redis_enterprise_services.consts.crdbs import TASK_ID_NAMESPACE
+from redis_enterprise_services.consts.state_keys import DATABASE_LOCK_KEY, USER_LOCK_KEY
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 
 DATABASE_STEP_KEY: str = "database"
@@ -10,7 +11,6 @@ CRDB_STEP_KEY: str = "crdb"
 LOCAL_DATABASE_STEP_KEY: str = "local-database"
 READ_CRDB_STEP_KEY: str = "read-crdb"
 SITE_KEY_SEPARATOR: str = "/"
-TASK_ID_NAMESPACE: str = "redis-enterprise-services/crdb-task"
 
 
 def acl_step_key(*, user_name: str) -> str:
@@ -27,7 +27,6 @@ def user_step_key(*, user_name: str) -> str:
 
 def lock_keys(
     *,
-    templates: LockKeyTemplates,
     clusters: list[ConfiguredCluster],
     database_name: str,
     user_names: list[str],
@@ -36,8 +35,8 @@ def lock_keys(
         key
         for cluster in clusters
         for key in [
-            templates.database.format(api_url=cluster.api_url, name=database_name),
-            *(templates.user.format(api_url=cluster.api_url, name=user_name) for user_name in user_names),
+            DATABASE_LOCK_KEY.format(api_url=cluster.api_url, name=database_name),
+            *(USER_LOCK_KEY.format(api_url=cluster.api_url, name=user_name) for user_name in user_names),
         ]
     ]
 
