@@ -1,4 +1,3 @@
-# The field docstrings below are the field descriptions in the OpenAPI contract.
 from http import HTTPStatus
 from typing import Annotated
 
