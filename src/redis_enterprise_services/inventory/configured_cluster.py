@@ -1,13 +1,14 @@
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, SecretStr
+from pydantic import BaseModel, ConfigDict, JsonValue, SecretStr
 
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
+from redis_enterprise_services.models.non_empty import NonEmptySecret, NonEmptyStr
 
 
 class ClusterCredentials(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    username: str = Field(min_length=1)
-    password: SecretStr = Field(min_length=1)
+    username: NonEmptyStr
+    password: NonEmptySecret
 
 
 class ConfiguredCluster(BaseModel):

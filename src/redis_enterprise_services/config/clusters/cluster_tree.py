@@ -17,6 +17,7 @@ from redis_enterprise_services.config.field_types import Port
 from redis_enterprise_services.consts.cluster_api import CLUSTER_API_SCHEME
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.models.non_empty import NonEmptyMap, NonEmptySecret, NonEmptyStr
 from redis_enterprise_services.sequences.repeated_values import reject_repeated
 from redis_enterprise_services.urls.url_format import comparable_url
 
@@ -31,9 +32,9 @@ type ClusterFqdn = Annotated[
 class LevelValues(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    username: str | None = Field(default=None, min_length=1)
-    password: SecretStr | None = Field(default=None, min_length=1)
-    default_user_password: SecretStr | None = Field(default=None, min_length=1)
+    username: NonEmptyStr | None = None
+    password: NonEmptySecret | None = None
+    default_user_password: NonEmptySecret | None = None
     api_port: Port | None = None
     database: dict[str, JsonValue] = Field(default_factory=dict)
 
@@ -43,24 +44,22 @@ class ClusterEntry(LevelValues):
 
 
 class SiteEntry(LevelValues):
-    clusters: dict[ClusterFqdn, ClusterEntry] = Field(min_length=1)
+    clusters: NonEmptyMap[ClusterFqdn, ClusterEntry]
 
 
 class NetworkEntry(LevelValues):
-    sites: dict[str, SiteEntry] = Field(min_length=1)
+    sites: NonEmptyMap[str, SiteEntry]
 
 
 class EnvironmentEntry(LevelValues):
-    networks: dict[str, NetworkEntry] = Field(min_length=1)
+    networks: NonEmptyMap[str, NetworkEntry]
 
 
 def upper_keys(tree: dict[str, JsonValue]) -> dict[str, JsonValue]:
     return {key.upper(): value for key, value in tree.items()}
 
 
-type ClusterTree = Annotated[
-    dict[Environment, EnvironmentEntry], BeforeValidator(upper_keys), Field(min_length=1)
-]
+type ClusterTree = Annotated[NonEmptyMap[Environment, EnvironmentEntry], BeforeValidator(upper_keys)]
 
 
 def cluster_tree_from_files() -> ClusterTree:
