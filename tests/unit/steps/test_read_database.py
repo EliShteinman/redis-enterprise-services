@@ -1,62 +1,47 @@
 import pytest
 from pydantic import JsonValue
 
-from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
+from redis_enterprise_services.consts.databases import (
+    DATABASE_ENDPOINT_FIELDS,
+    DATABASE_ENDPOINTS_FIELD,
+    DATABASE_REQUIRED_FIELDS,
+)
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.steps.read_database import missing_database_values
 
 
 @pytest.fixture
-def settings() -> DatabaseSettings:
-    return DatabaseSettings.load()
-
-
-@pytest.fixture
-def complete(settings: DatabaseSettings) -> dict[str, JsonValue]:
+def complete() -> dict[str, JsonValue]:
     values: dict[str, JsonValue] = {
-        name: "set" for name in [*NewDatabase.model_fields, *settings.required_fields]
+        name: "set" for name in [*NewDatabase.model_fields, *DATABASE_REQUIRED_FIELDS]
     }
-    values[settings.endpoints_field] = [{name: "set" for name in settings.endpoint_fields}]
+    values[DATABASE_ENDPOINTS_FIELD] = [{name: "set" for name in DATABASE_ENDPOINT_FIELDS}]
     return values
 
 
-def test_a_complete_database_misses_nothing(
-    complete: dict[str, JsonValue], settings: DatabaseSettings
-) -> None:
-    assert missing_database_values(values=complete, settings=settings) == []
+def test_a_complete_database_misses_nothing(complete: dict[str, JsonValue]) -> None:
+    assert missing_database_values(values=complete) == []
 
 
-def test_a_creation_field_without_a_value_is_missing(
-    complete: dict[str, JsonValue], settings: DatabaseSettings
-) -> None:
+def test_a_creation_field_without_a_value_is_missing(complete: dict[str, JsonValue]) -> None:
     complete["memory_size"] = None
 
-    assert missing_database_values(values=complete, settings=settings) == ["memory_size"]
+    assert missing_database_values(values=complete) == ["memory_size"]
 
 
-def test_a_database_without_endpoints_is_incomplete(
-    complete: dict[str, JsonValue], settings: DatabaseSettings
-) -> None:
-    complete[settings.endpoints_field] = []
+def test_a_database_without_endpoints_is_incomplete(complete: dict[str, JsonValue]) -> None:
+    complete[DATABASE_ENDPOINTS_FIELD] = []
 
-    assert missing_database_values(values=complete, settings=settings) == [settings.endpoints_field]
+    assert missing_database_values(values=complete) == [DATABASE_ENDPOINTS_FIELD]
 
 
-def test_an_endpoint_without_a_port_is_incomplete(
-    complete: dict[str, JsonValue], settings: DatabaseSettings
-) -> None:
-    complete[settings.endpoints_field] = [{"dns_name": "d", "addr": ["10.0.0.1"]}]
+def test_an_endpoint_without_a_port_is_incomplete(complete: dict[str, JsonValue]) -> None:
+    complete[DATABASE_ENDPOINTS_FIELD] = [{"dns_name": "d", "addr": ["10.0.0.1"]}]
 
-    assert missing_database_values(values=complete, settings=settings) == [
-        f"{settings.endpoints_field}[0].port"
-    ]
+    assert missing_database_values(values=complete) == [f"{DATABASE_ENDPOINTS_FIELD}[0].port"]
 
 
-def test_an_endpoint_with_no_address_is_incomplete(
-    complete: dict[str, JsonValue], settings: DatabaseSettings
-) -> None:
-    complete[settings.endpoints_field] = [{"dns_name": "d", "port": 12000, "addr": []}]
+def test_an_endpoint_with_no_address_is_incomplete(complete: dict[str, JsonValue]) -> None:
+    complete[DATABASE_ENDPOINTS_FIELD] = [{"dns_name": "d", "port": 12000, "addr": []}]
 
-    assert missing_database_values(values=complete, settings=settings) == [
-        f"{settings.endpoints_field}[0].addr"
-    ]
+    assert missing_database_values(values=complete) == [f"{DATABASE_ENDPOINTS_FIELD}[0].addr"]

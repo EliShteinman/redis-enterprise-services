@@ -3,7 +3,7 @@ from functools import partial
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.active_active_steps import (
     ActiveActiveSteps,
@@ -11,6 +11,7 @@ from redis_enterprise_services.planning.active_active_steps import (
     local_database_uid,
 )
 from redis_enterprise_services.planning.creation_steps import CreationSteps
+from redis_enterprise_services.planning.database_to_create_on import database_to_create
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys, on_site
 from redis_enterprise_services.planning.placement import address_of, coordinator_of
 from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, site_user_resources
@@ -29,13 +30,11 @@ class ActiveActiveCreationPlanner:
         database_defaults: DatabaseDefaults,
         steps: CreationSteps,
         active_active_steps: ActiveActiveSteps,
-        lock_key_templates: LockKeyTemplates,
     ) -> None:
         self._resource_naming: UserResourceNaming = resource_naming
         self._database_defaults: DatabaseDefaults = database_defaults
         self._steps: CreationSteps = steps
         self._active_active_steps: ActiveActiveSteps = active_active_steps
-        self._lock_key_templates: LockKeyTemplates = lock_key_templates
 
     def plan(self, *, saga_id: str, clusters: list[ConfiguredCluster], spec: ActiveActiveSpec) -> SagaPlan:
         steps: list[AnyPlannedStep] = self._planned_steps(saga_id=saga_id, clusters=clusters, spec=spec)
@@ -46,7 +45,6 @@ class ActiveActiveCreationPlanner:
         return SagaPlan(
             steps=steps,
             lock_keys=lock_keys(
-                templates=self._lock_key_templates,
                 clusters=clusters,
                 database_name=spec.database.name,
                 user_names=[user.name for user in spec.users],
@@ -56,9 +54,11 @@ class ActiveActiveCreationPlanner:
     def _planned_steps(
         self, *, saga_id: str, clusters: list[ConfiguredCluster], spec: ActiveActiveSpec
     ) -> list[AnyPlannedStep]:
-        coordinator: ClusterAddress = address_of(cluster=coordinator_of(clusters=clusters))
+        coordinator_cluster: ConfiguredCluster = coordinator_of(clusters=clusters)
+        coordinator: ClusterAddress = address_of(cluster=coordinator_cluster)
+        database: DatabaseToCreate = database_to_create(cluster=coordinator_cluster, database=spec.database)
         settings: CrdbCreationSettings = self._database_defaults.crdb_settings(
-            cluster=coordinator_of(clusters=clusters), requested=spec.crdb
+            cluster=coordinator_cluster, requested=spec.crdb
         )
         resources_of_users_by_fqdn: dict[str, list[UserResources]] = {
             cluster.fqdn: [
@@ -77,7 +77,7 @@ class ActiveActiveCreationPlanner:
                 saga_id=saga_id,
                 coordinator=coordinator,
                 members=[address_of(cluster=cluster) for cluster in clusters],
-                database=spec.database,
+                database=database,
                 settings=settings,
             ),
             *(self._active_active_steps.local_instance_step(cluster=cluster) for cluster in clusters),
@@ -107,6 +107,6 @@ class ActiveActiveCreationPlanner:
                 for cluster in clusters
             ),
             self._active_active_steps.read_crdb_step(
-                coordinator=coordinator, database=spec.database, settings=settings
+                coordinator=coordinator, database=database, settings=settings
             ),
         ]
