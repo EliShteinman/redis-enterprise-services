@@ -1,3 +1,4 @@
+# The field docstrings below are the field descriptions in the OpenAPI contract.
 from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field

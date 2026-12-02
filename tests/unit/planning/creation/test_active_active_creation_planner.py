@@ -1,6 +1,5 @@
 from pydantic import BaseModel, JsonValue, SecretStr
 
-from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import (
     ActiveActiveDefaults,
     CrdbCreationSettings,
@@ -8,11 +7,14 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
     SingleSiteDefaults,
 )
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.models.crdb_values import CrdbValues
+from redis_enterprise_services.models.database_values import DatabaseValues
 from redis_enterprise_services.planning.creation.active_active_creation_planner import (
     ActiveActiveCreationPlanner,
 )
@@ -21,7 +23,6 @@ from redis_enterprise_services.planning.creation.creation_steps import CreationS
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec, DatabaseUserSpec
-from redis_enterprise_services.resources.models import CreatedResource
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
@@ -55,7 +56,7 @@ class IdleStep[TInput: BaseModel, TResult: BaseModel]:
         pass
 
 
-def body_with_secret(*, spec: NewDatabase, cluster: ClusterAddress) -> dict[str, JsonValue]:
+def body_with_secret(*, spec: DatabaseToCreate) -> dict[str, JsonValue]:
     return {"name": spec.name, "memory_size": spec.memory_size, "authentication_redis_pass": "secret"}
 
 
@@ -68,11 +69,13 @@ PLANNER: ActiveActiveCreationPlanner = ActiveActiveCreationPlanner(
     resource_naming=UserResourceNaming(settings=USER_RESOURCES),
     database_defaults=DatabaseDefaults(
         settings=DatabaseDefaultsSettings(
-            single_site=SingleSiteDefaults(database={}, persistence_values={}, sharding_values={}),
+            single_site=SingleSiteDefaults(
+                database=DatabaseValues(), persistence_values={}, sharding_values=DatabaseValues()
+            ),
             active_active=ActiveActiveDefaults(
-                database={},
+                database=DatabaseValues(),
                 persistence_values={},
-                sharding_values={},
+                sharding_values=DatabaseValues(),
                 crdb=CrdbCreationSettings(causal_consistency=False, encryption=False, compression=3),
             ),
         )
@@ -85,7 +88,6 @@ PLANNER: ActiveActiveCreationPlanner = ActiveActiveCreationPlanner(
         update_database=IdleStep(),
         read_database=IdleStep(),
         role_management=USER_RESOURCES.role_management,
-        roles_permissions_field="roles_permissions",
     ),
     active_active_steps=ActiveActiveSteps(
         create_crdb=IdleStep(),
@@ -93,10 +95,7 @@ PLANNER: ActiveActiveCreationPlanner = ActiveActiveCreationPlanner(
         update_instances=IdleStep(),
         read_crdb=IdleStep(),
         database_body_builder=body_with_secret,
-        database_secret_fields=frozenset({"authentication_redis_pass"}),
-        roles_permissions_field="roles_permissions",
     ),
-    lock_key_templates=LockKeyTemplates(database="{api_url}/database/{name}", user="{api_url}/user/{name}"),
 )
 CLUSTERS: list[ConfiguredCluster] = [
     ConfiguredCluster(
@@ -109,7 +108,7 @@ CLUSTERS: list[ConfiguredCluster] = [
         credentials=ADMIN,
         default_user_password=DEFAULT_USER_PASSWORD,
         database_override_levels=[],
-        crdb_overrides={"compression": 6},
+        crdb_overrides=CrdbValues(compression=6),
     ),
     ConfiguredCluster(
         fqdn=TLV,
@@ -121,7 +120,7 @@ CLUSTERS: list[ConfiguredCluster] = [
         credentials=ADMIN,
         default_user_password=DEFAULT_USER_PASSWORD,
         database_override_levels=[],
-        crdb_overrides={"compression": 1},
+        crdb_overrides=CrdbValues(compression=1),
     ),
 ]
 SPEC: ActiveActiveSpec = ActiveActiveSpec(

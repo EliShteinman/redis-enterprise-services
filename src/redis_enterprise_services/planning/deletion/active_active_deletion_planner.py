@@ -1,7 +1,6 @@
 import logging
 from functools import partial
 
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.creation_steps import fixed_input
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
@@ -27,11 +26,9 @@ class ActiveActiveDeletionPlanner:
         *,
         delete_crdb: SagaStep[DeleteCrdbInput, DeletedCrdb],
         site_planner: SingleSiteDeletionPlanner,
-        lock_key_templates: LockKeyTemplates,
     ) -> None:
         self._delete_crdb: SagaStep[DeleteCrdbInput, DeletedCrdb] = delete_crdb
         self._site_planner: SingleSiteDeletionPlanner = site_planner
-        self._lock_key_templates: LockKeyTemplates = lock_key_templates
 
     def plan(self, *, saga_id: str, sites: list[PlacedSite], tree: CrdbTree) -> SagaPlan:
         children: list[PlannedDeletion] = self.child_deletions(sites=sites, tree=tree)
@@ -48,7 +45,6 @@ class ActiveActiveDeletionPlanner:
                 *(self._site_planner.planned_step(planned=planned) for planned in children),
             ],
             lock_keys=lock_keys(
-                templates=self._lock_key_templates,
                 clusters=[cluster for cluster, _ in sites],
                 database_name=tree.name,
                 user_names=list(

@@ -40,7 +40,7 @@ def client(state_settings: StateSettings) -> Iterator[Redis]:
 
 @pytest.fixture(scope="session")
 def keys(state_settings: StateSettings) -> RedisKeys:
-    return RedisKeys(key_prefix=state_settings.key_prefix + ITEST_KEY_PREFIX, templates=state_settings.keys)
+    return RedisKeys(key_prefix=state_settings.key_prefix + ITEST_KEY_PREFIX)
 
 
 @pytest.fixture
