@@ -4,6 +4,7 @@ from typing import ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from redis_enterprise_services.enums.cluster import Environment
+from redis_enterprise_services.models.non_empty import NonEmptyList, NonEmptyStr
 
 
 class DatabasePermissionResult(BaseModel):
@@ -35,20 +36,20 @@ class DatabasePermissionResult(BaseModel):
 class DatabaseEndpointResult(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(use_attribute_docstrings=True)
 
-    dns_name: str = Field(min_length=1, examples=["redis-12000.cluster-a.net-a"])
+    dns_name: NonEmptyStr = Field(examples=["redis-12000.cluster-a.net-a"])
     """The DNS name clients connect to."""
 
     port: int = Field(examples=[12000])
     """The port clients connect to."""
 
-    addr: list[str] = Field(min_length=1, examples=[["10.0.0.5"]])
+    addr: NonEmptyList[str] = Field(examples=[["10.0.0.5"]])
     """The endpoint's IP addresses."""
 
 
 class DatabaseAccessResult(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(use_attribute_docstrings=True)
 
-    endpoints: list[DatabaseEndpointResult] = Field(min_length=1)
+    endpoints: NonEmptyList[DatabaseEndpointResult]
     """How clients reach the database on this cluster, as the cluster reports it. At least one, and every
     endpoint has its DNS name, port and addresses."""
 
