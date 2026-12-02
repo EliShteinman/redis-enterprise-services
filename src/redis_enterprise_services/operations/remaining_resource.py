@@ -1,9 +1,10 @@
+# The field docstrings below are the field descriptions in the OpenAPI contract.
 from typing import ClassVar
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 
 
 class RemainingResource(BaseModel):
@@ -12,7 +13,7 @@ class RemainingResource(BaseModel):
     cluster_url: str = Field(examples=["https://cluster-a.net-a:9443"])
     """The cluster the resource is on."""
 
-    resource_type: ResourceType = Field(examples=["crdb"])
+    resource_type: ClusterResourceKind = Field(examples=["crdb"])
     """crdb is the Active-Active database itself, with its local databases on every site. permissions are
     the role-to-ACL links of the database."""
 

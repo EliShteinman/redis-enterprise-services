@@ -9,15 +9,6 @@ class OperationStatus(StrEnum):
     REQUIRES_MANUAL_INTERVENTION = "requires_manual_intervention"
 
 
-class ResourceType(StrEnum):
-    CRDB = "crdb"
-    DATABASE = "database"
-    ACL = "acl"
-    ROLE = "role"
-    USER = "user"
-    PERMISSIONS = "permissions"
-
-
 class FinalizeAbandonedResult(StrEnum):
     FINALIZED = "finalized"
     NOT_ABANDONED = "not_abandoned"
