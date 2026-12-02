@@ -142,17 +142,20 @@ class ActiveActivePermissionsUpdate:
             addresses=[address_of(cluster=cluster) for cluster in prepared.clusters],
             kept_user_names=kept_user_names(updates=updates),
         )
-        reject_taken_names(
-            taken=[
-                taken for update in updates for taken in self._taken_names(tree=prepared.tree, update=update)
-            ]
-        )
+        reject_taken_names(taken=self._taken_names(database_name=prepared.tree.name, updates=updates))
 
-    def _taken_names(self, *, tree: CrdbTree, update: SiteUpdate) -> list[TakenName]:
+    def _taken_names(self, *, database_name: str, updates: list[SiteUpdate]) -> list[TakenName]:
+        return [
+            taken
+            for update in updates
+            for taken in self._taken_names_on_site(database_name=database_name, update=update)
+        ]
+
+    def _taken_names_on_site(self, *, database_name: str, update: SiteUpdate) -> list[TakenName]:
         return self._name_availability.find_taken_names(
             clusters=[update.cluster],
             requested_names=requested_user_names(
-                database_name=tree.name,
+                database_name=database_name,
                 user_names=[user.name for user in update.diff.added],
                 resource_naming=self._resource_naming,
             ),
