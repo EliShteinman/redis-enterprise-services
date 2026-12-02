@@ -1,7 +1,5 @@
 api:
   liveness_path: /health
-  traceparent_pattern: "^(?!ff)[0-9a-f]{2}-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$"
-  trace_id_pattern: "^(?!0{32})[0-9a-f]{32}$"
 
 server:
   host: 0.0.0.0
@@ -9,14 +7,8 @@ server:
 
 log:
   level: INFO
-  line_format: "%(asctime)s | %(levelname)-8s | %(name)s | trace_id=%(otelTraceID)s | %(message)s"
-  line_format_defaults:
-    otelTraceID: "0"
-  date_format: "%Y-%m-%dT%H:%M:%S%z"
   stream: ext://sys.stdout
   console_format: line
-  json_dropped_fields:
-    - color_message
   file:
     enabled: false
     format: json
@@ -24,52 +16,18 @@ log:
     max_bytes: 10485760
     backup_count: 5
     encoding: utf-8
-  root_propagating_loggers:
-    - uvicorn
-    - uvicorn.error
-    - uvicorn.access
   quiet_kept_level: WARNING
 
 telemetry:
   service_name: redis-enterprise-services
   export_enabled: false
-  traces_path: /v1/traces
-  metrics_path: /v1/metrics
   metrics_export_interval: 60s
 
 edge:
   connect_timeout: 5s
   request_timeout: 35s
-  request_content_type: application/json
-  headers:
-    network: x-network
-    cluster_method: x-edge-method
-    cluster_url: x-edge-url
-    cluster_authorization: x-target-authorization
-    content_type: x-target-content-type
-    cluster_state_id: x-target-cluster-state-id
-    crdb_task_id: x-target-x-task-id
-    result_ttl: x-target-x-result-ttl
-    edge_error_code: x-edge-error
-    cluster_status_code: x-edge-target-status
-    returned_cluster_state_id: cluster-state-id
-  error_codes:
-    invalid_request: invalid_request
-    unauthorized: unauthorized
-    connection_failed: connection_failed
-    response_rejected: response_rejected
 
 state:
-  keys:
-    saga_record: "saga:{saga_id}"
-    operation: "operation:{trace_id}"
-    heartbeat: "heartbeat:{trace_id}"
-    open_trace_ids: operations:open
-    lock: "lock:{lock_key}"
-    held_locks: "locks:{owner}"
-  lock_keys:
-    database: "{api_url}/database/{name}"
-    user: "{api_url}/user/{name}"
   socket_timeout: 5s
   finished_ttl: 7d
   lock:
@@ -91,150 +49,3 @@ liveness:
   heartbeat_interval: 10s
   heartbeat_ttl: 60s
   abandoned_sweep_interval: 60s
-
-errors:
-  messages:
-    internal: internal error
-    unexpected: "internal error: unexpected {error_type}"
-    validation: the request does not match the contract
-    traceparent: the traceparent header is not in the W3C format
-    trace_id: the trace_id is not 32 lowercase hex characters, or it is all zeros
-    unnamed_cluster: an unnamed cluster
-  descriptions:
-    public_code: "What kind of failure: {meanings}."
-    public_kind: "What to do with it: {kinds}. Every requires_manual_intervention is needs_investigation. A kind added later should be read as needs_investigation."
-    rejection_code: "What kind of failure: {meanings}."
-    rejection_kind: "What to do with it: {kinds}. A kind added later should be read as needs_investigation."
-    route_rejections:
-      /v1/databases/create:
-        422: "The request does not match the contract or the traceparent header is missing or malformed (validation_error), a name breaks the naming rules (invalid_name), or the target has no configured cluster (no_matching_cluster)."
-        500: "configuration_error (the service configuration cannot serve the request, and the message says what in the configuration is wrong or missing) or internal_error (a fixed message; the details are in the service log, by trace_id)."
-      /v1/crdbs/create:
-        422: "The request does not match the contract or the traceparent header is missing or malformed (validation_error), a name breaks the naming rules (invalid_name), a site has no configured cluster (no_matching_cluster), the sites are on more than one network (mixed_networks), or two of them resolve to the same cluster (duplicate_sites)."
-        500: "configuration_error (the service configuration cannot serve the request, and the message says what in the configuration is wrong or missing; when it names fields whose defaults differ between the sites, usually because the request mixes environments, sending those fields in the request avoids it) or internal_error (a fixed message; the details are in the service log, by trace_id)."
-      /v1/databases/delete:
-        422: "The request does not match the contract or the traceparent header is missing or malformed (validation_error), or no configured cluster has the FQDN of target.cluster (no_matching_cluster)."
-        500: "configuration_error (the service configuration cannot serve the request, and the message says what in the configuration is wrong or missing) or internal_error (a fixed message; the details are in the service log, by trace_id)."
-      /v1/operations/{trace_id}:
-        404: "The trace_id is not known, or its result has expired (operation_not_found)."
-        422: "The traceparent header is missing or malformed, or the trace_id is not 32 lowercase hex characters, or it is all zeros (validation_error)."
-        500: "internal_error (a fixed message; the details are in the service log, by trace_id)."
-  kinds:
-    customer_fixable: the customer can understand and fix it alone
-    known_failure: support knows the cause from the code
-    needs_investigation: someone has to follow the trace through the chain
-  codes:
-    name_taken:
-      kind: customer_fixable
-      http_status: 500
-      meaning: a name is taken on the cluster
-    resources_locked:
-      kind: known_failure
-      http_status: 500
-      meaning: another operation holds the database or one of its users
-    invalid_name:
-      kind: customer_fixable
-      http_status: 422
-      meaning: a name breaks the naming rules
-    no_matching_cluster:
-      kind: customer_fixable
-      http_status: 422
-      meaning: no configured cluster for the target
-    mixed_networks:
-      kind: customer_fixable
-      http_status: 422
-      meaning: the sites of an Active-Active database are not all on one network
-    duplicate_sites:
-      kind: customer_fixable
-      http_status: 422
-      meaning: two sites of an Active-Active database resolve to the same cluster
-    resource_mismatch:
-      kind: needs_investigation
-      http_status: 500
-      meaning: an object of the request holds another name or kind on the cluster than the request says
-    foreign_resources:
-      kind: needs_investigation
-      http_status: 500
-      meaning: an object that is not in the request is attached to the database or to one of its objects
-    crdb_members_mismatch:
-      kind: needs_investigation
-      http_status: 500
-      meaning: the Active-Active database has other sites or instances than the request says
-    local_database_missing:
-      kind: needs_investigation
-      http_status: 500
-      meaning: a site of the Active-Active database lost its local database, so a delete would hang
-    cluster_unavailable:
-      kind: known_failure
-      http_status: 500
-      shows_cluster_details: true
-      meaning: the cluster or the edge service cannot be reached
-    cluster_request_failed:
-      kind: known_failure
-      http_status: 500
-      shows_cluster_details: true
-      meaning: the cluster refused or failed a request
-    cluster_timeout:
-      kind: known_failure
-      http_status: 500
-      shows_cluster_details: true
-      meaning: the cluster did not finish in time
-    configuration_error:
-      kind: known_failure
-      http_status: 500
-      meaning: the service configuration cannot serve the request
-    internal_error:
-      kind: needs_investigation
-      http_status: 500
-      meaning: an unexpected failure inside the service, such as a bug or the service stopping
-    validation_error:
-      kind: customer_fixable
-      http_status: 422
-      meaning: the request does not match
-    not_found:
-      kind: needs_investigation
-      http_status: 404
-      meaning: unknown path
-    operation_not_found:
-      kind: known_failure
-      http_status: 404
-      meaning: unknown or expired trace id
-    method_not_allowed:
-      kind: needs_investigation
-      http_status: 405
-      meaning: the path does not take this method
-    http_error:
-      kind: needs_investigation
-      http_status: 500
-      meaning: another HTTP error, with its own status
-  public_code_by_internal_code:
-    resources_locked: resources_locked
-    no_matching_cluster: no_matching_cluster
-    mixed_networks: mixed_networks
-    duplicate_sites: duplicate_sites
-    resource_mismatch: resource_mismatch
-    foreign_resources: foreign_resources
-    crdb_members_mismatch: crdb_members_mismatch
-    local_database_missing: local_database_missing
-    invalid_name: invalid_name
-    name_taken: name_taken
-    invalid_request_value: validation_error
-    operation_not_found: operation_not_found
-    configuration_error: configuration_error
-    cluster_rejected_request: cluster_request_failed
-    database_creation_failed: cluster_request_failed
-    cluster_action_failed: cluster_request_failed
-    incomplete_cluster_object: cluster_request_failed
-    database_activation_timeout: cluster_timeout
-    database_deletion_timeout: cluster_timeout
-    cluster_action_timeout: cluster_timeout
-    crdb_task_failed: cluster_request_failed
-    crdb_task_timeout: cluster_timeout
-    crdb_task_read_refused: cluster_request_failed
-    crdb_task_unanswered: cluster_unavailable
-    unreadable_cluster_response: cluster_unavailable
-    edge_unanswered: cluster_unavailable
-    edge_unreachable: cluster_unavailable
-    edge_connection_failed: cluster_unavailable
-    edge_outcome_unknown: cluster_unavailable
-    edge_rejected_response: cluster_unavailable

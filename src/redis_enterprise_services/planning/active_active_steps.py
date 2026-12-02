@@ -5,7 +5,8 @@ from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.consts.resource_apis import DATABASE_API
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation_steps import fixed_input, roles_permissions_values
 from redis_enterprise_services.planning.keys import (
@@ -45,9 +46,7 @@ class ActiveActiveSteps:
         find_local_instance: SagaStep[FindLocalCrdbInstanceInput, LocalCrdbInstance],
         update_instances: SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot],
         read_crdb: SagaStep[ReadCrdbInput, CrdbConfigSnapshot],
-        database_body_builder: CreationBodyBuilder[NewDatabase],
-        database_secret_fields: frozenset[str],
-        roles_permissions_field: str,
+        database_body_builder: CreationBodyBuilder[DatabaseToCreate],
     ) -> None:
         self.create_crdb: SagaStep[CreateCrdbInput, CreatedCrdb] = create_crdb
         self.find_local_instance: SagaStep[FindLocalCrdbInstanceInput, LocalCrdbInstance] = (
@@ -55,9 +54,7 @@ class ActiveActiveSteps:
         )
         self.update_instances: SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot] = update_instances
         self.read_crdb: SagaStep[ReadCrdbInput, CrdbConfigSnapshot] = read_crdb
-        self.database_body_builder: CreationBodyBuilder[NewDatabase] = database_body_builder
-        self.database_secret_fields: frozenset[str] = database_secret_fields
-        self.roles_permissions_field: str = roles_permissions_field
+        self.database_body_builder: CreationBodyBuilder[DatabaseToCreate] = database_body_builder
 
     def creation_step(
         self,
@@ -65,7 +62,7 @@ class ActiveActiveSteps:
         saga_id: str,
         coordinator: ClusterAddress,
         members: list[ClusterAddress],
-        database: NewDatabase,
+        database: DatabaseToCreate,
         settings: CrdbCreationSettings,
     ) -> AnyPlannedStep:
         return PlannedStep(
@@ -105,7 +102,6 @@ class ActiveActiveSteps:
                 step=self.update_instances,
                 build_input=partial(
                     crdb_permissions_input,
-                    roles_permissions_field=self.roles_permissions_field,
                     coordinator=coordinator,
                     resources_of_users_by_fqdn=resources_of_users_by_fqdn,
                     task_id=crdb_task_id(saga_id=saga_id, step_key=PERMISSIONS_STEP_KEY),
@@ -114,7 +110,7 @@ class ActiveActiveSteps:
         ]
 
     def read_crdb_step(
-        self, *, coordinator: ClusterAddress, database: NewDatabase, settings: CrdbCreationSettings
+        self, *, coordinator: ClusterAddress, database: DatabaseToCreate, settings: CrdbCreationSettings
     ) -> AnyPlannedStep:
         return PlannedStep(
             key=READ_CRDB_STEP_KEY,
@@ -123,8 +119,7 @@ class ActiveActiveSteps:
                 read_crdb_input,
                 coordinator=coordinator,
                 expected_config=without_fields(
-                    fields=self.database_body_builder(spec=database, cluster=coordinator),
-                    names=self.database_secret_fields,
+                    fields=self.database_body_builder(spec=database), names=DATABASE_API.secret_fields
                 ),
                 expected_settings=settings,
             ),
@@ -153,7 +148,6 @@ def local_instance_input(*, step_results: StepResults, address: ClusterAddress) 
 def crdb_permissions_input(
     *,
     step_results: StepResults,
-    roles_permissions_field: str,
     coordinator: ClusterAddress,
     resources_of_users_by_fqdn: dict[str, list[UserResources]],
     task_id: str,
@@ -162,7 +156,7 @@ def crdb_permissions_input(
         local_instance_of(
             step_results=step_results, cluster_fqdn=cluster_fqdn
         ).instance_id: roles_permissions_values(
-            field=roles_permissions_field, step_results=step_results, resources_of_users=resources_of_users
+            step_results=step_results, resources_of_users=resources_of_users
         )
         for cluster_fqdn, resources_of_users in resources_of_users_by_fqdn.items()
     }

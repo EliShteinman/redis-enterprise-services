@@ -1,15 +1,14 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import SecretStr
+from tests.unit.steps.crdb.conftest import opened_clusters
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
 from redis_enterprise_services.exceptions.edge import EdgeUnreachableError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.steps.crdb.delete_crdb import (
     DeleteCrdbInput,
@@ -43,14 +42,10 @@ def databases() -> MagicMock:
 
 @pytest.fixture
 def step(deletion: MagicMock, databases: MagicMock) -> DeleteCrdbStep:
+    clusters: MagicMock = opened_clusters()
+    clusters.open.return_value.of_kind.return_value = databases
     return DeleteCrdbStep(
-        crdb_deletion=deletion,
-        databases=databases,
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={
-                ADDRESS.api_url: ClusterCredentials(username="a", password=SecretStr("s"))
-            }
-        ),
+        crdb_deletion=deletion, databases=ResourceKinds(default_tags=[]).database, clusters=clusters
     )
 
 

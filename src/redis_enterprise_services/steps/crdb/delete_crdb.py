@@ -3,17 +3,18 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
+from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
-from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
-from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -47,12 +48,12 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         self,
         *,
         crdb_deletion: CrdbDeletion,
-        databases: RestResourceRepository[NewDatabase],
-        target_resolver: ClusterTargetResolver,
+        databases: ResourceKind[DatabaseToCreate],
+        clusters: ClusterResourcesOpener,
     ) -> None:
         self._crdb_deletion: CrdbDeletion = crdb_deletion
-        self._databases: RestResourceRepository[NewDatabase] = databases
-        self._target_resolver: ClusterTargetResolver = target_resolver
+        self._databases: ResourceKind[DatabaseToCreate] = databases
+        self._clusters: ClusterResourcesOpener = clusters
 
     @property
     def kind(self) -> StepKind:
@@ -140,10 +141,12 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
 
     def _is_gone(self, *, local: LocalDatabase) -> bool:
         return is_gone(
-            call=lambda: self._databases.read_created(
-                target=self._target_resolver.target_for(address=local.cluster), uid=local.db_uid
+            call=lambda: (
+                self._clusters.open(address=local.cluster)
+                .of_kind(kind=self._databases)
+                .read_created(uid=local.db_uid)
             )
         )
 
-    def _coordinator(self, *, step_input: DeleteCrdbInput) -> ClusterTarget:
-        return self._target_resolver.target_for(address=step_input.coordinator)
+    def _coordinator(self, *, step_input: DeleteCrdbInput) -> ClusterConnection:
+        return self._clusters.open(address=step_input.coordinator).connection

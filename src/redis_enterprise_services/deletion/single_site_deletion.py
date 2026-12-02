@@ -3,10 +3,8 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.step_errors import public_code_and_message
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus, StepStatus
@@ -41,12 +39,10 @@ class SingleSiteDeletion:
         self,
         *,
         clusters: list[ConfiguredCluster],
-        target_resolver: ClusterTargetResolver,
         tree_check: DatabaseTreeCheck,
         planner: SingleSiteDeletionPlanner,
     ) -> None:
         self._clusters: list[ConfiguredCluster] = clusters
-        self._target_resolver: ClusterTargetResolver = target_resolver
         self._tree_check: DatabaseTreeCheck = tree_check
         self._planner: SingleSiteDeletionPlanner = planner
 
@@ -63,8 +59,7 @@ class SingleSiteDeletion:
 
     def check_before_start(self, *, prepared: PreparedDeletion) -> None:
         self._tree_check.ensure_only_the_tree(
-            target=self._target_resolver.target_for(address=address_of(cluster=prepared.cluster)),
-            tree=prepared.tree,
+            address=address_of(cluster=prepared.cluster), tree=prepared.tree
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedDeletion) -> str:
@@ -85,7 +80,7 @@ class SingleSiteDeletion:
         )
 
     def remaining_resources(
-        self, *, prepared: PreparedDeletion, record: SagaRecord, errors: ErrorSettings
+        self, *, prepared: PreparedDeletion, record: SagaRecord
     ) -> list[RemainingResource]:
         if record.status is SagaStatus.ROLLED_BACK:
             return []
@@ -99,7 +94,7 @@ class SingleSiteDeletion:
                         resource_type=planned.resource_type,
                         name=planned.deletion.name,
                         uid=planned.deletion.uid,
-                        last_error=public_code_and_message(errors=errors, error=step.last_error()),
+                        last_error=public_code_and_message(error=step.last_error()),
                     )
                 )
         return remaining
