@@ -91,7 +91,7 @@ ADD_CHANGE_PASSWORD_REMOVE: list[DesiredUser] = [
 ]
 
 
-def test_the_steps_create_then_change_rules_then_pairs_then_read_then_set_passwords_then_remove(
+def test_the_steps_create_then_change_rules_then_role_permissions_then_read_then_set_passwords_then_remove(
     planner: SingleSitePermissionsPlanner,
 ) -> None:
     plan: SagaPlan = planner.plan(cluster=CLUSTER, tree=TREE, users=ADD_CHANGE_PASSWORD_REMOVE)
@@ -111,7 +111,7 @@ def test_the_steps_create_then_change_rules_then_pairs_then_read_then_set_passwo
     ]
 
 
-def test_the_pairs_are_not_sent_when_no_user_is_added_or_removed(
+def test_the_role_permissions_are_not_sent_when_no_user_is_added_or_removed(
     planner: SingleSitePermissionsPlanner,
 ) -> None:
     plan: SagaPlan = planner.plan(
@@ -126,7 +126,7 @@ def test_the_pairs_are_not_sent_when_no_user_is_added_or_removed(
     assert "permissions" not in [step.key for step in plan.steps]
 
 
-def test_removing_every_user_reads_back_an_empty_pairs_list(planner: SingleSitePermissionsPlanner) -> None:
+def test_removing_every_user_reads_back_empty_role_permissions(planner: SingleSitePermissionsPlanner) -> None:
     plan: SagaPlan = planner.plan(cluster=CLUSTER, tree=TREE, users=[])
     read_database: AnyPlannedStep = next(step for step in plan.steps if step.key == "read-database")
 
