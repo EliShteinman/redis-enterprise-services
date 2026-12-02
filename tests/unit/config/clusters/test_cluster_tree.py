@@ -3,6 +3,8 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from redis_enterprise_services.config.clusters.cluster_tree import ClusterTree, configured_clusters
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.models.crdb_values import CrdbValues
+from redis_enterprise_services.models.database_values import DatabaseValues
 
 TREE: TypeAdapter[ClusterTree] = TypeAdapter(ClusterTree)
 SECRETS: dict[str, JsonValue] = {
@@ -10,7 +12,6 @@ SECRETS: dict[str, JsonValue] = {
     "password": "admin-secret",
     "default_user_password": "default-user-secret",
 }
-API_SCHEME: str = "https"
 
 
 def a_cluster(**values: JsonValue) -> dict[str, JsonValue]:
@@ -52,7 +53,7 @@ def a_tree(
 
 
 def only_cluster(*, tree: ClusterTree) -> ConfiguredCluster:
-    [configured] = configured_clusters(tree=tree, api_scheme=API_SCHEME)
+    [configured] = configured_clusters(tree=tree)
     return configured
 
 
@@ -89,10 +90,10 @@ def test_the_database_values_of_every_level_are_kept_in_order_from_the_environme
     )
 
     assert configured.database_override_levels == [
-        {"version": "7.4"},
-        {"version": "7.8"},
-        {"sharding": False},
-        {"version": "8.2"},
+        DatabaseValues(version="7.4"),
+        DatabaseValues(version="7.8"),
+        DatabaseValues(sharding=False),
+        DatabaseValues(version="8.2"),
     ]
 
 
@@ -121,7 +122,7 @@ def test_a_cluster_without_a_value_it_needs_on_any_level_is_refused(missing: str
     tree: ClusterTree = TREE.validate_python(data)
 
     with pytest.raises(expected_exception=ValueError, match=f"cluster c1.net-a has no {missing}"):
-        configured_clusters(tree=tree, api_scheme=API_SCHEME)
+        configured_clusters(tree=tree)
 
 
 def test_active_active_values_apply_only_to_active_active() -> None:
@@ -130,8 +131,8 @@ def test_active_active_values_apply_only_to_active_active() -> None:
     )
 
     assert (configured.database_override_levels, configured.active_active_database_override_levels) == (
-        [{}, {}, {}, {}],
-        [{}, {"eviction_policy": "noeviction"}],
+        [DatabaseValues()] * 4,
+        [DatabaseValues(), DatabaseValues(eviction_policy="noeviction")],
     )
 
 
@@ -145,7 +146,10 @@ def test_a_single_site_value_on_any_level_never_reaches_active_active() -> None:
         )
     )
 
-    assert configured.active_active_database_override_levels == [{"eviction_policy": "noeviction"}, {}]
+    assert configured.active_active_database_override_levels == [
+        DatabaseValues(eviction_policy="noeviction"),
+        DatabaseValues(),
+    ]
 
 
 def test_crdb_values_of_the_network_beat_those_of_the_environment() -> None:
@@ -156,7 +160,7 @@ def test_crdb_values_of_the_network_beat_those_of_the_environment() -> None:
         )
     )
 
-    assert configured.crdb_overrides == {"compression": 4, "encryption": True}
+    assert configured.crdb_overrides == CrdbValues(compression=4, encryption=True)
 
 
 @pytest.mark.parametrize(
@@ -181,9 +185,7 @@ def test_a_cluster_without_an_api_port_on_any_level_uses_the_redis_enterprise_po
     assert isinstance(environment, dict)
     del environment["api_port"]
 
-    assert configured_clusters(tree=TREE.validate_python(data), api_scheme=API_SCHEME)[0].api_url.endswith(
-        ":9443"
-    )
+    assert configured_clusters(tree=TREE.validate_python(data))[0].api_url.endswith(":9443")
 
 
 @pytest.mark.parametrize(
@@ -211,7 +213,7 @@ def test_the_same_cluster_twice_is_refused(first_fqdn: str, second_fqdn: str) ->
     tree: ClusterTree = a_tree(clusters={first_fqdn: a_cluster(), second_fqdn: a_cluster()})
 
     with pytest.raises(expected_exception=ValueError, match="repeat"):
-        configured_clusters(tree=tree, api_scheme=API_SCHEME)
+        configured_clusters(tree=tree)
 
 
 def test_the_same_fqdn_in_two_networks_is_refused() -> None:
@@ -227,7 +229,7 @@ def test_the_same_fqdn_in_two_networks_is_refused() -> None:
     tree: ClusterTree = TREE.validate_python(data)
 
     with pytest.raises(expected_exception=ValueError, match="repeat"):
-        configured_clusters(tree=tree, api_scheme=API_SCHEME)
+        configured_clusters(tree=tree)
 
 
 def test_an_empty_tree_is_refused_when_the_config_loads() -> None:

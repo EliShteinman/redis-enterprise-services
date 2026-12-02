@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 
 
 class DeletedObject(BaseModel):
@@ -12,7 +12,7 @@ class DeletedObject(BaseModel):
     cluster_url: str = Field(examples=["https://cluster-a.net-a:9443"])
     """The cluster the object was on."""
 
-    resource_type: ResourceType = Field(examples=["database"])
+    resource_type: ClusterResourceKind = Field(examples=["database"])
     """What kind of object it was."""
 
     uid: int | None = Field(examples=[7])
