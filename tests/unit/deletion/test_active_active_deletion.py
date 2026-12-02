@@ -4,17 +4,13 @@ from uuid import UUID
 import pytest
 from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.deletion.active_active_deletion import (
     ActiveActiveDeletion,
     PreparedCrdbDeletion,
 )
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
-from redis_enterprise_services.enums.cluster import ClusterType, Environment
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind, ClusterType, Environment
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.exceptions.planning import DuplicateSitesError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
@@ -78,9 +74,6 @@ PREPARED: PreparedCrdbDeletion = PreparedCrdbDeletion(clusters=CLUSTERS, tree=TR
 def kind() -> ActiveActiveDeletion:
     return ActiveActiveDeletion(
         clusters=CLUSTERS,
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={c.api_url: c.credentials for c in CLUSTERS}
-        ),
         tree_check=create_autospec(spec=CrdbTreeCheck, instance=True),
         planner=ActiveActiveDeletionPlanner(
             delete_crdb=create_autospec(spec=DeleteCrdbStep, instance=True, kind=StepKind.PIVOT),
@@ -90,9 +83,7 @@ def kind() -> ActiveActiveDeletion:
                 delete_role=create_autospec(spec=DeleteResourceStep, instance=True, kind=StepKind.RETRIABLE),
                 delete_acl=create_autospec(spec=DeleteResourceStep, instance=True, kind=StepKind.RETRIABLE),
                 resource_naming=UserResourceNaming(settings=UserResourcesSettings.load()),
-                lock_key_templates=LockKeyTemplates(),
             ),
-            lock_key_templates=LockKeyTemplates(),
         ),
     )
 
@@ -162,22 +153,22 @@ def test_a_succeeded_delete_lists_the_crdb_by_its_guid_then_each_local_database(
     )
 
     assert [(item.resource_type, item.uid, item.crdb_guid) for item in (operation.deleted or [])[:3]] == [
-        (ResourceType.CRDB, None, UUID(GUID)),
-        (ResourceType.DATABASE, 3, None),
-        (ResourceType.DATABASE, 5, None),
+        (ClusterResourceKind.CRDB, None, UUID(GUID)),
+        (ClusterResourceKind.DATABASE, 3, None),
+        (ClusterResourceKind.DATABASE, 5, None),
     ]
 
 
 def test_a_delete_stopped_at_the_crdb_reports_the_crdb_and_every_child(kind: ActiveActiveDeletion) -> None:
     remaining: list[RemainingResource] = kind.remaining_resources(
-        prepared=PREPARED, record=record(crdb_done=False, children_done=False), errors=ErrorSettings.load()
+        prepared=PREPARED, record=record(crdb_done=False, children_done=False)
     )
 
     assert [(item.resource_type, item.cluster_url) for item in remaining][:4] == [
-        (ResourceType.CRDB, "https://cluster-a.net-a:9443"),
-        (ResourceType.DATABASE, "https://cluster-a.net-a:9443"),
-        (ResourceType.DATABASE, "https://cluster-b.net-a:9443"),
-        (ResourceType.USER, "https://cluster-a.net-a:9443"),
+        (ClusterResourceKind.CRDB, "https://cluster-a.net-a:9443"),
+        (ClusterResourceKind.DATABASE, "https://cluster-a.net-a:9443"),
+        (ClusterResourceKind.DATABASE, "https://cluster-b.net-a:9443"),
+        (ClusterResourceKind.USER, "https://cluster-a.net-a:9443"),
     ]
 
 
@@ -211,7 +202,6 @@ def remaining_after_a_deleted_crdb(kind: ActiveActiveDeletion) -> list[Remaining
     return kind.remaining_resources(
         prepared=PREPARED,
         record=stopped.model_copy(update={"steps": [crdb_step, *stopped.steps[1:]]}),
-        errors=ErrorSettings.load(),
     )
 
 
@@ -221,13 +211,13 @@ def test_a_deleted_crdb_with_a_local_database_left_reports_only_that_database(
     remaining: list[RemainingResource] = remaining_after_a_deleted_crdb(kind)
 
     assert [(item.resource_type, item.cluster_url, item.uid) for item in remaining] == [
-        (ResourceType.DATABASE, "https://cluster-b.net-a:9443", 5),
-        (ResourceType.USER, "https://cluster-a.net-a:9443", 12),
-        (ResourceType.ROLE, "https://cluster-a.net-a:9443", 4),
-        (ResourceType.ACL, "https://cluster-a.net-a:9443", 9),
-        (ResourceType.USER, "https://cluster-b.net-a:9443", 8),
-        (ResourceType.ROLE, "https://cluster-b.net-a:9443", 3),
-        (ResourceType.ACL, "https://cluster-b.net-a:9443", 6),
+        (ClusterResourceKind.DATABASE, "https://cluster-b.net-a:9443", 5),
+        (ClusterResourceKind.USER, "https://cluster-a.net-a:9443", 12),
+        (ClusterResourceKind.ROLE, "https://cluster-a.net-a:9443", 4),
+        (ClusterResourceKind.ACL, "https://cluster-a.net-a:9443", 9),
+        (ClusterResourceKind.USER, "https://cluster-b.net-a:9443", 8),
+        (ClusterResourceKind.ROLE, "https://cluster-b.net-a:9443", 3),
+        (ClusterResourceKind.ACL, "https://cluster-b.net-a:9443", 6),
     ]
 
 
