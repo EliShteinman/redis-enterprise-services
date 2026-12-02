@@ -7,7 +7,7 @@ from pydantic import JsonValue
 from redis_enterprise_services.cluster.bodies import string_field
 from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
 from redis_enterprise_services.consts.cluster_api import ERROR_CODE_FIELD
-from redis_enterprise_services.dtos.relay.cluster_messages import ClusterRequest, ClusterResponse
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterRequest, ClusterResponse
 from redis_enterprise_services.edge.client import EdgeClient
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 

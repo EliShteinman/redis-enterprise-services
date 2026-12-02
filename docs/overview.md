@@ -34,7 +34,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 - **השירות לא בודק הרשאות עסקיות.** הבקשה כבר אושרה ב-UI.
 - **בקונפיג רק מה שמשתנה בין סביבות או שמכוונים אותו.** עובדות על Redis, על ה-relay ועל החוזה (נתיבי REST, שמות
   שדות, headers, קודי שגיאה, הכללים של Redis לשמות, קטלוג השגיאות, פורמטי הלוג) כתובות ב-`consts/`, במקום אחד.
-  `enums/` מחזיקה קבוצות ערכים סגורות, ו-`models/` את המודלים הנמוכים שהקונפיג והקוד שמעליו חולקים (ערכי DB,
+  `enums/` מחזיקה קבוצות ערכים סגורות, `dtos/` את הגופים שיוצאים לקלאסטר ול-relay וחוזרים מהם (`dtos/cluster/`) ואת הבקשות והתוצאות של ה-API (`dtos/api/`), ו-`models/` את המודלים הנמוכים שהקונפיג והקוד שמעליו חולקים (ערכי DB,
   טיפוסי "לא ריק"). הקונפיג בארבעה קבצים
   ב-`helm/files/`: `clusters.yaml` (הקלאסטרים), `defaults.yaml` (`database_defaults`, `naming`, `user_resources`),
   `service.yaml` (השירות עצמו: `server`, `log`, `telemetry`, `edge`, `state`, `saga`, `background`, `liveness`)

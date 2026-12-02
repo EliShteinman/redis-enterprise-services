@@ -18,6 +18,13 @@ class StatusCheck[TRead]:
         return self._reads[-1]
 
     def is_done(self) -> bool:
+        status: str = self._read_status()
+        if status in self._watched.failed_statuses:
+            logger.warning(msg=f"{self._watched.subject} ended as {status}")
+            raise self._watched.failure_error(status=status, last_read=self.last_read)
+        return status == self._watched.done_status
+
+    def _read_status(self) -> str:
         self._reads.append(self._watched.read())
         status: str = required_string_field(
             body=self._watched.fields_of(self.last_read),
@@ -25,10 +32,7 @@ class StatusCheck[TRead]:
             missing_message=f"{self._watched.subject} answered without {STATUS_FIELD}",
         )
         logger.debug(msg=f"{self._watched.subject} is {status}")
-        if status in self._watched.failed_statuses:
-            logger.warning(msg=f"{self._watched.subject} ended as {status}")
-            raise self._watched.failure(status=status, last_read=self.last_read)
-        return status == self._watched.done_status
+        return status
 
 
 class StatusPolling:
@@ -40,5 +44,5 @@ class StatusPolling:
         if not self._read_again_polling.poll_until(
             is_done=check.is_done, wait=watched.wait, subject=watched.subject
         ):
-            raise watched.timeout()
+            raise watched.timeout_error()
         return check.last_read

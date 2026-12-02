@@ -5,7 +5,7 @@ import requests
 from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, NewConnectionError
 
 from redis_enterprise_services.config.service.edge_settings import EdgeSettings
-from redis_enterprise_services.dtos.relay.cluster_messages import ClusterRequest, ClusterResponse
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterRequest, ClusterResponse
 from redis_enterprise_services.edge.relay_messages import (
     encoded_json_body,
     relay_headers,

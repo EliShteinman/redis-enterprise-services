@@ -15,8 +15,8 @@ from redis_enterprise_services.consts.relay import (
     RETURNED_CLUSTER_STATE_ID_HEADER,
     UNAUTHORIZED_CODE,
 )
-from redis_enterprise_services.dtos.relay.cluster_messages import ClusterRequest, ClusterResponse
-from redis_enterprise_services.dtos.relay.relay_request_headers import RelayRequestHeaders
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterRequest, ClusterResponse
+from redis_enterprise_services.dtos.cluster.relay_request_headers import RelayRequestHeaders
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.edge import (
     EdgeConnectionFailedError,
@@ -37,7 +37,14 @@ EDGE_ERROR_TYPE_BY_CODE: dict[str, type[RedisEnterpriseServicesError]] = {
 
 
 def relay_headers(*, request: ClusterRequest, network: str) -> dict[str, str]:
-    headers: RelayRequestHeaders = RelayRequestHeaders(
+    sent: dict[str, JsonValue] = relay_request_headers(request=request, network=network).model_dump(
+        mode="json", by_alias=True, exclude_none=True
+    )
+    return {name: str(value) for name, value in sent.items()}
+
+
+def relay_request_headers(*, request: ClusterRequest, network: str) -> RelayRequestHeaders:
+    return RelayRequestHeaders(
         network=network,
         cluster_method=request.method,
         cluster_url=request.url,
@@ -48,8 +55,6 @@ def relay_headers(*, request: ClusterRequest, network: str) -> dict[str, str]:
         crdb_task_id=request.crdb_task_id,
         result_ttl_seconds=None if request.result_ttl is None else int(request.result_ttl.total_seconds()),
     )
-    sent: dict[str, JsonValue] = headers.model_dump(mode="json", by_alias=True, exclude_none=True)
-    return {name: str(value) for name, value in sent.items()}
 
 
 def basic_authorization(*, username: str, password: str) -> str:

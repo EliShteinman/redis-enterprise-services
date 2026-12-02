@@ -6,7 +6,7 @@ from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.dtos.relay.cluster_messages import ClusterResponse
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterResponse
 from redis_enterprise_services.edge.client import EdgeClient
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
