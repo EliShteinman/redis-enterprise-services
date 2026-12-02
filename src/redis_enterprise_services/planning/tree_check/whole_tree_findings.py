@@ -50,18 +50,22 @@ class WholeTreeFindings(TreeFindings):
             user_name=None,
         )
 
-    def stored_pairs_differ(self, *, cluster_url: str, uid: int, name: str) -> None:
+    def stored_role_permissions_differ(self, *, cluster_url: str, uid: int, name: str) -> None:
         self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
 
-    def missing_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
+    def missing_role_permission(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
         if self._is_removed(user_name=user_name):
-            super().missing_pair(cluster_url=cluster_url, uid=uid, name=name, user_name=user_name)
+            super().missing_role_permission(cluster_url=cluster_url, uid=uid, name=name, user_name=user_name)
             return
         self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
 
-    def missing_stored_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
+    def missing_stored_role_permission(
+        self, *, cluster_url: str, uid: int, name: str, user_name: str
+    ) -> None:
         if self._is_removed(user_name=user_name):
-            super().missing_stored_pair(cluster_url=cluster_url, uid=uid, name=name, user_name=user_name)
+            super().missing_stored_role_permission(
+                cluster_url=cluster_url, uid=uid, name=name, user_name=user_name
+            )
             return
         self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
 
