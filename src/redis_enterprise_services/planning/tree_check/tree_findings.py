@@ -1,4 +1,4 @@
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.base import ErrorResource
 from redis_enterprise_services.exceptions.planning import (
     CrdbMembersMismatchError,
@@ -18,7 +18,7 @@ class TreeFindings:
         self._foreign: list[ErrorResource] = []
 
     def mismatch(
-        self, *, cluster_url: str, resource_type: ResourceType, uid: int | None, name: str | None
+        self, *, cluster_url: str, resource_type: ClusterResourceKind, uid: int | None, name: str | None
     ) -> None:
         add_once(
             found=self._mismatched,
@@ -27,7 +27,7 @@ class TreeFindings:
                 resource_type=resource_type,
                 uid=uid,
                 name=name,
-                crdb_guid=self._crdb_guid if resource_type is ResourceType.CRDB else None,
+                crdb_guid=self._crdb_guid if resource_type is ClusterResourceKind.CRDB else None,
             ),
         )
 
@@ -35,20 +35,23 @@ class TreeFindings:
         add_once(
             found=self._members_mismatched,
             resource=ErrorResource(
-                cluster_url=cluster_url, resource_type=ResourceType.CRDB, name=name, crdb_guid=self._crdb_guid
+                cluster_url=cluster_url,
+                resource_type=ClusterResourceKind.CRDB,
+                name=name,
+                crdb_guid=self._crdb_guid,
             ),
         )
 
-    def missing(self, *, cluster_url: str, uid: int, name: str) -> None:
+    def local_database_missing(self, *, cluster_url: str, uid: int, name: str) -> None:
         add_once(
             found=self._missing,
             resource=ErrorResource(
-                cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name
+                cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name
             ),
         )
 
     def foreign(
-        self, *, cluster_url: str, resource_type: ResourceType, uid: int, name: str | None = None
+        self, *, cluster_url: str, resource_type: ClusterResourceKind, uid: int, name: str | None = None
     ) -> None:
         add_once(
             found=self._foreign,

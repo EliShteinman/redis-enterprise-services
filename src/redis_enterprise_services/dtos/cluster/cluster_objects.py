@@ -1,0 +1,22 @@
+from typing import ClassVar
+
+from pydantic import BaseModel, ConfigDict, JsonValue
+
+
+class NamedResource(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(hide_input_in_errors=True)
+
+    uid: int
+    name: str
+
+
+class ClusterObject(NamedResource):
+    fields: dict[str, JsonValue]
+
+
+class CreatedResource(ClusterObject):
+    action_uid: str | None
+
+
+class DeletionStarted(BaseModel):
+    action_uid: str | None

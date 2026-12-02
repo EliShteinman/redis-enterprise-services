@@ -3,14 +3,13 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
 from redis_enterprise_services.commands.step_errors import public_code_and_message
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
-from redis_enterprise_services.enums.operation import OperationStatus, ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
+from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus, StepStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
@@ -54,12 +53,10 @@ class ActiveActiveDeletion:
         self,
         *,
         clusters: list[ConfiguredCluster],
-        target_resolver: ClusterTargetResolver,
         tree_check: CrdbTreeCheck,
         planner: ActiveActiveDeletionPlanner,
     ) -> None:
         self._clusters: list[ConfiguredCluster] = clusters
-        self._target_resolver: ClusterTargetResolver = target_resolver
         self._tree_check: CrdbTreeCheck = tree_check
         self._planner: ActiveActiveDeletionPlanner = planner
 
@@ -82,9 +79,7 @@ class ActiveActiveDeletion:
     def check_before_start(self, *, prepared: PreparedCrdbDeletion) -> None:
         self._tree_check.ensure_only_the_tree(
             tree=prepared.tree,
-            targets=[
-                self._target_resolver.target_for(address=address_of(cluster=c)) for c in prepared.clusters
-            ],
+            addresses=[address_of(cluster=cluster) for cluster in prepared.clusters],
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedCrdbDeletion) -> str:
@@ -100,7 +95,7 @@ class ActiveActiveDeletion:
             deleted=[
                 DeletedObject(
                     cluster_url=prepared.coordinator().api_url,
-                    resource_type=ResourceType.CRDB,
+                    resource_type=ClusterResourceKind.CRDB,
                     uid=None,
                     crdb_guid=prepared.tree.crdb_guid,
                     name=crdb.name,
@@ -109,7 +104,7 @@ class ActiveActiveDeletion:
                 *(
                     DeletedObject(
                         cluster_url=cluster.api_url,
-                        resource_type=ResourceType.DATABASE,
+                        resource_type=ClusterResourceKind.DATABASE,
                         uid=site.db_uid,
                         name=crdb.name,
                         already_gone=crdb.already_gone,
@@ -121,28 +116,28 @@ class ActiveActiveDeletion:
         )
 
     def remaining_resources(
-        self, *, prepared: PreparedCrdbDeletion, record: SagaRecord, errors: ErrorSettings
+        self, *, prepared: PreparedCrdbDeletion, record: SagaRecord
     ) -> list[RemainingResource]:
         if record.status is SagaStatus.ROLLED_BACK:
             return []
         remaining_crdb: list[RemainingResource] = self._remaining_of_the_crdb(
-            prepared=prepared, crdb_step=record.step(key=DELETE_CRDB_STEP_KEY), errors=errors
+            prepared=prepared, crdb_step=record.step(key=DELETE_CRDB_STEP_KEY)
         )
         return remaining_crdb + remaining_deletions(
-            planned_deletions=self._children(prepared=prepared), record=record, errors=errors
+            planned_deletions=self._children(prepared=prepared), record=record
         )
 
     def _remaining_of_the_crdb(
-        self, *, prepared: PreparedCrdbDeletion, crdb_step: StepRecord, errors: ErrorSettings
+        self, *, prepared: PreparedCrdbDeletion, crdb_step: StepRecord
     ) -> list[RemainingResource]:
         if crdb_step.status is StepStatus.DONE:
             return []
-        last_error: str | None = public_code_and_message(errors=errors, error=crdb_step.last_error())
+        last_error: str | None = public_code_and_message(error=crdb_step.last_error())
         if crdb_step.result is not None:
             return [
                 RemainingResource(
                     cluster_url=local.cluster.api_url,
-                    resource_type=ResourceType.DATABASE,
+                    resource_type=ClusterResourceKind.DATABASE,
                     name=prepared.tree.name,
                     uid=local.db_uid,
                     last_error=last_error,
@@ -152,7 +147,7 @@ class ActiveActiveDeletion:
         return [
             RemainingResource(
                 cluster_url=prepared.coordinator().api_url,
-                resource_type=ResourceType.CRDB,
+                resource_type=ClusterResourceKind.CRDB,
                 name=prepared.tree.name,
                 uid=None,
                 crdb_guid=prepared.tree.crdb_guid,
@@ -161,7 +156,7 @@ class ActiveActiveDeletion:
             *(
                 RemainingResource(
                     cluster_url=cluster.api_url,
-                    resource_type=ResourceType.DATABASE,
+                    resource_type=ClusterResourceKind.DATABASE,
                     name=prepared.tree.name,
                     uid=site.db_uid,
                     last_error=None,

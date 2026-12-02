@@ -3,16 +3,14 @@ from typing import Any
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue, SecretStr
+from pydantic import JsonValue
 
-from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import (
-    ClusterApiSettings,
-    DatabaseSettings,
-    RoleApiSettings,
-)
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.consts.resource_apis import ACL_API, DATABASE_API, ROLE_API, USER_API
+from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject, CreatedResource
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
@@ -23,19 +21,15 @@ from redis_enterprise_services.exceptions.planning import (
     LocalDatabaseMissingError,
     ResourceMismatchError,
 )
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
-from redis_enterprise_services.resources.models import ClusterObject, CreatedResource
+from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
-TARGET: ClusterTarget = ClusterTarget(
-    network="local",
-    api_url="https://cluster-a.net-a:9443",
-    credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
-)
+ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster-a.net-a:9443")
 TREE: DatabaseTree = DatabaseTree(
     db_uid=7,
     name="orders",
@@ -75,6 +69,44 @@ USER: ClusterObject = created(uid=12, name="app", fields={"role_uids": [4]})
 type CheckOf = Callable[..., DatabaseTreeCheck]
 
 
+def cluster_with(
+    *,
+    database: CreatedResource | Exception = DATABASE,
+    other_databases: list[ClusterObject] | None = None,
+    role: CreatedResource | Exception = ROLE,
+    acl: CreatedResource | Exception = ACL,
+    users: list[ClusterObject] | None = None,
+) -> MagicMock:
+    repositories: dict[str, MagicMock] = {
+        DATABASE_API.collection_path: repository(read=database, listed=other_databases),
+        ACL_API.collection_path: repository(read=acl),
+        ROLE_API.collection_path: repository(read=role),
+        USER_API.collection_path: repository(listed=[USER] if users is None else users),
+    }
+    cluster: MagicMock = MagicMock()
+    cluster.connection.api_url = ADDRESS.api_url
+
+    def of_kind(*, kind: ResourceKind[Any]) -> MagicMock:
+        return repositories[kind.api.collection_path]
+
+    cluster.of_kind.side_effect = of_kind
+    return cluster
+
+
+def check_on(cluster: MagicMock) -> DatabaseTreeCheck:
+    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
+    clusters.open.return_value = cluster
+    kinds: ResourceKinds = ResourceKinds(default_tags=[])
+    return DatabaseTreeCheck(
+        databases=kinds.database,
+        acls=kinds.acl,
+        roles=kinds.role,
+        users=kinds.user,
+        resource_naming=UserResourceNaming(settings=UserResourcesSettings.load()),
+        clusters=clusters,
+    )
+
+
 @pytest.fixture
 def check_of() -> CheckOf:
     def check(
@@ -85,22 +117,15 @@ def check_of() -> CheckOf:
         acl: CreatedResource | Exception = ACL,
         users: list[ClusterObject] | None = None,
     ) -> DatabaseTreeCheck:
-        return DatabaseTreeCheck(
-            databases=repository(read=database, listed=other_databases),
-            acls=repository(read=acl),
-            roles=repository(read=role),
-            users=repository(listed=[USER] if users is None else users),
-            resource_naming=UserResourceNaming(settings=UserResourcesSettings.load()),
-            fields=ClusterApiSettings.load().fields,
-            role=RoleApiSettings.load(),
-            fields_defaulting_to_empty_list=DatabaseSettings.load().fields_defaulting_to_empty_list,
+        return check_on(
+            cluster_with(database=database, other_databases=other_databases, role=role, acl=acl, users=users)
         )
 
     return check
 
 
 def test_the_tree_the_creation_made_passes(check_of: CheckOf) -> None:
-    check_of().ensure_only_the_tree(target=TARGET, tree=TREE)
+    check_of().ensure_only_the_tree(address=ADDRESS, tree=TREE)
 
 
 def test_a_database_and_a_role_left_by_a_stopped_delete_pass(check_of: CheckOf) -> None:
@@ -108,7 +133,17 @@ def test_a_database_and_a_role_left_by_a_stopped_delete_pass(check_of: CheckOf) 
         uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": []}]}
     )
 
-    check_of(database=NOT_FOUND, role=left_role, acl=NOT_FOUND).ensure_only_the_tree(target=TARGET, tree=TREE)
+    check_of(database=NOT_FOUND, role=left_role, acl=NOT_FOUND).ensure_only_the_tree(
+        address=ADDRESS, tree=TREE
+    )
+
+
+def test_a_role_uid_equal_to_an_acl_uid_of_another_database_is_not_ours(check_of: CheckOf) -> None:
+    other: ClusterObject = created(
+        uid=8, name="billing", fields={"roles_permissions": [{"role_uid": 9, "redis_acl_uid": 4}]}
+    )
+
+    check_of(other_databases=[other]).ensure_only_the_tree(address=ADDRESS, tree=TREE)
 
 
 @pytest.mark.parametrize(
@@ -140,18 +175,7 @@ def test_a_permission_list_that_cannot_be_read_refuses_the_delete(
     check_of: CheckOf, checked: dict[str, Any]
 ) -> None:
     with pytest.raises(expected_exception=UnreadableClusterResponseError):
-        check_of(**checked).ensure_only_the_tree(target=TARGET, tree=TREE)
-
-
-def test_an_unreadable_answer_names_the_cluster_it_came_from(check_of: CheckOf) -> None:
-    other: ClusterObject = created(
-        uid=8, name="billing", fields={"roles_permissions": [{"role_uid": "x", "redis_acl_uid": 9}]}
-    )
-
-    with pytest.raises(expected_exception=UnreadableClusterResponseError) as refusal:
-        check_of(other_databases=[other]).ensure_only_the_tree(target=TARGET, tree=TREE)
-
-    assert refusal.value.cluster is not None and refusal.value.cluster.url == TARGET.api_url
+        check_of(**checked).ensure_only_the_tree(address=ADDRESS, tree=TREE)
 
 
 @pytest.mark.parametrize(
@@ -213,64 +237,63 @@ def test_anything_outside_the_tree_refuses_the_delete(
     check_of: CheckOf, changes: dict[str, object], error: type[RedisEnterpriseServicesError]
 ) -> None:
     with pytest.raises(expected_exception=error) as refusal:
-        check_of(**changes).ensure_only_the_tree(target=TARGET, tree=TREE)
+        check_of(**changes).ensure_only_the_tree(address=ADDRESS, tree=TREE)
 
     assert refusal.value.resources
+
+
+def test_an_unreadable_answer_names_the_cluster_it_came_from(check_of: CheckOf) -> None:
+    other: ClusterObject = created(
+        uid=8, name="billing", fields={"roles_permissions": [{"role_uid": "x", "redis_acl_uid": 9}]}
+    )
+
+    with pytest.raises(expected_exception=UnreadableClusterResponseError) as refusal:
+        check_of(other_databases=[other]).ensure_only_the_tree(address=ADDRESS, tree=TREE)
+
+    assert refusal.value.cluster is not None and refusal.value.cluster.url == ADDRESS.api_url
 
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
 
 
-def collected(check: DatabaseTreeCheck) -> None:
+def collected(*, database: CreatedResource | Exception, crdb_is_gone: bool = False) -> None:
+    cluster: MagicMock = cluster_with(database=database)
     findings: TreeFindings = TreeFindings(database_name=TREE.name)
-    check.collect(findings=findings, target=TARGET, tree=TREE, crdb_guid=GUID)
+    check_on(cluster).collect(
+        findings=findings, cluster=cluster, tree=TREE, crdb_guid=GUID, crdb_is_gone=crdb_is_gone
+    )
     findings.raise_if_any()
 
 
-def test_a_local_database_of_the_crdb_passes(check_of: CheckOf) -> None:
+def test_a_local_database_of_the_crdb_passes() -> None:
     collected(
-        check_of(
-            database=created(
-                uid=7, name="orders", fields={"crdt": True, "crdt_guid": GUID, **DATABASE_PERMISSIONS}
-            )
+        database=created(
+            uid=7, name="orders", fields={"crdt": True, "crdt_guid": GUID, **DATABASE_PERMISSIONS}
         )
     )
 
 
-def test_a_local_database_of_another_crdb_is_a_mismatch(check_of: CheckOf) -> None:
+def test_a_local_database_of_another_crdb_is_a_mismatch() -> None:
     with pytest.raises(expected_exception=ResourceMismatchError):
-        collected(
-            check_of(database=created(uid=7, name="orders", fields={"crdt": True, "crdt_guid": "other"}))
-        )
+        collected(database=created(uid=7, name="orders", fields={"crdt": True, "crdt_guid": "other"}))
 
 
-def test_a_local_database_gone_while_its_crdb_exists_is_missing(check_of: CheckOf) -> None:
+def test_a_local_database_gone_while_its_crdb_exists_is_missing() -> None:
     with pytest.raises(expected_exception=LocalDatabaseMissingError):
-        collected(check_of(database=NOT_FOUND))
+        collected(database=NOT_FOUND)
 
 
-def test_a_role_uid_equal_to_an_acl_uid_of_another_database_is_not_ours(check_of: CheckOf) -> None:
-    other: ClusterObject = created(
-        uid=8, name="billing", fields={"roles_permissions": [{"role_uid": 9, "redis_acl_uid": 4}]}
-    )
-
-    check_of(other_databases=[other]).ensure_only_the_tree(target=TARGET, tree=TREE)
-
-
-def test_a_local_database_that_still_answers_after_its_crdb_is_gone_is_a_mismatch(check_of: CheckOf) -> None:
-    findings: TreeFindings = TreeFindings(database_name=TREE.name)
-    check_of(database=created(uid=7, name="orders")).collect(
-        findings=findings, target=TARGET, tree=TREE, crdb_guid=GUID, crdb_is_gone=True
-    )
-
+def test_a_local_database_that_still_answers_after_its_crdb_is_gone_is_a_mismatch() -> None:
     with pytest.raises(expected_exception=ResourceMismatchError):
-        findings.raise_if_any()
+        collected(database=created(uid=7, name="orders"), crdb_is_gone=True)
 
 
 def test_an_object_found_twice_is_listed_once_with_the_name_that_was_read() -> None:
     findings: TreeFindings = TreeFindings(database_name="orders")
-    findings.foreign(cluster_url=TARGET.api_url, resource_type=ResourceType.ROLE, uid=4)
-    findings.foreign(cluster_url=TARGET.api_url, resource_type=ResourceType.ROLE, uid=4, name="x-role")
+    findings.foreign(cluster_url=ADDRESS.api_url, resource_type=ClusterResourceKind.ROLE, uid=4)
+    findings.foreign(
+        cluster_url=ADDRESS.api_url, resource_type=ClusterResourceKind.ROLE, uid=4, name="x-role"
+    )
 
     with pytest.raises(expected_exception=ForeignResourcesError) as refusal:
         findings.raise_if_any()

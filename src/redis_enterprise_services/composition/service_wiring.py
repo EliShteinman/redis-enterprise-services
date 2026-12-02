@@ -5,16 +5,18 @@ from redis import Redis
 
 from redis_enterprise_services.background.periodic_thread import PeriodicThread
 from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
+from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.commands.command_execution import CommandExecution
+from redis_enterprise_services.commands.command_kind import CommandKind
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.composition.config_checks import reject_inconsistent_config
+from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.config.clusters.cluster_tree import (
     cluster_tree_from_files,
     configured_clusters,
@@ -23,46 +25,40 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
 from redis_enterprise_services.config.defaults.naming_settings import NamingSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import (
-    AclApiSettings,
     ActionSettings,
-    ClusterApiSettings,
     CrdbSettings,
+    CrdbTaskSettings,
     DatabaseSettings,
-    RoleApiSettings,
-    UserApiSettings,
 )
-from redis_enterprise_services.config.redis_api.redis_names_settings import NameLimit, RedisNamesSettings
-from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
 from redis_enterprise_services.config.service.background_settings import BackgroundSettings
 from redis_enterprise_services.config.service.edge_settings import EdgeSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.config.service.liveness_settings import LivenessSettings
 from redis_enterprise_services.config.service.saga_settings import SagaSettings
 from redis_enterprise_services.config.service.state_settings import StateSettings
+from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
-from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.crdbs.crdb_repositories import CrdbRepositories
 from redis_enterprise_services.creation.active_active_creation import (
     ActiveActiveCreation,
-    PreparedActiveActiveCreation,
+    ActiveActiveDatabaseCreation,
 )
-from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
-from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
-from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
-from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
-from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.creation.single_site_creation import (
+    SingleSiteCreation,
+    SingleSiteDatabaseCreation,
+)
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
-from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
 from redis_enterprise_services.deletion.active_active_deletion import (
+    ActiveActiveDatabaseDeletion,
     ActiveActiveDeletion,
-    PreparedCrdbDeletion,
 )
-from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
-from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
-from redis_enterprise_services.deletion.single_site_deletion import PreparedDeletion, SingleSiteDeletion
+from redis_enterprise_services.deletion.single_site_deletion import (
+    SingleSiteDatabaseDeletion,
+    SingleSiteDeletion,
+)
 from redis_enterprise_services.edge.client import EdgeClient, session_without_cookies
-from redis_enterprise_services.enums.operation import ResourceType
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
+from redis_enterprise_services.models.name_limit import NameLimit
 from redis_enterprise_services.operations.operation_starter import OperationStarter
 from redis_enterprise_services.planning.creation.active_active_creation_planner import (
     ActiveActiveCreationPlanner,
@@ -71,8 +67,7 @@ from redis_enterprise_services.planning.creation.active_active_steps import Acti
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.creation.name_availability import (
     NameAvailability,
-    names_listed_by,
-    names_of_all,
+    name_listers_counting_crdb_names,
 )
 from redis_enterprise_services.planning.creation.request_rules import SpecRules
 from redis_enterprise_services.planning.creation.single_site_creation_planner import SingleSiteCreationPlanner
@@ -86,12 +81,8 @@ from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTr
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
-from redis_enterprise_services.resources.creation_body_builder import (
-    role_creation_body_builder,
-    spec_creation_body,
-)
-from redis_enterprise_services.resources.models import NamedSpec, NewAcl, NewRole, NewUser
-from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.resources.models import NamedSpec
+from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
 from redis_enterprise_services.saga.engine.step_runner import StepRunner
@@ -102,6 +93,7 @@ from redis_enterprise_services.state.redis_keys import RedisKeys
 from redis_enterprise_services.state.redis_operation_store import RedisOperationStore
 from redis_enterprise_services.state.redis_saga_lock import RedisSagaLock
 from redis_enterprise_services.state.redis_saga_record_store import RedisSagaRecordStore
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
 from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbStep
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceStep
@@ -121,14 +113,11 @@ ABANDONED_SWEEP_THREAD_NAME: str = "abandoned operations sweep"
 
 
 class ServiceWiring:
-    def __init__(self, *, errors: ErrorSettings) -> None:
-        self._errors: ErrorSettings = errors
-        self._cluster_api: ClusterApiSettings = ClusterApiSettings.load()
-        self._database: DatabaseSettings = DatabaseSettings.load()
-        self._clusters: list[ConfiguredCluster] = configured_clusters(
-            tree=cluster_tree_from_files(), api_scheme=self._cluster_api.scheme
-        )
+    def __init__(self) -> None:
+        self._clusters: list[ConfiguredCluster] = configured_clusters(tree=cluster_tree_from_files())
         reject_inconsistent_config(clusters=self._clusters)
+        self._database_settings: DatabaseSettings = DatabaseSettings.load()
+        self._crdb_task_settings: CrdbTaskSettings = CrdbSettings.load().task
         self._deadline_polling: DeadlinePolling = DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for)
         self._wire_state()
         self._wire_background()
@@ -151,8 +140,8 @@ class ServiceWiring:
         liveness: LivenessSettings = LivenessSettings.load()
         saga: SagaSettings = SagaSettings.load()
         self._redis_client: Redis = build_redis_client(settings=state)
-        classifier: ClusterFailureClassifier = ClusterFailureClassifier(cluster_api=self._cluster_api)
-        keys: RedisKeys = RedisKeys(key_prefix=state.key_prefix, templates=state.keys)
+        classifier: ClusterFailureClassifier = ClusterFailureClassifier()
+        keys: RedisKeys = RedisKeys(key_prefix=state.key_prefix)
         self.operation_store: RedisOperationStore = RedisOperationStore(
             client=self._redis_client,
             keys=keys,
@@ -201,192 +190,111 @@ class ServiceWiring:
         self._abandoned_sweep_thread: PeriodicThread = PeriodicThread(
             name=ABANDONED_SWEEP_THREAD_NAME,
             interval=liveness.abandoned_sweep_interval,
-            task=AbandonedSweep(store=self._abandoned_store, errors=self._errors).sweep,
+            task=AbandonedSweep(store=self._abandoned_store).sweep,
         )
 
     def _wire_cluster_access(self) -> None:
         self._edge_session: requests.Session = session_without_cookies()
-        self._cluster_api_caller: EdgeClusterApiCaller = EdgeClusterApiCaller(
-            edge_client=EdgeClient(settings=EdgeSettings.load(), session=self._edge_session),
-            cluster_api=self._cluster_api,
+        self._cluster_resources: ClusterResourcesOpener = ClusterResourcesOpener(
+            connections=ClusterConnections(
+                credentials_by_api_url={cluster.api_url: cluster.credentials for cluster in self._clusters},
+                cluster_api_caller=EdgeClusterApiCaller(
+                    edge_client=EdgeClient(settings=EdgeSettings.load(), session=self._edge_session)
+                ),
+            )
         )
-        self._target_resolver: ClusterTargetResolver = ClusterTargetResolver(
-            credentials_by_api_url={cluster.api_url: cluster.credentials for cluster in self._clusters}
-        )
-        read_again_polling: ReadAgainPolling = ReadAgainPolling(
-            deadline_polling=self._deadline_polling, cluster_api=self._cluster_api
-        )
-        status_polling: StatusPolling = StatusPolling(
-            read_again_polling=read_again_polling, cluster_api=self._cluster_api
-        )
-        self._database_fields: RestDatabaseFieldsRepository = RestDatabaseFieldsRepository(
-            cluster_api_caller=self._cluster_api_caller, settings=self._database
-        )
+        read_again_polling: ReadAgainPolling = ReadAgainPolling(deadline_polling=self._deadline_polling)
+        status_polling: StatusPolling = StatusPolling(read_again_polling=read_again_polling)
         self._database_waiter: PollingDatabaseWaiter = PollingDatabaseWaiter(
-            fields_reader=self._database_fields,
             read_again_polling=read_again_polling,
             status_polling=status_polling,
-            settings=self._database,
-        )
-        self._crdb_tasks: CrdbTasks = CrdbTasks(
-            cluster_api_caller=self._cluster_api_caller,
-            status_polling=status_polling,
-            settings=CrdbSettings.load().task,
-            cluster_api=self._cluster_api,
-            errors=self._errors,
+            settings=self._database_settings,
         )
         self._action_waiter: ActionCompletionWaiter = ActionCompletionWaiter(
-            action_waiter=PollingActionWaiter(
-                cluster_api_caller=self._cluster_api_caller,
-                status_polling=status_polling,
-                settings=ActionSettings.load(),
-            )
+            action_waiter=PollingActionWaiter(status_polling=status_polling, settings=ActionSettings.load())
+        )
+        self._crdb_tasks: CrdbTasks = CrdbTasks(
+            status_polling=status_polling, settings=self._crdb_task_settings
         )
 
     def _wire_database_creation(self) -> None:
         user_resources: UserResourcesSettings = UserResourcesSettings.load()
-        role: RoleApiSettings = RoleApiSettings.load()
-        redis_names: RedisNamesSettings = RedisNamesSettings.load()
         resource_naming: UserResourceNaming = UserResourceNaming(settings=user_resources)
-        database_body_builder: DatabaseCreationBodyBuilder = DatabaseCreationBodyBuilder(
-            default_user_password_by_api_url={
-                cluster.api_url: cluster.default_user_password for cluster in self._clusters
-            },
-            default_tags=self._database.default_tags,
-        )
-        databases: RestResourceRepository[NewDatabase] = RestResourceRepository(
-            cluster_api_caller=self._cluster_api_caller,
-            cluster_api=self._cluster_api,
-            api=self._database,
-            build_body=database_body_builder,
-        )
-        acls: RestResourceRepository[NewAcl] = RestResourceRepository(
-            cluster_api_caller=self._cluster_api_caller,
-            cluster_api=self._cluster_api,
-            api=AclApiSettings.load(),
-            build_body=spec_creation_body,
-        )
-        roles: RestResourceRepository[NewRole] = RestResourceRepository(
-            cluster_api_caller=self._cluster_api_caller,
-            cluster_api=self._cluster_api,
-            api=role,
-            build_body=role_creation_body_builder(role=role),
-        )
-        users: RestResourceRepository[NewUser] = RestResourceRepository(
-            cluster_api_caller=self._cluster_api_caller,
-            cluster_api=self._cluster_api,
-            api=UserApiSettings.load(),
-            build_body=spec_creation_body,
-        )
-        crdbs: RestCrdbRepository = RestCrdbRepository(
-            cluster_api_caller=self._cluster_api_caller,
-            database_body_builder=database_body_builder,
-            settings=CrdbSettings.load(),
+        resource_kinds: ResourceKinds = ResourceKinds(default_tags=self._database_settings.default_tags)
+        crdbs: CrdbRepositories = CrdbRepositories(
+            database_body_builder=resource_kinds.database.build_body, task_settings=self._crdb_task_settings
         )
         database_defaults: DatabaseDefaults = DatabaseDefaults(settings=DatabaseDefaultsSettings.load())
-        database_name_limit: NameLimit = NameLimit(
-            pattern=redis_names.database.pattern,
-            max_length=NamingSettings.load().database.max_length,
-        )
         spec_rules: SpecRules = SpecRules(
-            database_name_limit=database_name_limit,
+            database_name_limit=NameLimit(
+                pattern=DATABASE_NAME_LIMIT.pattern, max_length=NamingSettings.load().database.max_length
+            ),
             resource_naming=resource_naming,
-            redis_names=redis_names,
-            redis_rules=RedisRulesSettings.load(),
         )
         name_availability: NameAvailability = NameAvailability(
-            list_names_by_kind={
-                ResourceType.DATABASE: names_of_all(
-                    names_listed_by(repository=databases), crdbs.list_crdb_names
-                ),
-                ResourceType.ACL: names_listed_by(repository=acls),
-                ResourceType.ROLE: names_listed_by(repository=roles),
-                ResourceType.USER: names_listed_by(repository=users),
-            },
-            target_resolver=self._target_resolver,
+            list_names_by_kind=name_listers_counting_crdb_names(
+                resource_kinds=resource_kinds.by_cluster_resource_kind(), crdbs=crdbs
+            ),
+            cluster_resources=self._cluster_resources,
         )
         steps: CreationSteps = CreationSteps(
             create_database=CreateResourceStep(
-                repository=databases,
+                resource_kind=resource_kinds.database,
                 completion_waiter=self._database_waiter,
-                target_resolver=self._target_resolver,
+                clusters=self._cluster_resources,
             ),
             create_acl=CreateResourceStep(
-                repository=acls, completion_waiter=self._action_waiter, target_resolver=self._target_resolver
+                resource_kind=resource_kinds.acl,
+                completion_waiter=self._action_waiter,
+                clusters=self._cluster_resources,
             ),
             create_role=CreateResourceStep(
-                repository=roles, completion_waiter=self._action_waiter, target_resolver=self._target_resolver
+                resource_kind=resource_kinds.role,
+                completion_waiter=self._action_waiter,
+                clusters=self._cluster_resources,
             ),
             create_user=CreateResourceStep(
-                repository=users, completion_waiter=self._action_waiter, target_resolver=self._target_resolver
+                resource_kind=resource_kinds.user,
+                completion_waiter=self._action_waiter,
+                clusters=self._cluster_resources,
             ),
             update_database=UpdateDatabaseStep(
-                repository=self._database_fields,
-                activation_waiter=self._database_waiter,
-                target_resolver=self._target_resolver,
-                settings=self._database,
+                clusters=self._cluster_resources, activation_waiter=self._database_waiter
             ),
-            read_database=ReadDatabaseStep(
-                fields_reader=self._database_fields,
-                target_resolver=self._target_resolver,
-                settings=self._database,
-            ),
+            read_database=ReadDatabaseStep(clusters=self._cluster_resources),
             role_management=user_resources.role_management,
-            roles_permissions_field=self._cluster_api.fields.roles_permissions,
         )
         active_active_steps: ActiveActiveSteps = ActiveActiveSteps(
             create_crdb=CreateCrdbStep(
-                repository=crdbs,
+                crdbs=crdbs,
                 crdb_tasks=self._crdb_tasks,
-                crdb_deletion=CrdbDeletion(repository=crdbs, crdb_tasks=self._crdb_tasks),
-                target_resolver=self._target_resolver,
-                settings=CrdbSettings.load().task,
+                crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=self._crdb_tasks),
+                clusters=self._cluster_resources,
             ),
             find_local_instance=FindLocalCrdbInstanceStep(
-                repository=crdbs,
-                activation_waiter=self._database_waiter,
-                target_resolver=self._target_resolver,
+                crdbs=crdbs, activation_waiter=self._database_waiter, clusters=self._cluster_resources
             ),
             update_instances=UpdateCrdbInstancesStep(
-                repository=crdbs,
-                crdb_tasks=self._crdb_tasks,
-                target_resolver=self._target_resolver,
-                database=self._database,
+                crdbs=crdbs, crdb_tasks=self._crdb_tasks, clusters=self._cluster_resources
             ),
-            read_crdb=ReadCrdbStep(
-                repository=crdbs,
-                target_resolver=self._target_resolver,
-                database=self._database,
-                crdb=CrdbSettings.load(),
-            ),
-            database_body_builder=database_body_builder,
-            database_secret_fields=self._database.secret_fields,
-            roles_permissions_field=self._cluster_api.fields.roles_permissions,
+            read_crdb=ReadCrdbStep(crdbs=crdbs, clusters=self._cluster_resources),
+            database_body_builder=resource_kinds.database.build_body,
         )
         operation_starter: OperationStarter = OperationStarter(
             store=self.operation_store,
             task_runner=self._task_runner,
             operation_heartbeats=self._operation_heartbeats,
-            errors=self._errors,
         )
         single_site: SingleSiteCreation = SingleSiteCreation(
             spec_rules=spec_rules,
-            cluster_api=self._cluster_api,
-            database=self._database,
             resource_naming=resource_naming,
             clusters=self._clusters,
             database_defaults=database_defaults,
             name_availability=name_availability,
-            planner=SingleSiteCreationPlanner(
-                resource_naming=resource_naming,
-                steps=steps,
-                lock_key_templates=StateSettings.load().lock_keys,
-            ),
+            planner=SingleSiteCreationPlanner(resource_naming=resource_naming, steps=steps),
         )
         active_active: ActiveActiveCreation = ActiveActiveCreation(
             spec_rules=spec_rules,
-            cluster_api=self._cluster_api,
-            database=self._database,
             resource_naming=resource_naming,
             clusters=self._clusters,
             database_defaults=database_defaults,
@@ -396,125 +304,105 @@ class ServiceWiring:
                 database_defaults=database_defaults,
                 steps=steps,
                 active_active_steps=active_active_steps,
-                lock_key_templates=StateSettings.load().lock_keys,
             ),
         )
-        self.database_creation: CommandStarter[CreateDatabaseRequest, PreparedCreation] = CommandStarter(
+        self.database_creation: SingleSiteDatabaseCreation = CommandStarter(
             kind=single_site,
             execution=CommandExecution(
                 kind=single_site,
                 saga_executor=self._saga_executor,
-                outcome_translator=OutcomeTranslator(kind=single_site, errors=self._errors),
+                outcome_translator=OutcomeTranslator(kind=single_site),
                 operation_store=self.operation_store,
-                errors=self._errors,
             ),
             operation_starter=operation_starter,
         )
-        self.crdb_creation: CommandStarter[CreateCrdbRequest, PreparedActiveActiveCreation] = CommandStarter(
+        self.crdb_creation: ActiveActiveDatabaseCreation = CommandStarter(
             kind=active_active,
             execution=CommandExecution(
                 kind=active_active,
                 saga_executor=self._saga_executor,
-                outcome_translator=OutcomeTranslator(kind=active_active, errors=self._errors),
+                outcome_translator=OutcomeTranslator(kind=active_active),
                 operation_store=self.operation_store,
-                errors=self._errors,
             ),
             operation_starter=operation_starter,
         )
         self._wire_database_deletion(
             resource_naming=resource_naming,
-            operation_starter=operation_starter,
+            resource_kinds=resource_kinds,
             crdbs=crdbs,
-            databases=databases,
-            acls=acls,
-            roles=roles,
-            users=users,
+            operation_starter=operation_starter,
         )
 
     def _wire_database_deletion(
         self,
         *,
         resource_naming: UserResourceNaming,
+        resource_kinds: ResourceKinds,
+        crdbs: CrdbRepositories,
         operation_starter: OperationStarter,
-        crdbs: RestCrdbRepository,
-        databases: RestResourceRepository[NewDatabase],
-        acls: RestResourceRepository[NewAcl],
-        roles: RestResourceRepository[NewRole],
-        users: RestResourceRepository[NewUser],
     ) -> None:
         tree_check: DatabaseTreeCheck = DatabaseTreeCheck(
-            databases=databases,
-            acls=acls,
-            roles=roles,
-            users=users,
+            databases=resource_kinds.database,
+            acls=resource_kinds.acl,
+            roles=resource_kinds.role,
+            users=resource_kinds.user,
             resource_naming=resource_naming,
-            fields=self._cluster_api.fields,
-            role=RoleApiSettings.load(),
-            fields_defaulting_to_empty_list=self._database.fields_defaulting_to_empty_list,
+            clusters=self._cluster_resources,
         )
         site_planner: SingleSiteDeletionPlanner = SingleSiteDeletionPlanner(
             delete_database=DeleteDatabaseStep(
-                repository=databases,
+                resource_kind=resource_kinds.database,
                 deletion_waiter=self._database_waiter,
-                target_resolver=self._target_resolver,
-                settings=self._database,
-                status_field=self._cluster_api.fields.status,
+                clusters=self._cluster_resources,
             ),
-            delete_user=self._delete_step(repository=users),
-            delete_role=self._delete_step(repository=roles),
-            delete_acl=self._delete_step(repository=acls),
+            delete_user=self._delete_step(resource_kind=resource_kinds.user),
+            delete_role=self._delete_step(resource_kind=resource_kinds.role),
+            delete_acl=self._delete_step(resource_kind=resource_kinds.acl),
             resource_naming=resource_naming,
-            lock_key_templates=StateSettings.load().lock_keys,
         )
         single_site: SingleSiteDeletion = SingleSiteDeletion(
-            clusters=self._clusters,
-            target_resolver=self._target_resolver,
-            tree_check=tree_check,
-            planner=site_planner,
+            clusters=self._clusters, tree_check=tree_check, planner=site_planner
         )
         active_active: ActiveActiveDeletion = ActiveActiveDeletion(
             clusters=self._clusters,
-            target_resolver=self._target_resolver,
-            tree_check=CrdbTreeCheck(crdbs=crdbs, database_tree_check=tree_check),
+            tree_check=CrdbTreeCheck(
+                crdbs=crdbs, database_tree_check=tree_check, clusters=self._cluster_resources
+            ),
             planner=ActiveActiveDeletionPlanner(
                 delete_crdb=DeleteCrdbStep(
-                    crdb_deletion=CrdbDeletion(repository=crdbs, crdb_tasks=self._crdb_tasks),
-                    databases=databases,
-                    target_resolver=self._target_resolver,
+                    crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=self._crdb_tasks),
+                    databases=resource_kinds.database,
+                    clusters=self._cluster_resources,
                 ),
                 site_planner=site_planner,
-                lock_key_templates=StateSettings.load().lock_keys,
             ),
         )
-        self.database_deletion: CommandStarter[DeleteDatabaseRequest, PreparedDeletion] = CommandStarter(
-            kind=single_site,
-            execution=CommandExecution(
-                kind=single_site,
-                saga_executor=self._saga_executor,
-                outcome_translator=OutcomeTranslator(kind=single_site, errors=self._errors),
-                operation_store=self.operation_store,
-                errors=self._errors,
-            ),
-            operation_starter=operation_starter,
+        self.database_deletion: SingleSiteDatabaseDeletion = self._command_starter(
+            kind=single_site, operation_starter=operation_starter
+        )
+        self.crdb_deletion: ActiveActiveDatabaseDeletion = self._command_starter(
+            kind=active_active, operation_starter=operation_starter
         )
 
-        self.crdb_deletion: CommandStarter[DeleteCrdbRequest, PreparedCrdbDeletion] = CommandStarter(
-            kind=active_active,
+    def _command_starter[TRequest, TPrepared](
+        self, *, kind: CommandKind[TRequest, TPrepared], operation_starter: OperationStarter
+    ) -> CommandStarter[TRequest, TPrepared]:
+        return CommandStarter(
+            kind=kind,
             execution=CommandExecution(
-                kind=active_active,
+                kind=kind,
                 saga_executor=self._saga_executor,
-                outcome_translator=OutcomeTranslator(kind=active_active, errors=self._errors),
+                outcome_translator=OutcomeTranslator(kind=kind),
                 operation_store=self.operation_store,
-                errors=self._errors,
             ),
             operation_starter=operation_starter,
         )
 
     def _delete_step[TSpec: NamedSpec](
-        self, *, repository: RestResourceRepository[TSpec]
+        self, *, resource_kind: ResourceKind[TSpec]
     ) -> DeleteResourceStep[TSpec]:
         return DeleteResourceStep(
-            repository=repository,
+            resource_kind=resource_kind,
             completion_waiter=self._action_waiter,
-            target_resolver=self._target_resolver,
+            clusters=self._cluster_resources,
         )

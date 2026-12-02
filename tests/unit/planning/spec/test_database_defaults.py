@@ -2,16 +2,16 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.database_defaults_settings import (
-    ActiveActiveDefaults,
     CrdbCreationSettings,
     DatabaseDefaultsSettings,
-    SingleSiteDefaults,
 )
-from redis_enterprise_services.databases.new_database import NewDatabase, SnapshotRule
+from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.models.crdb_values import CrdbValues
+from redis_enterprise_services.models.database_values import DatabaseValues, SnapshotRule
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_defaults_validation import (
     reject_invalid_defaults_on_any_cluster,
@@ -40,18 +40,22 @@ def defaults_settings(
     active_active_database: dict[str, JsonValue] | None = None,
     sharding_values: dict[str, JsonValue] | None = None,
 ) -> DatabaseDefaultsSettings:
-    return DatabaseDefaultsSettings(
-        single_site=SingleSiteDefaults(
-            database=database,
-            persistence_values=PERSISTENCE_VALUES if persistence_values is None else persistence_values,
-            sharding_values=SHARDING_VALUES if sharding_values is None else sharding_values,
-        ),
-        active_active=ActiveActiveDefaults(
-            database=active_active_database or {},
-            persistence_values=PERSISTENCE_VALUES,
-            sharding_values=SHARDING_VALUES,
-            crdb=CRDB,
-        ),
+    return DatabaseDefaultsSettings.model_validate(
+        {
+            "single_site": {
+                "database": database,
+                "persistence_values": PERSISTENCE_VALUES
+                if persistence_values is None
+                else persistence_values,
+                "sharding_values": SHARDING_VALUES if sharding_values is None else sharding_values,
+            },
+            "active_active": {
+                "database": active_active_database or {},
+                "persistence_values": PERSISTENCE_VALUES,
+                "sharding_values": SHARDING_VALUES,
+                "crdb": CRDB,
+            },
+        }
     )
 
 
@@ -73,9 +77,11 @@ def cluster(
         site="ny",
         type=ClusterType.GENERIC,
         api_url="https://c1:9443",
-        database_override_levels=[database] if database else [],
-        active_active_database_override_levels=[active_active_database] if active_active_database else [],
-        crdb_overrides=crdb or {},
+        database_override_levels=[DatabaseValues.model_validate(database)] if database else [],
+        active_active_database_override_levels=(
+            [DatabaseValues.model_validate(active_active_database)] if active_active_database else []
+        ),
+        crdb_overrides=CrdbValues.model_validate(crdb or {}),
         credentials=ADMIN,
         default_user_password=DEFAULT_USER_PASSWORD,
     )
@@ -159,18 +165,6 @@ def test_the_active_active_values_of_the_cluster_apply_to_active_active() -> Non
 
 
 @pytest.mark.parametrize(
-    argnames="values",
-    argvalues=[
-        pytest.param({"replication": "maybe"}, id="invalid value"),
-        pytest.param({"name": "fixed"}, id="field outside the options"),
-    ],
-)
-def test_defaults_that_are_not_valid_stop_at_startup(values: dict[str, JsonValue]) -> None:
-    with pytest.raises(expected_exception=ConfigurationError):
-        reject_invalid_defaults_on_any_cluster(settings=defaults_settings(database=values), clusters=[])
-
-
-@pytest.mark.parametrize(
     argnames=("data_persistence", "aof_policy", "snapshot_policy"),
     argvalues=[
         pytest.param(None, "appendfsync-every-sec", None, id="default-aof"),
@@ -243,7 +237,6 @@ def test_a_cluster_may_set_the_policy_of_the_default_mode() -> None:
             ),
             id="clash-only-on-active-active",
         ),
-        pytest.param(cluster(crdb={"compression": "high"}), id="invalid-crdb-value"),
     ],
 )
 def test_values_on_a_cluster_that_cannot_apply_stop_at_startup(configured: ConfiguredCluster) -> None:
@@ -262,25 +255,6 @@ def test_a_cluster_that_turns_persistence_off_drops_the_default_policy() -> None
     )
 
     assert (filled.data_persistence, filled.aof_policy) == ("disabled", None)
-
-
-def test_the_crdb_values_of_the_coordinator_beat_the_crdb_defaults() -> None:
-    assert DEFAULTS.crdb_settings(cluster=cluster(crdb={"compression": 6}), requested=None).compression == 6
-
-
-def test_a_requested_crdb_value_beats_the_configured_one() -> None:
-    assert (
-        DEFAULTS.crdb_settings(
-            cluster=cluster(crdb={"compression": 6}), requested=CrdbSpec(compression=1)
-        ).compression
-        == 1
-    )
-
-
-def test_a_crdb_field_left_out_of_the_request_comes_from_config() -> None:
-    assert DEFAULTS.crdb_settings(
-        cluster=cluster(crdb={"compression": 6}), requested=CrdbSpec(causal_consistency=True)
-    ) == CrdbCreationSettings(causal_consistency=True, encryption=False, compression=6)
 
 
 SHARDED: dict[str, JsonValue] = {
@@ -353,16 +327,6 @@ def test_a_cluster_that_turns_sharding_off_starts_and_drops_the_sharded_defaults
     )
 
 
-def test_a_startup_error_names_the_set_of_defaults_it_comes_from() -> None:
-    with pytest.raises(expected_exception=ConfigurationError, match=r"database_defaults\.active_active"):
-        reject_invalid_defaults_on_any_cluster(
-            settings=defaults_settings(
-                database={}, active_active_database={"eviction_policy": "not-a-policy"}
-            ),
-            clusters=[],
-        )
-
-
 UNSHARDED: dict[str, JsonValue] = {"sharding": False}
 
 
@@ -393,7 +357,11 @@ def test_a_cluster_level_with_several_shards_turns_sharding_on_over_defaults_tha
 
 def test_a_lower_tree_level_turns_sharding_off_under_a_higher_level_that_turns_it_on() -> None:
     configured: ConfiguredCluster = cluster().model_copy(
-        update={"database_override_levels": [SHARDED, {}, {}, {"sharding": False}]}
+        update={
+            "database_override_levels": [
+                DatabaseValues.model_validate(level) for level in [SHARDED, {}, {}, {"sharding": False}]
+            ]
+        }
     )
     defaults: DatabaseDefaults = defaults_checked_on(configured=configured, database=UNSHARDED)
 
@@ -407,7 +375,9 @@ def test_a_lower_tree_level_turns_sharding_off_under_a_higher_level_that_turns_i
 
 
 def leveled_cluster(*levels: dict[str, JsonValue]) -> ConfiguredCluster:
-    return cluster().model_copy(update={"database_override_levels": list(levels)})
+    return cluster().model_copy(
+        update={"database_override_levels": [DatabaseValues.model_validate(level) for level in levels]}
+    )
 
 
 def filled_on(*, configured: ConfiguredCluster, request: dict[str, JsonValue]) -> NewDatabase:
@@ -488,7 +458,12 @@ def test_sharding_values_that_do_not_complete_a_sharded_database_stop_startup(
 
 def test_active_active_sites_resolve_their_sharding_alike_whatever_their_levels_drop() -> None:
     dropping: ConfiguredCluster = cluster().model_copy(
-        update={"active_active_database_override_levels": [{"shards_count": 4}, {"sharding": False}]}
+        update={
+            "active_active_database_override_levels": [
+                DatabaseValues(shards_count=4),
+                DatabaseValues(sharding=False),
+            ]
+        }
     )
     plain: ConfiguredCluster = cluster()
     defaults: DatabaseDefaults = DatabaseDefaults(
@@ -520,11 +495,30 @@ def test_persistence_values_left_null_on_a_level_start(
     defaults_checked_on(configured=leveled_cluster(*levels), database=database)
 
 
-def test_a_level_value_of_the_wrong_type_stops_startup_with_a_readable_reason() -> None:
-    with pytest.raises(expected_exception=ConfigurationError) as raised:
-        defaults_checked_on(configured=leveled_cluster({"shards_count": "abc"}))
+def test_a_startup_error_names_the_set_of_defaults_it_comes_from() -> None:
+    with pytest.raises(expected_exception=ConfigurationError, match=r"database_defaults\.active_active"):
+        reject_invalid_defaults_on_any_cluster(
+            settings=defaults_settings(
+                database={}, active_active_database={"sharding": False, "shards_count": 4}
+            ),
+            clusters=[],
+        )
 
-    assert raised.value.message.endswith(
-        "database value shards_count is not valid: "
-        "Input should be a valid integer, unable to parse string as an integer"
+
+def test_the_crdb_values_of_the_coordinator_beat_the_crdb_defaults() -> None:
+    assert DEFAULTS.crdb_settings(cluster=cluster(crdb={"compression": 6}), requested=None).compression == 6
+
+
+def test_a_requested_crdb_value_beats_the_configured_one() -> None:
+    assert (
+        DEFAULTS.crdb_settings(
+            cluster=cluster(crdb={"compression": 6}), requested=CrdbSpec(compression=1)
+        ).compression
+        == 1
     )
+
+
+def test_a_crdb_field_left_out_of_the_request_comes_from_config() -> None:
+    assert DEFAULTS.crdb_settings(
+        cluster=cluster(crdb={"compression": 6}), requested=CrdbSpec(causal_consistency=True)
+    ) == CrdbCreationSettings(causal_consistency=True, encryption=False, compression=6)
