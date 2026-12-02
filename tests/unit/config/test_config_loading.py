@@ -15,7 +15,6 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import (
     ActionSettings,
     DatabaseSettings,
 )
-from redis_enterprise_services.config.redis_api.redis_names_settings import RedisNamesSettings
 from redis_enterprise_services.config.service.background_settings import BackgroundSettings
 from redis_enterprise_services.config.service.edge_settings import EdgeSettings
 from redis_enterprise_services.config.service.error_settings import ErrorSettings
@@ -40,7 +39,6 @@ TOPICS: list[type[TopicSettings]] = [
     ActionSettings,
     DatabaseSettings,
     DatabaseDefaultsSettings,
-    RedisNamesSettings,
     NamingSettings,
     UserResourcesSettings,
 ]
