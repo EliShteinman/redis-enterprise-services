@@ -124,7 +124,7 @@ POST /v1/databases/create
   `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית, וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB.
   `last_error` הוא `"<code>: <message>"` של השגיאה האחרונה: של הביטול אם נכשל, אחרת של הצעד, עם הקוד הציבורי.
 - **קודים ציבוריים** (`consts/errors.py`): `PUBLIC_CODE_BY_INTERNAL_CODE` ממפה את הקוד הפנימי של כל חריגה לקוד
-  ציבורי, וקוד שלא מופיע שם הוא `internal_error`. `codes` נותן לכל קוד ציבורי את ה-`kind`, את סטטוס ה-HTTP, את המשמעות ואת
+  ציבורי, וקוד שלא מופיע שם הוא `internal_error`. `ERROR_CODE_RULES` נותן לכל קוד ציבורי את ה-`kind`, את סטטוס ה-HTTP, את המשמעות ואת
   `shows_cluster_details`: `cluster_url` ו-`cluster_error_code` נוספים רק לקודים שבהם הוא `true`. `Operation.failed`
   נותן ל-`requires_manual_intervention` תמיד `needs_investigation`.
 - **סדר השמירה:** המנוע משחרר את הנעילה, ורק אחר כך הפעולה נשמרת.
