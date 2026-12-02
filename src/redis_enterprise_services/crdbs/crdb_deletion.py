@@ -19,7 +19,7 @@ class CrdbDeletion:
         if self.crdb_is_gone(coordinator=coordinator, guid=guid):
             logger.info(msg=f"CRDB {guid} is already gone")
             return True
-        if not self._send_or_join_deletion(coordinator=coordinator, guid=guid, task_id=task_id):
+        if not self._deletion_was_sent_or_joined(coordinator=coordinator, guid=guid, task_id=task_id):
             logger.info(msg=f"CRDB {guid} went away before its delete reached it")
             return True
         self._wait_until_deleted(coordinator=coordinator, guid=guid, task_id=task_id)
@@ -28,7 +28,9 @@ class CrdbDeletion:
     def crdb_is_gone(self, *, coordinator: ClusterConnection, guid: str) -> bool:
         return is_gone(call=lambda: self._crdbs.on(connection=coordinator).raise_if_missing(guid=guid))
 
-    def _send_or_join_deletion(self, *, coordinator: ClusterConnection, guid: str, task_id: str) -> bool:
+    def _deletion_was_sent_or_joined(
+        self, *, coordinator: ClusterConnection, guid: str, task_id: str
+    ) -> bool:
         return not is_gone(
             call=lambda: self._crdb_tasks.send_or_join(
                 send=lambda: self._crdbs.on(connection=coordinator).start_deletion(
