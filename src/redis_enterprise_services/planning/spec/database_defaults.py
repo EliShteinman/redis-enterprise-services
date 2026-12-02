@@ -6,9 +6,9 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
 from redis_enterprise_services.databases.new_database import PERSISTENCE_MODE_BY_FIELD, NewDatabase
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.spec.database_level_values import (
-    level_values,
-    set_values,
-    set_values_by_mode,
+    checked_level_values,
+    explicit_values,
+    explicit_values_by_mode,
 )
 from redis_enterprise_services.planning.spec.sharding_resolution import (
     layered_database_values,
@@ -29,12 +29,12 @@ class DatabaseDefaults:
         logger.debug(msg=f"database_defaults on cluster {cluster.fqdn}: {values}")
         values = with_sharding_completed(
             values=layered_database_values(layers=[values, requested.model_dump(exclude_none=True)]),
-            sharding_values=set_values(values=self._settings.sharding_values),
+            sharding_values=explicit_values(values=self._settings.sharding_values),
         )
         return NewDatabase.model_validate(
             obj=with_persistence_settings_of_its_mode(
                 values=values,
-                persistence_values=set_values_by_mode(values_by_mode=self._settings.persistence_values),
+                persistence_values=explicit_values_by_mode(values_by_mode=self._settings.persistence_values),
             )
         )
 
@@ -43,7 +43,10 @@ def merged_default_values(
     *, settings: DatabaseDefaultsSettings, cluster: ConfiguredCluster
 ) -> dict[str, JsonValue]:
     return layered_database_values(
-        layers=[level_values(level=level) for level in [settings.database, *cluster.database_override_levels]]
+        layers=[
+            checked_level_values(level=level)
+            for level in [settings.database, *cluster.database_override_levels]
+        ]
     )
 
 
@@ -51,7 +54,7 @@ def override_values_on_cluster(*, cluster: ConfiguredCluster) -> dict[str, JsonV
     return {
         name: value
         for level in cluster.database_override_levels
-        for name, value in level_values(level=level).items()
+        for name, value in checked_level_values(level=level).items()
     }
 
 

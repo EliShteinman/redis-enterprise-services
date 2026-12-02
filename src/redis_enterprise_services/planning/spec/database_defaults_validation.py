@@ -17,9 +17,9 @@ from redis_enterprise_services.planning.spec.database_defaults import (
     with_persistence_settings_of_its_mode,
 )
 from redis_enterprise_services.planning.spec.database_level_values import (
-    level_values,
-    set_values,
-    set_values_by_mode,
+    checked_level_values,
+    explicit_values,
+    explicit_values_by_mode,
 )
 from redis_enterprise_services.planning.spec.sharding_resolution import (
     with_sharding_completed,
@@ -40,16 +40,16 @@ def reject_invalid_values_on_cluster(
     try:
         merged: dict[str, JsonValue] = merged_default_values(settings=settings, cluster=cluster)
         reject_persistence_settings_of_another_mode(
-            base=level_values(level=settings.database),
+            base=checked_level_values(level=settings.database),
             override=override_values_on_cluster(cluster=cluster),
         )
         completed: dict[str, JsonValue] = with_sharding_completed(
-            values=merged, sharding_values=set_values(values=settings.sharding_values)
+            values=merged, sharding_values=explicit_values(values=settings.sharding_values)
         )
         reject_invalid_options(
             values=with_persistence_settings_of_its_mode(
                 values=completed,
-                persistence_values=set_values_by_mode(values_by_mode=settings.persistence_values),
+                persistence_values=explicit_values_by_mode(values_by_mode=settings.persistence_values),
             )
         )
     except ConfigurationError as error:
@@ -62,12 +62,12 @@ def reject_invalid_values_on_cluster(
 def reject_invalid_default_values(*, settings: DatabaseDefaultsSettings) -> None:
     persistence_defaults: list[dict[str, JsonValue]] = [
         {DATA_PERSISTENCE_FIELD: mode, **values}
-        for mode, values in set_values_by_mode(values_by_mode=settings.persistence_values).items()
+        for mode, values in explicit_values_by_mode(values_by_mode=settings.persistence_values).items()
     ]
-    sharding_values: dict[str, JsonValue] = set_values(values=settings.sharding_values)
+    sharding_values: dict[str, JsonValue] = explicit_values(values=settings.sharding_values)
     reject_sharding_values_that_do_not_complete_sharding(sharding_values=sharding_values)
     sharded_defaults: dict[str, JsonValue] = {**sharding_values, SHARDING_FIELD: True}
-    for values in [set_values(values=settings.database), *persistence_defaults, sharded_defaults]:
+    for values in [explicit_values(values=settings.database), *persistence_defaults, sharded_defaults]:
         reject_invalid_options(values=values)
 
 

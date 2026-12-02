@@ -11,20 +11,20 @@ from redis_enterprise_services.exceptions.configuration import ConfigurationErro
 from redis_enterprise_services.models.database_values import DatabaseValues, DataPersistence
 
 
-def set_values(*, values: DatabaseValues) -> dict[str, JsonValue]:
+def explicit_values(*, values: DatabaseValues) -> dict[str, JsonValue]:
     return values.model_dump(mode="json", exclude_none=True)
 
 
-def level_values(*, level: DatabaseValues) -> dict[str, JsonValue]:
-    values: dict[str, JsonValue] = set_values(values=level)
+def checked_level_values(*, level: DatabaseValues) -> dict[str, JsonValue]:
+    values: dict[str, JsonValue] = explicit_values(values=level)
     reject_sharding_off_with_sharding_values(values=values)
     return values
 
 
-def set_values_by_mode(
+def explicit_values_by_mode(
     *, values_by_mode: dict[DataPersistence, DatabaseValues]
 ) -> dict[str, dict[str, JsonValue]]:
-    return {mode: set_values(values=values) for mode, values in values_by_mode.items()}
+    return {mode: explicit_values(values=values) for mode, values in values_by_mode.items()}
 
 
 def reject_sharding_off_with_sharding_values(*, values: dict[str, JsonValue]) -> None:

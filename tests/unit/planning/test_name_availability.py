@@ -17,6 +17,7 @@ from redis_enterprise_services.enums.cluster import (
 )
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.models.resource_api import ResourceApi
 from redis_enterprise_services.planning.name_availability import (
     NameAvailability,
     RequestedName,
@@ -77,8 +78,8 @@ RESOURCE_KINDS: dict[ClusterResourceKind, ResourceKind[Any]] = {
 
 
 def clusters_listing(*, lister_by_kind: dict[ClusterResourceKind, CountingLister]) -> MagicMock:
-    lister_by_resource_kind: dict[int, CountingLister] = {
-        id(RESOURCE_KINDS[kind]): lister for kind, lister in lister_by_kind.items()
+    lister_by_api: dict[ResourceApi, CountingLister] = {
+        RESOURCE_KINDS[kind].api: lister for kind, lister in lister_by_kind.items()
     }
 
     def opened(*, address: ClusterAddress) -> MagicMock:
@@ -86,7 +87,7 @@ def clusters_listing(*, lister_by_kind: dict[ClusterResourceKind, CountingLister
 
         def of_kind(*, kind: ResourceKind[Any]) -> MagicMock:
             repository: MagicMock = MagicMock()
-            repository.list_objects.side_effect = lambda: lister_by_resource_kind[id(kind)].list_objects_on(
+            repository.list_objects.side_effect = lambda: lister_by_api[kind.api].list_objects_on(
                 address=address
             )
             return repository
@@ -104,7 +105,7 @@ def availability(
 ) -> NameAvailability:
     return NameAvailability(
         resource_kinds=RESOURCE_KINDS,
-        clusters=clusters_listing(
+        cluster_resources=clusters_listing(
             lister_by_kind={
                 ClusterResourceKind.DATABASE: CountingLister(url_name_pairs=database_url_name_pairs),
                 ClusterResourceKind.ACL: CountingLister(url_name_pairs=set()),

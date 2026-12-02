@@ -34,10 +34,10 @@ class NameAvailability:
         self,
         *,
         resource_kinds: dict[ClusterResourceKind, ResourceKind[Any]],
-        clusters: ClusterResourcesOpener,
+        cluster_resources: ClusterResourcesOpener,
     ) -> None:
         self._resource_kinds: dict[ClusterResourceKind, ResourceKind[Any]] = resource_kinds
-        self._clusters: ClusterResourcesOpener = clusters
+        self._cluster_resources: ClusterResourcesOpener = cluster_resources
 
     def ensure_free(self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]) -> None:
         taken: list[TakenName] = self.find_taken_names(clusters=clusters, requested_names=requested_names)
@@ -62,7 +62,7 @@ class NameAvailability:
     def _taken_on_cluster(
         self, *, cluster: ConfiguredCluster, names_by_kind: dict[ClusterResourceKind, set[str]]
     ) -> list[TakenName]:
-        resources: ClusterResources = self._clusters.open(address=address_of(cluster=cluster))
+        resources: ClusterResources = self._cluster_resources.open(address=address_of(cluster=cluster))
         return [
             TakenName(kind=kind, name=name, cluster_fqdn=cluster.fqdn)
             for kind, names in names_by_kind.items()
