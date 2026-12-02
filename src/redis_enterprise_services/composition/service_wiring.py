@@ -302,25 +302,11 @@ class ServiceWiring:
                 active_active_steps=active_active_steps,
             ),
         )
-        self.database_creation: SingleSiteDatabaseCreation = CommandStarter(
-            kind=single_site,
-            execution=CommandExecution(
-                kind=single_site,
-                saga_executor=self._saga_executor,
-                outcome_translator=OutcomeTranslator(kind=single_site),
-                operation_store=self.operation_store,
-            ),
-            operation_starter=operation_starter,
+        self.database_creation: SingleSiteDatabaseCreation = self._command_starter(
+            kind=single_site, operation_starter=operation_starter
         )
-        self.crdb_creation: ActiveActiveDatabaseCreation = CommandStarter(
-            kind=active_active,
-            execution=CommandExecution(
-                kind=active_active,
-                saga_executor=self._saga_executor,
-                outcome_translator=OutcomeTranslator(kind=active_active),
-                operation_store=self.operation_store,
-            ),
-            operation_starter=operation_starter,
+        self.crdb_creation: ActiveActiveDatabaseCreation = self._command_starter(
+            kind=active_active, operation_starter=operation_starter
         )
         self._wire_database_deletion(
             resource_naming=resource_naming,
