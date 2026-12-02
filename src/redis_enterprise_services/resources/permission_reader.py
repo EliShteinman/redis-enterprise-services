@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject
-from redis_enterprise_services.resources.acl_rule_body import acl_rule_of, role_uids_of
+from redis_enterprise_services.resources.cluster_object_fields import acl_rule_of, role_uids_of
 from redis_enterprise_services.resources.models import NamedSpec, NewAcl, NewRole, NewUser
 from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
