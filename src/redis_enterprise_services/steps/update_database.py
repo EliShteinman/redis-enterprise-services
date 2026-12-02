@@ -63,7 +63,7 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
         current: DatabaseFieldsSnapshot = read_fields(
             cluster=cluster, uid=step_input.uid, field_names=list(step_input.values)
         )
-        match held_values_of(current=current, step_input=step_input, old_values=kept_result.values):
+        match held_values_of(current=current, new_values=step_input.values, old_values=kept_result.values):
             case HeldValues.NEW | HeldValues.BOTH:
                 self._activation_waiter.wait_until_active(connection=cluster.connection, uid=step_input.uid)
                 return kept_result
@@ -81,7 +81,7 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
         current: DatabaseFieldsSnapshot = read_fields(
             cluster=cluster, uid=step_input.uid, field_names=list(result.values)
         )
-        match held_values_of(current=current, step_input=step_input, old_values=result.values):
+        match held_values_of(current=current, new_values=step_input.values, old_values=result.values):
             case HeldValues.OLD | HeldValues.BOTH:
                 logger.info(msg=f"database {step_input.uid} already has its old values")
             case HeldValues.NEW:
@@ -107,11 +107,11 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
 
 
 def held_values_of(
-    *, current: DatabaseFieldsSnapshot, step_input: UpdateDatabaseInput, old_values: dict[str, JsonValue]
+    *, current: DatabaseFieldsSnapshot, new_values: dict[str, JsonValue], old_values: dict[str, JsonValue]
 ) -> HeldValues:
     return held_values(
         current=current.values,
-        new_values=step_input.values,
+        new_values=new_values,
         old_values=old_values,
         order_insensitive_fields=ORDER_INSENSITIVE_DATABASE_FIELDS,
     )

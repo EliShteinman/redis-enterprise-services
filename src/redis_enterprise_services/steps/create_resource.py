@@ -28,11 +28,11 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
     def __init__(
         self,
         *,
-        kind: ResourceKind[TSpec],
+        resource_kind: ResourceKind[TSpec],
         completion_waiter: ResourceCompletionWaiter,
         clusters: ClusterResourcesOpener,
     ) -> None:
-        self._kind: ResourceKind[TSpec] = kind
+        self._resource_kind: ResourceKind[TSpec] = resource_kind
         self._completion_waiter: ResourceCompletionWaiter = completion_waiter
         self._clusters: ClusterResourcesOpener = clusters
 
@@ -44,7 +44,7 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
         self, *, step_input: CreateResourceInput[TSpec], keep_result: KeepResult[CreatedResource]
     ) -> None:
         cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
-        repository: RestResourceRepository[TSpec] = cluster.of_kind(kind=self._kind)
+        repository: RestResourceRepository[TSpec] = cluster.of_kind(kind=self._resource_kind)
         created: CreatedResource = repository.start_creation(spec=step_input.spec)
         missing: list[str] = repository.missing_fields(spec=step_input.spec, created=created)
         keep_result(result=repository.without_secrets(created=created))
@@ -59,7 +59,7 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
         keep_result_if_none_kept: KeepResult[CreatedResource],
     ) -> CreatedResource | None:
         cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
-        repository: RestResourceRepository[TSpec] = cluster.of_kind(kind=self._kind)
+        repository: RestResourceRepository[TSpec] = cluster.of_kind(kind=self._resource_kind)
         current: CreatedResource | None = read_current(
             repository=repository, name=step_input.spec.name, kept_result=kept_result
         )
@@ -76,7 +76,9 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
         logger.info(msg=f"removing created {result.name}")
         cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
         try:
-            deletion: DeletionStarted = cluster.of_kind(kind=self._kind).start_deletion(uid=result.uid)
+            deletion: DeletionStarted = cluster.of_kind(kind=self._resource_kind).start_deletion(
+                uid=result.uid
+            )
         except ClusterRejectedRequestError as error:
             if not is_not_found(error=error):
                 raise

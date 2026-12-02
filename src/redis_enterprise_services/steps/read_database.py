@@ -32,11 +32,7 @@ class ReadDatabaseInput(BaseModel):
 
 
 class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
-    def __init__(
-        self,
-        *,
-        clusters: ClusterResourcesOpener,
-    ) -> None:
+    def __init__(self, *, clusters: ClusterResourcesOpener) -> None:
         self._clusters: ClusterResourcesOpener = clusters
 
     @property
@@ -61,9 +57,7 @@ class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
         logger.info(msg=f"nothing to undo for the read of database {step_input.uid}")
 
     def _complete_snapshot(self, *, step_input: ReadDatabaseInput) -> DatabaseFieldsSnapshot:
-        snapshot: DatabaseFieldsSnapshot = (
-            self._clusters.open(address=step_input.cluster).database_fields().read(uid=step_input.uid)
-        )
+        snapshot: DatabaseFieldsSnapshot = self._read_database(step_input=step_input)
         raise_if_values_are_missing(uid=step_input.uid, values=snapshot.values)
         raise_if_values_differ(
             uid=step_input.uid,
@@ -72,6 +66,9 @@ class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
             order_insensitive_fields=ORDER_INSENSITIVE_DATABASE_FIELDS,
         )
         return snapshot_without_fields(snapshot=snapshot, names=DATABASE_API.secret_fields)
+
+    def _read_database(self, *, step_input: ReadDatabaseInput) -> DatabaseFieldsSnapshot:
+        return self._clusters.open(address=step_input.cluster).database_fields().read(uid=step_input.uid)
 
 
 def raise_if_values_are_missing(*, uid: int, values: dict[str, JsonValue]) -> None:

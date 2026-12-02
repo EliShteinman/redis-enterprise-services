@@ -71,7 +71,7 @@ def clusters(repository: MagicMock) -> MagicMock:
 @pytest.fixture
 def step(clusters: MagicMock, completion_waiter: MagicMock) -> CreateResourceStep[NewUser]:
     return CreateResourceStep(
-        kind=ResourceKind(api=USER_API, build_body=spec_creation_body),
+        resource_kind=ResourceKind(api=USER_API, build_body=spec_creation_body),
         completion_waiter=completion_waiter,
         clusters=clusters,
     )
