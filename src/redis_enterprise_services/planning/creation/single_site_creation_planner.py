@@ -1,13 +1,13 @@
 import logging
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.creation_steps import (
     AnyPlannedStep,
     CreationSteps,
     created_database_uid,
 )
+from redis_enterprise_services.planning.creation.database_to_create_on import database_to_create
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, user_resources
@@ -23,26 +23,24 @@ class SingleSiteCreationPlanner:
         *,
         resource_naming: UserResourceNaming,
         steps: CreationSteps,
-        lock_key_templates: LockKeyTemplates,
     ) -> None:
         self._resource_naming: UserResourceNaming = resource_naming
         self._steps: CreationSteps = steps
-        self._lock_key_templates: LockKeyTemplates = lock_key_templates
 
     def plan(self, *, cluster: ConfiguredCluster, spec: DatabaseSpec) -> SagaPlan:
-        steps: list[AnyPlannedStep] = self._planned_steps(address=address_of(cluster=cluster), spec=spec)
+        steps: list[AnyPlannedStep] = self._planned_steps(cluster=cluster, spec=spec)
         logger.info(msg=f"database {spec.database.name} on {cluster.fqdn} plans {len(steps)} steps")
         return SagaPlan(
             steps=steps,
             lock_keys=lock_keys(
-                templates=self._lock_key_templates,
                 clusters=[cluster],
                 database_name=spec.database.name,
                 user_names=[user.name for user in spec.users],
             ),
         )
 
-    def _planned_steps(self, *, address: ClusterAddress, spec: DatabaseSpec) -> list[AnyPlannedStep]:
+    def _planned_steps(self, *, cluster: ConfiguredCluster, spec: DatabaseSpec) -> list[AnyPlannedStep]:
+        address: ClusterAddress = address_of(cluster=cluster)
         resources_of_users: list[UserResources] = [
             user_resources(
                 naming=self._resource_naming, database_name=spec.database.name, user_name=user.name
@@ -50,7 +48,9 @@ class SingleSiteCreationPlanner:
             for user in spec.users
         ]
         return [
-            self._steps.database_step(address=address, database=spec.database),
+            self._steps.database_step(
+                address=address, database=database_to_create(cluster=cluster, database=spec.database)
+            ),
             *(
                 step
                 for user, resources in zip(spec.users, resources_of_users, strict=True)

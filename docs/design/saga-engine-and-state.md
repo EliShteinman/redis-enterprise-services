@@ -25,9 +25,10 @@
 - **תלויות בקונסטרקטור, נתונים ב-`step_input`.** הצעד בלי מצב.
 - **`step_input` ו-`result` הם מודלי Pydantic,** ועותק שלהם נשמר ב-record. המנוע מחזיק את האובייקטים בזיכרון; ה-record
   לא נקרא בחזרה כדי להמשיך ריצה.
-- **`step_input` מחזיק רק כתובת קלאסטר** (רשת ו-URL), בלי פרטי גישה. הצעד מקבל אותם בזמן הריצה מ-
-  `ClusterTargetResolver`, ולכן הם לא מגיעים ל-record. `ClusterTargetResolver` נותן לכל קלאסטר את
-  המשתמש המנהל שלו מ-`helm/files/clusters.yaml`.
+- **`step_input` מחזיק רק כתובת קלאסטר** (רשת ו-URL), בלי פרטי הגישה של המנהל. הצעד מקבל בזמן הריצה חיבור
+  לקלאסטר (`ClusterConnections.open`: הכתובת ופרטי הגישה, בלי חיבור רשת פתוח), שלוקח את המשתמש המנהל מ-
+  `helm/files/clusters.yaml`, ולכן פרטי הגישה לא מגיעים ל-record. ה-repositories נבנים על החיבור, כך שאף קריאה לא מקבלת
+  את הקלאסטר שוב.
 - **`keep_result`** נקרא ברגע שהתוצאה ידועה, לפני ההמתנה לסיום הפעולה בקלאסטר. צעד שיש לו תוצאה מבוטל גם אם לא הגיע
   ל-`done`. בתוך ניסיון נשמרת רק התוצאה הראשונה, כך ש-`find_outcome` לא מחליף את מה ש-`execute` שמר. ניסיון חוזר
   אחרי שגיאה זמנית, ש-`find_outcome` קבע שלא בוצעה, מתחיל בלי התוצאה הקודמת (`forget_result`, WARNING בלוג) ושומר
@@ -46,7 +47,7 @@
 | צעד | `result` | `find_outcome` | `compensate` |
 |---|---|---|---|
 | `CreateResourceStep` (DB, ACL, role, user) | `CreatedResource`: `uid`, `name`, `action_uid`, ו-`fields` (התשובה בלי `secret_fields`). שדה שנשלח וחזר בלי ערך ⇐ `IncompleteClusterObjectError` אחרי שהתוצאה נשמרה, כך שהביטול מוחק גם אותו | יש תוצאה ⇐ קריאה מחדש לפי ה-uid והמתנה ל-`action_uid` השמור. אחרת חיפוש לפי שם (יותר מאחד ⇐ `DuplicateResourceNameError`), בלי `action_uid` להמתין לו | `DELETE`, והמתנה ל-`action_uid` אם יש. ב-DB המתנה ל-404 |
-| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד. שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`. ה-`PUT` עם `cluster-state-id`, ואחריו המתנה ל-`active` | שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית). סדר ברשימה נבדק, חוץ משדות ב-`database.order_insensitive_fields` | `PUT` של ה-snapshot, אם ה-DB לא כבר בערכים הישנים. לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, `compensation_failed` |
+| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד. שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`. ה-`PUT` עם `cluster-state-id`, ואחריו המתנה ל-`active` | שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית). סדר ברשימה נבדק, חוץ משדות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS` (`consts/databases.py`) | `PUT` של ה-snapshot, אם ה-DB לא כבר בערכים הישנים. לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, `compensation_failed` |
 | `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`, אחרי בדיקת השלמות (`creation.md` סעיף 3). לא שלם ⇐ `IncompleteClusterObjectError` | יש תוצאה ⇐ היא. אחרת קריאה ובדיקה כמו ב-`execute` | אין מה לבטל |
 
 ---
@@ -141,7 +142,7 @@
 
 ה-Redis של המצב הוא Redis Enterprise של צוות אחר, ונחשב זמין. אין טיפול בנפילה שלו.
 
-**מפתחות.** כולם נבנים במקום אחד (`RedisKeys`) מהתבניות ב-`state.keys` וב-`state.lock_keys` של `service.yaml`, עם prefix ממשתנה הסביבה `RES_STATE__KEY_PREFIX` (כאן `res:`). ה-prefix נדרש כי ה-ACL של המשתמש מתיר
+**מפתחות.** כולם נבנים במקום אחד (`RedisKeys`) מהתבניות ב-`consts/state_keys.py`, עם prefix ממשתנה הסביבה `RES_STATE__KEY_PREFIX` (כאן `res:`). ה-prefix נדרש כי ה-ACL של המשתמש מתיר
 רק אותו. אין hash tag: ה-DB של המצב הוא shard אחד בלי sharding, ולכן סקריפט Lua יכול לגעת בכל מפתח. hash tag אחד היה
 שם את כל המפתחות ב-slot אחד, בלי שום פיזור.
 
