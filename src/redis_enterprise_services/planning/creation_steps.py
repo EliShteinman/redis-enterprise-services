@@ -4,19 +4,15 @@ from typing import Any, ClassVar, Protocol
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
-from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.consts.cluster_api import ROLES_PERMISSIONS_FIELD
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.planning.keys import DATABASE_STEP_KEY, PERMISSIONS_STEP_KEY
 from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
-from redis_enterprise_services.resources.models import (
-    CreatedResource,
-    CreateResourceInput,
-    NewAcl,
-    NewRole,
-    NewUser,
-)
+from redis_enterprise_services.resources.models import CreateResourceInput, NewAcl, NewRole, NewUser
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
@@ -41,25 +37,25 @@ class CreationSteps:
     def __init__(
         self,
         *,
-        create_database: SagaStep[CreateResourceInput[NewDatabase], CreatedResource],
+        create_database: SagaStep[CreateResourceInput[DatabaseToCreate], CreatedResource],
         create_acl: SagaStep[CreateResourceInput[NewAcl], CreatedResource],
         create_role: SagaStep[CreateResourceInput[NewRole], CreatedResource],
         create_user: SagaStep[CreateResourceInput[NewUser], CreatedResource],
         update_database: SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot],
         read_database: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot],
         role_management: RoleManagement,
-        roles_permissions_field: str,
     ) -> None:
-        self.create_database: SagaStep[CreateResourceInput[NewDatabase], CreatedResource] = create_database
+        self.create_database: SagaStep[CreateResourceInput[DatabaseToCreate], CreatedResource] = (
+            create_database
+        )
         self.create_acl: SagaStep[CreateResourceInput[NewAcl], CreatedResource] = create_acl
         self.create_role: SagaStep[CreateResourceInput[NewRole], CreatedResource] = create_role
         self.create_user: SagaStep[CreateResourceInput[NewUser], CreatedResource] = create_user
         self.update_database: SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot] = update_database
         self.read_database: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot] = read_database
         self.role_management: RoleManagement = role_management
-        self.roles_permissions_field: str = roles_permissions_field
 
-    def database_step(self, *, address: ClusterAddress, database: NewDatabase) -> AnyPlannedStep:
+    def database_step(self, *, address: ClusterAddress, database: DatabaseToCreate) -> AnyPlannedStep:
         return PlannedStep(
             key=DATABASE_STEP_KEY,
             step=self.create_database,
@@ -118,7 +114,6 @@ class CreationSteps:
                 step=self.update_database,
                 build_input=partial(
                     permissions_input,
-                    roles_permissions_field=self.roles_permissions_field,
                     address=address,
                     database_uid=database_uid,
                     resources_of_users=resources_of_users,
@@ -139,7 +134,6 @@ class CreationSteps:
             step=self.read_database,
             build_input=partial(
                 read_database_input,
-                roles_permissions_field=self.roles_permissions_field,
                 address=address,
                 database_uid=database_uid,
                 resources_of_users=resources_of_users,
@@ -191,7 +185,6 @@ def user_input(
 def permissions_input(
     *,
     step_results: StepResults,
-    roles_permissions_field: str,
     address: ClusterAddress,
     database_uid: UidFromStepResults,
     resources_of_users: list[UserResources],
@@ -199,16 +192,13 @@ def permissions_input(
     return UpdateDatabaseInput(
         cluster=address,
         uid=database_uid(step_results=step_results),
-        values=roles_permissions_values(
-            field=roles_permissions_field, step_results=step_results, resources_of_users=resources_of_users
-        ),
+        values=roles_permissions_values(step_results=step_results, resources_of_users=resources_of_users),
     )
 
 
 def read_database_input(
     *,
     step_results: StepResults,
-    roles_permissions_field: str,
     address: ClusterAddress,
     database_uid: UidFromStepResults,
     resources_of_users: list[UserResources],
@@ -217,7 +207,7 @@ def read_database_input(
         cluster=address,
         uid=database_uid(step_results=step_results),
         expected_values=roles_permissions_values(
-            field=roles_permissions_field, step_results=step_results, resources_of_users=resources_of_users
+            step_results=step_results, resources_of_users=resources_of_users
         )
         if resources_of_users
         else {},
@@ -225,10 +215,10 @@ def read_database_input(
 
 
 def roles_permissions_values(
-    *, field: str, step_results: StepResults, resources_of_users: list[UserResources]
+    *, step_results: StepResults, resources_of_users: list[UserResources]
 ) -> dict[str, JsonValue]:
     return {
-        field: [
+        ROLES_PERMISSIONS_FIELD: [
             RolePermission(
                 role_uid=uid_created_by_step(step_results=step_results, step_key=resources.role.step_key),
                 redis_acl_uid=uid_created_by_step(step_results=step_results, step_key=resources.acl.step_key),

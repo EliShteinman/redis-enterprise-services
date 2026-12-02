@@ -126,10 +126,10 @@ POST /v1/databases/create
 - צעדים 2–4 חוזרים לכל יוזר, לפי הסדר בבקשה. צעד 5 אחד לכל היוזרים, ורק כשיש יוזרים. צעד 6 תמיד אחרון.
 - **אובייקט מלא:** כל צעד יצירה שומר את כל מה שהקלאסטר החזיר, חוץ מ-`secret_fields` של המשאב (ב-DB:
   `authentication_redis_pass`, `authentication_admin_pass`, `authentication_sasl_pass`), ורק אז בודק שכל שדה שנשלח חזר עם ערך (חוץ מ-
-  `unreturned_fields` בקונפיג, היום סיסמת היוזר). חסר ערך ⇐ `incomplete_cluster_object`, כישלון ודאי: ה-uid כבר שמור,
+  `unreturned_fields` ב-`consts/resource_apis.py`, היום סיסמת היוזר). חסר ערך ⇐ `incomplete_cluster_object`, כישלון ודאי: ה-uid כבר שמור,
   ולכן הביטול מוחק גם את האובייקט הזה וגם כל מה שנוצר לפניו. אובייקט שנמצא לפי שם (תוצאה לא ידועה) נקרא מלא לפי ה-uid.
-- **צעד 6** קורא את ה-DB המלא אחרי שההרשאות עליו. כל שדה של מודל היצירה ו-`database.required_fields` (`uid`, `status`,
-  `endpoints`) חייב ערך, וכל endpoint חייב `endpoint_fields` (`dns_name`, `port`, `addr`). בנוסף, `roles_permissions`
+- **צעד 6** קורא את ה-DB המלא אחרי שההרשאות עליו. כל שדה של מודל היצירה ו-`DATABASE_REQUIRED_FIELDS` (`uid`, `status`,
+  `endpoints`, ב-`consts/databases.py`) חייב ערך, וכל endpoint חייב `DATABASE_ENDPOINT_FIELDS` (`dns_name`, `port`, `addr`). בנוסף, `roles_permissions`
   חייב להכיל כל זוג `{role_uid, redis_acl_uid}` שצעד 5 קבע, בלי חשיבות לסדר. אחרת ⇐ אותו כישלון ודאי, והכל מתבטל.
 - **כל קריאה לקלאסטר מחזירה את האובייקט המלא:** יצירה, קריאה לפי uid, רשימה (בלי `fields`), מחיקה, עדכון DB, קריאת
   DB, המתנה ל-action (ה-action האחרון) והמתנה ל-DB פעיל (ה-DB האחרון שנקרא). מי שקורא בוחר מה הוא צריך, כך שראוטים
@@ -180,7 +180,7 @@ POST /v1/databases/create
 - **`not_rolled_back`** (`CreationOutcomeTranslator`): כל צעד שנשאר `done`, `unresolved`, `compensating` או
   `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית, וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB.
   `last_error` הוא `"<code>: <message>"` של השגיאה האחרונה: של הביטול אם נכשל, אחרת של הצעד, עם הקוד הציבורי.
-- **קודים ציבוריים** (`contract/error_codes.py`): כל חריגה מצהירה על הקוד הציבורי שלה (`public_code`), ובלעדיו
+- **קודים ציבוריים** (`consts/errors.py`): כל חריגה מצהירה על הקוד הציבורי שלה (`public_code`), ובלעדיו
   היא `internal_error`. טבלה אחת בקוד, `ERROR_CODE_RULES`, נותנת לכל קוד את ה-`kind`, את סטטוס ה-HTTP ואת
   `shows_cluster_details`: `cluster_url` ו-`cluster_error_code` נוספים רק לקודים שבהם הוא `true`. `Operation.failed`
   נותן ל-`requires_manual_intervention` תמיד `needs_investigation`.

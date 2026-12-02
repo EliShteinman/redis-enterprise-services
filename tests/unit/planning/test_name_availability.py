@@ -1,12 +1,20 @@
+from typing import Any
+from unittest.mock import MagicMock, create_autospec
+
 import pytest
 from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.consts.resource_apis import ACL_API, DATABASE_API, ROLE_API, USER_API
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject
+from redis_enterprise_services.enums.cluster import (
+    ClusterResourceKind,
+    ClusterType,
+    Environment,
+    RoleManagement,
+)
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.name_availability import (
@@ -16,7 +24,9 @@ from redis_enterprise_services.planning.name_availability import (
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
-from redis_enterprise_services.resources.models import ClusterObject
+from redis_enterprise_services.resources.creation_body_builder import spec_creation_body
+from redis_enterprise_services.resources.resource_kind import ResourceKind
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
 
 class CountingLister:
@@ -24,12 +34,12 @@ class CountingLister:
         self._url_name_pairs: set[tuple[str, str]] = url_name_pairs
         self.calls: int = 0
 
-    def list_objects(self, *, target: ClusterTarget) -> list[ClusterObject]:
+    def list_objects_on(self, *, address: ClusterAddress) -> list[ClusterObject]:
         self.calls += 1
         return [
             ClusterObject(uid=1, name=name, fields={"uid": 1, "name": name})
             for url, name in sorted(self._url_name_pairs)
-            if url == target.api_url
+            if url == address.api_url
         ]
 
 
@@ -53,23 +63,54 @@ def cluster(*, fqdn: str) -> ConfiguredCluster:
 C1: ConfiguredCluster = cluster(fqdn="c1")
 C2: ConfiguredCluster = cluster(fqdn="c2")
 NAMES: list[RequestedName] = [
-    RequestedName(kind=ResourceType.DATABASE, name="orders"),
-    RequestedName(kind=ResourceType.USER, name="app"),
+    RequestedName(kind=ClusterResourceKind.DATABASE, name="orders"),
+    RequestedName(kind=ClusterResourceKind.USER, name="app"),
 ]
+
+
+RESOURCE_KINDS: dict[ClusterResourceKind, ResourceKind[Any]] = {
+    ClusterResourceKind.DATABASE: ResourceKind(api=DATABASE_API, build_body=spec_creation_body),
+    ClusterResourceKind.ACL: ResourceKind(api=ACL_API, build_body=spec_creation_body),
+    ClusterResourceKind.ROLE: ResourceKind(api=ROLE_API, build_body=spec_creation_body),
+    ClusterResourceKind.USER: ResourceKind(api=USER_API, build_body=spec_creation_body),
+}
+
+
+def clusters_listing(*, lister_by_kind: dict[ClusterResourceKind, CountingLister]) -> MagicMock:
+    lister_by_resource_kind: dict[int, CountingLister] = {
+        id(RESOURCE_KINDS[kind]): lister for kind, lister in lister_by_kind.items()
+    }
+
+    def opened(*, address: ClusterAddress) -> MagicMock:
+        resources: MagicMock = MagicMock()
+
+        def of_kind(*, kind: ResourceKind[Any]) -> MagicMock:
+            repository: MagicMock = MagicMock()
+            repository.list_objects.side_effect = lambda: lister_by_resource_kind[id(kind)].list_objects_on(
+                address=address
+            )
+            return repository
+
+        resources.of_kind.side_effect = of_kind
+        return resources
+
+    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
+    clusters.open.side_effect = opened
+    return clusters
 
 
 def availability(
     *, database_url_name_pairs: set[tuple[str, str]], user_lister: CountingLister
 ) -> NameAvailability:
     return NameAvailability(
-        list_objects_by_kind={
-            ResourceType.DATABASE: CountingLister(url_name_pairs=database_url_name_pairs).list_objects,
-            ResourceType.ACL: CountingLister(url_name_pairs=set()).list_objects,
-            ResourceType.ROLE: CountingLister(url_name_pairs=set()).list_objects,
-            ResourceType.USER: user_lister.list_objects,
-        },
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={configured.api_url: ADMIN for configured in (C1, C2)}
+        resource_kinds=RESOURCE_KINDS,
+        clusters=clusters_listing(
+            lister_by_kind={
+                ClusterResourceKind.DATABASE: CountingLister(url_name_pairs=database_url_name_pairs),
+                ClusterResourceKind.ACL: CountingLister(url_name_pairs=set()),
+                ClusterResourceKind.ROLE: CountingLister(url_name_pairs=set()),
+                ClusterResourceKind.USER: user_lister,
+            }
         ),
     )
 
@@ -98,7 +139,7 @@ def test_each_taken_name_is_reported_with_its_cluster() -> None:
 def test_each_kind_is_listed_once_per_cluster() -> None:
     users: CountingLister = CountingLister(url_name_pairs=set())
     names: list[RequestedName] = [
-        RequestedName(kind=ResourceType.USER, name=name) for name in ("app", "report", "audit")
+        RequestedName(kind=ClusterResourceKind.USER, name=name) for name in ("app", "report", "audit")
     ]
 
     availability(database_url_name_pairs=set(), user_lister=users).find_taken_names(

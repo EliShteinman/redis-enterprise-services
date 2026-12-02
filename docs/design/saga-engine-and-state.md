@@ -47,9 +47,9 @@ class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
 - **תלויות בקונסטרקטור, נתונים ב-`step_input`.** הצעד בלי מצב.
 - **`step_input` ו-`result` הם מודלי Pydantic,** ועותק שלהם נשמר ב-record. המנוע מחזיק את האובייקטים בזיכרון; ה-record
   לא נקרא בחזרה כדי להמשיך ריצה.
-- **`step_input` מחזיק רק כתובת קלאסטר** (רשת ו-URL), בלי פרטי גישה. הצעד מקבל אותם בזמן הריצה מ-
-  `ClusterTargetResolver`, ולכן הם לא מגיעים ל-record. `ConfiguredCredentialsTargetResolver` נותן לכל קלאסטר את
-  המשתמש המנהל שלו מ-`helm/files/clusters.yaml`.
+- **`step_input` מחזיק רק כתובת קלאסטר** (רשת ו-URL), בלי פרטי הגישה של המנהל. הצעד מקבל בזמן הריצה חיבור
+  לקלאסטר (`ClusterConnections.open`: הכתובת ופרטי הגישה, בלי חיבור רשת פתוח), שלוקח את המשתמש המנהל מ-`helm/files/clusters.yaml`, ולכן פרטי הגישה לא מגיעים
+  ל-record. ה-repositories נבנים על החיבור, כך שאף קריאה לא מקבלת את הקלאסטר שוב.
 - **`keep_result`** נקרא ברגע שהתוצאה ידועה, לפני ההמתנה לסיום הפעולה בקלאסטר. צעד שיש לו תוצאה מבוטל גם אם לא הגיע
   ל-`done`. בתוך ניסיון נשמרת רק התוצאה הראשונה, כך ש-`find_outcome` לא מחליף את מה ש-`execute` שמר. ניסיון חוזר
   אחרי שגיאה זמנית, ש-`find_outcome` קבע שלא בוצעה, מתחיל בלי התוצאה הקודמת (`forget_result`, WARNING בלוג) ושומר
@@ -68,8 +68,8 @@ class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
 | צעד | `result` | `find_outcome` | `compensate` |
 |---|---|---|---|
 | `CreateResourceStep` (DB, ACL, role, user) | `CreatedResource`: `uid`, `name`, `action_uid`, ו-`fields`: כל התשובה בלי `secret_fields`. שדה שנשלח וחזר בלי ערך ⇐ `IncompleteClusterObjectError` (כישלון ודאי) אחרי שהתוצאה נשמרה, כך שהביטול מוחק גם אותו | יש תוצאה שמורה ⇐ קריאה מלאה מחדש לפי ה-uid ובדיקת שלמות, והמתנה לסיום עם ה-`action_uid` השמור. אחרת חיפוש לפי שם וקריאה מלאה לפי uid; יותר ממשאב אחד ⇐ `DuplicateResourceNameError`. ACL, role או user שנמצאו לפי שם אין להם `action_uid`, ולכן לא ממתינים להם | `DELETE`, והמתנה ל-`action_uid` אם יש. ב-DB המתנה ל-404 |
-| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד (ה-DB נקרא מלא). שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`, כי אין מה להחזיר. ה-`PUT` נשלח עם `cluster-state-id`, ואחריו המתנה ל-`active` | הערכים בקלאסטר שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד מהשניים ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית), כדי שניסיון חוזר לא ידרוס את ה-snapshot. סדר ברשימה נבדק, חוץ משדות ב-`database.order_insensitive_fields` | `PUT` של ה-snapshot. אם ה-DB כבר בערכים הישנים, לא עושה כלום. אם הוא לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, והצעד `compensation_failed` (התערבות ידנית) |
-| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`. כל שדה של מודל היצירה ו-`required_fields` חייב ערך; כל endpoint חייב `dns_name`, `port` ו-`addr` לא ריקים; `expected_values` (ההרשאות שנקבעו) חייבים להיות ב-DB, בלי חשיבות לסדר. אחרת `IncompleteClusterObjectError` (כישלון ודאי) | יש תוצאה שמורה ⇐ היא. אחרת קריאה ובדיקה כמו ב-execute, ושמירה | אין מה לבטל |
+| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד (ה-DB נקרא מלא). שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`, כי אין מה להחזיר. ה-`PUT` נשלח עם `cluster-state-id`, ואחריו המתנה ל-`active` | הערכים בקלאסטר שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד מהשניים ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית), כדי שניסיון חוזר לא ידרוס את ה-snapshot. סדר ברשימה נבדק, חוץ משדות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS` (`consts/databases.py`) | `PUT` של ה-snapshot. אם ה-DB כבר בערכים הישנים, לא עושה כלום. אם הוא לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, והצעד `compensation_failed` (התערבות ידנית) |
+| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`. כל שדה של מודל היצירה ו-`DATABASE_REQUIRED_FIELDS` חייב ערך; כל endpoint חייב `dns_name`, `port` ו-`addr` לא ריקים; `expected_values` (ההרשאות שנקבעו) חייבים להיות ב-DB, בלי חשיבות לסדר. אחרת `IncompleteClusterObjectError` (כישלון ודאי) | יש תוצאה שמורה ⇐ היא. אחרת קריאה ובדיקה כמו ב-execute, ושמירה | אין מה לבטל |
 
 ---
 
