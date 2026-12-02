@@ -71,7 +71,7 @@ class StepRunner:
         had_unknown_outcome: bool = False
         for _attempt in paced_attempts(retry=self._settings.step_retry, sleep=self._sleep):
             forget_kept_result(step=step, recorder=recorder)
-            error: RedisEnterpriseServicesError | None = execution_error(step=step, recorder=recorder)
+            error: RedisEnterpriseServicesError | None = attempt_execution(step=step, recorder=recorder)
             if error is None:
                 return StepOutcome.DONE
             failure: FailureCategory = self._record_failed_attempt(step=step, recorder=recorder, error=error)
@@ -152,7 +152,9 @@ class StepRunner:
         return outcome
 
 
-def execution_error(*, step: AnyPreparedStep, recorder: StepRecorder) -> RedisEnterpriseServicesError | None:
+def attempt_execution(
+    *, step: AnyPreparedStep, recorder: StepRecorder
+) -> RedisEnterpriseServicesError | None:
     try:
         step.execute(on_result_kept=recorder.save_result)
     except RedisEnterpriseServicesError as error:

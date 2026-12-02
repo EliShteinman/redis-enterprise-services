@@ -48,8 +48,11 @@ class Compensator:
     ) -> RedisEnterpriseServicesError | None:
         error: RedisEnterpriseServicesError | None = None
         for _attempt in paced_attempts(retry=self._settings.compensation_retry, sleep=self._sleep):
-            error = compensation_error(step=step)
-            if error is None or not self._is_retried(error=error):
+            error = attempt_compensation(step=step)
+            if error is None:
+                return None
+            logger.warning(msg=f"a compensation attempt of {step.key} failed: {error.coded_message()}")
+            if not self._is_retried(error=error):
                 return error
         return error
 
@@ -57,11 +60,10 @@ class Compensator:
         return self._classifier.classify_step_error(error=error) in RETRIED_COMPENSATION_FAILURES
 
 
-def compensation_error(*, step: AnyPreparedStep) -> RedisEnterpriseServicesError | None:
+def attempt_compensation(*, step: AnyPreparedStep) -> RedisEnterpriseServicesError | None:
     try:
         step.compensate()
     except RedisEnterpriseServicesError as error:
-        logger.warning(msg=f"a compensation attempt of {step.key} failed: {error.coded_message()}")
         return error
     return None
 
