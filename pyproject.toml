@@ -82,8 +82,9 @@ layers = [
     "edge",
     "saga | operations",
     "logger | telemetry | timing | background | liveness",
-    "config | exceptions",
-    "inventory | urls | sequences",
+    "config | exceptions | dtos",
+    "consts | inventory | urls | sequences",
+    "models",
     "enums",
 ]
 
