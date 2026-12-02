@@ -1,29 +1,24 @@
 import logging
-from typing import ClassVar, Protocol
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming, planned_resources_by_step_key
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
-from redis_enterprise_services.resources.models import ClusterObject
+from redis_enterprise_services.resources.resource_kind import ResourceKind
+from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-
-class ListObjects(Protocol):
-    def __call__(self, *, target: ClusterTarget) -> list[ClusterObject]: ...
 
 
 class RequestedName(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    kind: ResourceType
+    kind: ClusterResourceKind
     name: str
 
 
@@ -36,10 +31,13 @@ class TakenName(RequestedName):
 
 class NameAvailability:
     def __init__(
-        self, *, list_objects_by_kind: dict[ResourceType, ListObjects], target_resolver: ClusterTargetResolver
+        self,
+        *,
+        resource_kinds: dict[ClusterResourceKind, ResourceKind[Any]],
+        cluster_resources: ClusterResourcesOpener,
     ) -> None:
-        self._list_objects_by_kind: dict[ResourceType, ListObjects] = list_objects_by_kind
-        self._target_resolver: ClusterTargetResolver = target_resolver
+        self._resource_kinds: dict[ClusterResourceKind, ResourceKind[Any]] = resource_kinds
+        self._cluster_resources: ClusterResourcesOpener = cluster_resources
 
     def ensure_free(self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]) -> None:
         taken: list[TakenName] = self.find_taken_names(clusters=clusters, requested_names=requested_names)
@@ -52,24 +50,32 @@ class NameAvailability:
     def find_taken_names(
         self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]
     ) -> list[TakenName]:
-        names_by_kind: dict[ResourceType, set[str]] = {}
+        names_by_kind: dict[ClusterResourceKind, set[str]] = {}
         for requested in requested_names:
             names_by_kind.setdefault(requested.kind, set()).add(requested.name)
         return [
-            TakenName(kind=kind, name=name, cluster_fqdn=cluster.fqdn)
+            taken
             for cluster in clusters
-            for kind, names in names_by_kind.items()
-            for name in sorted(self._existing(cluster=cluster, kind=kind, names=names))
+            for taken in self._taken_on_cluster(cluster=cluster, names_by_kind=names_by_kind)
         ]
 
-    def _existing(self, *, cluster: ConfiguredCluster, kind: ResourceType, names: set[str]) -> set[str]:
-        target: ClusterTarget = self._target_resolver.target_for(address=address_of(cluster=cluster))
-        return names & {found.name for found in self._list_objects_by_kind[kind](target=target)}
+    def _taken_on_cluster(
+        self, *, cluster: ConfiguredCluster, names_by_kind: dict[ClusterResourceKind, set[str]]
+    ) -> list[TakenName]:
+        resources: ClusterResources = self._cluster_resources.open(address=address_of(cluster=cluster))
+        return [
+            TakenName(kind=kind, name=name, cluster_fqdn=cluster.fqdn)
+            for kind, names in names_by_kind.items()
+            for name in sorted(names & self._existing_names(resources=resources, kind=kind))
+        ]
+
+    def _existing_names(self, *, resources: ClusterResources, kind: ClusterResourceKind) -> set[str]:
+        return {found.name for found in resources.of_kind(kind=self._resource_kinds[kind]).list_objects()}
 
 
 def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:
     return [
         RequestedName(kind=planned.resource_type, name=planned.name)
         for planned in planned_resources_by_step_key(spec=spec, resource_naming=resource_naming).values()
-        if planned.resource_type is not ResourceType.PERMISSIONS
+        if planned.resource_type is not ClusterResourceKind.PERMISSIONS
     ]
