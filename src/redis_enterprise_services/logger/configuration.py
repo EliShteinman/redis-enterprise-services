@@ -1,6 +1,13 @@
 import logging.config
 
 from redis_enterprise_services.config.service.log_settings import LogFileSettings, LogSettings
+from redis_enterprise_services.consts.log_formats import (
+    DATE_FORMAT,
+    JSON_DROPPED_FIELDS,
+    LINE_FORMAT,
+    LINE_FORMAT_DEFAULTS,
+    ROOT_PROPAGATING_LOGGERS,
+)
 from redis_enterprise_services.logger.json_formatter import JsonFormatter
 from redis_enterprise_services.logger.quiet import QuietRequestFilter
 
@@ -10,8 +17,12 @@ FILE_HANDLER_CLASS: str = "logging.handlers.RotatingFileHandler"
 
 def configure_logging(*, settings: LogSettings) -> None:
     if settings.file.enabled:
-        settings.file.path.parent.mkdir(parents=True, exist_ok=True)
+        create_log_folder(settings=settings.file)
     logging.config.dictConfig(config=build_logging_dict_config(settings=settings))
+
+
+def create_log_folder(*, settings: LogFileSettings) -> None:
+    settings.path.parent.mkdir(parents=True, exist_ok=True)
 
 
 def build_logging_dict_config(*, settings: LogSettings) -> dict[str, object]:
@@ -23,13 +34,13 @@ def build_logging_dict_config(*, settings: LogSettings) -> dict[str, object]:
         "disable_existing_loggers": False,
         "formatters": {
             "line": {
-                "format": settings.line_format,
-                "datefmt": settings.date_format,
-                "defaults": dict(settings.line_format_defaults),
+                "format": LINE_FORMAT,
+                "datefmt": DATE_FORMAT,
+                "defaults": dict(LINE_FORMAT_DEFAULTS),
             },
             "json": {
                 "()": JsonFormatter,
-                "dropped_fields": list(settings.json_dropped_fields),
+                "dropped_fields": list(JSON_DROPPED_FIELDS),
             },
         },
         "filters": {
@@ -42,7 +53,7 @@ def build_logging_dict_config(*, settings: LogSettings) -> dict[str, object]:
         "root": {"level": settings.level, "handlers": list(handlers)},
         "loggers": {
             name: {"level": settings.level, "handlers": [], "propagate": True}
-            for name in settings.root_propagating_loggers
+            for name in ROOT_PROPAGATING_LOGGERS
         },
     }
 

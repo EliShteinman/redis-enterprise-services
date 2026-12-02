@@ -6,13 +6,16 @@ from redis_enterprise_services.inventory.configured_cluster import ClusterCreden
 
 
 class ClusterAddress(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(revalidate_instances="always", frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     network: str
     api_url: str
 
 
-class ClusterTarget(ClusterAddress):
+class ClusterTarget(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    address: ClusterAddress
     credentials: ClusterCredentials
 
 

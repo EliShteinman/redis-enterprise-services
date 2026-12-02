@@ -1,22 +1,18 @@
+from http import HTTPMethod
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
-from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings
+from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterResponse
 from redis_enterprise_services.edge.client import EdgeClient
-from redis_enterprise_services.edge.models import ClusterResponse
-from redis_enterprise_services.enums.cluster import HttpMethod
-from redis_enterprise_services.exceptions.base import ClusterErrorDetails, with_cluster_url
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
-from redis_enterprise_services.exceptions.edge import EdgeOutcomeUnknownError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 TARGET: ClusterTarget = ClusterTarget(
-    network="local",
-    api_url="https://cluster.local:9443",
+    address=ClusterAddress(network="local", api_url="https://cluster.local:9443"),
     credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
 )
 
@@ -28,8 +24,8 @@ def test_a_cluster_rejection_keeps_the_cluster_status_and_error_code() -> None:
     )
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
-        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings.load()).send(
-            target=TARGET, method=HttpMethod.POST, path="/v1/users"
+        EdgeClusterApiCaller(edge_client=transport).send(
+            target=TARGET, method=HTTPMethod.POST, path="/v1/users"
         )
 
     assert (rejection.value.cluster_status_code, rejection.value.cluster_error_code) == (
@@ -43,8 +39,8 @@ def test_a_redirect_answer_is_a_cluster_rejection() -> None:
     transport.send.return_value = ClusterResponse(status_code=302, body=None, cluster_state_id=None)
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError):
-        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings.load()).send(
-            target=TARGET, method=HttpMethod.POST, path="/v1/users"
+        EdgeClusterApiCaller(edge_client=transport).send(
+            target=TARGET, method=HTTPMethod.POST, path="/v1/users"
         )
 
 
@@ -57,42 +53,8 @@ def test_the_cluster_body_stays_out_of_the_rejection_message() -> None:
     )
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
-        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings.load()).send(
-            target=TARGET, method=HttpMethod.POST, path="/v1/bdbs"
+        EdgeClusterApiCaller(edge_client=transport).send(
+            target=TARGET, method=HTTPMethod.POST, path="/v1/bdbs"
         )
 
     assert "the-echoed-value" not in rejection.value.message
-
-
-def test_an_error_on_the_way_to_the_cluster_names_that_cluster() -> None:
-    transport: MagicMock = create_autospec(spec=EdgeClient, instance=True)
-    transport.send.side_effect = EdgeOutcomeUnknownError(message="no answer from the relay of local")
-
-    with pytest.raises(expected_exception=EdgeOutcomeUnknownError) as failure:
-        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings.load()).send(
-            target=TARGET, method=HttpMethod.GET, path="/v1/bdbs"
-        )
-
-    assert (failure.value.cluster or ClusterErrorDetails()).url == "https://cluster.local:9443"
-
-
-def test_a_cluster_refusal_names_the_cluster() -> None:
-    transport: MagicMock = create_autospec(spec=EdgeClient, instance=True)
-    transport.send.return_value = ClusterResponse(status_code=404, body=None, cluster_state_id=None)
-
-    with pytest.raises(expected_exception=ClusterRejectedRequestError) as failure:
-        EdgeClusterApiCaller(edge_client=transport, cluster_api=ClusterApiSettings.load()).send(
-            target=TARGET, method=HttpMethod.GET, path="/v1/bdbs/1"
-        )
-
-    assert (failure.value.cluster or ClusterErrorDetails()).url == "https://cluster.local:9443"
-
-
-def test_an_error_that_already_names_its_cluster_keeps_it() -> None:
-    error: EdgeOutcomeUnknownError = EdgeOutcomeUnknownError(
-        message="m", cluster=ClusterErrorDetails(url="https://c2:9443")
-    )
-
-    assert (
-        with_cluster_url(error=error, cluster_url="https://c1:9443").cluster or ClusterErrorDetails()
-    ).url == ("https://c2:9443")

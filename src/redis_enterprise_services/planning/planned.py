@@ -3,7 +3,7 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.planning.keys import (
     DATABASE_STEP_KEY,
     PERMISSIONS_STEP_KEY,
@@ -28,7 +28,7 @@ class UserResourceNaming:
 class UserResource(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    kind: ResourceType
+    kind: ClusterResourceKind
     name: str
     step_key: str
 
@@ -47,7 +47,7 @@ class UserResources(BaseModel):
 class PlannedResource(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    resource_type: ResourceType
+    resource_type: ClusterResourceKind
     name: str
     uid_step_key: str
 
@@ -55,17 +55,17 @@ class PlannedResource(BaseModel):
 def user_resources(*, naming: UserResourceNaming, database_name: str, user_name: str) -> UserResources:
     return UserResources(
         acl=UserResource(
-            kind=ResourceType.ACL,
+            kind=ClusterResourceKind.ACL,
             name=naming.acl_name(database_name=database_name, user_name=user_name),
             step_key=acl_step_key(user_name=user_name),
         ),
         role=UserResource(
-            kind=ResourceType.ROLE,
+            kind=ClusterResourceKind.ROLE,
             name=naming.role_name(database_name=database_name, user_name=user_name),
             step_key=role_step_key(user_name=user_name),
         ),
         user=UserResource(
-            kind=ResourceType.USER, name=user_name, step_key=user_step_key(user_name=user_name)
+            kind=ClusterResourceKind.USER, name=user_name, step_key=user_step_key(user_name=user_name)
         ),
     )
 
@@ -76,7 +76,7 @@ def planned_resources_by_step_key(
     database_name: str = spec.database.name
     planned_by_step_key: dict[str, PlannedResource] = {
         DATABASE_STEP_KEY: PlannedResource(
-            resource_type=ResourceType.DATABASE, name=database_name, uid_step_key=DATABASE_STEP_KEY
+            resource_type=ClusterResourceKind.DATABASE, name=database_name, uid_step_key=DATABASE_STEP_KEY
         ),
     }
     for user in spec.users:
@@ -88,6 +88,6 @@ def planned_resources_by_step_key(
             )
     if spec.users:
         planned_by_step_key[PERMISSIONS_STEP_KEY] = PlannedResource(
-            resource_type=ResourceType.PERMISSIONS, name=database_name, uid_step_key=DATABASE_STEP_KEY
+            resource_type=ClusterResourceKind.PERMISSIONS, name=database_name, uid_step_key=DATABASE_STEP_KEY
         )
     return planned_by_step_key
