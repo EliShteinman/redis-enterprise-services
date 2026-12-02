@@ -155,13 +155,17 @@ def configured_cluster(*, fqdn: str, entry: ClusterEntry, path: TreePath) -> Con
         default_user_password=access.default_user_password,
         database_override_levels=[level.database for level in path.levels],
         active_active_database_override_levels=[level.database for level in path.active_active_levels],
-        crdb_overrides=CrdbValues(
-            **{
-                name: value
-                for level in path.active_active_levels
-                for name, value in level.crdb.model_dump(exclude_none=True).items()
-            }
-        ),
+        crdb_overrides=merged_crdb_values(levels=path.active_active_levels),
+    )
+
+
+def merged_crdb_values(*, levels: list[ActiveActiveValues]) -> CrdbValues:
+    return CrdbValues(
+        **{
+            name: value
+            for level in levels
+            for name, value in level.crdb.model_dump(exclude_none=True).items()
+        }
     )
 
 

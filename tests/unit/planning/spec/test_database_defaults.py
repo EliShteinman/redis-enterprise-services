@@ -489,3 +489,13 @@ def test_persistence_values_left_null_on_a_level_start(
     database: dict[str, JsonValue], levels: tuple[dict[str, JsonValue], ...]
 ) -> None:
     defaults_checked_on(configured=leveled_cluster(*levels), database=database)
+
+
+def test_a_startup_error_names_the_set_of_defaults_it_comes_from() -> None:
+    with pytest.raises(expected_exception=ConfigurationError, match=r"database_defaults\.active_active"):
+        reject_invalid_defaults_on_any_cluster(
+            settings=defaults_settings(
+                database={}, active_active_database={"sharding": False, "shards_count": 4}
+            ),
+            clusters=[],
+        )
