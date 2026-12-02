@@ -83,6 +83,10 @@ def cluster_named(*, clusters: list[ConfiguredCluster], fqdn: str) -> Configured
 
 
 def reject_a_cluster_named_by_two_sites(*, clusters: list[ConfiguredCluster]) -> None:
-    repeated: set[str] = repeated_values(values=[cluster.api_url for cluster in clusters])
+    repeated: set[str] = repeated_api_urls(clusters=clusters)
     if repeated:
         raise DuplicateSitesError(message=f"more than one site names the same cluster: {sorted(repeated)}")
+
+
+def repeated_api_urls(*, clusters: list[ConfiguredCluster]) -> set[str]:
+    return repeated_values(values=[cluster.api_url for cluster in clusters])
