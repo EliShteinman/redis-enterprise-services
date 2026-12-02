@@ -1,7 +1,8 @@
 import pytest
 from pydantic import JsonValue, ValidationError
 
-from redis_enterprise_services.databases.new_database import DatabaseOptions, SnapshotRule
+from redis_enterprise_services.databases.new_database import DatabaseOptions
+from redis_enterprise_services.models.database_values import SnapshotRule
 
 
 @pytest.mark.parametrize(
