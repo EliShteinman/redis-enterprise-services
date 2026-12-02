@@ -80,7 +80,7 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
     ) -> DeletedCrdb | None:
         if kept_result is not None:
             return kept_result
-        if not self._crdb_deletion.is_gone(
+        if not self._crdb_deletion.crdb_is_gone(
             coordinator=self._coordinator(step_input=step_input), guid=step_input.guid
         ):
             return None
@@ -122,22 +122,19 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         return result
 
     def _is_known_gone(self, *, local: LocalDatabase) -> bool:
+        return self._gone_or_unknown(local=local) is True
+
+    def _is_known_to_exist(self, *, local: LocalDatabase) -> bool:
+        return self._gone_or_unknown(local=local) is False
+
+    def _gone_or_unknown(self, *, local: LocalDatabase) -> bool | None:
         try:
             return self._is_gone(local=local)
         except RedisEnterpriseServicesError as error:
             logger.warning(
                 msg=f"local database {local.db_uid} on {local.cluster.api_url} cannot be read: {error}"
             )
-            return False
-
-    def _is_known_to_exist(self, *, local: LocalDatabase) -> bool:
-        try:
-            return not self._is_gone(local=local)
-        except RedisEnterpriseServicesError as error:
-            logger.warning(
-                msg=f"local database {local.db_uid} on {local.cluster.api_url} cannot be read: {error}"
-            )
-            return False
+            return None
 
     def _is_gone(self, *, local: LocalDatabase) -> bool:
         return is_gone(

@@ -35,7 +35,7 @@ def harness(crdb_tasks_over: CrdbTasksOver) -> DeletionHarness:
 
 
 def test_a_crdb_that_reads_404_is_already_gone_and_no_delete_is_sent(harness: DeletionHarness) -> None:
-    harness.repository.ensure_exists.side_effect = NOT_FOUND
+    harness.repository.raise_if_missing.side_effect = NOT_FOUND
 
     assert (harness.delete(), harness.repository.start_deletion.called) == (True, False)
 
@@ -50,13 +50,11 @@ def test_a_crdb_deleted_by_its_task_is_not_already_gone(harness: DeletionHarness
     assert harness.delete() is False
 
 
-def test_a_failed_task_on_a_crdb_that_is_gone_since_means_it_was_already_gone(
-    harness: DeletionHarness,
-) -> None:
-    harness.repository.ensure_exists.side_effect = [MagicMock(), NOT_FOUND]
+def test_a_failed_task_on_a_crdb_that_is_gone_since_is_a_delete_done_now(harness: DeletionHarness) -> None:
+    harness.repository.raise_if_missing.side_effect = [MagicMock(), NOT_FOUND]
     harness.task_reads.wait_until_finished.side_effect = TASK_FAILED
 
-    assert harness.delete() is True
+    assert harness.delete() is False
 
 
 def test_a_failed_task_on_a_crdb_that_still_exists_fails(harness: DeletionHarness) -> None:
@@ -67,7 +65,7 @@ def test_a_failed_task_on_a_crdb_that_still_exists_fails(harness: DeletionHarnes
 
 
 def test_a_failed_task_whose_crdb_cannot_be_read_again_stays_a_failed_task(harness: DeletionHarness) -> None:
-    harness.repository.ensure_exists.side_effect = [
+    harness.repository.raise_if_missing.side_effect = [
         None,
         ClusterRejectedRequestError(message="m", cluster_status_code=403, cluster_error_code="forbidden"),
     ]

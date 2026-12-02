@@ -16,37 +16,39 @@ class CrdbDeletion:
         self._crdb_tasks: CrdbTasks = crdb_tasks
 
     def delete(self, *, coordinator: ClusterConnection, guid: str, task_id: str) -> bool:
-        if self.is_gone(coordinator=coordinator, guid=guid):
+        if self.crdb_is_gone(coordinator=coordinator, guid=guid):
             logger.info(msg=f"CRDB {guid} is already gone")
             return True
-        if is_gone(
+        if not self._send_or_join_deletion(coordinator=coordinator, guid=guid, task_id=task_id):
+            logger.info(msg=f"CRDB {guid} went away before its delete reached it")
+            return True
+        self._wait_until_deleted(coordinator=coordinator, guid=guid, task_id=task_id)
+        return False
+
+    def crdb_is_gone(self, *, coordinator: ClusterConnection, guid: str) -> bool:
+        return is_gone(call=lambda: self._crdbs.on(connection=coordinator).raise_if_missing(guid=guid))
+
+    def _send_or_join_deletion(self, *, coordinator: ClusterConnection, guid: str, task_id: str) -> bool:
+        return not is_gone(
             call=lambda: self._crdb_tasks.send_or_join(
                 send=lambda: self._crdbs.on(connection=coordinator).start_deletion(
                     guid=guid, task_id=task_id
                 ),
                 task_id=task_id,
             )
-        ):
-            logger.info(msg=f"CRDB {guid} went away before its delete reached it")
-            return True
-        return self.wait_until_deleted(coordinator=coordinator, guid=guid, task_id=task_id)
+        )
 
-    def wait_until_deleted(self, *, coordinator: ClusterConnection, guid: str, task_id: str) -> bool:
+    def _wait_until_deleted(self, *, coordinator: ClusterConnection, guid: str, task_id: str) -> None:
         try:
             self._crdb_tasks.wait_after_send(connection=coordinator, task_id=task_id)
         except CrdbTaskFailedError as failed:
             if not self._is_known_gone(coordinator=coordinator, guid=guid):
                 raise failed
-            logger.info(msg=f"CRDB delete task {task_id} failed because CRDB {guid} was already gone")
-            return True
-        return False
+            logger.info(msg=f"CRDB delete task {task_id} failed, but CRDB {guid} is gone now")
 
     def _is_known_gone(self, *, coordinator: ClusterConnection, guid: str) -> bool:
         try:
-            return self.is_gone(coordinator=coordinator, guid=guid)
+            return self.crdb_is_gone(coordinator=coordinator, guid=guid)
         except RedisEnterpriseServicesError as error:
             logger.warning(msg=f"CRDB {guid} cannot be read after its delete task failed: {error}")
             return False
-
-    def is_gone(self, *, coordinator: ClusterConnection, guid: str) -> bool:
-        return is_gone(call=lambda: self._crdbs.on(connection=coordinator).ensure_exists(guid=guid))

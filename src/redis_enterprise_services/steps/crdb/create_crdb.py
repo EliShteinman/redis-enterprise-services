@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 from redis_enterprise_services.cluster.bodies import required_string_field
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.consts.crdbs import CRDB_GUID_FIELD
@@ -138,7 +137,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
             )
 
     def _exists(self, *, coordinator: ClusterConnection, guid: str) -> bool:
-        return not is_gone(call=lambda: self._crdbs.on(connection=coordinator).read(guid=guid))
+        return not self._crdb_deletion.crdb_is_gone(coordinator=coordinator, guid=guid)
 
 
 def guid_of(*, task: JsonValue, task_id: str) -> str:
