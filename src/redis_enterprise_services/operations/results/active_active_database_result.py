@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from redis_enterprise_services.models.non_empty import NonEmptyList
 from redis_enterprise_services.operations.results.database_result import DatabaseClusterResult
 
 
@@ -61,5 +62,5 @@ class ActiveActiveDatabaseResult(BaseModel):
     crdb: CrdbResult
     """The settings of the CRDB itself, as it stored them."""
 
-    clusters: list[ActiveActiveClusterResult] = Field(min_length=1)
+    clusters: NonEmptyList[ActiveActiveClusterResult]
     """One entry per cluster that holds the database, in the order of the request."""
