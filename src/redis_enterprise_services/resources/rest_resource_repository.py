@@ -7,17 +7,17 @@ from redis_enterprise_services.cluster.bodies import fields_query_string, parse_
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.consts.cluster_api import ACTION_UID_FIELD, NAME_FIELD
-from redis_enterprise_services.exceptions.cluster import DuplicateResourceNameError
-from redis_enterprise_services.models.resource_api import ResourceApi
-from redis_enterprise_services.resources.cluster_object_body import cluster_object, without_fields
-from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
-from redis_enterprise_services.resources.models import (
+from redis_enterprise_services.dtos.cluster.cluster_objects import (
     ClusterObject,
     CreatedResource,
     DeletionStarted,
     NamedResource,
-    NamedSpec,
 )
+from redis_enterprise_services.exceptions.cluster import DuplicateResourceNameError
+from redis_enterprise_services.models.resource_api import ResourceApi
+from redis_enterprise_services.resources.cluster_object_body import cluster_object, without_fields
+from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
+from redis_enterprise_services.resources.models import NamedSpec
 
 OBJECT_LIST_ADAPTER: TypeAdapter[list[JsonValue]] = TypeAdapter(
     type=list[JsonValue], config=ConfigDict(hide_input_in_errors=True)

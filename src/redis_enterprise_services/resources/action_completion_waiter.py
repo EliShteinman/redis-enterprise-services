@@ -1,6 +1,6 @@
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
-from redis_enterprise_services.resources.models import CreatedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
 
 

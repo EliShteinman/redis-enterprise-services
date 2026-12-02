@@ -5,6 +5,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.config.field_types import PositiveDuration
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
+from redis_enterprise_services.models.database_tag import DatabaseTag
 from redis_enterprise_services.sequences.repeated_values import reject_repeated
 
 
@@ -23,13 +24,6 @@ class ActionWaitSettings(WaitSettings):
 class DatabaseWaitSettings(WaitSettings):
     poll_interval: PositiveDuration = timedelta(seconds=1)
     timeout: PositiveDuration = timedelta(seconds=120)
-
-
-class DatabaseTag(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    key: str = Field(pattern=r'^[^&<>"]+$')
-    value: str
 
 
 def reject_repeated_tag_keys(tags: list[DatabaseTag]) -> list[DatabaseTag]:

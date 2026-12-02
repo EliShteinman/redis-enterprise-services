@@ -3,14 +3,14 @@ from redis_enterprise_services.cluster.rejection_kind import is_not_found
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
-from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
 from redis_enterprise_services.databases.watched_database import WatchedDatabase, database_subject
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     DatabaseDeletionTimeoutError,
 )
-from redis_enterprise_services.resources.models import CreatedResource
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
 
 

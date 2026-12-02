@@ -7,18 +7,17 @@ from pydantic import JsonValue, SecretStr
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget, SuccessfulClusterResponse
 from redis_enterprise_services.consts.resource_apis import USER_API
+from redis_enterprise_services.dtos.cluster.cluster_objects import (
+    ClusterObject,
+    CreatedResource,
+    DeletionStarted,
+)
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.resources.creation_body_builder import role_creation_body, spec_creation_body
-from redis_enterprise_services.resources.models import (
-    ClusterObject,
-    CreatedResource,
-    DeletionStarted,
-    NewRole,
-    NewUser,
-)
+from redis_enterprise_services.resources.models import NewRole, NewUser
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 
 TARGET: ClusterTarget = ClusterTarget(

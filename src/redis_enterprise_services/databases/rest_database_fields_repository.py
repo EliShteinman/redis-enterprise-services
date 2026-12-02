@@ -7,7 +7,7 @@ from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
-from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
+from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.resources.cluster_object_body import object_body
 
 DATABASE_FIELDS_SNAPSHOT_ADAPTER: TypeAdapter[DatabaseFieldsSnapshot] = TypeAdapter(

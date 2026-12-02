@@ -3,8 +3,8 @@ from pydantic import JsonValue
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.config.redis_api.redis_api_settings import WaitSettings
 from redis_enterprise_services.consts.databases import DATABASE_ACTIVE_STATUS, DATABASE_CREATION_FAILED_STATUS
-from redis_enterprise_services.databases.models import DatabaseFieldsSnapshot
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
+from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import (
     DatabaseActivationTimeoutError,
     DatabaseCreationFailedError,

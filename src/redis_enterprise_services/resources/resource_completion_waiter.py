@@ -1,7 +1,7 @@
 from typing import Protocol
 
 from redis_enterprise_services.cluster.models import ClusterTarget
-from redis_enterprise_services.resources.models import CreatedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 
 
 class ResourceCompletionWaiter(Protocol):

@@ -1,6 +1,6 @@
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import RoleManagement
@@ -23,36 +23,6 @@ class NewUser(NamedSpec):
 class NewRole(NamedSpec):
     management: RoleManagement
     database_uids: NonEmptyList[int]
-
-
-class RoleResourceScope(BaseModel):
-    type: str
-    uids: list[str]
-
-
-class RoleCreationBody(BaseModel):
-    name: str
-    management: RoleManagement
-    resources: list[RoleResourceScope]
-
-
-class NamedResource(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(hide_input_in_errors=True)
-
-    uid: int
-    name: str
-
-
-class ClusterObject(NamedResource):
-    fields: dict[str, JsonValue]
-
-
-class CreatedResource(ClusterObject):
-    action_uid: str | None
-
-
-class DeletionStarted(BaseModel):
-    action_uid: str | None
 
 
 class CreateResourceInput[TSpec: NamedSpec](BaseModel):

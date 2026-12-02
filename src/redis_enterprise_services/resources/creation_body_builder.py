@@ -3,8 +3,8 @@ from typing import Protocol
 from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.consts.resource_apis import ROLE_DATABASE_RESOURCE_TYPE
-from redis_enterprise_services.resources.models import NamedSpec, NewRole, RoleCreationBody, RoleResourceScope
+from redis_enterprise_services.dtos.cluster.role_creation_body import RoleCreationBody, RoleDatabaseScope
+from redis_enterprise_services.resources.models import NamedSpec, NewRole
 
 
 class CreationBodyBuilder[TSpec: NamedSpec](Protocol):
@@ -19,7 +19,5 @@ def role_creation_body(*, spec: NewRole, cluster: ClusterAddress) -> dict[str, J
     return RoleCreationBody(
         name=spec.name,
         management=spec.management,
-        resources=[
-            RoleResourceScope(type=ROLE_DATABASE_RESOURCE_TYPE, uids=[str(uid) for uid in spec.database_uids])
-        ],
-    ).model_dump()
+        database_scopes=[RoleDatabaseScope(database_uids=[str(uid) for uid in spec.database_uids])],
+    ).model_dump(mode="json", by_alias=True)

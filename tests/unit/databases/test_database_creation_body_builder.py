@@ -1,9 +1,9 @@
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseTag
 from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.models.database_tag import DatabaseTag
 
 CLUSTER_1: ClusterAddress = ClusterAddress(network="net-a", api_url="https://c1:9443")
 CLUSTER_2: ClusterAddress = ClusterAddress(network="net-a", api_url="https://c2:9443")
