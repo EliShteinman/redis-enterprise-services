@@ -132,6 +132,6 @@ def test_an_unreadable_crdb_answer_names_the_cluster_it_came_from() -> None:
 
 def test_a_site_named_twice_does_not_stand_for_two_members() -> None:
     site_a: SiteTree = TREE.sites[0]
-    cluster_a: MagicMock = opened_at_addresses().open(address=ADDRESSES[0])
+    member_a: tuple[int, str] = (site_a.instance_id, ADDRESSES[0].api_url)
 
-    assert not same_members(instances=crdb().instances, sites=[(site_a, cluster_a), (site_a, cluster_a)])
+    assert not same_members(instances=crdb().instances, members=[member_a, member_a])

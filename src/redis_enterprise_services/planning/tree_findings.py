@@ -42,7 +42,7 @@ class TreeFindings:
             ),
         )
 
-    def missing(self, *, cluster_url: str, uid: int, name: str) -> None:
+    def local_database_missing(self, *, cluster_url: str, uid: int, name: str) -> None:
         add_once(
             found=self._missing,
             resource=ErrorResource(
