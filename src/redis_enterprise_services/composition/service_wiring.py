@@ -40,7 +40,7 @@ from redis_enterprise_services.liveness.in_process_operation_heartbeats import I
 from redis_enterprise_services.models.name_limit import NameLimit
 from redis_enterprise_services.operations.operation_starter import OperationStarter
 from redis_enterprise_services.planning.creation_steps import CreationSteps
-from redis_enterprise_services.planning.name_availability import NameAvailability, names_of_kind
+from redis_enterprise_services.planning.name_availability import NameAvailability, name_lister_of
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
@@ -185,7 +185,7 @@ class ServiceWiring:
             execution=CreationExecution(
                 name_availability=NameAvailability(
                     list_names_by_kind={
-                        kind: names_of_kind(kind=resource_kind)
+                        kind: name_lister_of(kind=resource_kind)
                         for kind, resource_kind in resource_kinds.by_cluster_resource_kind().items()
                     },
                     cluster_resources=self._cluster_resources,

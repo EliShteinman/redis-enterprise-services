@@ -97,7 +97,7 @@ def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) 
     ]
 
 
-def names_of_kind(*, kind: ResourceKind[Any]) -> ListNames:
+def name_lister_of(*, kind: ResourceKind[Any]) -> ListNames:
     def list_names(*, resources: ClusterResources) -> set[str]:
         return {found.name for found in resources.of_kind(kind=kind).list_objects()}
 

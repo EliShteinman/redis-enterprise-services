@@ -54,12 +54,11 @@ class ActiveActiveCreationPlanner:
     def _planned_steps(
         self, *, saga_id: str, clusters: list[ConfiguredCluster], spec: ActiveActiveSpec
     ) -> list[AnyPlannedStep]:
-        coordinator: ClusterAddress = address_of(cluster=coordinator_of(clusters=clusters))
-        database: DatabaseToCreate = database_to_create(
-            cluster=coordinator_of(clusters=clusters), database=spec.database
-        )
+        coordinator_cluster: ConfiguredCluster = coordinator_of(clusters=clusters)
+        coordinator: ClusterAddress = address_of(cluster=coordinator_cluster)
+        database: DatabaseToCreate = database_to_create(cluster=coordinator_cluster, database=spec.database)
         settings: CrdbCreationSettings = self._database_defaults.crdb_settings(
-            cluster=coordinator_of(clusters=clusters), requested=spec.crdb
+            cluster=coordinator_cluster, requested=spec.crdb
         )
         resources_of_users_by_fqdn: dict[str, list[UserResources]] = {
             cluster.fqdn: [

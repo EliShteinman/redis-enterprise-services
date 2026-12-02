@@ -1,5 +1,6 @@
 from uuid import NAMESPACE_URL, uuid5
 
+from redis_enterprise_services.consts.crdbs import TASK_ID_NAMESPACE
 from redis_enterprise_services.consts.state_keys import DATABASE_LOCK_KEY, USER_LOCK_KEY
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 
@@ -10,7 +11,6 @@ CRDB_STEP_KEY: str = "crdb"
 LOCAL_DATABASE_STEP_KEY: str = "local-database"
 READ_CRDB_STEP_KEY: str = "read-crdb"
 SITE_KEY_SEPARATOR: str = "/"
-TASK_ID_NAMESPACE: str = "redis-enterprise-services/crdb-task"
 
 
 def acl_step_key(*, user_name: str) -> str:

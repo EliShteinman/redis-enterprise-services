@@ -77,8 +77,8 @@ class CrdbSpec(BaseModel):
     value configured for the environment and network."""
 
     compression: int | None = Field(default=None, examples=[3])
-    """The compression level of the traffic between the sites, from redis_rules.crdb_compression_min (0,
-    none) to redis_rules.crdb_compression_max (6, highest) of the service config, one value for every site.
+    """The compression level of the traffic between the sites, from 0 (none) to 6 (highest), one value for
+    every site.
     Not sent: the value configured for the environment and network."""
 
 
