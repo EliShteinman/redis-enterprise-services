@@ -3,7 +3,7 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
@@ -32,7 +32,7 @@ class UserResourceNaming:
 class UserResource(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    kind: ResourceType
+    kind: ClusterResourceKind
     name: str
     step_key: str
 
@@ -52,7 +52,7 @@ class PlannedResource(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     cluster: ConfiguredCluster
-    resource_type: ResourceType
+    resource_type: ClusterResourceKind
     name: str
     uid_step_key: str
 
@@ -60,17 +60,17 @@ class PlannedResource(BaseModel):
 def user_resources(*, naming: UserResourceNaming, database_name: str, user_name: str) -> UserResources:
     return UserResources(
         acl=UserResource(
-            kind=ResourceType.ACL,
+            kind=ClusterResourceKind.ACL,
             name=naming.acl_name(database_name=database_name, user_name=user_name),
             step_key=acl_step_key(user_name=user_name),
         ),
         role=UserResource(
-            kind=ResourceType.ROLE,
+            kind=ClusterResourceKind.ROLE,
             name=naming.role_name(database_name=database_name, user_name=user_name),
             step_key=role_step_key(user_name=user_name),
         ),
         user=UserResource(
-            kind=ResourceType.USER, name=user_name, step_key=user_step_key(user_name=user_name)
+            kind=ClusterResourceKind.USER, name=user_name, step_key=user_step_key(user_name=user_name)
         ),
     )
 
@@ -99,7 +99,7 @@ def planned_resources_by_step_key(
     planned_by_step_key: dict[str, PlannedResource] = {
         DATABASE_STEP_KEY: PlannedResource(
             cluster=cluster,
-            resource_type=ResourceType.DATABASE,
+            resource_type=ClusterResourceKind.DATABASE,
             name=database_name,
             uid_step_key=DATABASE_STEP_KEY,
         ),
@@ -117,7 +117,7 @@ def planned_resources_by_step_key(
     if spec.users:
         planned_by_step_key[PERMISSIONS_STEP_KEY] = PlannedResource(
             cluster=cluster,
-            resource_type=ResourceType.PERMISSIONS,
+            resource_type=ClusterResourceKind.PERMISSIONS,
             name=database_name,
             uid_step_key=DATABASE_STEP_KEY,
         )
@@ -132,7 +132,7 @@ def active_active_planned_resources(
     planned: dict[str, PlannedResource] = {
         CRDB_STEP_KEY: PlannedResource(
             cluster=coordinator,
-            resource_type=ResourceType.CRDB,
+            resource_type=ClusterResourceKind.CRDB,
             name=database_name,
             uid_step_key=CRDB_STEP_KEY,
         )
@@ -154,7 +154,7 @@ def active_active_planned_resources(
     if spec.users:
         planned[PERMISSIONS_STEP_KEY] = PlannedResource(
             cluster=coordinator,
-            resource_type=ResourceType.PERMISSIONS,
+            resource_type=ClusterResourceKind.PERMISSIONS,
             name=database_name,
             uid_step_key=CRDB_STEP_KEY,
         )

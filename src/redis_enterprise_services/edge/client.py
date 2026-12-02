@@ -5,7 +5,7 @@ import requests
 from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, NewConnectionError
 
 from redis_enterprise_services.config.service.edge_settings import EdgeSettings
-from redis_enterprise_services.edge.models import ClusterRequest, ClusterResponse
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterRequest, ClusterResponse
 from redis_enterprise_services.edge.relay_messages import (
     encoded_json_body,
     relay_headers,
@@ -39,7 +39,7 @@ class EdgeClient:
         try:
             relay_response: requests.Response = self._session.post(
                 url=self._settings.url,
-                headers=relay_headers(settings=self._settings, request=request, network=network),
+                headers=relay_headers(request=request, network=network),
                 data=encoded_json_body(body=request.body),
                 timeout=(
                     self._settings.connect_timeout.total_seconds(),
@@ -50,7 +50,7 @@ class EdgeClient:
         except requests.RequestException as error:
             logger.warning(msg=f"{request_line} failed: {error!r}")
             raise edge_error_for_transport_failure(network=network, error=error) from error
-        return unwrap_cluster_response(settings=self._settings, relay_response=relay_response)
+        return unwrap_cluster_response(relay_response=relay_response)
 
 
 def session_without_cookies() -> requests.Session:
