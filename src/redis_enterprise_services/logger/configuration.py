@@ -17,8 +17,12 @@ FILE_HANDLER_CLASS: str = "logging.handlers.RotatingFileHandler"
 
 def configure_logging(*, settings: LogSettings) -> None:
     if settings.file.enabled:
-        settings.file.path.parent.mkdir(parents=True, exist_ok=True)
+        create_log_folder(settings=settings.file)
     logging.config.dictConfig(config=build_logging_dict_config(settings=settings))
+
+
+def create_log_folder(*, settings: LogFileSettings) -> None:
+    settings.path.parent.mkdir(parents=True, exist_ok=True)
 
 
 def build_logging_dict_config(*, settings: LogSettings) -> dict[str, object]:
