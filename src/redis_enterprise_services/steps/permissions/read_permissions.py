@@ -6,13 +6,13 @@ from pydantic import BaseModel, ConfigDict
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
-from redis_enterprise_services.steps.permissions.permission_reader import (
+from redis_enterprise_services.resources.permission_reader import (
     ClusterPermission,
     PermissionReader,
     PermissionUids,
 )
+from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -71,7 +71,7 @@ class ReadPermissionsStep(SagaStep[ReadPermissionsInput, PermissionsSnapshot]):
         cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
         return PermissionsSnapshot(
             permissions=[
-                checked(wanted=wanted, read=self._reader.read(cluster=cluster, uids=wanted))
+                checked(wanted=wanted, read=self._reader.read(connection=cluster.connection, uids=wanted))
                 for wanted in step_input.wanted
             ]
         )
