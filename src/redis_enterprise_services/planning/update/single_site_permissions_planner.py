@@ -5,7 +5,6 @@ from typing import ClassVar, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.service.state_settings import LockKeyTemplates
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
@@ -99,13 +98,11 @@ class SingleSitePermissionsPlanner:
         creation_steps: CreationSteps,
         permissions_steps: PermissionsSteps,
         deletion_planner: SingleSiteDeletionPlanner,
-        lock_key_templates: LockKeyTemplates,
     ) -> None:
         self._resource_naming: UserResourceNaming = resource_naming
         self._creation_steps: CreationSteps = creation_steps
         self._permissions_steps: PermissionsSteps = permissions_steps
         self._deletion_planner: SingleSiteDeletionPlanner = deletion_planner
-        self._lock_key_templates: LockKeyTemplates = lock_key_templates
 
     def plan(self, *, cluster: ConfiguredCluster, tree: DatabaseTree, users: list[DesiredUser]) -> SagaPlan:
         update: SiteUpdate = site_update(cluster=cluster, tree=tree, users=users, key_of=same_key)
@@ -122,7 +119,6 @@ class SingleSitePermissionsPlanner:
         return SagaPlan(
             steps=steps,
             lock_keys=lock_keys(
-                templates=self._lock_key_templates,
                 clusters=[cluster],
                 database_name=tree.name,
                 user_names=locked_user_names(trees=[tree], users=users),
