@@ -83,8 +83,9 @@ def test_an_operation_that_needs_manual_intervention_leaves_the_open_set_and_sta
     store.create_if_absent(operation=running(trace_id))
 
     store.save(
-        operation=Operation.requires_manual_intervention(
+        operation=Operation.failed(
             trace_id=trace_id,
+            status=OperationStatus.REQUIRES_MANUAL_INTERVENTION,
             error=PublicError(
                 code=PublicErrorCode.INTERNAL_ERROR,
                 kind=ErrorKind.NEEDS_INVESTIGATION,

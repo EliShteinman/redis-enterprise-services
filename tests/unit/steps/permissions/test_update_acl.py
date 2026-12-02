@@ -1,26 +1,23 @@
 from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
-from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
+from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
+from redis_enterprise_services.composition.resource_kinds import ResourceKinds
+from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted, CreatedResource
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
-from redis_enterprise_services.resources.models import ActionStarted, CreatedResource
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.permissions.update_acl import (
     AclRuleSnapshot,
     UpdateAclInput,
     UpdateAclStep,
 )
 
-CREDENTIALS: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
-TARGET: ClusterTarget = ClusterTarget(
-    network=ADDRESS.network, api_url=ADDRESS.api_url, credentials=CREDENTIALS
-)
+CONNECTION: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
 OLD_RULE: str = "+@read ~orders:*"
 NEW_RULE: str = "+@all ~orders:*"
 STEP_INPUT: UpdateAclInput = UpdateAclInput(cluster=ADDRESS, uid=9, name="orders-app-acl", acl_rule=NEW_RULE)
@@ -54,10 +51,13 @@ def action_waiter() -> MagicMock:
 
 @pytest.fixture
 def step(repository: MagicMock, action_waiter: MagicMock) -> UpdateAclStep:
+    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
+    clusters.open.return_value.connection = CONNECTION
+    clusters.open.return_value.of_kind.return_value = repository
     return UpdateAclStep(
-        repository=repository,
+        resource_kind=ResourceKinds(default_tags=[]).acl,
         action_waiter=action_waiter,
-        target_resolver=ClusterTargetResolver(credentials_by_api_url={ADDRESS.api_url: CREDENTIALS}),
+        clusters=clusters,
     )
 
 
@@ -85,15 +85,15 @@ def test_a_changed_rule_is_done_only_after_its_action_completed(
 
     assert executed(step=step) == [SNAPSHOT]
     assert calls.mock_calls == [
-        call.start_update(target=TARGET, uid=9, values={"acl": NEW_RULE}),
-        call.wait_until_completed(target=TARGET, action_uid="a1"),
+        call.start_update(uid=9, values={"acl": NEW_RULE}),
+        call.wait_until_completed(connection=CONNECTION, action_uid="a1"),
     ]
 
 
 @pytest.mark.parametrize(
     argnames=("held_rule", "restored"),
     argvalues=[
-        pytest.param(NEW_RULE, [call(target=TARGET, uid=9, values={"acl": OLD_RULE})], id="new-rule-held"),
+        pytest.param(NEW_RULE, [call(uid=9, values={"acl": OLD_RULE})], id="new-rule-held"),
         pytest.param(OLD_RULE, [], id="old-rule-held"),
     ],
 )
@@ -127,6 +127,6 @@ def test_a_lost_answer_with_the_new_rule_held_sends_it_again_and_waits(
 
     assert (found, repository.start_update.call_args, action_waiter.wait_until_completed.call_args) == (
         SNAPSHOT,
-        call(target=TARGET, uid=9, values={"acl": NEW_RULE}),
-        call(target=TARGET, action_uid="a1"),
+        call(uid=9, values={"acl": NEW_RULE}),
+        call(connection=CONNECTION, action_uid="a1"),
     )

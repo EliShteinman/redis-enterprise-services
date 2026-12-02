@@ -1,6 +1,5 @@
 from typing import Protocol
 
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -25,9 +24,7 @@ class CommandKind[TRequest, TPrepared](Protocol):
 
     def succeeded_operation(self, *, trace_id: str, prepared: TPrepared, record: SagaRecord) -> Operation: ...
 
-    def remaining_resources(
-        self, *, prepared: TPrepared, record: SagaRecord, errors: ErrorSettings
-    ) -> list[RemainingResource]: ...
+    def remaining_resources(self, *, prepared: TPrepared, record: SagaRecord) -> list[RemainingResource]: ...
 
     def database_after_failure(
         self, *, prepared: TPrepared, record: SagaRecord

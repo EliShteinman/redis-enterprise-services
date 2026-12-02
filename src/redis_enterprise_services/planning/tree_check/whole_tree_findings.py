@@ -1,6 +1,6 @@
 import logging
 
-from redis_enterprise_services.enums.operation import ResourceType
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.base import ErrorResource
 from redis_enterprise_services.exceptions.planning import ResourceMissingError
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings, add_once
@@ -20,7 +20,7 @@ class WholeTreeFindings(TreeFindings):
         self,
         *,
         cluster_url: str,
-        resource_type: ResourceType,
+        resource_type: ClusterResourceKind,
         uid: int | None,
         name: str,
         user_name: str | None,
@@ -37,32 +37,36 @@ class WholeTreeFindings(TreeFindings):
                 resource_type=resource_type,
                 uid=uid,
                 name=name,
-                crdb_guid=self._crdb_guid if resource_type is ResourceType.CRDB else None,
+                crdb_guid=self._crdb_guid if resource_type is ClusterResourceKind.CRDB else None,
             ),
         )
 
-    def missing(self, *, cluster_url: str, uid: int, name: str) -> None:
+    def local_database_missing(self, *, cluster_url: str, uid: int, name: str) -> None:
         self.missing_object(
-            cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name, user_name=None
+            cluster_url=cluster_url,
+            resource_type=ClusterResourceKind.DATABASE,
+            uid=uid,
+            name=name,
+            user_name=None,
         )
 
     def stored_pairs_differ(self, *, cluster_url: str, uid: int, name: str) -> None:
-        self.mismatch(cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name)
+        self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
 
     def missing_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
         if self._is_removed(user_name=user_name):
             super().missing_pair(cluster_url=cluster_url, uid=uid, name=name, user_name=user_name)
             return
-        self.mismatch(cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name)
+        self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
 
     def missing_stored_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
         if self._is_removed(user_name=user_name):
             super().missing_stored_pair(cluster_url=cluster_url, uid=uid, name=name, user_name=user_name)
             return
-        self.mismatch(cluster_url=cluster_url, resource_type=ResourceType.DATABASE, uid=uid, name=name)
+        self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
 
     def role_left_by_its_deleted_database(self, *, cluster_url: str, uid: int, name: str) -> None:
-        self.foreign(cluster_url=cluster_url, resource_type=ResourceType.ROLE, uid=uid, name=name)
+        self.foreign(cluster_url=cluster_url, resource_type=ClusterResourceKind.ROLE, uid=uid, name=name)
 
     def raise_if_any(self) -> None:
         if self._missing_objects:

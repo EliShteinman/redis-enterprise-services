@@ -1,3 +1,4 @@
+# The field docstrings below are the field descriptions in the OpenAPI contract.
 from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -59,10 +60,6 @@ class Operation(BaseModel):
     @classmethod
     def rejected(cls, *, trace_id: str, error: PublicError) -> Self:
         return cls(trace_id=trace_id, status=OperationStatus.REJECTED, error=error)
-
-    @classmethod
-    def requires_manual_intervention(cls, *, trace_id: str, error: PublicError) -> Self:
-        return cls.failed(trace_id=trace_id, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, error=error)
 
     @classmethod
     def failed(
