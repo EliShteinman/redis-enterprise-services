@@ -139,7 +139,12 @@ def check_crdb(
         )
         return
     check_stored_role_permissions(
-        findings=findings, tree=tree, site=site, cluster_url=cluster_url, guid=crdb.guid, local=local
+        findings=findings,
+        database_name=tree.name,
+        site=site,
+        cluster_url=cluster_url,
+        guid=crdb.guid,
+        local=local,
     )
 
 
@@ -165,7 +170,7 @@ def report_gone_crdb(*, findings: TreeFindings, tree: CrdbTree, cluster_url: str
 def check_stored_role_permissions(
     *,
     findings: TreeFindings,
-    tree: CrdbTree,
+    database_name: str,
     site: SiteTree,
     cluster_url: str,
     guid: str,
@@ -177,9 +182,9 @@ def check_stored_role_permissions(
     }
     expected: set[tuple[int, int]] = {(user.role_uid, user.acl_uid) for user in site.permissions}
     if stored - expected:
-        findings.stored_role_permissions_differ(cluster_url=cluster_url, uid=site.db_uid, name=tree.name)
+        findings.stored_role_permissions_differ(cluster_url=cluster_url, uid=site.db_uid, name=database_name)
     for user in site.permissions:
         if (user.role_uid, user.acl_uid) not in stored:
             findings.missing_stored_role_permission(
-                cluster_url=cluster_url, uid=site.db_uid, name=tree.name, user_name=user.user_name
+                cluster_url=cluster_url, uid=site.db_uid, name=database_name, user_name=user.user_name
             )
