@@ -8,7 +8,9 @@ from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeCluste
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterResponse
 from redis_enterprise_services.edge.client import EdgeClient
+from redis_enterprise_services.exceptions.base import ClusterErrorDetails, with_cluster_url
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.exceptions.edge import EdgeOutcomeUnknownError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 TARGET: ClusterTarget = ClusterTarget(
@@ -58,3 +60,37 @@ def test_the_cluster_body_stays_out_of_the_rejection_message() -> None:
         )
 
     assert "the-echoed-value" not in rejection.value.message
+
+
+def test_an_error_on_the_way_to_the_cluster_names_that_cluster() -> None:
+    transport: MagicMock = create_autospec(spec=EdgeClient, instance=True)
+    transport.send.side_effect = EdgeOutcomeUnknownError(message="no answer from the relay of local")
+
+    with pytest.raises(expected_exception=EdgeOutcomeUnknownError) as failure:
+        EdgeClusterApiCaller(edge_client=transport).send(
+            target=TARGET, method=HTTPMethod.GET, path="/v1/bdbs"
+        )
+
+    assert (failure.value.cluster or ClusterErrorDetails()).url == "https://cluster.local:9443"
+
+
+def test_a_cluster_refusal_names_the_cluster() -> None:
+    transport: MagicMock = create_autospec(spec=EdgeClient, instance=True)
+    transport.send.return_value = ClusterResponse(status_code=404, body=None, cluster_state_id=None)
+
+    with pytest.raises(expected_exception=ClusterRejectedRequestError) as failure:
+        EdgeClusterApiCaller(edge_client=transport).send(
+            target=TARGET, method=HTTPMethod.GET, path="/v1/bdbs/1"
+        )
+
+    assert (failure.value.cluster or ClusterErrorDetails()).url == "https://cluster.local:9443"
+
+
+def test_an_error_that_already_names_its_cluster_keeps_it() -> None:
+    error: EdgeOutcomeUnknownError = EdgeOutcomeUnknownError(
+        message="m", cluster=ClusterErrorDetails(url="https://c2:9443")
+    )
+
+    assert (
+        with_cluster_url(error=error, cluster_url="https://c1:9443").cluster or ClusterErrorDetails()
+    ).url == ("https://c2:9443")

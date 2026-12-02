@@ -41,7 +41,7 @@ class EdgeClusterApiCaller:
             crdb_task_id=crdb_task_id,
             result_ttl=result_ttl,
         )
-        response: ClusterResponse = self._sent_through_edge(target=target, request=request)
+        response: ClusterResponse = self._sent_naming_the_cluster_on_error(target=target, request=request)
         if is_cluster_rejection(status_code=response.status_code):
             raise with_cluster_url(
                 error=cluster_rejection(request=request, response=response),
@@ -49,7 +49,9 @@ class EdgeClusterApiCaller:
             )
         return SuccessfulClusterResponse(body=response.body, cluster_state_id=response.cluster_state_id)
 
-    def _sent_through_edge(self, *, target: ClusterTarget, request: ClusterRequest) -> ClusterResponse:
+    def _sent_naming_the_cluster_on_error(
+        self, *, target: ClusterTarget, request: ClusterRequest
+    ) -> ClusterResponse:
         try:
             return self._edge_client.send(network=target.address.network, request=request)
         except RedisEnterpriseServicesError as error:

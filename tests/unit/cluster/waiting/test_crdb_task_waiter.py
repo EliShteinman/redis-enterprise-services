@@ -9,7 +9,10 @@ from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
 from redis_enterprise_services.cluster.waiting.crdb_task_waiter import CrdbTaskWaiter
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
-from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbSettings, WaitSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import (
+    CrdbTaskSettings,
+    CrdbTaskWaitSettings,
+)
 from redis_enterprise_services.exceptions.base import ClusterErrorDetails, RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, CrdbTaskTimeoutError
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
@@ -56,8 +59,8 @@ def waiter() -> CrdbTaskWaiter:
                 )
             )
         ),
-        settings=CrdbSettings.load().task.model_copy(
-            update={"wait": WaitSettings(poll_interval=timedelta(seconds=1), timeout=timedelta(seconds=10))}
+        settings=CrdbTaskSettings(
+            wait=CrdbTaskWaitSettings(poll_interval=timedelta(seconds=1), timeout=timedelta(seconds=10))
         ),
     )
 
