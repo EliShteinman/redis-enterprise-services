@@ -108,7 +108,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | תעבורה | `cluster`, `edge`, `cluster_access` | קריאה ל-REST של הקלאסטר דרך cluster-relay |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
 | תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
-| בסיס | `consts`, `inventory`, `urls`, `sequences`, `models`, `enums` | עובדות שמנוהלות במקום אחד (`consts`), הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`), המודלים הנמוכים (ערכי DB, טיפוסי "לא ריק") וה-enums |
+| בסיס | `consts`, `inventory`, `urls`, `sequences`, `models`, `enums` | עובדות שמנוהלות במקום אחד (`consts`), הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`), המודלים הנמוכים (ערכי DB, טיפוסי "לא ריק", והמודלים של העובדות ב-`consts`: `NameLimit`, `ErrorCodeRule`) וה-enums |
 
 - המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או שירות קצה.
 - המשאבים והתעבורה לא מכירים את ה-Saga.

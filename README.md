@@ -56,8 +56,8 @@ default. `run_local.py` passes `helm/files`.
 | File | What | Changed when |
 |---|---|---|
 | `helm/files/clusters.yaml` | the clusters, as a tree of environment, network, site and cluster, with their admin users and the settings of each level | a cluster, site or network is added, or a value differs for one place |
-| `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the naming rules | the defaults change |
-| `helm/files/service.yaml` | how the service runs: server, logs, telemetry, the relay address and timeouts, saga state, retries, background work, liveness | the service is tuned |
+| `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the service's own database name length limit | the defaults change |
+| `helm/files/service.yaml` | how the service runs: server, logs, telemetry, the relay timeouts, saga state, retries, background work, liveness | the service is tuned |
 | `helm/files/redis_api.yaml` | the waits on the Redis REST API and the default database tags | the waits or the tags are tuned |
 
 The service reads the files from the folder named by `RES_CONFIG_DIR`. Each top-level key in a file is one settings
