@@ -1,8 +1,9 @@
 from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.crdbs.models import CrdbCreationBody, crdb_creation_body
+from redis_enterprise_services.crdbs.crdb_creation_body import crdb_creation_body
+from redis_enterprise_services.dtos.cluster.crdb_bodies import CrdbCreationBody
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 CREDENTIALS: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
@@ -10,8 +11,14 @@ SETTINGS: CrdbCreationSettings = CrdbCreationSettings(
     causal_consistency=False, encryption=False, compression=3
 )
 MEMBERS: list[ClusterTarget] = [
-    ClusterTarget(network="net-a", api_url="https://cluster-a.net-a:9443", credentials=CREDENTIALS),
-    ClusterTarget(network="net-a", api_url="https://cluster-b.net-a:9443", credentials=CREDENTIALS),
+    ClusterTarget(
+        address=ClusterAddress(network="net-a", api_url="https://cluster-a.net-a:9443"),
+        credentials=CREDENTIALS,
+    ),
+    ClusterTarget(
+        address=ClusterAddress(network="net-a", api_url="https://cluster-b.net-a:9443"),
+        credentials=CREDENTIALS,
+    ),
 ]
 
 

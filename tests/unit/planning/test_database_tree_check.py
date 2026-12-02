@@ -3,33 +3,27 @@ from typing import Any
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue, SecretStr
+from pydantic import JsonValue
 
-from redis_enterprise_services.cluster.models import ClusterTarget
+from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import (
-    ClusterApiSettings,
-    DatabaseSettings,
-    RoleApiSettings,
-)
+from redis_enterprise_services.consts.resource_apis import ACL_API, DATABASE_API, ROLE_API, USER_API
+from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject, CreatedResource
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     UnreadableClusterResponseError,
 )
 from redis_enterprise_services.exceptions.planning import ForeignResourcesError, ResourceMismatchError
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
-from redis_enterprise_services.resources.models import ClusterObject, CreatedResource
+from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
-TARGET: ClusterTarget = ClusterTarget(
-    network="local",
-    api_url="https://cluster-a.net-a:9443",
-    credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
-)
+ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster-a.net-a:9443")
 TREE: DatabaseTree = DatabaseTree(
     db_uid=7,
     name="orders",
@@ -80,22 +74,34 @@ def check_of() -> CheckOf:
         acl: CreatedResource | Exception = ACL,
         users: list[ClusterObject] | None = None,
     ) -> DatabaseTreeCheck:
+        repositories: dict[str, MagicMock] = {
+            DATABASE_API.collection_path: repository(read=database, listed=other_databases),
+            ACL_API.collection_path: repository(read=acl),
+            ROLE_API.collection_path: repository(read=role),
+            USER_API.collection_path: repository(listed=[USER] if users is None else users),
+        }
+        clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
+        clusters.open.return_value.connection.api_url = ADDRESS.api_url
+
+        def of_kind(*, kind: ResourceKind[Any]) -> MagicMock:
+            return repositories[kind.api.collection_path]
+
+        clusters.open.return_value.of_kind.side_effect = of_kind
+        kinds: ResourceKinds = ResourceKinds(default_tags=[])
         return DatabaseTreeCheck(
-            databases=repository(read=database, listed=other_databases),
-            acls=repository(read=acl),
-            roles=repository(read=role),
-            users=repository(listed=[USER] if users is None else users),
+            databases=kinds.database,
+            acls=kinds.acl,
+            roles=kinds.role,
+            users=kinds.user,
             resource_naming=UserResourceNaming(settings=UserResourcesSettings.load()),
-            fields=ClusterApiSettings.load().fields,
-            role=RoleApiSettings.load(),
-            fields_defaulting_to_empty_list=DatabaseSettings.load().fields_defaulting_to_empty_list,
+            clusters=clusters,
         )
 
     return check
 
 
 def test_the_tree_the_creation_made_passes(check_of: CheckOf) -> None:
-    check_of().ensure_only_the_tree(target=TARGET, tree=TREE)
+    check_of().ensure_only_the_tree(address=ADDRESS, tree=TREE)
 
 
 def test_a_database_and_a_role_left_by_a_stopped_delete_pass(check_of: CheckOf) -> None:
@@ -103,7 +109,9 @@ def test_a_database_and_a_role_left_by_a_stopped_delete_pass(check_of: CheckOf) 
         uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": []}]}
     )
 
-    check_of(database=NOT_FOUND, role=left_role, acl=NOT_FOUND).ensure_only_the_tree(target=TARGET, tree=TREE)
+    check_of(database=NOT_FOUND, role=left_role, acl=NOT_FOUND).ensure_only_the_tree(
+        address=ADDRESS, tree=TREE
+    )
 
 
 def test_a_role_uid_equal_to_an_acl_uid_of_another_database_is_not_ours(check_of: CheckOf) -> None:
@@ -111,7 +119,7 @@ def test_a_role_uid_equal_to_an_acl_uid_of_another_database_is_not_ours(check_of
         uid=8, name="billing", fields={"roles_permissions": [{"role_uid": 9, "redis_acl_uid": 4}]}
     )
 
-    check_of(other_databases=[other]).ensure_only_the_tree(target=TARGET, tree=TREE)
+    check_of(other_databases=[other]).ensure_only_the_tree(address=ADDRESS, tree=TREE)
 
 
 @pytest.mark.parametrize(
@@ -143,7 +151,7 @@ def test_a_permission_list_that_cannot_be_read_refuses_the_delete(
     check_of: CheckOf, checked: dict[str, Any]
 ) -> None:
     with pytest.raises(expected_exception=UnreadableClusterResponseError):
-        check_of(**checked).ensure_only_the_tree(target=TARGET, tree=TREE)
+        check_of(**checked).ensure_only_the_tree(address=ADDRESS, tree=TREE)
 
 
 @pytest.mark.parametrize(
@@ -205,6 +213,6 @@ def test_anything_outside_the_tree_refuses_the_delete(
     check_of: CheckOf, changes: dict[str, object], error: type[RedisEnterpriseServicesError]
 ) -> None:
     with pytest.raises(expected_exception=error) as refusal:
-        check_of(**changes).ensure_only_the_tree(target=TARGET, tree=TREE)
+        check_of(**changes).ensure_only_the_tree(address=ADDRESS, tree=TREE)
 
     assert refusal.value.resources
