@@ -1,6 +1,6 @@
 import pytest
 
-from redis_enterprise_services.crdbs.models import Crdb
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 
 
 @pytest.mark.parametrize(

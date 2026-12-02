@@ -4,10 +4,7 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
-from redis_enterprise_services.config.redis_api.redis_names_settings import RedisNamesSettings
-from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
+from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.creation.creation_execution import CreationExecution
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
@@ -117,20 +114,15 @@ def saga_record_with_steps(*, status: SagaStatus, step_status: StepStatus) -> Sa
 
 class ExecutionHarness:
     def __init__(self) -> None:
-        errors: ErrorSettings = ErrorSettings.load()
         self.name_availability: MagicMock = create_autospec(spec=NameAvailability, instance=True)
         self.saga_executor: MagicMock = create_autospec(spec=SagaExecutor, instance=True)
         self.operation_store: MagicMock = create_autospec(spec=OperationStore, instance=True)
         self.planner: MagicMock = create_autospec(spec=SingleSiteCreationPlanner, instance=True)
         kind: SingleSiteCreation = SingleSiteCreation(
             spec_rules=SpecRules(
-                database_name_limit=RedisNamesSettings.load().database,
+                database_name_limit=DATABASE_NAME_LIMIT,
                 resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-                redis_names=RedisNamesSettings.load(),
-                redis_rules=RedisRulesSettings.load(),
             ),
-            cluster_api=ClusterApiSettings.load(),
-            database=DatabaseSettings.load(),
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),
             clusters=[],
             database_defaults=create_autospec(spec=DatabaseDefaults, instance=True),
@@ -140,9 +132,8 @@ class ExecutionHarness:
         self.execution: CreationExecution[PreparedCreation] = CreationExecution(
             kind=kind,
             saga_executor=self.saga_executor,
-            outcome_translator=CreationOutcomeTranslator(kind=kind, errors=ErrorSettings.load()),
+            outcome_translator=CreationOutcomeTranslator(kind=kind),
             operation_store=self.operation_store,
-            errors=errors,
         )
 
     def run_and_save(self) -> Operation:

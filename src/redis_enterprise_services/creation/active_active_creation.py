@@ -4,7 +4,6 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
 from redis_enterprise_services.creation.creation_result import created_active_active_result
 from redis_enterprise_services.creation.database_creation import DatabaseCreation
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
@@ -49,8 +48,6 @@ class ActiveActiveCreation:
         self,
         *,
         spec_rules: SpecRules,
-        cluster_api: ClusterApiSettings,
-        database: DatabaseSettings,
         resource_naming: UserResourceNaming,
         clusters: list[ConfiguredCluster],
         database_defaults: DatabaseDefaults,
@@ -58,8 +55,6 @@ class ActiveActiveCreation:
         planner: ActiveActiveCreationPlanner,
     ) -> None:
         self._spec_rules: SpecRules = spec_rules
-        self._cluster_api: ClusterApiSettings = cluster_api
-        self._database: DatabaseSettings = database
         self._resource_naming: UserResourceNaming = resource_naming
         self._clusters: list[ConfiguredCluster] = clusters
         self._database_defaults: DatabaseDefaults = database_defaults
@@ -68,7 +63,7 @@ class ActiveActiveCreation:
 
     def prepare(self, *, creation_request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
         self._spec_rules.ensure_valid(spec=creation_request.spec)
-        ensure_valid_crdb(crdb=creation_request.spec.crdb, rules=self._spec_rules.redis_rules)
+        ensure_valid_crdb(crdb=creation_request.spec.crdb)
         clusters: list[ConfiguredCluster] = [
             resolve_cluster(clusters=self._clusters, placement=site) for site in creation_request.target.sites
         ]
@@ -108,8 +103,6 @@ class ActiveActiveCreation:
         self, *, prepared_creation: PreparedActiveActiveCreation, record: SagaRecord
     ) -> ActiveActiveDatabaseResult:
         return created_active_active_result(
-            fields=self._cluster_api.fields,
-            endpoints_field=self._database.endpoints_field,
             clusters=prepared_creation.clusters,
             spec=prepared_creation.spec,
             record=record,

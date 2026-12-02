@@ -5,24 +5,20 @@ from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, DatabaseSettings
-from redis_enterprise_services.config.redis_api.redis_names_settings import RedisNamesSettings
-from redis_enterprise_services.config.redis_api.redis_rules_settings import RedisRulesSettings
-from redis_enterprise_services.config.service.error_settings import ErrorSettings
+from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.creation.active_active_creation import (
     ActiveActiveCreation,
     PreparedActiveActiveCreation,
 )
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
-from redis_enterprise_services.databases.new_database import NewDatabase, SnapshotRule
+from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
-from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.planning import DuplicateSitesError, MixedNetworksError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
-from redis_enterprise_services.operations.errors.public_error import PublicError
+from redis_enterprise_services.models.database_values import SnapshotRule
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
@@ -88,21 +84,14 @@ WITHOUT_USERS: PreparedActiveActiveCreation = PreparedActiveActiveCreation(
 WITH_A_USER: PreparedActiveActiveCreation = PreparedActiveActiveCreation(
     clusters=[NY, TLV], spec=ActiveActiveSpec(database=DATABASE, users=[APP_USER])
 )
-INTERRUPTION_ERROR: PublicError = PublicError(
-    code=PublicErrorCode.INTERNAL_ERROR, kind=ErrorKind.NEEDS_INVESTIGATION, message="interrupted"
-)
 
 
 def creation_kind(*, database_defaults: DatabaseDefaults | MagicMock) -> ActiveActiveCreation:
     return ActiveActiveCreation(
         spec_rules=SpecRules(
-            database_name_limit=RedisNamesSettings.load().database,
+            database_name_limit=DATABASE_NAME_LIMIT,
             resource_naming=NAMING,
-            redis_names=RedisNamesSettings.load(),
-            redis_rules=RedisRulesSettings.load(),
         ),
-        cluster_api=ClusterApiSettings.load(),
-        database=DatabaseSettings.load(),
         resource_naming=NAMING,
         clusters=[],
         database_defaults=database_defaults,
@@ -210,7 +199,6 @@ def test_the_refusal_of_different_default_user_passwords_shows_no_password() -> 
 def translator() -> CreationOutcomeTranslator[PreparedActiveActiveCreation]:
     return CreationOutcomeTranslator(
         kind=creation_kind(database_defaults=create_autospec(spec=DatabaseDefaults, instance=True)),
-        errors=ErrorSettings.load(),
     )
 
 
@@ -323,7 +311,6 @@ def test_the_error_names_the_site_of_the_step_that_stopped(
         trace_id="trace-1",
         prepared_creation=prepared_creation,
         record=record,
-        interruption_error=INTERRUPTION_ERROR,
     )
 
     assert operation.error is not None and operation.error.cluster_url == TLV_URL
@@ -387,7 +374,6 @@ def created(
         trace_id="trace-1",
         prepared_creation=WITH_A_USER,
         record=record,
-        interruption_error=INTERRUPTION_ERROR,
     ).database
     assert isinstance(database, ActiveActiveDatabaseResult)
     return database

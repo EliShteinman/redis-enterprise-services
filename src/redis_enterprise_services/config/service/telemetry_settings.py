@@ -15,8 +15,6 @@ class TelemetrySettings(TopicSettings):
     service_name: str = "redis-enterprise-services"
     export_enabled: bool = False
     otlp_endpoint: BaseUrl | None = None
-    traces_path: str = "/v1/traces"
-    metrics_path: str = "/v1/metrics"
     metrics_export_interval: PositiveDuration = timedelta(seconds=60)
 
     @model_validator(mode="after")

@@ -1,22 +1,19 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import SecretStr
-from tests.unit.cluster.waiting.test_crdb_tasks import waiter_failing_with
+from tests.unit.cluster.waiting.test_crdb_tasks import connection_failing_with, tasks
 from tests.unit.saga.test_saga_executor import (
     SETTINGS,
     InMemorySagaLock,
     InMemorySagaRecordWriter,
     RecordingSleeper,
 )
+from tests.unit.steps.crdb.conftest import crdbs_returning, opened_clusters
 from tests.unit.steps.crdb.test_create_crdb import STEP_INPUT
 
-from redis_enterprise_services.cluster.cluster_target_resolver import ClusterTargetResolver
-from redis_enterprise_services.config.redis_api.redis_api_settings import ClusterApiSettings, CrdbSettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
-from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
@@ -32,22 +29,16 @@ def run_creation_with_refused_task_read(
 ) -> SagaRecord:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.list_crdb_names.return_value = []
-    step: CreateCrdbStep = CreateCrdbStep(
-        repository=repository,
-        crdb_tasks=waiter_failing_with(
-            error=ClusterRejectedRequestError(
-                message="m", cluster_status_code=status, cluster_error_code=error_code
-            ),
-        ),
-        target_resolver=ClusterTargetResolver(
-            credentials_by_api_url={
-                member.api_url: ClusterCredentials(username="admin", password=SecretStr("secret"))
-                for member in STEP_INPUT.members
-            },
-        ),
-        settings=CrdbSettings.load().task,
+    clusters: MagicMock = opened_clusters()
+    clusters.open.return_value.connection = connection_failing_with(
+        error=ClusterRejectedRequestError(
+            message="m", cluster_status_code=status, cluster_error_code=error_code
+        )
     )
-    classifier: ClusterFailureClassifier = ClusterFailureClassifier(cluster_api=ClusterApiSettings.load())
+    step: CreateCrdbStep = CreateCrdbStep(
+        crdbs=crdbs_returning(repository), crdb_tasks=tasks(), clusters=clusters
+    )
+    classifier: ClusterFailureClassifier = ClusterFailureClassifier()
     sleeper: RecordingSleeper = RecordingSleeper()
     return SagaExecutor(
         record_writer=InMemorySagaRecordWriter(),
