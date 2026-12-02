@@ -10,7 +10,12 @@ from redis_enterprise_services.databases.new_database import PERSISTENCE_MODE_BY
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.spec.database_level_values import typed_level_values
+from redis_enterprise_services.models.database_values import DatabaseValues
+from redis_enterprise_services.planning.spec.database_level_values import (
+    checked_level_values,
+    explicit_values,
+    explicit_values_by_mode,
+)
 from redis_enterprise_services.planning.spec.sharding_resolution import (
     layered_database_values,
     with_sharding_completed,
@@ -34,12 +39,13 @@ class DatabaseDefaults:
         logger.debug(msg=f"database_defaults.{kind} on cluster {cluster.fqdn}: {values}")
         values = with_sharding_completed(
             values=layered_database_values(layers=[values, requested.model_dump(exclude_none=True)]),
-            sharding_values=defaults.sharding_values,
+            sharding_values=explicit_values(values=defaults.sharding_values),
         )
         try:
             return NewDatabase.model_validate(
                 obj=with_persistence_settings_of_its_mode(
-                    values=values, persistence_values=defaults.persistence_values
+                    values=values,
+                    persistence_values=explicit_values_by_mode(values_by_mode=defaults.persistence_values),
                 )
             )
         except ValidationError as error:
@@ -54,15 +60,13 @@ def merged_default_values(
 ) -> dict[str, JsonValue]:
     return layered_database_values(
         layers=[
-            typed_level_values(values=level)
+            checked_level_values(level=level)
             for level in [defaults.database, *override_levels_on_cluster(cluster=cluster, kind=kind)]
         ]
     )
 
 
-def override_levels_on_cluster(
-    *, cluster: ConfiguredCluster, kind: DatabaseKind
-) -> list[dict[str, JsonValue]]:
+def override_levels_on_cluster(*, cluster: ConfiguredCluster, kind: DatabaseKind) -> list[DatabaseValues]:
     if kind is DatabaseKind.ACTIVE_ACTIVE:
         return cluster.active_active_database_override_levels
     return cluster.database_override_levels
@@ -72,7 +76,7 @@ def override_values_on_cluster(*, cluster: ConfiguredCluster, kind: DatabaseKind
     return {
         name: value
         for level in override_levels_on_cluster(cluster=cluster, kind=kind)
-        for name, value in typed_level_values(values=level).items()
+        for name, value in checked_level_values(level=level).items()
     }
 
 
