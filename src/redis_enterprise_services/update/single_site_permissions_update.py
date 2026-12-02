@@ -144,7 +144,7 @@ class SingleSitePermissionsUpdate:
         return changes_not_undone(
             changes=[
                 *self._planner.reversible_changes(update=update),
-                *self._planner.pairs_change(update=update),
+                *self._planner.role_permissions_change(update=update),
             ],
             record=record,
         )

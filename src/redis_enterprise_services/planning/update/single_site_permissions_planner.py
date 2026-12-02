@@ -183,8 +183,8 @@ class SingleSitePermissionsPlanner:
             for new in update.diff.new_passwords()
         ]
 
-    def pairs_change(self, *, update: SiteUpdate) -> list[PlannedChange]:
-        if not update.diff.changes_the_pairs():
+    def role_permissions_change(self, *, update: SiteUpdate) -> list[PlannedChange]:
+        if not update.diff.changes_the_role_permissions():
             return []
         return [
             PlannedChange(
