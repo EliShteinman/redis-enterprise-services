@@ -18,6 +18,7 @@ from redis_enterprise_services.exceptions.cluster import (
     IncompleteClusterObjectError,
     UnreadableClusterResponseError,
     UpdateOutcomeUnclearError,
+    ValuesNotHeldError,
 )
 from redis_enterprise_services.exceptions.edge import (
     EdgeRejectedRequestError,
@@ -50,7 +51,12 @@ NEEDS_MANUAL_INTERVENTION: FailureRule = FailureRule(
 )
 
 REPORTED_BY_THE_CLUSTER: FailureRule = FailureRule(
-    matches=instance_of(ClusterActionFailedError, DatabaseCreationFailedError, IncompleteClusterObjectError),
+    matches=instance_of(
+        ClusterActionFailedError,
+        DatabaseCreationFailedError,
+        IncompleteClusterObjectError,
+        ValuesNotHeldError,
+    ),
     category=FailureCategory.FAILED,
 )
 

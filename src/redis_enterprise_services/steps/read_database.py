@@ -14,7 +14,7 @@ from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
+from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError, ValuesNotHeldError
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
@@ -88,9 +88,7 @@ def raise_if_values_differ(
         current=values, expected=expected_values, order_insensitive_fields=order_insensitive_fields
     )
     if differing:
-        raise IncompleteClusterObjectError(
-            message=f"database {uid} does not hold what was set for {differing}"
-        )
+        raise ValuesNotHeldError(message=f"database {uid} does not hold what was set for {differing}")
 
 
 def snapshot_without_fields(

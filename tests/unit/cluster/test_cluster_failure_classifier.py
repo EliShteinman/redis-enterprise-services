@@ -15,6 +15,7 @@ from redis_enterprise_services.exceptions.cluster import (
     UnreadableClusterResponseError,
     UnrestorableFieldsError,
     UpdateOutcomeUnclearError,
+    ValuesNotHeldError,
 )
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.edge import (
@@ -52,6 +53,7 @@ CATEGORIES_BY_ERROR: list[tuple[RedisEnterpriseServicesError, FailureCategory, F
     (ClusterActionFailedError(message="m"), FAILED, FAILED),
     (DatabaseCreationFailedError(message="m"), FAILED, FAILED),
     (IncompleteClusterObjectError(message="m"), FAILED, FAILED),
+    (ValuesNotHeldError(message="m"), FAILED, FAILED),
     (DuplicateResourceNameError(message="m"), MANUAL, MANUAL),
     (UpdateOutcomeUnclearError(message="m"), MANUAL, MANUAL),
     (UnrestorableFieldsError(message="m"), FAILED, OUTCOME_UNKNOWN),
