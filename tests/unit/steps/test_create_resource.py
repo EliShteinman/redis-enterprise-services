@@ -48,7 +48,7 @@ def unchanged(*, created: CreatedResource) -> CreatedResource:
 def repository() -> MagicMock:
     repository: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
     repository.start_creation.return_value = CREATED
-    repository.read_created.return_value = READ_BACK
+    repository.read.return_value = READ_BACK
     repository.missing_fields.return_value = []
     repository.without_secrets.side_effect = unchanged
     repository.start_deletion.return_value = DeletionStarted(action_uid=DELETE_ACTION_UID)
@@ -218,7 +218,7 @@ def test_find_outcome_trusts_what_was_kept_without_searching(
 def test_find_outcome_finds_nothing_when_the_kept_resource_is_gone(
     repository: MagicMock, step: CreateResourceStep[NewUser]
 ) -> None:
-    repository.read_created.side_effect = ClusterRejectedRequestError(
+    repository.read.side_effect = ClusterRejectedRequestError(
         message="m", cluster_status_code=404, cluster_error_code="not_found"
     )
 

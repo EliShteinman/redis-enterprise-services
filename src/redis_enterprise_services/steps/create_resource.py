@@ -97,14 +97,14 @@ def read_current[TSpec: NamedSpec](
     found: NamedResource | None = only_one_named(found=repository.find_by_name(name=name), name=name)
     if found is None:
         return None
-    return repository.read_created(uid=found.uid)
+    return repository.read(uid=found.uid)
 
 
 def kept_or_none[TSpec: NamedSpec](
     *, repository: RestResourceRepository[TSpec], kept_result: CreatedResource
 ) -> CreatedResource | None:
     try:
-        return repository.read_created(uid=kept_result.uid)
+        return repository.read(uid=kept_result.uid)
     except ClusterRejectedRequestError as error:
         if not is_not_found(error=error):
             raise
