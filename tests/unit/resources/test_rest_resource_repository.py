@@ -8,9 +8,9 @@ from redis_enterprise_services.cluster.cluster_connection import ClusterConnecti
 from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
 from redis_enterprise_services.consts.resource_apis import USER_API
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
+    ActionStarted,
     ClusterObject,
     CreatedResource,
-    DeletionStarted,
 )
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
@@ -70,7 +70,7 @@ def test_a_list_returns_every_object_in_full(
 def test_a_deletion_keeps_only_its_action(
     repository_answering: Callable[..., RestResourceRepository[NewUser]],
 ) -> None:
-    assert repository_answering(answer={"action_uid": "c7d4bccf"}).start_deletion(uid=6) == DeletionStarted(
+    assert repository_answering(answer={"action_uid": "c7d4bccf"}).start_deletion(uid=6) == ActionStarted(
         action_uid="c7d4bccf"
     )
 

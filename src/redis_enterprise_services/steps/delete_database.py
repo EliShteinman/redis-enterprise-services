@@ -3,7 +3,7 @@ import logging
 from redis_enterprise_services.cluster.rejection_kind import is_gone, none_if_not_found
 from redis_enterprise_services.databases.database_deletion import start_or_join_deletion
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
-from redis_enterprise_services.dtos.cluster.cluster_objects import DeletionStarted
+from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.resources.deleted_resource import deleted
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
@@ -33,7 +33,7 @@ class DeleteDatabaseStep(SagaStep[DeleteResourceInput, DeletedResource]):
         repository: RestResourceRepository[DatabaseToCreate] = self._repositories.open(
             address=step_input.cluster
         )
-        deletion: DeletionStarted | None = none_if_not_found(
+        deletion: ActionStarted | None = none_if_not_found(
             call=lambda: start_or_join_deletion(repository=repository, uid=step_input.uid)
         )
         if deletion is None:
