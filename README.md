@@ -48,10 +48,26 @@ curl localhost:8080/v1/operations/4bf92f3577b34da6a3ce929d0e0e4736 \
 
 Every command needs its own trace id: the same trace id again answers `202` again and starts nothing. The OpenAPI docs, with request examples, are at `/docs`.
 
+In a container, from the project root:
+
+```bash
+docker build -f docker/Dockerfile -t redis-enterprise-services .
+docker run -p 8080:8080 -e RES_EDGE__URL -e RES_STATE__URL -e RES_STATE__KEY_PREFIX \
+  -e RES_CONFIG_DIR=/etc/redis-enterprise-services \
+  -v "$PWD/helm/files:/etc/redis-enterprise-services:ro" redis-enterprise-services
+```
+
+The image runs `docker/entrypoint.py` as user `10001` in group `0`. No configuration file is built into it: it reads
+the four files from the directory in `RES_CONFIG_DIR`, so mount them there. `RES_CONFIG_DIR` has no default; without it
+the container stops at once with an error that names it. The `RES_EDGE__URL` and `RES_STATE__*` variables are taken here from the
+shell. With `RES_LOG__FILE__ENABLED=true` the service also writes a JSON log to `/app/logs/app.log`, the only
+directory in the image it can write to.
+
 ## Configuration
 
-Settings are in four files in `helm/files/`. The service reads them from the directory its caller passes; there is no
-default. `run_local.py` passes `helm/files`.
+Settings are in four files in `helm/files/`. The service reads them from the directory in `RES_CONFIG_DIR`; there is
+no default. `run_local.py` sets it to `helm/files` when it is not set, and the Helm chart sets it to the directory it
+mounts the files into (`mounts.config`).
 
 | File | What | Changed when |
 |---|---|---|
@@ -60,14 +76,13 @@ default. `run_local.py` passes `helm/files`.
 | `helm/files/service.yaml` | how the service runs: the liveness path, server, logs, telemetry, the relay timeouts, saga state, retries, background work, liveness | the service is tuned |
 | `helm/files/redis_api.yaml` | the waits on the Redis REST API and the default database tags | the waits or the tags are tuned |
 
-The service reads the files from the folder named by `RES_CONFIG_DIR`. Each top-level key in a file is one settings
-topic, and each topic loads itself: its own key from the files, then its own environment variables. No object holds the
+Each top-level key in a file is one settings topic, and each topic loads itself: its own key from the files, then its own environment variables. No object holds the
 whole config. An unknown key is refused when the service starts. Facts about Redis, the relay and the contract with the adapter (REST paths, field names, statuses, headers, name rules, the Redis rules a request is checked against, the error catalog, log formats) are not config: they live in `src/redis_enterprise_services/consts/`. Every value has
 a default in its settings model, equal to what the files hold, and a value in a file overrides it. So without
 `defaults.yaml`, `service.yaml` and `redis_api.yaml` the service starts with the same values. Only these have no
 default and must be given: the clusters (`clusters.yaml`: environment, network, site, cluster FQDN, admin username and
 password, and the default user password; `api_port` defaults to `9443`), the relay URL `edge.url` (in no file: set
-`RES_EDGE__URL`), the saga-state Redis below, and `telemetry.otlp_endpoint` when `telemetry.export_enabled` is true.
+`RES_EDGE__URL`; the Helm chart sets it), the saga-state Redis below, and `telemetry.otlp_endpoint` when `telemetry.export_enabled` is true.
 Any value can also be overridden by an environment variable with the `RES_` prefix and `__` between levels, for
 example:
 
@@ -130,6 +145,68 @@ collector's base URL, with no trailing slash and no `/v1/...` path. The service 
 Logs go to the console, as lines or JSON (`log.console_format`). With `log.file.enabled` they also go to a rotating
 file (`log.file`, JSON by default). Requests to `/health` are left out of the logs below
 `log.quiet_kept_level` (WARNING), and out of the traces and metrics.
+
+## Deployment (Helm)
+
+The chart is in `helm/`. The service is installed once per environment and reaches every cluster through the proxy.
+
+- `helm/values.yaml` is the structure of the chart. The values that differ per environment are empty there and
+  required: an install without one of them fails and names it.
+- `helm/my-values.yaml` is a filled example of one environment (PREP), with a comment on every field. Copy it per
+  environment and fill it in.
+
+```bash
+helm upgrade --install redis-enterprise-services helm -f helm/my-values.yaml -f <secrets>.yaml
+```
+
+What to fill:
+
+| Value | What |
+|---|---|
+| `image.registry` | the registry host the images are pulled from, with its repository path when there is one; the image is `<image.registry>/<image.repository>:<image.tag>` |
+| `image.tag` | the image tag; empty means the `appVersion` of `Chart.yaml` |
+| `imagePullSecrets` | the pull secrets of the namespace that open the registry (`- name: <secret>`); `[]` when none is needed |
+| `route.host` | the full host name the adapter calls the service at |
+| `route.tls.certificate`, `route.tls.key`, `route.tls.caCertificate` | optional: the Route's own certificate (PEM), its private key and its CA chain; without them the router's default certificate is used. `certificate` and `key` come together. Keep the key out of git, like the secrets |
+| `edge.url` | the URL of the proxy; the service gets it as `RES_EDGE__URL` |
+| `files` | for each of the four files the service reads, the name of the file in `helm/files/` that is mounted under it |
+| `secret.RES_STATE__URL`, `secret.RES_STATE__KEY_PREFIX` | the access to the Redis that keeps the saga state |
+| `secret.ELASTIC_PASSWORD` | the password of the collector's Elasticsearch user, required when `collector.enabled` is true |
+| `collector.enabled`, `collector.elasticsearch` | the sidecar and the Elasticsearch it sends to (endpoint, username) |
+| `config` | non-secret `RES_*` overrides for the environment |
+
+- Every key of `secret` goes into the Secret of the release. Keep the real values out of git: in a second values file
+  that is not committed, as above, or with `--set-string`.
+- The routing header names (`x-network` and the others) are fixed in `src/redis_enterprise_services/consts/relay.py`; they are not values.
+- The four files are mounted into one directory, `mounts.config` (`/etc/redis-enterprise-services`), and the chart
+  sets `RES_CONFIG_DIR` to it. `defaults.yaml`, `service.yaml` and `redis_api.yaml` come from a ConfigMap. The file
+  mapped to `clusters.yaml` holds the cluster passwords, so it comes from a Secret (`<release>-clusters`).
+
+To add the files of an environment, put them in `helm/files/` under their own names and map them in the values file
+of that environment:
+
+```yaml
+files:
+  clusters.yaml: prod-clusters.yaml
+  defaults.yaml: defaults.yaml
+  service.yaml: service.yaml
+  redis_api.yaml: redis_api.yaml
+```
+
+`helm/files/clusters.example.yaml` is the explained example with placeholders; a filled clusters file holds passwords and
+is never committed. A name that is not a file in `helm/files/` fails the install. Adding a cluster is an edit of the
+environment's clusters file and a `helm upgrade`, with no new image.
+
+- `terminationGracePeriodSeconds` (600) is a ceiling, the most a rollout waits. On stop the service waits only for the
+  operations that are running and exits as soon as they finish, at once when none is. An operation still running after
+  600 seconds is cut off.
+- `collector.enabled: true` adds an OpenTelemetry Collector sidecar that sends the JSON log file, the traces and the
+  metrics to Elasticsearch, and turns on the log file and the telemetry export of the service. It runs as a native
+  sidecar (an init container with `restartPolicy: Always`, Kubernetes 1.29 or later), so it stops after the service and
+  keeps sending the logs while the service waits for its operations. It writes to the data streams
+  `{logs,traces,metrics}-redis_enterprise_services.otel-default`, which the Elastic user needs to write to, and keeps
+  its read position in the log file on a volume limited to `collector.stateSizeLimit` (64Mi).
+- The liveness and readiness probes call `api.liveness_path` of the mounted `service.yaml` (today `/health`), so the chart and the service read the path from the same file.
 
 ## Tests, lint and type check
 
