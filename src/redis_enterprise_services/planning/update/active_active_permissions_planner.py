@@ -62,7 +62,9 @@ class ActiveActivePermissionsPlanner:
             lock_keys=lock_keys(
                 clusters=sites.clusters,
                 database_name=tree.name,
-                user_names=locked_user_names(trees=[update.tree for update in updates], users=users),
+                user_names=locked_user_names(
+                    trees=[update.tree for update in updates], user_names=[user.name for user in users]
+                ),
             ),
         )
 
