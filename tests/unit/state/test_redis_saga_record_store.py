@@ -13,14 +13,14 @@ from redis_enterprise_services.state.redis_saga_record_store import RedisSagaRec
 @pytest.mark.parametrize(
     argnames=("status", "expiry_seconds"),
     argvalues=[
-        (SagaStatus.SUCCEEDED, timedelta(seconds=600)),
-        (SagaStatus.ROLLED_BACK, timedelta(seconds=600)),
+        (SagaStatus.SUCCEEDED, 600),
+        (SagaStatus.ROLLED_BACK, 600),
         (SagaStatus.REQUIRES_MANUAL_INTERVENTION, None),
         (SagaStatus.RUNNING, None),
     ],
 )
 def test_only_a_cleanly_ended_saga_is_stored_with_the_expiry(
-    status: SagaStatus, expiry_seconds: timedelta | None, state_keys: RedisKeys
+    status: SagaStatus, expiry_seconds: int | None, state_keys: RedisKeys
 ) -> None:
     client: MagicMock = create_autospec(spec=Redis, instance=True)
     store: RedisSagaRecordStore = RedisSagaRecordStore(

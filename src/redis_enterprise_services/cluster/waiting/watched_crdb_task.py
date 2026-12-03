@@ -16,6 +16,7 @@ from redis_enterprise_services.consts.crdbs import (
     CRDB_TASK_ITEM_PATH,
 )
 from redis_enterprise_services.consts.errors import UNNAMED_CLUSTER_MESSAGE
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, CrdbTaskTimeoutError
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -55,7 +56,9 @@ class WatchedCrdbTask:
 
 
 def read_crdb_task(*, connection: ClusterConnection, task_id: str) -> JsonValue:
-    return connection.send(method=HTTPMethod.GET, path=CRDB_TASK_ITEM_PATH.format(uid=task_id)).body
+    return connection.send(
+        call=ClusterCall(method=HTTPMethod.GET, path=CRDB_TASK_ITEM_PATH.format(uid=task_id))
+    ).body
 
 
 def error_code_of_the_polled_cluster(*, polled_api_url: str, errors: list[JsonValue]) -> str | None:

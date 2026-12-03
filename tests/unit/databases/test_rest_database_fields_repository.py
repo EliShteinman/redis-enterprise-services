@@ -1,7 +1,14 @@
+from unittest.mock import MagicMock, create_autospec
+
 import pytest
 
+from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
-from redis_enterprise_services.databases.rest_database_fields_repository import fields_snapshot
+from redis_enterprise_services.databases.rest_database_fields_repository import (
+    RestDatabaseFieldsRepository,
+    fields_snapshot,
+)
+from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 
 
@@ -10,3 +17,17 @@ def test_an_answer_without_a_cluster_state_id_is_unreadable() -> None:
         fields_snapshot(
             response=SuccessfulClusterResponse(body={"status": "active"}, cluster_state_id=None), uid=1
         )
+
+
+def test_reading_fields_keeps_only_those_fields_from_the_whole_database() -> None:
+    connection: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
+    connection.send.return_value = SuccessfulClusterResponse(
+        body={"memory_size": 100, "eviction_policy": "volatile-lru", "port": 12000, "name": "orders"},
+        cluster_state_id=7,
+    )
+
+    assert RestDatabaseFieldsRepository(connection=connection).read_fields(
+        uid=1, field_names=["memory_size", "eviction_policy"]
+    ) == DatabaseFieldsSnapshot(
+        values={"memory_size": 100, "eviction_policy": "volatile-lru"}, cluster_state_id=7
+    )
