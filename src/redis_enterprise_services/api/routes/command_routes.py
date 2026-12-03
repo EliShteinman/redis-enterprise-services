@@ -9,6 +9,7 @@ from redis_enterprise_services.api.app_state_dependencies import (
     crdb_deletion_from_app_state,
     crdb_permissions_update_from_app_state,
     crdb_site_addition_from_app_state,
+    crdb_site_removal_from_app_state,
     database_creation_from_app_state,
     database_deletion_from_app_state,
     database_permissions_update_from_app_state,
@@ -18,6 +19,7 @@ from redis_enterprise_services.api.rejections.rejection_openapi_responses import
     CRDB_DELETION_ROUTE_REJECTION_RESPONSES,
     CRDB_PERMISSIONS_UPDATE_ROUTE_REJECTION_RESPONSES,
     CRDB_SITE_ADDITION_ROUTE_REJECTION_RESPONSES,
+    CRDB_SITE_REMOVAL_ROUTE_REJECTION_RESPONSES,
     CREATION_ROUTE_REJECTION_RESPONSES,
     DELETION_ROUTE_REJECTION_RESPONSES,
     PERMISSIONS_UPDATE_ROUTE_REJECTION_RESPONSES,
@@ -36,6 +38,9 @@ from redis_enterprise_services.api.request_examples.delete_crdb_request_examples
 )
 from redis_enterprise_services.api.request_examples.delete_database_request_examples import (
     DELETE_DATABASE_REQUEST_EXAMPLES,
+)
+from redis_enterprise_services.api.request_examples.remove_crdb_site_request_examples import (
+    REMOVE_CRDB_SITE_REQUEST_EXAMPLES,
 )
 from redis_enterprise_services.api.request_examples.update_crdb_permissions_request_examples import (
     UPDATE_CRDB_PERMISSIONS_REQUEST_EXAMPLES,
@@ -59,7 +64,9 @@ from redis_enterprise_services.deletion.requests.delete_crdb_request import Dele
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.deletion.single_site_deletion import SingleSiteDatabaseDeletion
 from redis_enterprise_services.site_change.crdb_site_addition import CrdbSiteAdditionStarter
+from redis_enterprise_services.site_change.crdb_site_removal import CrdbSiteRemovalStarter
 from redis_enterprise_services.site_change.requests.add_crdb_site_request import AddCrdbSiteRequest
+from redis_enterprise_services.site_change.requests.remove_crdb_site_request import RemoveCrdbSiteRequest
 from redis_enterprise_services.telemetry.trace_id import current_trace_id
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
@@ -138,6 +145,13 @@ def start_crdb_site_addition_once(
     return start_once(starter=starter, request=request)
 
 
+def start_crdb_site_removal_once(
+    request: Annotated[RemoveCrdbSiteRequest, Body(openapi_examples=REMOVE_CRDB_SITE_REQUEST_EXAMPLES)],
+    starter: Annotated[CrdbSiteRemovalStarter, Depends(dependency=crdb_site_removal_from_app_state)],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
 def command_router(
     *,
     path: str,
@@ -195,5 +209,10 @@ COMMAND_ROUTERS: list[APIRouter] = [
         path="/v1/crdbs/sites/add",
         endpoint=start_crdb_site_addition_once,
         rejection_responses=CRDB_SITE_ADDITION_ROUTE_REJECTION_RESPONSES,
+    ),
+    command_router(
+        path="/v1/crdbs/sites/remove",
+        endpoint=start_crdb_site_removal_once,
+        rejection_responses=CRDB_SITE_REMOVAL_ROUTE_REJECTION_RESPONSES,
     ),
 ]
