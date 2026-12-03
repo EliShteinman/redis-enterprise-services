@@ -7,7 +7,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
-from redis_enterprise_services.exceptions.planning import DuplicateSitesError, NoMatchingClusterError
+from redis_enterprise_services.exceptions.planning import (
+    DuplicateSitesError,
+    MixedNetworksError,
+    NoMatchingClusterError,
+)
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.models.non_empty import NonEmptyStr
 from redis_enterprise_services.sequences.repeated_values import repeated_values
@@ -86,3 +90,19 @@ def reject_a_cluster_named_by_two_sites(*, clusters: list[ConfiguredCluster]) ->
 
 def repeated_api_urls(*, clusters: list[ConfiguredCluster]) -> set[str]:
     return repeated_values(values=[cluster.api_url for cluster in clusters])
+
+
+def reject_clusters_that_cannot_share_a_crdb(*, clusters: list[ConfiguredCluster]) -> None:
+    networks: set[str] = {cluster.network for cluster in clusters}
+    if len(networks) > 1:
+        raise MixedNetworksError(message=f"the sites are on more than one network: {sorted(networks)}")
+    repeated: set[str] = repeated_api_urls(clusters=clusters)
+    if repeated:
+        raise DuplicateSitesError(
+            message=f"more than one site resolves to the same cluster: {sorted(repeated)}"
+        )
+    if len({cluster.default_user_password.get_secret_value() for cluster in clusters}) > 1:
+        raise ConfigurationError(
+            message="the clusters of one Active-Active database must have the same default_user_password, "
+            f"and {[cluster.fqdn for cluster in clusters]} do not"
+        )

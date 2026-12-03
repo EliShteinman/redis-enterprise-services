@@ -1,6 +1,7 @@
-from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
+from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.composition.cluster_access_wiring import ClusterAccessWiring
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
+from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings, DatabaseSettings
 from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
@@ -13,10 +14,13 @@ from redis_enterprise_services.planning.creation.name_availability import (
     name_listers_counting_crdb_names,
 )
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
+from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.resources.models import NamedSpec
+from redis_enterprise_services.resources.permission_reader import PermissionReader
 from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
@@ -26,6 +30,9 @@ from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrd
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
 from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
+from redis_enterprise_services.steps.permissions.read_permissions import ReadPermissionsStep
+from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordStep
+from redis_enterprise_services.steps.permissions.update_acl import UpdateAclStep
 from redis_enterprise_services.steps.read_database import ReadDatabaseStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseStep
 
@@ -63,14 +70,38 @@ class CommandParts:
             clusters=access.cluster_resources,
         )
         self.single_site_deletion_planner: SingleSiteDeletionPlanner = self._single_site_deletion_planner()
+        self.permissions_steps: PermissionsSteps = self._permissions_steps()
+        self.database_defaults: DatabaseDefaults = DatabaseDefaults(settings=DatabaseDefaultsSettings.load())
 
     @property
     def cluster_resources(self) -> ClusterResourcesOpener:
         return self._access.cluster_resources
 
     @property
-    def polling_action_waiter(self) -> PollingActionWaiter:
-        return self._access.polling_action_waiter
+    def crdb_tasks(self) -> CrdbTasks:
+        return self._access.crdb_tasks
+
+    def _permissions_steps(self) -> PermissionsSteps:
+        return PermissionsSteps(
+            update_acl=UpdateAclStep(
+                resource_kind=self.resource_kinds.acl,
+                action_waiter=self._access.polling_action_waiter,
+                clusters=self.cluster_resources,
+            ),
+            read_permissions=ReadPermissionsStep(
+                reader=PermissionReader(
+                    users=self.resource_kinds.user,
+                    roles=self.resource_kinds.role,
+                    acls=self.resource_kinds.acl,
+                ),
+                clusters=self.cluster_resources,
+            ),
+            set_password=SetUserPasswordStep(
+                resource_kind=self.resource_kinds.user,
+                action_waiter=self._access.polling_action_waiter,
+                clusters=self.cluster_resources,
+            ),
+        )
 
     def _creation_steps(self) -> CreationSteps:
         return CreationSteps(
