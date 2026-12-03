@@ -12,9 +12,9 @@
 - **הקריאה:** `POST /v1/crdbs/{guid}/updates` נשלחת לחבר ב-CRDB. התשובה היא task, שהשירות עוקב אחריו כמו בשאר פעולות
   ה-CRDB (`CrdbTasks`). זו הדרך היחידה להוסיף או להסיר instance.
 - **הוספה:**
-  - הגוף: `{"add_instances": [{"cluster": {"url", "name", "credentials"}, "compression"}]}`. ה-`compression` נשלח
-    מהקונפיג, כמו ביצירה (אותו מבנה של instance). ההקלטות של המעבדה שלחו בלי `compression`, ולכן הוא יוקלט בהרצה
-    הבאה.
+  - הגוף: `{"add_instances": [{"cluster": {"url", "name", "credentials"}, "compression"}]}`. ה-`compression` הוא זה
+    של ה-instance באתר המתאם, כפי שה-CRDB מחזיר אותו, כדי שהערך יהיה זהה בכל האתרים. ההקלטות של המעבדה שלחו בלי
+    `compression`, ולכן הוא יוקלט בהרצה הבאה.
   - ה-CRDB עצמו פותח את ה-DB המקומי בקלאסטר החדש. ה-DB כבר `active` כשה-task מסתיים, אחרי כ-8 שניות.
   - ל-instance החדש אין `roles_permissions`.
   - Redis נותן ל-instance את ה-id הפנוי הראשון, ויכול לתת שוב id שהתפנה.
@@ -102,8 +102,9 @@
   ו-`not_rolled_back` מונה את מה שנשאר, כמו ביצירה.
 - **כישלון בהסרה:**
   - **לפני צעד 3:** שום דבר לא השתנה ⇐ `rolled_back`.
-  - **בצעד 3 או אחריו:** `requires_manual_intervention`, הנעילה נשארת, ו-`not_rolled_back` מונה את מה שלא נמחק, כמו
-    במחיקה.
+  - **צעד 3 נכשל, ה-instance עדיין חבר וה-DB המקומי שלו קיים:** שום דבר לא השתנה ⇐ `rolled_back`.
+  - **כל כישלון אחר בצעד 3 או אחריו:** `requires_manual_intervention`, הנעילה נשארת, ו-`not_rolled_back` מונה את מה
+    שלא נמחק, כמו במחיקה.
 
 ## 6. מה לא מטופל
 
