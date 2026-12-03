@@ -8,17 +8,16 @@ from redis_enterprise_services.consts.databases import (
     DATABASE_ENDPOINT_FIELDS,
     DATABASE_ENDPOINTS_FIELD,
     DATABASE_REQUIRED_FIELDS,
-    ORDER_INSENSITIVE_DATABASE_FIELDS,
 )
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.databases.value_comparison import fields_not_holding
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError, ValuesNotHeldError
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
-from redis_enterprise_services.steps.same_values import fields_not_holding
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -63,7 +62,6 @@ class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
             uid=step_input.uid,
             values=snapshot.values,
             expected_values=step_input.expected_values,
-            order_insensitive_fields=ORDER_INSENSITIVE_DATABASE_FIELDS,
         )
         return snapshot_without_fields(snapshot=snapshot, names=DATABASE_API.secret_fields)
 
@@ -82,11 +80,8 @@ def raise_if_values_differ(
     uid: int,
     values: dict[str, JsonValue],
     expected_values: dict[str, JsonValue],
-    order_insensitive_fields: frozenset[str],
 ) -> None:
-    differing: list[str] = fields_not_holding(
-        current=values, expected=expected_values, order_insensitive_fields=order_insensitive_fields
-    )
+    differing: list[str] = fields_not_holding(current=values, expected=expected_values)
     if differing:
         raise ValuesNotHeldError(message=f"database {uid} does not hold what was set for {differing}")
 
