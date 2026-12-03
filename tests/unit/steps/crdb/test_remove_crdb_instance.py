@@ -123,3 +123,5 @@ def test_a_failed_removal_after_which_the_instance_left_needs_an_operator(
 
     with pytest.raises(StepNeedsManualInterventionError):
         harness.execute()
+
+    assert harness.kept == [RemovedInstance(instance_id=2, already_gone=False)]
