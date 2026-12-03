@@ -3,15 +3,12 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.consts.resource_apis import USER_API
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, DeletionStarted
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
-from redis_enterprise_services.resources.creation_body_builder import spec_creation_body
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput, NewUser
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
-from redis_enterprise_services.resources.resource_kind import ResourceKind
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
 
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
@@ -32,19 +29,15 @@ def waiter() -> MagicMock:
 
 
 @pytest.fixture
-def clusters(repository: MagicMock) -> MagicMock:
-    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-    clusters.open.return_value.of_kind.return_value = repository
-    return clusters
+def repositories(repository: MagicMock) -> MagicMock:
+    repositories: MagicMock = create_autospec(spec=ResourceRepositoryOpener, instance=True)
+    repositories.open.return_value = repository
+    return repositories
 
 
 @pytest.fixture
-def step(clusters: MagicMock, waiter: MagicMock) -> DeleteResourceStep[NewUser]:
-    return DeleteResourceStep(
-        resource_kind=ResourceKind(api=USER_API, build_body=spec_creation_body),
-        completion_waiter=waiter,
-        clusters=clusters,
-    )
+def step(repositories: MagicMock, waiter: MagicMock) -> DeleteResourceStep[NewUser]:
+    return DeleteResourceStep(repositories=repositories, completion_waiter=waiter)
 
 
 def executed(step: DeleteResourceStep[NewUser]) -> list[DeletedResource]:
@@ -77,11 +70,9 @@ def test_an_unknown_outcome_is_done_only_when_the_resource_is_gone(
     step: DeleteResourceStep[NewUser], repository: MagicMock, read: Exception | None, found: bool
 ) -> None:
     if read is None:
-        repository.read_created.return_value = CreatedResource(
-            uid=6, name="app-user", action_uid=None, fields={}
-        )
+        repository.read.return_value = CreatedResource(uid=6, name="app-user", action_uid=None, fields={})
     else:
-        repository.read_created.side_effect = read
+        repository.read.side_effect = read
 
     outcome: DeletedResource | None = step.find_outcome(
         step_input=STEP_INPUT, kept_result=None, keep_result_if_none_kept=lambda result: None
