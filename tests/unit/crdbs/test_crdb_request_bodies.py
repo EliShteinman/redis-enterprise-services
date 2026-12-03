@@ -2,7 +2,11 @@ from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.crdbs.crdb_creation_body import crdb_creation_body
+from redis_enterprise_services.crdbs.crdb_request_bodies import (
+    crdb_creation_body,
+    instance_addition_body,
+    instance_removal_body,
+)
 from redis_enterprise_services.dtos.cluster.crdb_bodies import CrdbCreationBody
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
@@ -48,3 +52,24 @@ def test_every_instance_sends_the_cluster_admin_password_as_plain_text() -> None
         for instance in body.model_dump(mode="json")["instances"]
     ]
     assert sent == ["secret", "secret"]
+
+
+def test_an_added_instance_is_the_cluster_with_its_credentials_as_the_lab_recorded_it() -> None:
+    assert instance_addition_body(member=MEMBERS[1], compression=3).model_dump(mode="json") == {
+        "add_instances": [
+            {
+                "cluster": {
+                    "url": "https://cluster-b.net-a:9443",
+                    "name": "cluster-b.net-a",
+                    "credentials": {"username": "admin", "password": "secret"},
+                },
+                "compression": 3,
+            }
+        ]
+    }
+
+
+def test_a_removed_instance_is_named_by_id_inside_an_object_as_the_cluster_requires() -> None:
+    assert instance_removal_body(instance_id=2).model_dump(mode="json") == {
+        "remove_instances": {"instances": [2]}
+    }

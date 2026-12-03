@@ -79,6 +79,18 @@ class CrdbCreationBody(BaseModel):
     instances: list[CrdbInstanceInfo]
 
 
+class CrdbInstanceAddition(BaseModel):
+    add_instances: list[CrdbInstanceInfo]
+
+
+class InstancesToRemove(BaseModel):
+    instances: list[int]
+
+
+class CrdbInstanceRemoval(BaseModel):
+    remove_instances: InstancesToRemove
+
+
 def instances_change(*, values_by_instance: dict[int, dict[str, JsonValue]]) -> CrdbInstancesChange:
     return CrdbInstancesChange(
         instances=[

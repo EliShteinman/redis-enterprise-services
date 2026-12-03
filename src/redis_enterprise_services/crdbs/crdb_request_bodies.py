@@ -8,7 +8,10 @@ from redis_enterprise_services.dtos.cluster.crdb_bodies import (
     CrdbClusterCredentials,
     CrdbClusterInfo,
     CrdbCreationBody,
+    CrdbInstanceAddition,
     CrdbInstanceInfo,
+    CrdbInstanceRemoval,
+    InstancesToRemove,
 )
 
 
@@ -39,3 +42,11 @@ def crdb_instance_info(*, member: ClusterTarget, compression: int) -> CrdbInstan
             ),
         ),
     )
+
+
+def instance_addition_body(*, member: ClusterTarget, compression: int) -> CrdbInstanceAddition:
+    return CrdbInstanceAddition(add_instances=[crdb_instance_info(member=member, compression=compression)])
+
+
+def instance_removal_body(*, instance_id: int) -> CrdbInstanceRemoval:
+    return CrdbInstanceRemoval(remove_instances=InstancesToRemove(instances=[instance_id]))
