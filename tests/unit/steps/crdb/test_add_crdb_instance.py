@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning, opened_clusters
+from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import undo_task_id
@@ -44,7 +44,7 @@ def step_over(*, crdb_tasks_over: CrdbTasksOver, urls: list[str]) -> tuple[AddCr
     task_reads: MagicMock = MagicMock()
     task_reads.read_task.return_value = {"status": "finished"}
     step: AddCrdbInstanceStep = AddCrdbInstanceStep(
-        crdbs=crdbs_returning(repository), crdb_tasks=crdb_tasks_over(task_reads), clusters=opened_clusters()
+        crdbs=crdbs_returning(repository), crdb_tasks=crdb_tasks_over(task_reads)
     )
     return step, repository
 
@@ -117,7 +117,7 @@ def test_a_failed_add_that_still_joined_keeps_the_instance_for_the_undo(
         message="failed", cluster_error_code="db_create_failed"
     )
     step: AddCrdbInstanceStep = AddCrdbInstanceStep(
-        crdbs=crdbs_returning(repository), crdb_tasks=crdb_tasks_over(task_reads), clusters=opened_clusters()
+        crdbs=crdbs_returning(repository), crdb_tasks=crdb_tasks_over(task_reads)
     )
     kept: list[AddedInstance] = []
 

@@ -20,9 +20,7 @@ class SiteChangeWiring:
                 resource_naming=parts.resource_naming,
                 planner=SiteAdditionPlanner(
                     resource_naming=parts.resource_naming,
-                    add_instance=AddCrdbInstanceStep(
-                        crdbs=parts.crdbs, crdb_tasks=parts.crdb_tasks, clusters=parts.cluster_resources
-                    ),
+                    add_instance=AddCrdbInstanceStep(crdbs=parts.crdbs, crdb_tasks=parts.crdb_tasks),
                     creation_steps=parts.creation_steps,
                     active_active_steps=parts.active_active_steps,
                     permissions_steps=parts.permissions_steps,
@@ -37,8 +35,7 @@ class SiteChangeWiring:
                     remove_instance=RemoveCrdbInstanceStep(
                         crdbs=parts.crdbs,
                         crdb_tasks=parts.crdb_tasks,
-                        databases=parts.resource_kinds.database,
-                        clusters=parts.cluster_resources,
+                        databases=parts.repositories.database,
                     ),
                     creation_steps=parts.creation_steps,
                     active_active_steps=parts.active_active_steps,
