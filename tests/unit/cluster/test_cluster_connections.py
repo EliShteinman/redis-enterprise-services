@@ -7,6 +7,7 @@ from pydantic import SecretStr
 from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
@@ -33,7 +34,7 @@ def test_every_cluster_is_called_with_its_own_credentials(
     connections: ClusterConnections, caller: MagicMock
 ) -> None:
     for address in (CLUSTER_1, CLUSTER_2):
-        connections.open(address=address).send(method=HTTPMethod.GET, path="/v1/bdbs")
+        connections.open(address=address).send(call=ClusterCall(method=HTTPMethod.GET, path="/v1/bdbs"))
 
     assert [call.kwargs["target"].credentials for call in caller.send.call_args_list] == [C1_ADMIN, C2_ADMIN]
 

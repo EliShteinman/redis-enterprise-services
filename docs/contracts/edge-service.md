@@ -97,7 +97,7 @@ x-target-cluster-state-id: 155          (אופציונלי)
   `requires_manual_intervention`.
 
 נמצא ⇐ ממשיכים. לא נמצא ⇐ ניסיון חוזר אחד, כשהצעד לא שמר תוצאה. כשהצעד כבר שמר תוצאה (uid) והמשאב לא נמצא ⇐
-`requires_manual_intervention`. הבדיקה מסתיימת בכישלון ודאי (DB ב-`creation-failed`, action שנכשל) ⇐
+`requires_manual_intervention`. הבדיקה מסתיימת בכישלון ודאי (DB ב-`creation-failed`, action שנכשל, אובייקט שחזר בלי ערך, DB שלא מחזיק את מה שנקבע) ⇐
 ביטול, כמו בכל כישלון ודאי. הבדיקה נכשלה בשגיאה זמנית (`busy`, 5xx, שירות קצה שלא התחבר או לא ענה) ⇐ היא רצה שוב,
 עד `saga.step_retry.attempts` פעמים. כל מקרה אחר (בדיקה שנכשלה בכל הניסיונות, או כל כישלון אחרי הניסיון החוזר של
 הצעד) ⇐ `requires_manual_intervention`, בלי ביטול.
