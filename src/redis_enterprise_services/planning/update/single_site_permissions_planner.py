@@ -36,10 +36,10 @@ from redis_enterprise_services.planning.user_resources import (
     UserResources,
     user_resources,
 )
+from redis_enterprise_services.resources.held_permission import WantedPermission
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
-from redis_enterprise_services.steps.permissions.read_permissions import WantedPermission
 from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordInput
 from redis_enterprise_services.steps.permissions.update_acl import UpdateAclInput
 
