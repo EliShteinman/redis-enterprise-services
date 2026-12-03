@@ -1,3 +1,4 @@
+from redis_enterprise_services.cluster.failure_rule import FailureRule, first_matching_category, instance_of
 from redis_enterprise_services.cluster.rejection_kind import (
     has_transient_error_code,
     is_cluster_refusal,
@@ -26,62 +27,66 @@ from redis_enterprise_services.exceptions.edge import (
 )
 from redis_enterprise_services.saga.contract.failure import FailureClassifier
 
-REQUIRES_MANUAL_INTERVENTION_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (
-    DuplicateResourceNameError,
-    UpdateOutcomeUnclearError,
+
+def is_transient_rejection(error: RedisEnterpriseServicesError) -> bool:
+    return isinstance(error, ClusterRejectedRequestError) and has_transient_error_code(error=error)
+
+
+def is_server_rejection(error: RedisEnterpriseServicesError) -> bool:
+    return isinstance(error, ClusterRejectedRequestError) and is_server_failure(error=error)
+
+
+def is_refusal_behind_the_edge(error: RedisEnterpriseServicesError) -> bool:
+    return isinstance(error, EdgeRejectedResponseError) and is_cluster_refusal(error=error)
+
+
+def can_read_again(error: RedisEnterpriseServicesError) -> bool:
+    return is_safe_to_read_again(error=error)
+
+
+NEEDS_MANUAL_INTERVENTION: FailureRule = FailureRule(
+    matches=instance_of(DuplicateResourceNameError, UpdateOutcomeUnclearError),
+    category=FailureCategory.REQUIRES_MANUAL_INTERVENTION,
 )
 
-CLUSTER_REPORTED_FAILURE_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (
-    ClusterActionFailedError,
-    DatabaseCreationFailedError,
-    IncompleteClusterObjectError,
+REPORTED_BY_THE_CLUSTER: FailureRule = FailureRule(
+    matches=instance_of(ClusterActionFailedError, DatabaseCreationFailedError, IncompleteClusterObjectError),
+    category=FailureCategory.FAILED,
 )
 
-FAILED_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (
-    EdgeRejectedRequestError,
-    *CLUSTER_REPORTED_FAILURE_ERRORS,
+STEP_ERROR_RULES: tuple[FailureRule, ...] = (
+    NEEDS_MANUAL_INTERVENTION,
+    FailureRule(matches=is_transient_rejection, category=FailureCategory.TRANSIENT),
+    FailureRule(matches=is_server_rejection, category=FailureCategory.OUTCOME_UNKNOWN),
+    FailureRule(matches=instance_of(ClusterRejectedRequestError), category=FailureCategory.FAILED),
+    FailureRule(matches=is_refusal_behind_the_edge, category=FailureCategory.FAILED),
+    FailureRule(matches=instance_of(EdgeRejectedRequestError), category=FailureCategory.FAILED),
+    REPORTED_BY_THE_CLUSTER,
+    FailureRule(matches=instance_of(EdgeUnreachableError), category=FailureCategory.TRANSIENT),
+    FailureRule(
+        matches=instance_of(
+            EdgeUnansweredError,
+            ClusterActionTimeoutError,
+            DatabaseActivationTimeoutError,
+            DatabaseDeletionTimeoutError,
+            UnreadableClusterResponseError,
+        ),
+        category=FailureCategory.OUTCOME_UNKNOWN,
+    ),
 )
 
-NEVER_SENT_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (EdgeUnreachableError,)
-
-OUTCOME_UNKNOWN_ERRORS: tuple[type[RedisEnterpriseServicesError], ...] = (
-    EdgeUnansweredError,
-    ClusterActionTimeoutError,
-    DatabaseActivationTimeoutError,
-    DatabaseDeletionTimeoutError,
-    UnreadableClusterResponseError,
+FIND_OUTCOME_ERROR_RULES: tuple[FailureRule, ...] = (
+    NEEDS_MANUAL_INTERVENTION,
+    REPORTED_BY_THE_CLUSTER,
+    FailureRule(matches=can_read_again, category=FailureCategory.TRANSIENT),
 )
 
 
 class ClusterFailureClassifier(FailureClassifier):
     def classify_step_error(self, *, error: RedisEnterpriseServicesError) -> FailureCategory:
-        if isinstance(error, REQUIRES_MANUAL_INTERVENTION_ERRORS):
-            return FailureCategory.REQUIRES_MANUAL_INTERVENTION
-        if isinstance(error, ClusterRejectedRequestError):
-            return classify_rejection(error=error)
-        if isinstance(error, EdgeRejectedResponseError) and is_cluster_refusal(error=error):
-            return FailureCategory.FAILED
-        if isinstance(error, FAILED_ERRORS):
-            return FailureCategory.FAILED
-        if isinstance(error, NEVER_SENT_ERRORS):
-            return FailureCategory.TRANSIENT
-        if isinstance(error, OUTCOME_UNKNOWN_ERRORS):
-            return FailureCategory.OUTCOME_UNKNOWN
-        return FailureCategory.FAILED
+        return first_matching_category(rules=STEP_ERROR_RULES, error=error, otherwise=FailureCategory.FAILED)
 
     def classify_find_outcome_error(self, *, error: RedisEnterpriseServicesError) -> FailureCategory:
-        if isinstance(error, REQUIRES_MANUAL_INTERVENTION_ERRORS):
-            return FailureCategory.REQUIRES_MANUAL_INTERVENTION
-        if isinstance(error, CLUSTER_REPORTED_FAILURE_ERRORS):
-            return FailureCategory.FAILED
-        if is_safe_to_read_again(error=error):
-            return FailureCategory.TRANSIENT
-        return FailureCategory.OUTCOME_UNKNOWN
-
-
-def classify_rejection(*, error: ClusterRejectedRequestError) -> FailureCategory:
-    if has_transient_error_code(error=error):
-        return FailureCategory.TRANSIENT
-    if is_server_failure(error=error):
-        return FailureCategory.OUTCOME_UNKNOWN
-    return FailureCategory.FAILED
+        return first_matching_category(
+            rules=FIND_OUTCOME_ERROR_RULES, error=error, otherwise=FailureCategory.OUTCOME_UNKNOWN
+        )
