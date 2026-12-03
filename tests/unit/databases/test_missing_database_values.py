@@ -6,8 +6,8 @@ from redis_enterprise_services.consts.databases import (
     DATABASE_ENDPOINTS_FIELD,
     DATABASE_REQUIRED_FIELDS,
 )
+from redis_enterprise_services.databases.missing_database_values import missing_database_values
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.steps.read_database import missing_database_values
 
 
 @pytest.fixture

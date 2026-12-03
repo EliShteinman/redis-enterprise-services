@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 from unittest.mock import MagicMock, create_autospec
 
@@ -50,4 +51,21 @@ def test_a_lock_still_held_after_the_wait_timeout_is_refused(state_keys: RedisKe
     with pytest.raises(expected_exception=ResourcesLockedError):
         lock_with(
             acquire_all_or_return_holder=MagicMock(side_effect=["other-saga"] * 10), keys=state_keys
+        ).acquire(lock_keys=["cluster1/db1"], owner="trace-1")
+
+
+def test_waiting_for_a_lock_is_warned_once(state_keys: RedisKeys, caplog: pytest.LogCaptureFixture) -> None:
+    lock_with(
+        acquire_all_or_return_holder=MagicMock(side_effect=["other-saga", "other-saga", None]),
+        keys=state_keys,
+    ).acquire(lock_keys=["cluster1/db1"], owner="trace-1")
+
+    assert [record.levelno for record in caplog.records].count(logging.WARNING) == 1
+
+
+def test_a_refused_lock_names_its_last_holder(state_keys: RedisKeys) -> None:
+    with pytest.raises(expected_exception=ResourcesLockedError, match="last-saga"):
+        lock_with(
+            acquire_all_or_return_holder=MagicMock(side_effect=["first-saga"] + ["last-saga"] * 9),
+            keys=state_keys,
         ).acquire(lock_keys=["cluster1/db1"], owner="trace-1")

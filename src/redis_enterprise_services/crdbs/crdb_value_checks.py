@@ -1,0 +1,60 @@
+from pydantic import JsonValue
+
+from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.consts.crdbs import CRDB_CLUSTER_ADDED_ITEM_FIELDS
+from redis_enterprise_services.consts.resource_apis import DATABASE_API
+from redis_enterprise_services.databases.value_comparison import fields_not_holding
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
+from redis_enterprise_services.resources.cluster_object_body import without_fields
+
+
+def raise_if_crdb_differs(
+    *,
+    guid: str,
+    crdb: Crdb,
+    stored_config: dict[str, JsonValue],
+    expected_config: dict[str, JsonValue],
+    expected_settings: CrdbCreationSettings,
+) -> None:
+    differing: list[str] = config_fields_not_holding(
+        stored=stored_config, expected=expected_config
+    ) + sync_settings_not_holding(crdb=crdb, expected=expected_settings)
+    if differing:
+        raise ValuesNotHeldError(message=f"CRDB {guid} does not hold what was sent for {differing}")
+
+
+def config_fields_not_holding(*, stored: dict[str, JsonValue], expected: dict[str, JsonValue]) -> list[str]:
+    return fields_not_holding(
+        current=comparable(config=stored),
+        expected=comparable(config=without_fields(fields=expected, names=DATABASE_API.secret_fields)),
+    )
+
+
+def comparable(*, config: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    return {
+        name: without_item_fields(value=value, names=CRDB_CLUSTER_ADDED_ITEM_FIELDS)
+        for name, value in config.items()
+    }
+
+
+def without_item_fields(*, value: JsonValue, names: frozenset[str]) -> JsonValue:
+    if not isinstance(value, list):
+        return value
+    return [
+        {key: field for key, field in item.items() if key not in names} if isinstance(item, dict) else item
+        for item in value
+    ]
+
+
+def sync_settings_not_holding(*, crdb: Crdb, expected: CrdbCreationSettings) -> list[str]:
+    held_and_expected: tuple[tuple[str, bool | None, bool], ...] = (
+        ("causal_consistency", crdb.causal_consistency, expected.causal_consistency),
+        ("encryption", crdb.encryption, expected.encryption),
+    )
+    differing: list[str] = [name for name, held, sent in held_and_expected if held != sent]
+    return differing + [
+        f"instances[{instance.id}].compression"
+        for instance in crdb.instances
+        if instance.compression != expected.compression
+    ]
