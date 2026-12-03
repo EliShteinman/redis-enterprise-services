@@ -7,6 +7,16 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 
+class ClusterCall(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    method: HTTPMethod
+    path: str
+    query_string: str | None = None
+    body: JsonValue | None = None
+    cluster_state_id: int | None = None
+
+
 class ClusterRequest(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 

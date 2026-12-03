@@ -6,7 +6,7 @@ from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
-from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterResponse
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall, ClusterResponse
 from redis_enterprise_services.edge.client import EdgeClient
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
@@ -25,7 +25,7 @@ def test_a_cluster_rejection_keeps_the_cluster_status_and_error_code() -> None:
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
         EdgeClusterApiCaller(edge_client=transport).send(
-            target=TARGET, method=HTTPMethod.POST, path="/v1/users"
+            target=TARGET, call=ClusterCall(method=HTTPMethod.POST, path="/v1/users")
         )
 
     assert (rejection.value.cluster_status_code, rejection.value.cluster_error_code) == (
@@ -40,7 +40,7 @@ def test_a_redirect_answer_is_a_cluster_rejection() -> None:
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError):
         EdgeClusterApiCaller(edge_client=transport).send(
-            target=TARGET, method=HTTPMethod.POST, path="/v1/users"
+            target=TARGET, call=ClusterCall(method=HTTPMethod.POST, path="/v1/users")
         )
 
 
@@ -54,7 +54,7 @@ def test_the_cluster_body_stays_out_of_the_rejection_message() -> None:
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
         EdgeClusterApiCaller(edge_client=transport).send(
-            target=TARGET, method=HTTPMethod.POST, path="/v1/bdbs"
+            target=TARGET, call=ClusterCall(method=HTTPMethod.POST, path="/v1/bdbs")
         )
 
     assert "the-echoed-value" not in rejection.value.message

@@ -48,5 +48,9 @@ class IncompleteClusterObjectError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "incomplete_cluster_object"
 
 
+class ValuesNotHeldError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "values_not_held"
+
+
 class UnreadableClusterResponseError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "unreadable_cluster_response"
