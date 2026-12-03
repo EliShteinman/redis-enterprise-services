@@ -2,14 +2,12 @@ from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
 
-from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
-from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted, CreatedResource
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
+from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.permissions.update_acl import (
     AclRuleSnapshot,
     UpdateAclInput,
@@ -17,7 +15,6 @@ from redis_enterprise_services.steps.permissions.update_acl import (
 )
 
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
-CONNECTION: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
 OLD_RULE: str = "+@read ~orders:*"
 NEW_RULE: str = "+@all ~orders:*"
 STEP_INPUT: UpdateAclInput = UpdateAclInput(cluster=ADDRESS, uid=9, name="orders-app-acl", acl_rule=NEW_RULE)
@@ -46,18 +43,16 @@ def repository() -> MagicMock:
 
 @pytest.fixture
 def action_waiter() -> MagicMock:
-    return create_autospec(spec=PollingActionWaiter, instance=True)
+    return create_autospec(spec=ResourceUpdateWaiter, instance=True)
 
 
 @pytest.fixture
 def step(repository: MagicMock, action_waiter: MagicMock) -> UpdateAclStep:
-    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-    clusters.open.return_value.connection = CONNECTION
-    clusters.open.return_value.of_kind.return_value = repository
+    repositories: MagicMock = create_autospec(spec=ResourceRepositoryOpener, instance=True)
+    repositories.open.return_value = repository
     return UpdateAclStep(
-        resource_kind=ResourceKinds(default_tags=[]).acl,
-        action_waiter=action_waiter,
-        clusters=clusters,
+        repositories=repositories,
+        update_waiter=action_waiter,
     )
 
 
@@ -68,7 +63,7 @@ def executed(*, step: UpdateAclStep) -> list[AclRuleSnapshot]:
 
 
 def test_an_acl_that_already_holds_the_rule_is_not_sent(repository: MagicMock, step: UpdateAclStep) -> None:
-    repository.read_created.return_value = acl_holding(rule=NEW_RULE)
+    repository.read.return_value = acl_holding(rule=NEW_RULE)
 
     executed(step=step)
 
@@ -78,15 +73,15 @@ def test_an_acl_that_already_holds_the_rule_is_not_sent(repository: MagicMock, s
 def test_a_changed_rule_is_done_only_after_its_action_completed(
     repository: MagicMock, action_waiter: MagicMock, step: UpdateAclStep
 ) -> None:
-    repository.read_created.return_value = acl_holding(rule=OLD_RULE)
+    repository.read.return_value = acl_holding(rule=OLD_RULE)
     calls: MagicMock = MagicMock()
     calls.attach_mock(mock=repository.start_update, attribute="start_update")
-    calls.attach_mock(mock=action_waiter.wait_until_completed, attribute="wait_until_completed")
+    calls.attach_mock(mock=action_waiter.wait_for_pending_update, attribute="wait_for_pending_update")
 
     assert executed(step=step) == [SNAPSHOT]
     assert calls.mock_calls == [
         call.start_update(uid=9, values={"acl": NEW_RULE}),
-        call.wait_until_completed(connection=CONNECTION, action_uid="a1"),
+        call.wait_for_pending_update(cluster=ADDRESS, action_uid="a1"),
     ]
 
 
@@ -100,7 +95,7 @@ def test_a_changed_rule_is_done_only_after_its_action_completed(
 def test_the_undo_puts_the_old_rule_back_only_over_the_new_one(
     repository: MagicMock, step: UpdateAclStep, held_rule: str, restored: list[object]
 ) -> None:
-    repository.read_created.return_value = acl_holding(rule=held_rule)
+    repository.read.return_value = acl_holding(rule=held_rule)
 
     step.compensate(step_input=STEP_INPUT, result=SNAPSHOT)
 
@@ -110,7 +105,7 @@ def test_the_undo_puts_the_old_rule_back_only_over_the_new_one(
 def test_the_undo_of_an_acl_holding_neither_rule_is_unclear(
     repository: MagicMock, step: UpdateAclStep
 ) -> None:
-    repository.read_created.return_value = acl_holding(rule="+@write ~other:*")
+    repository.read.return_value = acl_holding(rule="+@write ~other:*")
 
     with pytest.raises(expected_exception=UpdateOutcomeUnclearError):
         step.compensate(step_input=STEP_INPUT, result=SNAPSHOT)
@@ -119,14 +114,14 @@ def test_the_undo_of_an_acl_holding_neither_rule_is_unclear(
 def test_a_lost_answer_with_the_new_rule_held_sends_it_again_and_waits(
     repository: MagicMock, action_waiter: MagicMock, step: UpdateAclStep
 ) -> None:
-    repository.read_created.return_value = acl_holding(rule=NEW_RULE)
+    repository.read.return_value = acl_holding(rule=NEW_RULE)
 
     found: AclRuleSnapshot | None = step.find_outcome(
         step_input=STEP_INPUT, kept_result=SNAPSHOT, keep_result_if_none_kept=ignore_found
     )
 
-    assert (found, repository.start_update.call_args, action_waiter.wait_until_completed.call_args) == (
+    assert (found, repository.start_update.call_args, action_waiter.wait_for_pending_update.call_args) == (
         SNAPSHOT,
         call(uid=9, values={"acl": NEW_RULE}),
-        call(connection=CONNECTION, action_uid="a1"),
+        call(cluster=ADDRESS, action_uid="a1"),
     )

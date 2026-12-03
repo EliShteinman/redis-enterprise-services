@@ -12,11 +12,13 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import (
     DatabaseSettings,
 )
 from redis_enterprise_services.config.service.edge_settings import EdgeSettings
+from redis_enterprise_services.databases.database_fields_repository_opener import (
+    DatabaseFieldsRepositoryOpener,
+)
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.edge.client import EdgeClient, session_without_cookies
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 
 
@@ -30,23 +32,27 @@ class ClusterAccessWiring:
         deadline_polling: DeadlinePolling,
     ) -> None:
         self.edge_session: requests.Session = session_without_cookies()
-        self.cluster_resources: ClusterResourcesOpener = ClusterResourcesOpener(
-            connections=ClusterConnections(
-                credentials_by_api_url={cluster.api_url: cluster.credentials for cluster in clusters},
-                cluster_api_caller=EdgeClusterApiCaller(
-                    edge_client=EdgeClient(settings=EdgeSettings.load(), session=self.edge_session)
-                ),
-            )
+        self.connections: ClusterConnections = ClusterConnections(
+            credentials_by_api_url={cluster.api_url: cluster.credentials for cluster in clusters},
+            cluster_api_caller=EdgeClusterApiCaller(
+                edge_client=EdgeClient(settings=EdgeSettings.load(), session=self.edge_session)
+            ),
+        )
+        self.database_fields: DatabaseFieldsRepositoryOpener = DatabaseFieldsRepositoryOpener(
+            connections=self.connections
         )
         read_again_polling: ReadAgainPolling = ReadAgainPolling(deadline_polling=deadline_polling)
         status_polling: StatusPolling = StatusPolling(read_again_polling=read_again_polling)
         self.database_waiter: PollingDatabaseWaiter = PollingDatabaseWaiter(
-            read_again_polling=read_again_polling, status_polling=status_polling, settings=database_settings
-        )
-        self.polling_action_waiter: PollingActionWaiter = PollingActionWaiter(
-            status_polling=status_polling, settings=ActionSettings.load()
+            read_again_polling=read_again_polling,
+            status_polling=status_polling,
+            settings=database_settings,
+            fields_repositories=self.database_fields,
         )
         self.action_waiter: ActionCompletionWaiter = ActionCompletionWaiter(
-            action_waiter=self.polling_action_waiter
+            action_waiter=PollingActionWaiter(status_polling=status_polling, settings=ActionSettings.load()),
+            connections=self.connections,
         )
-        self.crdb_tasks: CrdbTasks = CrdbTasks(status_polling=status_polling, settings=crdb_task_settings)
+        self.crdb_tasks: CrdbTasks = CrdbTasks(
+            status_polling=status_polling, settings=crdb_task_settings, connections=self.connections
+        )
