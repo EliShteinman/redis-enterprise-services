@@ -10,6 +10,7 @@ from redis_enterprise_services.consts.actions import (
     ACTION_FAILED_STATUSES,
     ACTION_ITEM_PATH,
 )
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.exceptions.cluster import ClusterActionFailedError, ClusterActionTimeoutError
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -32,7 +33,7 @@ class WatchedAction:
 
     def read(self) -> JsonValue:
         return self._connection.send(
-            method=HTTPMethod.GET, path=ACTION_ITEM_PATH.format(uid=self._action_uid)
+            call=ClusterCall(method=HTTPMethod.GET, path=ACTION_ITEM_PATH.format(uid=self._action_uid))
         ).body
 
     def fields_of(self, answer: JsonValue) -> JsonValue:
