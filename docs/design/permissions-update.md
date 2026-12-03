@@ -96,12 +96,13 @@
 והמנוע שולח שוב: אותה סיסמה פעמיים לא מזיקה (P2). אין ביטול: הסיסמה הישנה לא ידועה. חיבורים פתוחים ממשיכים לעבוד
 עם הסיסמה הישנה (P4).
 
-**`ReadPermissionsStep`** (`steps/permissions/read_permissions.py`), עם `PermissionReader` (`resources/permission_reader.py`): לכל
+**`ReadPermissionsStep`** (`steps/permissions/read_permissions.py`), עם `PermissionReader` (`resources/permission_reader.py`)
+ו-`held_as_wanted` (`resources/held_permission.py`): לכל
 יוזר ברשימה, לפי הסדר של `users`, קורא את ה-user, ה-role וה-ACL. כלל שאינו הכלל שנקבע, או יוזר שלא מחזיק את ה-role
-שלו ⇐ `incomplete_cluster_object`. ה-reader הוא החלק שהקריאה ובדיקת הסטייה העתידיות ישתמשו בו.
+שלו ⇐ `values_not_held`. ה-reader הוא החלק שהקריאה ובדיקת הסטייה העתידיות ישתמשו בו.
 
-**שני צעדי הכתיבה החדשים** משתמשים ב-`RestResourceRepository.start_update` (`PUT` לפי uid, מחזיר `action_uid`)
-וב-`PollingActionWaiter`.
+**שני צעדי הכתיבה החדשים** פותחים את ה-repository של ה-ACL או היוזר לפי `ClusterAddress`, משתמשים ב-`RestResourceRepository.start_update` (`PUT` לפי uid, מחזיר `action_uid`)
+ומחכים ל-action דרך `ResourceUpdateWaiter` (`resources/resource_update_waiter.py`, לפי כתובת הקלאסטר).
 
 **הקריאה החוזרת לפני הסיסמאות:** קריאה שנכשלת בחלק ההפיך מבטלת הכל. אחרי סיסמה, קריאה שנכשלת הייתה נגמרת בטיפול
 ידני ונעילה שנשארת, בגלל קריאה. הסיסמאות וההסרות שאחריה לא משנות את מה שנקרא: סיסמאות לא נקראות, ויוזרים שהוסרו לא

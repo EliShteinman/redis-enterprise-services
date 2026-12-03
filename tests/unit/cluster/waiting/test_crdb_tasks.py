@@ -5,7 +5,8 @@ import pytest
 from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
-from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
+from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
+from redis_enterprise_services.cluster.models import ClusterAddress, SuccessfulClusterResponse
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
@@ -25,6 +26,7 @@ from redis_enterprise_services.exceptions.edge import EdgeRejectedRequestError, 
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 
 API_URL: str = "https://cluster.local:9443"
+CLUSTER: ClusterAddress = ClusterAddress(network="local", api_url=API_URL)
 TASK_ID: str = "16a0c036-6d3a-4ad0-9352-a56108ea8138"
 FAILED_TASK: JsonValue = {
     "status": "failed",
@@ -63,8 +65,10 @@ def connection_failing_with(*, error: RedisEnterpriseServicesError) -> MagicMock
     return connection
 
 
-def tasks() -> CrdbTasks:
+def tasks(*, connection: MagicMock) -> CrdbTasks:
     simulated_time: SimulatedTime = SimulatedTime()
+    connections: MagicMock = create_autospec(spec=ClusterConnections, instance=True)
+    connections.open.return_value = connection
     return CrdbTasks(
         status_polling=StatusPolling(
             read_again_polling=ReadAgainPolling(
@@ -76,6 +80,7 @@ def tasks() -> CrdbTasks:
         settings=CrdbTaskSettings(
             wait=CrdbTaskWaitSettings(poll_interval=timedelta(seconds=1), timeout=timedelta(seconds=10))
         ),
+        connections=connections,
     )
 
 
@@ -83,7 +88,9 @@ def test_a_finished_task_is_returned() -> None:
     finished: JsonValue = {"status": "finished", "crdb_guid": "d71cefce-4e31-41fd-b654-37cbb2f39a01"}
 
     assert (
-        tasks().wait_until_finished(connection=connection_answering(task_body=finished), task_id=TASK_ID)
+        tasks(connection=connection_answering(task_body=finished)).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
+        )
         == finished
     )
 
@@ -95,21 +102,27 @@ def test_a_task_failed_on_the_polled_cluster_keeps_its_error_code() -> None:
     }
 
     with pytest.raises(expected_exception=CrdbTaskFailedError) as failure:
-        tasks().wait_until_finished(connection=connection_answering(task_body=failed_here), task_id=TASK_ID)
+        tasks(connection=connection_answering(task_body=failed_here)).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
+        )
 
     assert failure.value.cluster == ClusterErrorDetails(url=API_URL, error_code="db_create_failed")
 
 
 def test_a_task_failed_on_another_site_gives_no_error_code_for_the_polled_cluster() -> None:
     with pytest.raises(expected_exception=CrdbTaskFailedError) as failure:
-        tasks().wait_until_finished(connection=connection_answering(task_body=FAILED_TASK), task_id=TASK_ID)
+        tasks(connection=connection_answering(task_body=FAILED_TASK)).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
+        )
 
     assert failure.value.cluster == ClusterErrorDetails(url=API_URL, error_code=None)
 
 
 def test_a_failed_task_names_the_site_and_not_the_description() -> None:
     with pytest.raises(expected_exception=CrdbTaskFailedError) as failure:
-        tasks().wait_until_finished(connection=connection_answering(task_body=FAILED_TASK), task_id=TASK_ID)
+        tasks(connection=connection_answering(task_body=FAILED_TASK)).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
+        )
 
     assert (
         failure.value.message == f"CRDB task {TASK_ID} ended as failed on cluster2.local (db_create_failed)"
@@ -118,15 +131,15 @@ def test_a_failed_task_names_the_site_and_not_the_description() -> None:
 
 def test_a_task_that_never_finishes_times_out() -> None:
     with pytest.raises(expected_exception=CrdbTaskTimeoutError):
-        tasks().wait_until_finished(
-            connection=connection_answering(task_body={"status": "started"}), task_id=TASK_ID
+        tasks(connection=connection_answering(task_body={"status": "started"})).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
         )
 
 
 def test_a_task_canceled_without_errors_still_fails_with_its_status() -> None:
     with pytest.raises(expected_exception=CrdbTaskFailedError) as failure:
-        tasks().wait_until_finished(
-            connection=connection_answering(task_body={"status": "canceled"}), task_id=TASK_ID
+        tasks(connection=connection_answering(task_body={"status": "canceled"})).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
         )
 
     assert failure.value.message == f"CRDB task {TASK_ID} ended as canceled"
@@ -142,7 +155,9 @@ def test_every_failing_site_is_named() -> None:
     }
 
     with pytest.raises(expected_exception=CrdbTaskFailedError) as failure:
-        tasks().wait_until_finished(connection=connection_answering(task_body=failed_on_two), task_id=TASK_ID)
+        tasks(connection=connection_answering(task_body=failed_on_two)).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
+        )
 
     assert "cluster1.local (db_create_failed), cluster2.local (busy)" in failure.value.message
 
@@ -152,7 +167,9 @@ def test_every_failing_site_is_named() -> None:
 )
 def test_a_task_that_ends_badly_names_the_cluster_it_was_read_from(task_body: JsonValue) -> None:
     with pytest.raises(expected_exception=RedisEnterpriseServicesError) as failure:
-        tasks().wait_until_finished(connection=connection_answering(task_body=task_body), task_id=TASK_ID)
+        tasks(connection=connection_answering(task_body=task_body)).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
+        )
 
     assert (failure.value.cluster or ClusterErrorDetails()).url == API_URL
 
@@ -167,7 +184,9 @@ def test_the_polled_cluster_keeps_its_error_code_when_another_site_failed_too() 
     }
 
     with pytest.raises(expected_exception=CrdbTaskFailedError) as failure:
-        tasks().wait_until_finished(connection=connection_answering(task_body=failed_on_two), task_id=TASK_ID)
+        tasks(connection=connection_answering(task_body=failed_on_two)).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
+        )
 
     assert failure.value.cluster == ClusterErrorDetails(url=API_URL, error_code="db_create_failed")
 
@@ -188,7 +207,9 @@ TEMPORARY_ERRORS: list[RedisEnterpriseServicesError] = [
 @pytest.mark.parametrize(argnames="refusal", argvalues=REFUSALS)
 def test_a_refused_task_read_leaves_the_outcome_unknown(refusal: RedisEnterpriseServicesError) -> None:
     with pytest.raises(CrdbTaskReadRefusedError):
-        tasks().wait_until_finished(connection=connection_failing_with(error=refusal), task_id=TASK_ID)
+        tasks(connection=connection_failing_with(error=refusal)).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
+        )
 
 
 def test_a_refused_task_read_keeps_the_cluster_error_code_and_url() -> None:
@@ -197,7 +218,9 @@ def test_a_refused_task_read_keeps_the_cluster_error_code_and_url() -> None:
     )
 
     with pytest.raises(CrdbTaskReadRefusedError) as raised:
-        tasks().wait_until_finished(connection=connection_failing_with(error=refusal), task_id=TASK_ID)
+        tasks(connection=connection_failing_with(error=refusal)).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
+        )
 
     assert raised.value.cluster == ClusterErrorDetails(url=API_URL, error_code="forbidden")
 
@@ -207,7 +230,9 @@ def test_a_temporary_error_for_the_whole_wait_leaves_the_wait_as_it_is(
     temporary: RedisEnterpriseServicesError,
 ) -> None:
     with pytest.raises(type(temporary)):
-        tasks().wait_until_finished(connection=connection_failing_with(error=temporary), task_id=TASK_ID)
+        tasks(connection=connection_failing_with(error=temporary)).wait_until_finished(
+            cluster=CLUSTER, task_id=TASK_ID
+        )
 
 
 @pytest.mark.parametrize(argnames="temporary", argvalues=TEMPORARY_ERRORS)
@@ -215,4 +240,6 @@ def test_a_temporary_error_for_the_whole_wait_after_a_send_leaves_the_outcome_un
     temporary: RedisEnterpriseServicesError,
 ) -> None:
     with pytest.raises(CrdbTaskUnansweredError):
-        tasks().wait_after_send(connection=connection_failing_with(error=temporary), task_id=TASK_ID)
+        tasks(connection=connection_failing_with(error=temporary)).wait_after_send(
+            cluster=CLUSTER, task_id=TASK_ID
+        )

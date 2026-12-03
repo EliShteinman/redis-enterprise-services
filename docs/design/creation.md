@@ -104,7 +104,9 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
   שנשלח חזר עם ערך (חוץ מ-`unreturned_fields`, היום סיסמת היוזר). חסר ערך ⇐ `incomplete_cluster_object`, כישלון
   ודאי: ה-uid כבר שמור, ולכן הביטול מוחק גם את האובייקט הזה.
 - **צעד 6** קורא את ה-DB המלא: כל שדה של מודל היצירה ו-`DATABASE_REQUIRED_FIELDS` חייבים ערך, כל endpoint חייב
-  `DATABASE_ENDPOINT_FIELDS` (שניהם ב-`consts/databases.py`), ו-`roles_permissions` חייב להכיל כל זוג שצעד 5 קבע, בלי חשיבות לסדר. אחרת ⇐ אותו כישלון ודאי.
+  `DATABASE_ENDPOINT_FIELDS` (שניהם ב-`consts/databases.py`), ו-`roles_permissions` חייב להכיל כל זוג שצעד 5 קבע, בלי
+  חשיבות לסדר. ערך חסר ⇐ `incomplete_cluster_object`; ערך שלא מחזיק את מה שנקבע ⇐ `values_not_held`. שניהם אותו
+  כישלון ודאי.
 - **כל קריאה לקלאסטר מחזירה את האובייקט המלא,** ומי שקורא בוחר מה הוא צריך, כך שראוטים אחרים משתמשים באותן קריאות.
 - **התוצאה** (`service-api.md` סעיף 4) נבנית רק מהאובייקטים ששמורים ב-saga record. הסיסמה היא זו שהקלאסטר קיבל.
 - **המתנה בקלאסטר:** כל המתנה קוראת את המצב כל `poll_interval` עד `timeout` (`database.wait`, `action.wait`,
