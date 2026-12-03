@@ -10,16 +10,17 @@ from tests.unit.saga.test_saga_executor import (
     InMemorySagaRecordWriter,
     RecordingSleeper,
 )
-from tests.unit.steps.crdb.conftest import crdbs_returning, opened_clusters
+from tests.unit.steps.crdb.conftest import crdbs_returning
 from tests.unit.steps.crdb.test_create_crdb import STEP_INPUT
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
-from redis_enterprise_services.composition.resource_kinds import ResourceKinds
+from redis_enterprise_services.cluster_failures.cluster_failure_classifier import ClusterFailureClassifier
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.engine.compensator import Compensator
@@ -29,7 +30,6 @@ from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
 from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbInput, DeleteCrdbStep, LocalDatabase
-from redis_enterprise_services.steps.failure_classifier import ClusterFailureClassifier
 
 type AnyStep = SagaStep[Any, Any]
 
@@ -39,19 +39,17 @@ def run_creation_with_refused_task_read(
 ) -> SagaRecord:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.list_crdb_names.return_value = []
-    clusters: MagicMock = opened_clusters()
-    clusters.open.return_value.connection = connection_failing_with(
+    failing_connection: MagicMock = connection_failing_with(
         error=ClusterRejectedRequestError(
             message="m", cluster_status_code=status, cluster_error_code=error_code
         )
     )
     crdbs: MagicMock = crdbs_returning(repository)
-    crdb_tasks: CrdbTasks = tasks()
+    crdb_tasks: CrdbTasks = tasks(connection=failing_connection)
     step: CreateCrdbStep = CreateCrdbStep(
         crdbs=crdbs,
         crdb_tasks=crdb_tasks,
         crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=crdb_tasks),
-        clusters=clusters,
     )
     return run_saga(step=step, step_input=STEP_INPUT, lock=lock)
 
@@ -97,17 +95,15 @@ def test_a_creation_whose_task_read_is_refused_keeps_the_lock() -> None:
 
 def test_a_crdb_delete_whose_task_read_is_refused_does_not_end_rolled_back() -> None:
     coordinator: ClusterAddress = STEP_INPUT.coordinator
-    clusters: MagicMock = opened_clusters()
-    clusters.open.return_value.connection = connection_failing_with(
+    failing_connection: MagicMock = connection_failing_with(
         error=ClusterRejectedRequestError(
             message="m", cluster_status_code=403, cluster_error_code="forbidden"
         )
     )
     crdbs: MagicMock = crdbs_returning(create_autospec(spec=RestCrdbRepository, instance=True))
     step: DeleteCrdbStep = DeleteCrdbStep(
-        crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=tasks()),
-        databases=ResourceKinds(default_tags=[]).database,
-        clusters=clusters,
+        crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=tasks(connection=failing_connection)),
+        databases=create_autospec(spec=ResourceRepositoryOpener, instance=True),
     )
     delete_input: DeleteCrdbInput = DeleteCrdbInput(
         coordinator=coordinator,
