@@ -50,7 +50,7 @@ class RestResourceRepository[TSpec: NamedSpec]:
         response_body: JsonValue = self._connection.send(method=HTTPMethod.DELETE, path=path).body
         return DeletionStarted(action_uid=string_field(body=response_body, name=ACTION_UID_FIELD))
 
-    def read_created(self, *, uid: int) -> CreatedResource:
+    def read(self, *, uid: int) -> CreatedResource:
         path: str = self._api.item_path.format(uid=uid)
         response_body: JsonValue = self._connection.send(method=HTTPMethod.GET, path=path).body
         return created_resource(response_body=response_body, subject=f"read {path}", action_uid=None)
