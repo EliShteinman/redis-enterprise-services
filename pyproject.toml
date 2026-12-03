@@ -98,20 +98,19 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "edge, the cluster API and the repositories do not import the saga, not even indirectly"
+name = "edge and the repositories do not import the saga, not even indirectly"
 type = "forbidden"
 source_modules = [
     "redis_enterprise_services.edge",
-    "redis_enterprise_services.cluster",
     "redis_enterprise_services.resources",
     "redis_enterprise_services.databases",
 ]
 forbidden_modules = ["redis_enterprise_services.saga"]
 
 [[tool.importlinter.contracts]]
-name = "steps import from the saga only its contract, never the engine or plan"
+name = "steps and the cluster API (its failure classifier) import from the saga only its contract, never the engine or plan"
 type = "forbidden"
-source_modules = ["redis_enterprise_services.steps"]
+source_modules = ["redis_enterprise_services.steps", "redis_enterprise_services.cluster"]
 forbidden_modules = ["redis_enterprise_services.saga.engine", "redis_enterprise_services.saga.plan"]
 
 [[tool.importlinter.contracts]]
@@ -160,6 +159,6 @@ forbidden_modules = [
     "redis_enterprise_services.state.redis_saga_record_store",
     "redis_enterprise_services.state.redis_saga_lock",
     "redis_enterprise_services.state.redis_heartbeat_store",
-    "redis_enterprise_services.state.redis_abandoned_store",
+    "redis_enterprise_services.state.abandoned",
 ]
 allow_indirect_imports = true
