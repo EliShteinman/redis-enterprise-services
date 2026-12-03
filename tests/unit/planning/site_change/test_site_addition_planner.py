@@ -3,7 +3,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, SecretStr
 
-from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
@@ -13,7 +12,6 @@ from redis_enterprise_services.planning.creation.active_active_steps import Acti
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.site import Site, Sites
 from redis_enterprise_services.planning.site_change.site_addition_planner import SiteAdditionPlanner
-from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
@@ -87,13 +85,8 @@ def step(*, step_type: type) -> MagicMock:
 
 
 def planner() -> SiteAdditionPlanner:
-    defaults: MagicMock = create_autospec(spec=DatabaseDefaults, instance=True)
-    defaults.crdb_settings.return_value = CrdbCreationSettings(
-        causal_consistency=False, encryption=False, compression=3
-    )
     return SiteAdditionPlanner(
         resource_naming=UserResourceNaming(settings=UserResourcesSettings.load()),
-        database_defaults=defaults,
         add_instance=step(step_type=AddCrdbInstanceStep),
         creation_steps=CreationSteps(
             create_database=step(step_type=CreateResourceStep),
@@ -137,7 +130,7 @@ def input_of[TInput: BaseModel](*, key: str, input_type: type[TInput]) -> TInput
     )
 
 
-def test_the_instance_is_added_first_and_only_the_new_site_gets_users_and_permissions() -> None:
+def test_the_steps_run_in_addition_order() -> None:
     assert [planned.key for planned in plan().steps] == [
         "add-instance",
         f"{NEW}/local-database",

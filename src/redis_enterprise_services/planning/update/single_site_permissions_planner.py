@@ -105,7 +105,7 @@ class SingleSitePermissionsPlanner:
             lock_keys=lock_keys(
                 clusters=[site.cluster],
                 database_name=tree.name,
-                user_names=locked_user_names(trees=[tree], users=users),
+                user_names=locked_user_names(trees=[tree], user_names=[user.name for user in users]),
             ),
         )
 
@@ -316,11 +316,9 @@ def fixed_uid(*, step_results: StepResults, uid: int) -> int:
     return uid
 
 
-def locked_user_names(*, trees: list[DatabaseTree], users: list[DesiredUser]) -> list[str]:
+def locked_user_names(*, trees: list[DatabaseTree], user_names: list[str]) -> list[str]:
     return list(
-        dict.fromkeys(
-            [*(user.user_name for tree in trees for user in tree.permissions), *(user.name for user in users)]
-        )
+        dict.fromkeys([*(user.user_name for tree in trees for user in tree.permissions), *user_names])
     )
 
 

@@ -28,11 +28,11 @@ from redis_enterprise_services.planning.role_permissions import (
 )
 from redis_enterprise_services.planning.site import Site, SiteKeys, Sites
 from redis_enterprise_services.planning.site_change.site_reads import unchanged_site_reads
-from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.planning.update.permissions_steps import CreatedPermission, PermissionsSteps
+from redis_enterprise_services.planning.update.single_site_permissions_planner import locked_user_names
 from redis_enterprise_services.planning.user_resources import (
     UserResourceNaming,
     UserResources,
@@ -55,14 +55,12 @@ class SiteAdditionPlanner:
         self,
         *,
         resource_naming: UserResourceNaming,
-        database_defaults: DatabaseDefaults,
         add_instance: SagaStep[AddCrdbInstanceInput, AddedInstance],
         creation_steps: CreationSteps,
         active_active_steps: ActiveActiveSteps,
         permissions_steps: PermissionsSteps,
     ) -> None:
         self._resource_naming: UserResourceNaming = resource_naming
-        self._database_defaults: DatabaseDefaults = database_defaults
         self._add_instance: SagaStep[AddCrdbInstanceInput, AddedInstance] = add_instance
         self._creation_steps: CreationSteps = creation_steps
         self._active_active_steps: ActiveActiveSteps = active_active_steps
@@ -85,7 +83,7 @@ class SiteAdditionPlanner:
                     database_uid=partial(local_database_uid, keys=new_site.keys),
                 )
             ),
-            *self._permissions_step(
+            *self._new_instance_permissions_steps(
                 saga_id=saga_id,
                 coordinator=sites.coordinator,
                 new_site=new_site,
@@ -112,13 +110,9 @@ class SiteAdditionPlanner:
             lock_keys=lock_keys(
                 clusters=[*sites.clusters, new_site.cluster],
                 database_name=tree.name,
-                user_names=list(
-                    dict.fromkeys(
-                        [
-                            *(user.user_name for site_tree in tree.sites for user in site_tree.permissions),
-                            *(user.name for user in users),
-                        ]
-                    )
+                user_names=locked_user_names(
+                    trees=[site_tree.database_tree(name=tree.name) for site_tree in tree.sites],
+                    user_names=[user.name for user in users],
                 ),
             ),
         )
@@ -180,9 +174,6 @@ class SiteAdditionPlanner:
                     coordinator=sites.coordinator.address,
                     member=new_site.address,
                     guid=str(tree.crdb_guid),
-                    compression=self._database_defaults.crdb_settings(
-                        cluster=sites.coordinator.cluster, requested=None
-                    ).compression,
                     task_id=crdb_task_id(saga_id=saga_id, step_key=ADD_INSTANCE_STEP_KEY),
                 ),
             ),
@@ -198,7 +189,7 @@ class SiteAdditionPlanner:
             ),
         )
 
-    def _permissions_step(
+    def _new_instance_permissions_steps(
         self,
         *,
         saga_id: str,
