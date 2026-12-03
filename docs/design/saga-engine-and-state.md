@@ -303,7 +303,7 @@ record שהשתנה בינתיים ⇐ WARNING, והסריקה הבאה תבדו
 | `saga/engine/` | `SagaExecutor`, `StepRunner`, `Compensator`, `StepRecorder` | `contract`, `plan` |
 | `operations/` | `Operation`, `OperationStore`, `OperationStarter`, `PublicErrors` | |
 | `liveness/` | `OperationHeartbeats`, `InProcessOperationHeartbeats`, `HeartbeatStore` | |
-| `recovery/` | `AbandonedSweep`, `AbandonedStore` | |
+| `recovery/` | `AbandonedSweep`, `AbandonedCandidates`, `StoredSagaReader`, `AbandonedFinalizer`, `AbandonedFinalization`, `StoredSaga` | |
 | `state/` | המימושים ב-Redis של כל הממשקים | |
 
 `saga/` לא מייבאת שום שגיאה של הקלאסטר או של שירות הקצה. כיווני הייבוא בין כל השכבות נאכפים ב-`import-linter`
