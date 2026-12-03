@@ -21,8 +21,7 @@ from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, 
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.planning.tree_check.whole_tree_findings import WholeTreeFindings
 from redis_enterprise_services.resources.models import NewAcl, NewRole, NewUser
-from redis_enterprise_services.resources.resource_kind import ResourceKind
-from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 
 ROLE_PERMISSIONS_ADAPTER: TypeAdapter[list[RolePermission]] = TypeAdapter(
     type=list[RolePermission], config=ConfigDict(hide_input_in_errors=True)
@@ -33,19 +32,17 @@ class DatabaseTreeCheck:
     def __init__(
         self,
         *,
-        databases: ResourceKind[DatabaseToCreate],
-        acls: ResourceKind[NewAcl],
-        roles: ResourceKind[NewRole],
-        users: ResourceKind[NewUser],
+        databases: ResourceRepositoryOpener[DatabaseToCreate],
+        acls: ResourceRepositoryOpener[NewAcl],
+        roles: ResourceRepositoryOpener[NewRole],
+        users: ResourceRepositoryOpener[NewUser],
         resource_naming: UserResourceNaming,
-        clusters: ClusterResourcesOpener,
     ) -> None:
-        self._databases: ResourceKind[DatabaseToCreate] = databases
-        self._acls: ResourceKind[NewAcl] = acls
-        self._roles: ResourceKind[NewRole] = roles
-        self._users: ResourceKind[NewUser] = users
+        self._databases: ResourceRepositoryOpener[DatabaseToCreate] = databases
+        self._acls: ResourceRepositoryOpener[NewAcl] = acls
+        self._roles: ResourceRepositoryOpener[NewRole] = roles
+        self._users: ResourceRepositoryOpener[NewUser] = users
         self._resource_naming: UserResourceNaming = resource_naming
-        self._clusters: ClusterResourcesOpener = clusters
 
     def ensure_only_the_tree(self, *, address: ClusterAddress, tree: DatabaseTree) -> None:
         self._ensure(findings=TreeFindings(database_name=tree.name), address=address, tree=tree)
@@ -62,7 +59,7 @@ class DatabaseTreeCheck:
     def _ensure(self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree) -> None:
         self.collect(
             findings=findings,
-            cluster=self._clusters.open(address=address),
+            address=address,
             tree=tree,
             crdb_guid=None,
             crdb_is_gone=False,
@@ -73,49 +70,49 @@ class DatabaseTreeCheck:
         self,
         *,
         findings: TreeFindings,
-        cluster: ClusterResources,
+        address: ClusterAddress,
         tree: DatabaseTree,
         crdb_guid: str | None,
         crdb_is_gone: bool,
     ) -> None:
         try:
             self._collect(
-                findings=findings, cluster=cluster, tree=tree, crdb_guid=crdb_guid, crdb_is_gone=crdb_is_gone
+                findings=findings, address=address, tree=tree, crdb_guid=crdb_guid, crdb_is_gone=crdb_is_gone
             )
         except RedisEnterpriseServicesError as error:
-            with_cluster_url(error=error, cluster_url=cluster.connection.api_url)
+            with_cluster_url(error=error, cluster_url=address.api_url)
             raise
 
     def _collect(
         self,
         *,
         findings: TreeFindings,
-        cluster: ClusterResources,
+        address: ClusterAddress,
         tree: DatabaseTree,
         crdb_guid: str | None,
         crdb_is_gone: bool,
     ) -> None:
         self._check_database(
-            findings=findings, cluster=cluster, tree=tree, crdb_guid=crdb_guid, crdb_is_gone=crdb_is_gone
+            findings=findings, address=address, tree=tree, crdb_guid=crdb_guid, crdb_is_gone=crdb_is_gone
         )
-        self._check_other_databases(findings=findings, cluster=cluster, tree=tree)
+        self._check_other_databases(findings=findings, address=address, tree=tree)
         for user in tree.permissions:
-            self._check_role(findings=findings, cluster=cluster, tree=tree, user=user)
-            self._check_acl(findings=findings, cluster=cluster, tree=tree, user=user)
-        self._check_users(findings=findings, cluster=cluster, tree=tree)
+            self._check_role(findings=findings, address=address, tree=tree, user=user)
+            self._check_acl(findings=findings, address=address, tree=tree, user=user)
+        self._check_users(findings=findings, address=address, tree=tree)
 
     def _check_database(
         self,
         *,
         findings: TreeFindings,
-        cluster: ClusterResources,
+        address: ClusterAddress,
         tree: DatabaseTree,
         crdb_guid: str | None,
         crdb_is_gone: bool,
     ) -> None:
-        cluster_url: str = cluster.connection.api_url
+        cluster_url: str = address.api_url
         database: ClusterObject | None = none_if_not_found(
-            call=lambda: cluster.of_kind(kind=self._databases).read_created(uid=tree.db_uid)
+            call=lambda: self._databases.open(address=address).read(uid=tree.db_uid)
         )
         if database is not None and crdb_is_gone:
             findings.mismatch(
@@ -138,31 +135,31 @@ class DatabaseTreeCheck:
             )
 
     def _check_other_databases(
-        self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree
+        self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree
     ) -> None:
         our_roles: set[int] = {user.role_uid for user in tree.permissions}
         our_acls: set[int] = {user.acl_uid for user in tree.permissions}
-        for database in cluster.of_kind(kind=self._databases).list_objects():
+        for database in self._databases.open(address=address).list_objects():
             if database.uid == tree.db_uid:
                 continue
             for permission in permissions_of(database=database):
                 if permission.role_uid in our_roles or permission.redis_acl_uid in our_acls:
                     findings.foreign(
-                        cluster_url=cluster.connection.api_url,
+                        cluster_url=address.api_url,
                         resource_type=ClusterResourceKind.DATABASE,
                         uid=database.uid,
                         name=database.name,
                     )
 
     def _check_role(
-        self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree, user: UserTree
+        self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree, user: UserTree
     ) -> None:
         role: ClusterObject | None = none_if_not_found(
-            call=lambda: cluster.of_kind(kind=self._roles).read_created(uid=user.role_uid)
+            call=lambda: self._roles.open(address=address).read(uid=user.role_uid)
         )
         if role is None:
             findings.missing_object(
-                cluster_url=cluster.connection.api_url,
+                cluster_url=address.api_url,
                 resource_type=ClusterResourceKind.ROLE,
                 uid=user.role_uid,
                 name=user.role_name,
@@ -171,7 +168,7 @@ class DatabaseTreeCheck:
             return
         if role.name != user.role_name:
             findings.mismatch(
-                cluster_url=cluster.connection.api_url,
+                cluster_url=address.api_url,
                 resource_type=ClusterResourceKind.ROLE,
                 uid=user.role_uid,
                 name=role.name,
@@ -179,26 +176,26 @@ class DatabaseTreeCheck:
         resources: JsonValue = role.fields.get(RESOURCES_FIELD)
         if resources == database_scopes(uids=[]):
             findings.role_left_by_its_deleted_database(
-                cluster_url=cluster.connection.api_url, uid=user.role_uid, name=role.name
+                cluster_url=address.api_url, uid=user.role_uid, name=role.name
             )
         elif resources != database_scopes(uids=[str(tree.db_uid)]):
             findings.foreign(
-                cluster_url=cluster.connection.api_url,
+                cluster_url=address.api_url,
                 resource_type=ClusterResourceKind.ROLE,
                 uid=user.role_uid,
                 name=role.name,
             )
 
     def _check_acl(
-        self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree, user: UserTree
+        self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree, user: UserTree
     ) -> None:
         acl: ClusterObject | None = none_if_not_found(
-            call=lambda: cluster.of_kind(kind=self._acls).read_created(uid=user.acl_uid)
+            call=lambda: self._acls.open(address=address).read(uid=user.acl_uid)
         )
         expected_name: str = self._resource_naming.acl_name(database_name=tree.name, user_name=user.user_name)
         if acl is None:
             findings.missing_object(
-                cluster_url=cluster.connection.api_url,
+                cluster_url=address.api_url,
                 resource_type=ClusterResourceKind.ACL,
                 uid=user.acl_uid,
                 name=expected_name,
@@ -206,20 +203,20 @@ class DatabaseTreeCheck:
             )
         elif acl.name != expected_name:
             findings.mismatch(
-                cluster_url=cluster.connection.api_url,
+                cluster_url=address.api_url,
                 resource_type=ClusterResourceKind.ACL,
                 uid=user.acl_uid,
                 name=acl.name,
             )
 
-    def _check_users(self, *, findings: TreeFindings, cluster: ClusterResources, tree: DatabaseTree) -> None:
-        listed_users: list[ClusterObject] = cluster.of_kind(kind=self._users).list_objects()
+    def _check_users(self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree) -> None:
+        listed_users: list[ClusterObject] = self._users.open(address=address).list_objects()
         check_listed_users(
-            findings=findings, cluster_url=cluster.connection.api_url, tree=tree, listed_users=listed_users
+            findings=findings, cluster_url=address.api_url, tree=tree, listed_users=listed_users
         )
         report_missing_users(
             findings=findings,
-            cluster_url=cluster.connection.api_url,
+            cluster_url=address.api_url,
             tree=tree,
             listed_uids={listed.uid for listed in listed_users},
         )
