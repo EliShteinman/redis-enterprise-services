@@ -1,3 +1,4 @@
+from redis_enterprise_services.exceptions.base import ClusterErrorDetails
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.exceptions.saga import InvalidPlanError
@@ -21,7 +22,7 @@ def test_an_error_is_published_with_the_public_code_and_kind_of_its_exception() 
 
 def test_only_a_code_that_shows_cluster_details_names_the_cluster() -> None:
     published_cluster_urls: list[str | None] = [
-        public_error_of(error=error, cluster_url="https://c1:9443").cluster_url
+        public_error_of(error=error, fallback_cluster_url="https://c1:9443").cluster_url
         for error in (REJECTED, NameTakenError(message="m"))
     ]
 
@@ -38,3 +39,14 @@ def test_an_unexpected_error_shows_its_type_without_its_text() -> None:
     published: PublicError = unexpected_error(error=KeyError("missing-key"))
 
     assert published.message == "internal error: unexpected KeyError"
+
+
+def test_the_cluster_an_error_came_from_wins_over_the_cluster_the_caller_assumed() -> None:
+    error: ClusterRejectedRequestError = ClusterRejectedRequestError(
+        message="m", cluster_status_code=400, cluster_error_code="x"
+    )
+    error.cluster = ClusterErrorDetails(url="https://c2:9443", error_code="x")
+
+    assert (
+        public_error_of(error=error, fallback_cluster_url="https://c1:9443").cluster_url == "https://c2:9443"
+    )

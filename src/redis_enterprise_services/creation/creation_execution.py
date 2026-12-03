@@ -59,7 +59,7 @@ class CreationExecution:
         except RedisEnterpriseServicesError as error:
             return rejected_operation(
                 trace_id=trace_id,
-                error=rejection_error_of(error=error, cluster_url=prepared_creation.cluster.api_url),
+                error=rejection_error_of(error=error, fallback_cluster_url=prepared_creation.cluster.api_url),
             )
         except Exception as error:
             logger.critical(msg=f"creation {trace_id} did not start on an unexpected error", exc_info=True)
