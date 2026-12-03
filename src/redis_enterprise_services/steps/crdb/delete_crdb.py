@@ -4,11 +4,10 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.databases.database_presence import database_gone_or_unknown
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
@@ -122,13 +121,4 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         return self._is_gone_or_none(local=local) is False
 
     def _is_gone_or_none(self, *, local: LocalDatabase) -> bool | None:
-        try:
-            return self._is_gone(local=local)
-        except RedisEnterpriseServicesError as error:
-            logger.warning(
-                msg=f"local database {local.db_uid} on {local.cluster.api_url} cannot be read: {error}"
-            )
-            return None
-
-    def _is_gone(self, *, local: LocalDatabase) -> bool:
-        return is_gone(call=lambda: self._databases.open(address=local.cluster).read(uid=local.db_uid))
+        return database_gone_or_unknown(databases=self._databases, cluster=local.cluster, uid=local.db_uid)
