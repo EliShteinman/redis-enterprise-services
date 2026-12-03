@@ -3,6 +3,7 @@ import logging
 from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.config.defaults.database_defaults_settings import (
+    CrdbCreationSettings,
     DatabaseDefaultsSettings,
     DatabaseKindDefaults,
 )
@@ -16,6 +17,7 @@ from redis_enterprise_services.planning.spec.database_level_values import (
     explicit_values,
     explicit_values_by_mode,
 )
+from redis_enterprise_services.planning.spec.database_spec import CrdbSpec
 from redis_enterprise_services.planning.spec.sharding_resolution import (
     layered_database_values,
     with_sharding_completed,
@@ -54,6 +56,13 @@ class DatabaseDefaults:
                 f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
             ) from error
 
+    def crdb_settings(
+        self, *, cluster: ConfiguredCluster, requested: CrdbSpec | None
+    ) -> CrdbCreationSettings:
+        return crdb_settings_on_cluster(
+            settings=self._settings, cluster=cluster, requested_values=values_sent_in(requested=requested)
+        )
+
 
 def merged_default_values(
     *, defaults: DatabaseKindDefaults, kind: DatabaseKind, cluster: ConfiguredCluster
@@ -78,6 +87,28 @@ def override_values_on_cluster(*, cluster: ConfiguredCluster, kind: DatabaseKind
         for level in override_levels_on_cluster(cluster=cluster, kind=kind)
         for name, value in checked_level_values(level=level).items()
     }
+
+
+def values_sent_in(*, requested: CrdbSpec | None) -> dict[str, JsonValue]:
+    return {} if requested is None else requested.model_dump(mode="json", exclude_none=True)
+
+
+def crdb_settings_on_cluster(
+    *, settings: DatabaseDefaultsSettings, cluster: ConfiguredCluster, requested_values: dict[str, JsonValue]
+) -> CrdbCreationSettings:
+    try:
+        return CrdbCreationSettings.model_validate(
+            obj={
+                **settings.active_active.crdb.model_dump(),
+                **cluster.crdb_overrides.model_dump(exclude_none=True),
+                **requested_values,
+            }
+        )
+    except ValidationError as error:
+        raise ConfigurationError(
+            message=f"the request together with the database_defaults.active_active.crdb values of cluster "
+            f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
+        ) from error
 
 
 def with_persistence_settings_of_its_mode(

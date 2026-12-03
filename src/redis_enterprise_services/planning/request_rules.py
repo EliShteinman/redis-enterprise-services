@@ -1,12 +1,15 @@
 import re
 
+from redis_enterprise_services.config.defaults.database_defaults_settings import is_allowed_compression
 from redis_enterprise_services.consts.redis_rules import (
     ACL_SELECTOR_WORDS,
     ACL_USER_FLAGS,
+    CRDB_COMPRESSION_MAX,
+    CRDB_COMPRESSION_MIN,
     PASSWORD_MIN_LENGTH,
 )
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
-from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
+from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
 
 SELECTOR_WORD: str = "(?:" + "|".join(ACL_SELECTOR_WORDS) + ")"
 RULE_WORD: str = f"(?:{SELECTOR_WORD}|(?:{'|'.join(ACL_USER_FLAGS)}))"
@@ -32,3 +35,11 @@ def user_problems(*, index: int, user: DatabaseUserSpec) -> list[str]:
             f"users.{index}.acl_rule has a word that is not part of Redis's ACL syntax, or it sets a password"
         )
     return problems
+
+
+def ensure_valid_crdb(*, crdb: CrdbSpec | None) -> None:
+    if crdb is None or crdb.compression is None or is_allowed_compression(compression=crdb.compression):
+        return
+    raise InvalidRequestValueError(
+        message=f"crdb.compression is outside {CRDB_COMPRESSION_MIN}..{CRDB_COMPRESSION_MAX}"
+    )

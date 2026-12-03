@@ -172,5 +172,6 @@ def test_the_planned_resources_name_exactly_the_steps_that_create_something(
         planned_resources_by_step_key(
             spec=DatabaseSpec(database=DATABASE, users=users),
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),
+            cluster=CLUSTER,
         )
     ) == {step.key for step in plan(users=users).steps} - {READ_DATABASE_STEP_KEY}

@@ -10,11 +10,13 @@ from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.models.database_values import DatabaseValues, SnapshotRule
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_defaults_validation import (
     reject_invalid_defaults_on_any_cluster,
 )
+from redis_enterprise_services.planning.spec.database_spec import CrdbSpec
 
 ADMIN: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
 DEFAULT_USER_PASSWORD: SecretStr = SecretStr("default-user-secret")
@@ -66,6 +68,7 @@ def cluster(
     *,
     database: dict[str, JsonValue] | None = None,
     active_active_database: dict[str, JsonValue] | None = None,
+    crdb: dict[str, JsonValue] | None = None,
 ) -> ConfiguredCluster:
     return ConfiguredCluster(
         fqdn="c1",
@@ -78,6 +81,7 @@ def cluster(
         active_active_database_override_levels=(
             [DatabaseValues.model_validate(active_active_database)] if active_active_database else []
         ),
+        crdb_overrides=CrdbValues.model_validate(crdb or {}),
         credentials=ADMIN,
         default_user_password=DEFAULT_USER_PASSWORD,
     )
@@ -499,3 +503,22 @@ def test_a_startup_error_names_the_set_of_defaults_it_comes_from() -> None:
             ),
             clusters=[],
         )
+
+
+def test_the_crdb_values_of_the_coordinator_beat_the_crdb_defaults() -> None:
+    assert DEFAULTS.crdb_settings(cluster=cluster(crdb={"compression": 6}), requested=None).compression == 6
+
+
+def test_a_requested_crdb_value_beats_the_configured_one() -> None:
+    assert (
+        DEFAULTS.crdb_settings(
+            cluster=cluster(crdb={"compression": 6}), requested=CrdbSpec(compression=1)
+        ).compression
+        == 1
+    )
+
+
+def test_a_crdb_field_left_out_of_the_request_comes_from_config() -> None:
+    assert DEFAULTS.crdb_settings(
+        cluster=cluster(crdb={"compression": 6}), requested=CrdbSpec(causal_consistency=True)
+    ) == CrdbCreationSettings(causal_consistency=True, encryption=False, compression=6)

@@ -1,8 +1,8 @@
 import pytest
 
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
-from redis_enterprise_services.planning.request_rules import ensure_valid_users
-from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
+from redis_enterprise_services.planning.request_rules import ensure_valid_crdb, ensure_valid_users
+from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
 
 ACCEPTED_BY_REDIS: list[str] = [
     "+@all ~*",
@@ -59,3 +59,17 @@ def test_a_rule_that_sets_the_password_is_refused_because_the_password_field_own
 def test_a_password_shorter_than_redis_allows_is_refused() -> None:
     with pytest.raises(expected_exception=InvalidRequestValueError):
         check(password="1234567")
+
+
+@pytest.mark.parametrize(
+    argnames=("compression", "allowed"), argvalues=[(0, True), (6, True), (7, False), (-1, False)]
+)
+def test_a_crdb_compression_outside_the_redis_rules_is_refused(compression: int, allowed: bool) -> None:
+    def check_crdb() -> None:
+        ensure_valid_crdb(crdb=CrdbSpec(compression=compression))
+
+    if allowed:
+        check_crdb()
+    else:
+        with pytest.raises(expected_exception=InvalidRequestValueError):
+            check_crdb()
