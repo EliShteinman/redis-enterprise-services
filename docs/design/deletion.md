@@ -1,7 +1,7 @@
 # מחיקה: DB באתר אחד ו-Active-Active
 
 המחיקה מוחקת בדיוק את מה שהיצירה יצרה: ה-DB (או ה-CRDB), ובכל אתר את היוזרים, ה-roles וה-ACLs שלו. החוזה:
-`docs/contracts/service-api.md`, סעיף 3ב. המסלול (`CommandStarter`, `CommandExecution`, `OutcomeTranslator`) משותף עם
+`docs/contracts/service-api.md`, סעיף 3ב. המסלול (`CommandStarter`, `CommandExecution`) משותף עם
 היצירה (`creation.md`), ורק ה-kind שונה: `SingleSiteDeletion` ו-`ActiveActiveDeletion` (`deletion/`).
 
 ## 1. הבקשה: עץ הזהויות

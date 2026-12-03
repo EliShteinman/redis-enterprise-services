@@ -1,7 +1,6 @@
 from redis_enterprise_services.commands.command_execution import CommandExecution
 from redis_enterprise_services.commands.command_kind import CommandKind
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.operations.operation_starter import OperationStarter
 from redis_enterprise_services.operations.operation_store import OperationStore
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
@@ -27,7 +26,6 @@ class CommandStarters:
             execution=CommandExecution(
                 kind=kind,
                 saga_executor=self._saga_executor,
-                outcome_translator=OutcomeTranslator(kind=kind),
                 operation_store=self._operation_store,
             ),
             operation_starter=self._operation_starter,

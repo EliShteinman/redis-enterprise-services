@@ -20,11 +20,11 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
  └─ ברקע: CommandExecution.run_and_save
      ├─ kind.plan: תוכנית צעדים
      ├─ SagaExecutor: נעילה ⇐ בדיקת שמות פנויים (kind.check_before_start) ⇐ צעדים
-     └─ OutcomeTranslator: התוצאה ⇐ OperationStore
+     └─ operation_from_ended_record: התוצאה ⇐ OperationStore
 ```
 
 **סוג אחד לכל סוג DB.** המסלול משותף, ומה שתלוי בסוג (הכנה, תוכנית, בדיקת שמות, עץ התוצאה) במחלקה אחת לכל סוג
-שמממשת את `CommandKind` (`commands/`). המסלול עצמו (`CommandStarter`, `CommandExecution`, `OutcomeTranslator`) משותף לכל פקודה, גם למחיקה ולעריכה. `OperationStarter` (`operations/`) מחזיק את הסדר המשותף לכל פקודה (`saga-engine-and-state.md`
+שמממשת את `CommandKind` (`commands/`). המסלול עצמו (`CommandStarter`, `CommandExecution`) משותף לכל פקודה, גם למחיקה ולעריכה. `OperationStarter` (`operations/`) מחזיק את הסדר המשותף לכל פקודה (`saga-engine-and-state.md`
 סעיף 8), והמחלקות הקונקרטיות נבנות ב-`composition/`: לכל פקודה קובץ חיווט משלה (`creation_wiring.py`,
 `deletion_wiring.py`, `permissions_update_wiring.py`), והחלקים שכמה פקודות חולקות נבנים פעם אחת ב-`command_parts.py`.
 
@@ -141,7 +141,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 | שגיאה לא צפויה לפני שה-Saga התחיל | אין saga record ⇐ `rejected` עם `internal_error`, וה-`message` הוא `internal error: unexpected <type>` |
 | record שאי אפשר לבנות ממנו את התוצאה (למשל uid חסר) | `requires_manual_intervention` עם `internal_error`, וה-`message` הוא `internal error: unexpected <type>`. `not_rolled_back` מופיע כשאפשר לבנות אותו מה-record |
 
-- **`not_rolled_back`** (`OutcomeTranslator`): כל צעד שנשאר `done`, `unresolved`, `compensating` או
+- **`not_rolled_back`** (`operation_from_ended_record`): כל צעד שנשאר `done`, `unresolved`, `compensating` או
   `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית (`CommandKind.remaining_resources`), וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB (ב-Active-Active ה-uid הוא `null`, ו-`crdb_guid` מזהה את הפריט).
   `last_error` הוא `"<code>: <message>"` של השגיאה האחרונה: של הביטול אם נכשל, אחרת של הצעד, עם הקוד הציבורי.
 - **קודים ציבוריים** (`consts/errors.py`): `PUBLIC_CODE_BY_INTERNAL_CODE` ממפה את הקוד הפנימי של כל חריגה לקוד

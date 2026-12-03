@@ -3,7 +3,7 @@ from unittest.mock import create_autospec
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
+from redis_enterprise_services.commands.ended_saga_outcome import operation_from_ended_record
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
@@ -37,19 +37,17 @@ USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
 
 
 @pytest.fixture
-def translator() -> OutcomeTranslator[PreparedCreation]:
-    return OutcomeTranslator(
-        kind=SingleSiteCreation(
-            spec_rules=SpecRules(
-                database_name_limit=DATABASE_NAME_LIMIT,
-                resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-            ),
+def kind() -> SingleSiteCreation:
+    return SingleSiteCreation(
+        spec_rules=SpecRules(
+            database_name_limit=DATABASE_NAME_LIMIT,
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-            clusters=[],
-            database_defaults=create_autospec(spec=DatabaseDefaults, instance=True),
-            name_availability=create_autospec(spec=NameAvailability, instance=True),
-            planner=create_autospec(spec=SingleSiteCreationPlanner, instance=True),
         ),
+        resource_naming=UserResourceNaming(settings=USER_RESOURCES),
+        clusters=[],
+        database_defaults=create_autospec(spec=DatabaseDefaults, instance=True),
+        name_availability=create_autospec(spec=NameAvailability, instance=True),
+        planner=create_autospec(spec=SingleSiteCreationPlanner, instance=True),
     )
 
 
@@ -103,12 +101,13 @@ def step_record(
 
 def translated_operation(
     *,
-    translator: OutcomeTranslator[PreparedCreation],
+    kind: SingleSiteCreation,
     status: SagaStatus,
     steps: list[StepRecord],
     stopped_at: str,
 ) -> Operation:
-    return translator.operation_from_ended_record(
+    return operation_from_ended_record(
+        kind=kind,
         trace_id="trace-1",
         prepared=PREPARED_CREATION,
         record=SagaRecord(saga_id="trace-1", status=status, steps=steps, stopped_at=stopped_at),
@@ -116,10 +115,10 @@ def translated_operation(
 
 
 def test_a_rolled_back_creation_reports_the_cluster_error_of_the_step_that_stopped_it(
-    translator: OutcomeTranslator[PreparedCreation],
+    kind: SingleSiteCreation,
 ) -> None:
     operation: Operation = translated_operation(
-        translator=translator,
+        kind=kind,
         status=SagaStatus.ROLLED_BACK,
         steps=[
             step_record(key="database", status=StepStatus.COMPENSATED, uid=7, error=REJECTED_BY_CLUSTER),
@@ -141,10 +140,10 @@ def test_a_rolled_back_creation_reports_the_cluster_error_of_the_step_that_stopp
 
 
 def test_a_creation_that_needs_intervention_lists_what_was_not_rolled_back(
-    translator: OutcomeTranslator[PreparedCreation],
+    kind: SingleSiteCreation,
 ) -> None:
     operation: Operation = translated_operation(
-        translator=translator,
+        kind=kind,
         status=SagaStatus.REQUIRES_MANUAL_INTERVENTION,
         steps=[
             step_record(key="database", status=StepStatus.DONE, uid=7),
@@ -180,10 +179,10 @@ def test_a_creation_that_needs_intervention_lists_what_was_not_rolled_back(
 
 
 def test_the_permissions_left_behind_report_the_database_uid(
-    translator: OutcomeTranslator[PreparedCreation],
+    kind: SingleSiteCreation,
 ) -> None:
     operation: Operation = translated_operation(
-        translator=translator,
+        kind=kind,
         status=SagaStatus.REQUIRES_MANUAL_INTERVENTION,
         steps=[
             step_record(key="database", status=StepStatus.DONE, uid=7),
@@ -199,10 +198,10 @@ def test_the_permissions_left_behind_report_the_database_uid(
 
 
 def test_an_interrupted_creation_reports_an_internal_error(
-    translator: OutcomeTranslator[PreparedCreation],
+    kind: SingleSiteCreation,
 ) -> None:
     operation: Operation = translated_operation(
-        translator=translator,
+        kind=kind,
         status=SagaStatus.REQUIRES_MANUAL_INTERVENTION,
         steps=[step_record(key="database", status=StepStatus.UNRESOLVED)],
         stopped_at="database",

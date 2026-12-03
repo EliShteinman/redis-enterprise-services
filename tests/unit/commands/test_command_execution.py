@@ -4,7 +4,6 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.commands.command_execution import CommandExecution
-from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
@@ -132,7 +131,6 @@ class ExecutionHarness:
         self.execution: CommandExecution[PreparedCreation] = CommandExecution(
             kind=kind,
             saga_executor=self.saga_executor,
-            outcome_translator=OutcomeTranslator(kind=kind),
             operation_store=self.operation_store,
         )
 
