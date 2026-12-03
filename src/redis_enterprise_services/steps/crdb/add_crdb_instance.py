@@ -23,7 +23,6 @@ class AddCrdbInstanceInput(BaseModel):
     coordinator: ClusterAddress
     member: ClusterAddress
     guid: str
-    compression: int
     task_id: str
 
 
@@ -46,11 +45,12 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
     def execute(self, *, step_input: AddCrdbInstanceInput, keep_result: KeepResult[AddedInstance]) -> None:
         coordinator: ClusterConnection = self._connection(address=step_input.coordinator)
         member: ClusterConnection = self._connection(address=step_input.member)
+        compression: int = self._compression_of_the_coordinator(step_input=step_input)
         self._crdb_tasks.send_or_join(
             send=lambda: self._crdbs.on(connection=coordinator).start_instance_addition(
                 guid=step_input.guid,
                 member=member,
-                compression=step_input.compression,
+                compression=compression,
                 task_id=step_input.task_id,
             ),
             task_id=step_input.task_id,
@@ -138,6 +138,19 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
                 "without an instance for it"
             )
         return AddedInstance(instance_id=instance.id)
+
+    def _compression_of_the_coordinator(self, *, step_input: AddCrdbInstanceInput) -> int:
+        coordinator: CrdbInstance | None = (
+            self._crdbs.on(connection=self._connection(address=step_input.coordinator))
+            .read(guid=step_input.guid)
+            .instance_on(api_url=step_input.coordinator.api_url)
+        )
+        if coordinator is None or coordinator.compression is None:
+            raise IncompleteClusterObjectError(
+                message=f"CRDB {step_input.guid} lists no compression for its instance on "
+                f"{step_input.coordinator.api_url}, so the new site cannot match it"
+            )
+        return coordinator.compression
 
     def _member_instance(self, *, step_input: AddCrdbInstanceInput) -> CrdbInstance | None:
         coordinator: ClusterConnection = self._connection(address=step_input.coordinator)
