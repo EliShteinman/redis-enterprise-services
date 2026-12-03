@@ -32,3 +32,4 @@ class FinalizeIfStillAbandonedCall(ScriptCall):
     not_abandoned_result: ScriptArgument = FinalizeAbandonedResult.NOT_ABANDONED.value
     saga_changed_result: ScriptArgument = FinalizeAbandonedResult.SAGA_CHANGED.value
     finalized_result: ScriptArgument = FinalizeAbandonedResult.FINALIZED.value
+    no_operation_record_result: ScriptArgument = FinalizeAbandonedResult.NO_OPERATION_RECORD.value

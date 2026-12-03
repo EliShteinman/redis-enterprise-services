@@ -16,6 +16,7 @@ local running_status = ARGV[9]
 local not_abandoned_result = ARGV[10]
 local saga_changed_result = ARGV[11]
 local finalized_result = ARGV[12]
+local no_operation_record_result = ARGV[13]
 
 if redis.call('EXISTS', heartbeat_key) == 1 then
     return not_abandoned_result
@@ -23,7 +24,7 @@ end
 local stored_operation = redis.call('GET', operation_key)
 if not stored_operation then
     redis.call('SREM', open_set_key, trace_id)
-    return not_abandoned_result
+    return no_operation_record_result
 end
 if cjson.decode(stored_operation)[operation_status_field] ~= running_status then
     return not_abandoned_result

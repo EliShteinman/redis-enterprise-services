@@ -84,3 +84,5 @@ def log_finalize_result(*, trace_id: str, status: OperationStatus, result: Final
         )
     elif result is FinalizeAbandonedResult.SAGA_CHANGED:
         logger.warning(msg=f"saga {trace_id} changed while it was checked, it is checked again next time")
+    elif result is FinalizeAbandonedResult.NO_OPERATION_RECORD:
+        logger.warning(msg=f"open operation {trace_id} has no operation record, it left the open operations")
