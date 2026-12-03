@@ -122,6 +122,9 @@ class ActiveActiveDeletion:
             )
         return remaining_crdb_and_its_databases(prepared=prepared, last_error=last_error)
 
+    def database_after_failure(self, *, prepared: PreparedCrdbDeletion, record: SagaRecord) -> None:
+        return None
+
     def cluster_of_step(self, *, prepared: PreparedCrdbDeletion, step_key: str) -> ConfiguredCluster:
         for cluster in prepared.clusters:
             if step_key.startswith(f"{cluster.fqdn}{SITE_KEY_SEPARATOR}"):

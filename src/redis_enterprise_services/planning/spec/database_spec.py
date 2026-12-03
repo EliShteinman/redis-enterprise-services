@@ -32,8 +32,8 @@ class DatabaseUserSpec(BaseModel):
 
     password: NonEmptyStr = Field(examples=["S3cure-Passw0rd"])
     """The user's password, at least 8 characters (Redis's lowest password_min_length; a cluster set higher
-    refuses a shorter one). The result returns it in the user's permission: the cluster never returns a
-    password, so it is the one the cluster accepted when it created the user."""
+    refuses a shorter one) and at most 100. The result returns it in the user's permission: the cluster never
+    returns a password, so it is the one the cluster accepted when it created the user."""
 
     acl_rule: str = Field(examples=["+@all ~orders:*"])
     """A Redis ACL rule for this user on this database: which commands and which keys. Words separated by

@@ -1,8 +1,8 @@
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.consts.databases import DATABASE_ENDPOINTS_FIELD
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.dtos.cluster.cluster_objects import NamedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.results.database_result import (
     ClusterDatabaseResult,
@@ -10,6 +10,7 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabaseClusterResult,
     DatabasePermissionResult,
 )
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 
 
 def database_cluster_result(
@@ -31,3 +32,14 @@ def database_cluster_result(
             permissions=permissions,
         ),
     )
+
+
+def created_resource(*, record: SagaRecord, step_key: str) -> CreatedResource:
+    return CreatedResource.model_validate(obj=record.step(key=step_key).result)
+
+
+def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:
+    try:
+        return created_resource(record=record, step_key=step_key).uid
+    except ValidationError:
+        return None
