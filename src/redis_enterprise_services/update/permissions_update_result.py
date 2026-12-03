@@ -1,11 +1,7 @@
 from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.commands.database_results import database_cluster_result
-from redis_enterprise_services.commands.remaining_resources import (
-    not_done,
-    not_rolled_back,
-    remaining_resources,
-)
+from redis_enterprise_services.commands.remaining_resources import remaining_of, steps_still_applied
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.saga import StepKind, StepStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
@@ -85,25 +81,23 @@ def a_rollback_ran(*, record: SagaRecord) -> bool:
     return any(step.status in ROLLBACK_STEP_STATUSES for step in record.steps)
 
 
-def changes_not_undone(*, changes: list[PlannedResource], record: SagaRecord) -> list[RemainingResource]:
-    return remaining_resources(
-        left=[
-            (change, step)
-            for change, step in not_rolled_back(planned=changes, record=record)
-            if has_changed(change=change, step=step)
+def changes_not_undone(
+    *, changes: list[PlannedResource], new_acl_rules: dict[str, str], record: SagaRecord
+) -> list[RemainingResource]:
+    return remaining_of(
+        unfinished=[
+            unfinished
+            for unfinished in steps_still_applied(planned=changes, record=record)
+            if has_changed(step=unfinished.step, new_acl_rule=new_acl_rules.get(unfinished.step.key))
         ],
         record=record,
     )
 
 
-def changes_not_done(*, changes: list[PlannedResource], record: SagaRecord) -> list[RemainingResource]:
-    return remaining_resources(left=not_done(planned=changes, record=record), record=record)
-
-
-def has_changed(*, change: PlannedResource, step: StepRecord) -> bool:
-    if change.new_acl_rule is None:
+def has_changed(*, step: StepRecord, new_acl_rule: str | None) -> bool:
+    if new_acl_rule is None:
         return True
     try:
-        return AclRuleSnapshot.model_validate(obj=step.result).old_rule != change.new_acl_rule
+        return AclRuleSnapshot.model_validate(obj=step.result).old_rule != new_acl_rule
     except ValidationError:
         return True

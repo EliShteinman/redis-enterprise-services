@@ -4,7 +4,7 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.remaining_resources import not_done, remaining_resources
+from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -15,6 +15,7 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
     PlannedDeletion,
     SingleSiteDeletionPlanner,
+    planned_resources_of,
 )
 from redis_enterprise_services.planning.placement import address_of, cluster_named
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
@@ -77,12 +78,8 @@ class SingleSiteDeletion:
     ) -> list[RemainingResource]:
         if record.status is SagaStatus.ROLLED_BACK:
             return []
-        return remaining_resources(
-            left=not_done(
-                planned=[planned.planned_resource() for planned in self._planned(prepared=prepared)],
-                record=record,
-            ),
-            record=record,
+        return remaining_not_done(
+            planned=planned_resources_of(deletions=self._planned(prepared=prepared)), record=record
         )
 
     def database_after_failure(self, *, prepared: PreparedDeletion, record: SagaRecord) -> None:

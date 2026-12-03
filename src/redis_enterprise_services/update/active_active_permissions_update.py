@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.database_results import active_active_cluster_result, crdb_result
+from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.database import DatabaseKind
@@ -23,7 +24,10 @@ from redis_enterprise_services.planning.creation.name_availability import (
     requested_user_names,
 )
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
-from redis_enterprise_services.planning.deletion.single_site_deletion_planner import PlannedDeletion
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
+    PlannedDeletion,
+    planned_resources_of,
+)
 from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
     READ_CRDB_STEP_KEY,
@@ -48,7 +52,6 @@ from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot
 from redis_enterprise_services.update.permissions_update_result import (
-    changes_not_done,
     changes_not_undone,
     database_read,
     passwords_set_by_the_update,
@@ -174,10 +177,10 @@ class ActiveActivePermissionsUpdate:
             return []
         updates: list[SiteUpdate] = prepared.site_updates()
         if stopped_in_the_irreversible_part(record=record):
-            return changes_not_done(
-                changes=[
+            return remaining_not_done(
+                planned=[
                     *self._password_changes(updates=updates),
-                    *(planned.planned_resource() for planned in self._removals(updates=updates)),
+                    *planned_resources_of(deletions=self._removals(updates=updates)),
                 ],
                 record=record,
             )
@@ -186,6 +189,7 @@ class ActiveActivePermissionsUpdate:
                 *self._reversible_changes(updates=updates),
                 *crdb_role_permissions_change(prepared=prepared, updates=updates),
             ],
+            new_acl_rules=self._new_acl_rules(updates=updates),
             record=record,
         )
 
@@ -194,6 +198,13 @@ class ActiveActivePermissionsUpdate:
 
     def _removals(self, *, updates: list[SiteUpdate]) -> list[PlannedDeletion]:
         return [planned for update in updates for planned in self._site_planner.removals(update=update)]
+
+    def _new_acl_rules(self, *, updates: list[SiteUpdate]) -> dict[str, str]:
+        return {
+            key: rule
+            for update in updates
+            for key, rule in self._site_planner.new_acl_rules(update=update).items()
+        }
 
     def _reversible_changes(self, *, updates: list[SiteUpdate]) -> list[PlannedResource]:
         return [
@@ -251,7 +262,7 @@ def crdb_role_permissions_change(
             cluster_url=prepared.sites.coordinator.cluster.api_url,
             resource_type=ClusterResourceKind.PERMISSIONS,
             name=prepared.tree.name,
-            uid=None,
+            uid_step_key=PERMISSIONS_STEP_KEY,
             crdb_guid=prepared.tree.crdb_guid,
         )
     ]

@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.keys import CRDB_STEP_KEY, DATABASE_STEP_KEY, PERMISSIONS_STEP_KEY
@@ -19,12 +21,12 @@ def planned_single_site_creation(
             uid_step_key=DATABASE_STEP_KEY,
         ),
         *planned_users(spec=spec, resource_naming=resource_naming, cluster=cluster, keys=SINGLE_SITE_KEYS),
-        *planned_permissions(spec=spec, cluster=cluster, uid_step_key=DATABASE_STEP_KEY),
+        *planned_permissions(spec=spec, cluster=cluster, uid_step_key=DATABASE_STEP_KEY, crdb_guid=None),
     ]
 
 
 def planned_active_active_creation(
-    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, sites: Sites
+    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, sites: Sites, crdb_guid: UUID | None
 ) -> list[PlannedResource]:
     coordinator: ConfiguredCluster = sites.coordinator.cluster
     return [
@@ -34,6 +36,7 @@ def planned_active_active_creation(
             resource_type=ClusterResourceKind.CRDB,
             name=spec.database.name,
             uid_step_key=CRDB_STEP_KEY,
+            crdb_guid=crdb_guid,
         ),
         *(
             planned
@@ -42,7 +45,7 @@ def planned_active_active_creation(
                 spec=spec, resource_naming=resource_naming, cluster=site.cluster, keys=site.keys
             )
         ),
-        *planned_permissions(spec=spec, cluster=coordinator, uid_step_key=CRDB_STEP_KEY),
+        *planned_permissions(spec=spec, cluster=coordinator, uid_step_key=CRDB_STEP_KEY, crdb_guid=crdb_guid),
     ]
 
 
@@ -65,7 +68,7 @@ def planned_users(
 
 
 def planned_permissions(
-    *, spec: DatabaseSpec, cluster: ConfiguredCluster, uid_step_key: str
+    *, spec: DatabaseSpec, cluster: ConfiguredCluster, uid_step_key: str, crdb_guid: UUID | None
 ) -> list[PlannedResource]:
     if not spec.users:
         return []
@@ -76,5 +79,6 @@ def planned_permissions(
             resource_type=ClusterResourceKind.PERMISSIONS,
             name=spec.database.name,
             uid_step_key=uid_step_key,
+            crdb_guid=crdb_guid,
         )
     ]

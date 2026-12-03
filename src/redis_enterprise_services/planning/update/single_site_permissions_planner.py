@@ -130,7 +130,7 @@ class SingleSitePermissionsPlanner:
                     cluster_url=update.site.cluster.api_url,
                     resource_type=resource.kind,
                     name=resource.name,
-                    uid=None,
+                    uid_step_key=resource.step_key,
                 )
                 for user in update.diff.added
                 for resource in self.user_resources(update=update, user_name=user.name).in_creation_order()
@@ -144,11 +144,18 @@ class SingleSitePermissionsPlanner:
                         database_name=update.tree.name, user_name=user.held.user_name
                     ),
                     uid=user.held.acl_uid,
-                    new_acl_rule=user.desired.acl_rule,
                 )
                 for user in update.diff.kept
             ),
         ]
+
+    def new_acl_rules(self, *, update: SiteUpdate) -> dict[str, str]:
+        return {
+            update.site.keys.of(
+                step_key=update_acl_step_key(user_name=user.held.user_name)
+            ): user.desired.acl_rule
+            for user in update.diff.kept
+        }
 
     def password_changes(self, *, update: SiteUpdate) -> list[PlannedResource]:
         return [

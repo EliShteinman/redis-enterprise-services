@@ -111,6 +111,10 @@ class SingleSiteDeletionPlanner:
         return deletions
 
 
+def planned_resources_of(*, deletions: list[PlannedDeletion]) -> list[PlannedResource]:
+    return [deletion.planned_resource() for deletion in deletions]
+
+
 def planned(
     *, step_key: str, resource_type: ClusterResourceKind, address: ClusterAddress, uid: int, name: str
 ) -> PlannedDeletion:

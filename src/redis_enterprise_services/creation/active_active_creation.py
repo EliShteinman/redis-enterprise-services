@@ -5,9 +5,10 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.remaining_resources import not_rolled_back, remaining_resources
+from redis_enterprise_services.commands.remaining_resources import remaining_not_rolled_back
 from redis_enterprise_services.creation.creation_result import (
     created_active_active_result,
+    created_crdb_guid_or_none,
     succeeded_creation,
 )
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
@@ -31,7 +32,6 @@ from redis_enterprise_services.planning.placement import repeated_api_urls, reso
 from redis_enterprise_services.planning.planned import (
     UserResourceNaming,
 )
-from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
@@ -120,14 +120,14 @@ class ActiveActiveCreation:
     def remaining_resources(
         self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord
     ) -> list[RemainingResource]:
-        return remaining_resources(
-            left=not_rolled_back(planned=self._planned_resources(prepared=prepared), record=record),
+        return remaining_not_rolled_back(
+            planned=planned_active_active_creation(
+                spec=prepared.spec,
+                resource_naming=self._resource_naming,
+                sites=prepared.sites,
+                crdb_guid=created_crdb_guid_or_none(record=record),
+            ),
             record=record,
-        )
-
-    def _planned_resources(self, *, prepared: PreparedActiveActiveCreation) -> list[PlannedResource]:
-        return planned_active_active_creation(
-            spec=prepared.spec, resource_naming=self._resource_naming, sites=prepared.sites
         )
 
     def database_after_failure(self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord) -> None:

@@ -1,6 +1,7 @@
 import logging
+from uuid import UUID
 
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.commands.database_results import (
     active_active_cluster_result,
@@ -39,7 +40,7 @@ from redis_enterprise_services.planning.spec.database_spec import (
     DatabaseUserSpec,
 )
 from redis_enterprise_services.resources.models import NewAcl
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot
 
@@ -168,6 +169,21 @@ def database_read_on(*, keys: SiteKeys, record: SagaRecord) -> dict[str, JsonVal
 
 def created_crdb_guid(*, record: SagaRecord) -> str:
     return CreatedCrdb.model_validate(obj=record.step(key=CRDB_STEP_KEY).result).guid
+
+
+def created_crdb_guid_or_none(*, record: SagaRecord) -> UUID | None:
+    crdb_step: StepRecord | None = next((step for step in record.steps if step.key == CRDB_STEP_KEY), None)
+    if crdb_step is None:
+        return None
+    try:
+        guid: str = CreatedCrdb.model_validate(obj=crdb_step.result).guid
+    except ValidationError:
+        return None
+    try:
+        return UUID(guid)
+    except ValueError:
+        logger.warning(msg=f"step {CRDB_STEP_KEY} holds {guid!r}, which is not a CRDB guid")
+        return None
 
 
 def succeeded_creation(*, trace_id: str, database: DatabaseResult | ActiveActiveDatabaseResult) -> Operation:
