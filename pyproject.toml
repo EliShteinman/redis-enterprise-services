@@ -78,6 +78,7 @@ layers = [
     "recovery",
     "databases",
     "resources",
+    "cluster_failures",
     "cluster",
     "edge",
     "saga | operations",
@@ -98,19 +99,20 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "edge and the repositories do not import the saga, not even indirectly"
+name = "edge, the cluster API and the repositories do not import the saga, not even indirectly"
 type = "forbidden"
 source_modules = [
     "redis_enterprise_services.edge",
+    "redis_enterprise_services.cluster",
     "redis_enterprise_services.resources",
     "redis_enterprise_services.databases",
 ]
 forbidden_modules = ["redis_enterprise_services.saga"]
 
 [[tool.importlinter.contracts]]
-name = "steps and the cluster API (its failure classifier) import from the saga only its contract, never the engine or plan"
+name = "steps and the cluster failure classifier import from the saga only its contract, never the engine or plan"
 type = "forbidden"
-source_modules = ["redis_enterprise_services.steps", "redis_enterprise_services.cluster"]
+source_modules = ["redis_enterprise_services.steps", "redis_enterprise_services.cluster_failures"]
 forbidden_modules = ["redis_enterprise_services.saga.engine", "redis_enterprise_services.saga.plan"]
 
 [[tool.importlinter.contracts]]
