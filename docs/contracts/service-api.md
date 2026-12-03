@@ -584,10 +584,10 @@ instance שייך לאחד הענפים.
 | `internal_error` | `needs_investigation` | מיד `500`, או בסטטוס | שגיאה לא צפויה, או שגיאה פנימית בלי קוד ציבורי משלה (ההודעות מתחת לטבלה). הפרטים בלוג לפי `trace_id` |
 | `name_taken` | `customer_fixable` | בסטטוס, `rejected` | שם של DB, יוזר, ACL או role תפוס באחד הקלאסטרים, או שם ה-DB תפוס על ידי CRDB |
 | `resources_locked` | `known_failure` | בסטטוס, `rejected` | פעולה אחרת על אותו DB או אותם יוזרים, באחד הקלאסטרים של הבקשה, לא הסתיימה תוך 30 שניות |
-| `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר. בעדכון גם: זוג של יוזר שנשמר חסר ב-`roles_permissions`, או ב-AA ה-CRDB שומר זוגות אחרים מהעץ |
+| `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר. בעדכון גם: זוג של יוזר שנשמר חסר ב-`roles_permissions`, או ב-AA ה-CRDB שומר זוגות אחרים מהעץ |
 | `resource_missing` | `needs_investigation` | בסטטוס, `rejected` | בעדכון הרשאות ובהוספה והסרה של אתר: אובייקט של הבקשה (DB, CRDB, או user, role או ACL של יוזר שנשמר) כבר לא בקלאסטר. `error.resources[]` מונה בדיוק מה חסר |
-| `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו. בעדכון גם: role עם `resources` ריק |
-| `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות של AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
+| `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו. בעדכון גם: role עם `resources` ריק |
+| `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר ב-AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
 | `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ה-DB המקומי של אתר חסר, ומחיקת ה-CRDB הייתה נתקעת |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`) |
 | `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או שירות הקצה לא זמינים, או שהתשובה לא קריאה |
