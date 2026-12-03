@@ -2,9 +2,7 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 
-from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.consts.resource_apis import USER_API
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
     ActionStarted,
     CreatedResource,
@@ -17,16 +15,13 @@ from redis_enterprise_services.exceptions.cluster import (
     DuplicateResourceNameError,
     IncompleteClusterObjectError,
 )
-from redis_enterprise_services.resources.creation_body_builder import spec_creation_body
 from redis_enterprise_services.resources.models import CreateResourceInput, NewUser
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
-from redis_enterprise_services.resources.resource_kind import ResourceKind
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
 
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
-CONNECTION: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
 SPEC: NewUser = NewUser(name="app-user", password="Aa1!password", role_uids=[5])
 STEP_INPUT: CreateResourceInput[NewUser] = CreateResourceInput(cluster=ADDRESS, spec=SPEC)
 CREATED: CreatedResource = CreatedResource(
@@ -48,7 +43,7 @@ def unchanged(*, created: CreatedResource) -> CreatedResource:
 def repository() -> MagicMock:
     repository: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
     repository.start_creation.return_value = CREATED
-    repository.read_created.return_value = READ_BACK
+    repository.read.return_value = READ_BACK
     repository.missing_fields.return_value = []
     repository.without_secrets.side_effect = unchanged
     repository.start_deletion.return_value = ActionStarted(action_uid=DELETE_ACTION_UID)
@@ -61,20 +56,10 @@ def completion_waiter() -> MagicMock:
 
 
 @pytest.fixture
-def clusters(repository: MagicMock) -> MagicMock:
-    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-    clusters.open.return_value.connection = CONNECTION
-    clusters.open.return_value.of_kind.return_value = repository
-    return clusters
-
-
-@pytest.fixture
-def step(clusters: MagicMock, completion_waiter: MagicMock) -> CreateResourceStep[NewUser]:
-    return CreateResourceStep(
-        resource_kind=ResourceKind(api=USER_API, build_body=spec_creation_body),
-        completion_waiter=completion_waiter,
-        clusters=clusters,
-    )
+def step(repository: MagicMock, completion_waiter: MagicMock) -> CreateResourceStep[NewUser]:
+    repositories: MagicMock = create_autospec(spec=ResourceRepositoryOpener, instance=True)
+    repositories.open.return_value = repository
+    return CreateResourceStep(repositories=repositories, completion_waiter=completion_waiter)
 
 
 def test_execute_hands_the_created_resource_to_the_saga(step: CreateResourceStep[NewUser]) -> None:
@@ -90,9 +75,7 @@ def test_execute_waits_until_the_resource_is_created(
 ) -> None:
     step.execute(step_input=STEP_INPUT, keep_result=lambda result: None)
 
-    completion_waiter.wait_for_pending_creation.assert_called_once_with(
-        connection=CONNECTION, resource=CREATED
-    )
+    completion_waiter.wait_for_pending_creation.assert_called_once_with(cluster=ADDRESS, resource=CREATED)
 
 
 def test_the_saga_has_the_resource_even_when_waiting_for_it_fails(
@@ -123,7 +106,7 @@ def test_compensate_waits_until_the_resource_is_deleted(
     step.compensate(step_input=STEP_INPUT, result=CREATED)
 
     completion_waiter.wait_for_pending_deletion.assert_called_once_with(
-        connection=CONNECTION, uid=CREATED.uid, action_uid=DELETE_ACTION_UID
+        cluster=ADDRESS, uid=CREATED.uid, action_uid=DELETE_ACTION_UID
     )
 
 
@@ -218,7 +201,7 @@ def test_find_outcome_trusts_what_was_kept_without_searching(
 def test_find_outcome_finds_nothing_when_the_kept_resource_is_gone(
     repository: MagicMock, step: CreateResourceStep[NewUser]
 ) -> None:
-    repository.read_created.side_effect = ClusterRejectedRequestError(
+    repository.read.side_effect = ClusterRejectedRequestError(
         message="m", cluster_status_code=404, cluster_error_code="not_found"
     )
 
@@ -233,9 +216,7 @@ def test_find_outcome_waits_until_the_kept_resource_is_created(
 ) -> None:
     step.find_outcome(step_input=STEP_INPUT, kept_result=CREATED, keep_result_if_none_kept=ignore_found)
 
-    completion_waiter.wait_for_pending_creation.assert_called_once_with(
-        connection=CONNECTION, resource=CREATED
-    )
+    completion_waiter.wait_for_pending_creation.assert_called_once_with(cluster=ADDRESS, resource=CREATED)
 
 
 def test_an_incomplete_created_object_fails_after_the_saga_has_its_uid(

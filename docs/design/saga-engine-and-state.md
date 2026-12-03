@@ -48,7 +48,7 @@
 |---|---|---|---|
 | `CreateResourceStep` (DB, ACL, role, user) | `CreatedResource`: `uid`, `name`, `action_uid`, ו-`fields` (התשובה בלי `secret_fields`). שדה שנשלח וחזר בלי ערך ⇐ `IncompleteClusterObjectError` אחרי שהתוצאה נשמרה, כך שהביטול מוחק גם אותו | יש תוצאה ⇐ קריאה מחדש לפי ה-uid והמתנה ל-`action_uid` השמור. אחרת חיפוש לפי שם (יותר מאחד ⇐ `DuplicateResourceNameError`), בלי `action_uid` להמתין לו | `DELETE`, והמתנה ל-`action_uid` אם יש. ב-DB המתנה ל-404 |
 | `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד. שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`. ה-`PUT` עם `cluster-state-id`, ואחריו המתנה ל-`active` | שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית). סדר ברשימה נבדק, חוץ משדות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS` (`consts/databases.py`) | `PUT` של ה-snapshot, אם ה-DB לא כבר בערכים הישנים. לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, `compensation_failed` |
-| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`, אחרי בדיקת השלמות (`creation.md` סעיף 3). לא שלם ⇐ `IncompleteClusterObjectError` | יש תוצאה ⇐ היא. אחרת קריאה ובדיקה כמו ב-`execute` | אין מה לבטל |
+| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`, אחרי בדיקת השלמות (`creation.md` סעיף 3). ערך חסר ⇐ `IncompleteClusterObjectError`, הרשאות שלא ב-DB ⇐ `ValuesNotHeldError` | יש תוצאה ⇐ היא. אחרת קריאה ובדיקה כמו ב-`execute` | אין מה לבטל |
 
 ---
 
@@ -92,7 +92,7 @@
 ## 5. מיון כשלים
 
 המנוע לא מכיר את השגיאות של הקלאסטר. `FailureClassifier` ממיין כל שגיאה לאחת מארבע קטגוריות. המימוש לקלאסטר הוא
-`ClusterFailureClassifier` (`steps/failure_classifier.py`):
+`ClusterFailureClassifier` (`cluster_failures/cluster_failure_classifier.py`):
 
 | קטגוריה | שגיאות | המנוע |
 |---|---|---|
@@ -101,7 +101,7 @@
 | **לא ידועה** | שגיאת 5xx של הקלאסטר, כי ייתכן שהפעולה בוצעה; כל שגיאה אחרת של שירות הקצה או של התקשורת אליו; timeout של המתנה; תשובה שלא נקראת | `find_outcome` (שגיאה זמנית שלו ⇐ רץ שוב, ראו למטה). נמצא ⇐ `done`. לא נמצא, אין תוצאה שמורה ונשארו ניסיונות ⇐ ניסיון חוזר אחד, וכל כישלון אחריו ⇐ התערבות ידנית. לא נמצא ויש תוצאה שמורה, או שזה היה הניסיון האחרון ⇐ התערבות ידנית |
 | **ידנית** | `DuplicateResourceNameError`: כמה משאבים באותו שם; `UpdateOutcomeUnclearError`: ה-DB לא בערכים הישנים ולא בחדשים; `CrdbTaskIdMismatchError`: הקלאסטר החזיר task id אחר; `StepNeedsManualInterventionError`: הצעד קבע בעצמו, למשל CRDB בשם ה-DB אחרי task שנכשל | התערבות ידנית מיד, בלי ביטול |
 
-- **שגיאה מתוך `find_outcome`** ממוינת אחרת (`classify_find_outcome_error`): רק action או task של CRDB שנכשלו, DB ב-`creation-failed` או אובייקט לא שלם הם "נכשלה", והשגיאות של "ידנית" ידניות. שגיאה זמנית של הבדיקה עצמה (קוד שגיאה זמני של Redis, 5xx של הקלאסטר, שירות קצה שלא התחבר או לא ענה) ⇐ הבדיקה רצה שוב, עם הניסיונות וההמתנה של `step_retry`, כי היא רק קוראת. כל השאר, וגם בדיקה שנכשלה בכל הניסיונות, ⇐ התערבות ידנית, כי ייתכן שהפעולה בוצעה.
+- **שגיאה מתוך `find_outcome`** ממוינת אחרת (`classify_find_outcome_error`): רק action או task של CRDB שנכשלו, DB ב-`creation-failed`, אובייקט שחזר בלי ערך (`incomplete_cluster_object`) ו-DB שלא מחזיק את מה שנקבע (`values_not_held`) הם "נכשלה", והשגיאות של "ידנית" ידניות. שגיאה זמנית של הבדיקה עצמה (קוד שגיאה זמני של Redis, 5xx של הקלאסטר, שירות קצה שלא התחבר או לא ענה) ⇐ הבדיקה רצה שוב, עם הניסיונות וההמתנה של `step_retry`, כי היא רק קוראת. כל השאר, וגם בדיקה שנכשלה בכל הניסיונות, ⇐ התערבות ידנית, כי ייתכן שהפעולה בוצעה.
 - **אחרי תוצאה לא ידועה, כל מה שאינו הצלחה ⇐ התערבות ידנית.** הבקשה הראשונה אולי עוד תגיע לקלאסטר.
 - **רק "השירות לא התחבר ל-NGINX" (`EdgeUnreachableError`) הוא שגיאה זמנית;** כל שאר כישלונות התקשורת, וגם
   `connection_failed` של הריליי, הם תוצאה לא ידועה (`contracts/edge-service.md` סעיף 1 וסעיף 4).
