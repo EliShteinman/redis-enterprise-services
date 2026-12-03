@@ -1,0 +1,15 @@
+from typing import ClassVar
+
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
+
+
+class OperationNotFoundError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "operation_not_found"
+
+
+class UnreadableOperationRecordError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "unreadable_operation_record"
+
+
+class NoActiveTraceError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "no_active_trace"

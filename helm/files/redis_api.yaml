@@ -1,0 +1,10 @@
+action:
+  wait:
+    poll_interval: 500ms
+    timeout: 60s
+
+database:
+  default_tags: []
+  wait:
+    poll_interval: 1s
+    timeout: 120s
