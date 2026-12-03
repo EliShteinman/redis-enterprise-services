@@ -2,7 +2,7 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from pydantic import JsonValue
-from tests.unit.steps.crdb.conftest import crdbs_returning, opened_clusters
+from tests.unit.steps.crdb.conftest import crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
@@ -52,7 +52,6 @@ def read_with(
     kept: list[CrdbConfigSnapshot] = []
     ReadCrdbStep(
         crdbs=crdbs_returning(repository),
-        clusters=opened_clusters(),
     ).execute(
         step_input=ReadCrdbInput(
             coordinator=ClusterAddress(network="net-a", api_url="https://cluster-a:9443"),

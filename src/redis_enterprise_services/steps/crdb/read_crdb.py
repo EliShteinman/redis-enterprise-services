@@ -6,16 +6,14 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.consts.crdbs import CRDB_CLUSTER_ADDED_ITEM_FIELDS
-from redis_enterprise_services.consts.databases import ORDER_INSENSITIVE_DATABASE_FIELDS
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
-from redis_enterprise_services.crdbs.crdb_repositories import CrdbRepositories
+from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.databases.value_comparison import fields_not_holding
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
-from redis_enterprise_services.steps.same_values import fields_not_holding
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -45,14 +43,8 @@ class CrdbConfigSnapshot(BaseModel):
 
 
 class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
-    def __init__(
-        self,
-        *,
-        crdbs: CrdbRepositories,
-        clusters: ClusterResourcesOpener,
-    ) -> None:
-        self._crdbs: CrdbRepositories = crdbs
-        self._clusters: ClusterResourcesOpener = clusters
+    def __init__(self, *, crdbs: CrdbRepositoryOpener) -> None:
+        self._crdbs: CrdbRepositoryOpener = crdbs
 
     @property
     def kind(self) -> StepKind:
@@ -77,9 +69,7 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
         logger.info(msg=f"nothing to undo for the read of CRDB {step_input.guid}")
 
     def _checked_config(self, *, step_input: ReadCrdbInput) -> CrdbConfigSnapshot:
-        crdb: Crdb = self._crdbs.on(
-            connection=self._clusters.open(address=step_input.coordinator).connection
-        ).read(guid=step_input.guid)
+        crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
         stored: dict[str, JsonValue] = without_fields(
             fields=crdb.default_db_config, names=DATABASE_API.secret_fields
         )
@@ -95,7 +85,6 @@ def config_fields_not_holding(*, stored: dict[str, JsonValue], expected: dict[st
     return fields_not_holding(
         current=comparable(config=stored),
         expected=comparable(config=without_fields(fields=expected, names=DATABASE_API.secret_fields)),
-        order_insensitive_fields=ORDER_INSENSITIVE_DATABASE_FIELDS,
     )
 
 
