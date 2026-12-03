@@ -21,7 +21,11 @@ if redis.call('EXISTS', heartbeat_key) == 1 then
     return not_abandoned_result
 end
 local stored_operation = redis.call('GET', operation_key)
-if not stored_operation or cjson.decode(stored_operation)[operation_status_field] ~= running_status then
+if not stored_operation then
+    redis.call('SREM', open_set_key, trace_id)
+    return not_abandoned_result
+end
+if cjson.decode(stored_operation)[operation_status_field] ~= running_status then
     return not_abandoned_result
 end
 local stored_saga = redis.call('GET', saga_record_key)
