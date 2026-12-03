@@ -5,7 +5,7 @@ from redis import Redis
 
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.contract.saga_record_store import SagaRecordWriter
-from redis_enterprise_services.state.record_expiry import finished_ttl
+from redis_enterprise_services.state.record_expiry import expiry_seconds, finished_ttl
 from redis_enterprise_services.state.redis_keys import RedisKeys
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -33,7 +33,7 @@ class RedisSagaRecordStore(SagaRecordWriter):
         self._client.set(
             name=self._keys.saga_record(saga_id=record.saga_id),
             value=record.model_dump_json(),
-            ex=ttl,
+            ex=expiry_seconds(ttl=ttl),
         )
 
 
