@@ -7,7 +7,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
-from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
@@ -53,11 +53,11 @@ class Harness:
             self.databases.read_created.side_effect = NOT_FOUND
         clusters: MagicMock = opened_clusters()
         clusters.open.return_value.of_kind.return_value = self.databases
-        task_reads: MagicMock = MagicMock()
-        task_reads.read_task.return_value = {"status": "finished"}
+        self.task_reads: MagicMock = MagicMock()
+        self.task_reads.read_task.return_value = {"status": "finished"}
         self.step: RemoveCrdbInstanceStep = RemoveCrdbInstanceStep(
             crdbs=crdbs_returning(self.repository),
-            crdb_tasks=crdb_tasks_over(task_reads),
+            crdb_tasks=crdb_tasks_over(self.task_reads),
             databases=ResourceKinds(default_tags=[]).database,
             clusters=clusters,
         )
@@ -67,7 +67,9 @@ class Harness:
         self.step.execute(step_input=STEP_INPUT, keep_result=lambda result: self.kept.append(result))
 
 
-def test_a_member_is_removed_and_its_local_database_is_confirmed_gone(crdb_tasks_over: CrdbTasksOver) -> None:
+def test_a_member_removed_with_its_local_database_gone_is_kept_as_removed_now(
+    crdb_tasks_over: CrdbTasksOver,
+) -> None:
     harness: Harness = Harness(crdb_tasks_over=crdb_tasks_over, instance_ids=[1, 2], local_gone=True)
 
     harness.execute()
@@ -108,3 +110,16 @@ def test_an_unknown_outcome_is_whether_the_instance_is_still_a_member(
         )
         == found
     )
+
+
+def test_a_failed_removal_after_which_the_instance_left_needs_an_operator(
+    crdb_tasks_over: CrdbTasksOver,
+) -> None:
+    harness: Harness = Harness(crdb_tasks_over=crdb_tasks_over, instance_ids=[1, 2], local_gone=True)
+    harness.repository.read.side_effect = [crdb_with(instance_ids=[1, 2]), crdb_with(instance_ids=[1])]
+    harness.task_reads.wait_until_finished.side_effect = CrdbTaskFailedError(
+        message="failed", cluster_error_code="stop_traffic_failed"
+    )
+
+    with pytest.raises(StepNeedsManualInterventionError):
+        harness.execute()
