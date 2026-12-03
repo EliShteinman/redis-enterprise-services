@@ -28,7 +28,8 @@ from redis_enterprise_services.saga.engine.step_runner import StepRunner
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
-from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbInput, DeleteCrdbStep, LocalDatabase
+from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbInput, DeleteCrdbStep
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.steps.failure_classifier import ClusterFailureClassifier
 
 type AnyStep = SagaStep[Any, Any]

@@ -14,8 +14,8 @@ from redis_enterprise_services.steps.crdb.delete_crdb import (
     DeleteCrdbInput,
     DeleteCrdbStep,
     DeletedCrdb,
-    LocalDatabase,
 )
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 
 ADDRESS: ClusterAddress = ClusterAddress(network="net-a", api_url="https://cluster-a:9443")
 STEP_INPUT: DeleteCrdbInput = DeleteCrdbInput(

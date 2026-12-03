@@ -15,15 +15,9 @@ from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventio
 from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-
-class LocalDatabase(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    cluster: ClusterAddress
-    db_uid: int
 
 
 class DeleteCrdbInput(BaseModel):
