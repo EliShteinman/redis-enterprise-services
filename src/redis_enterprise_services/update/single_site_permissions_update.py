@@ -4,6 +4,7 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.read_results import database_read, read_cluster_result
 from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.enums.database import DatabaseKind
@@ -38,11 +39,9 @@ from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.update.permissions_update_result import (
-    database_read,
     passwords_set_by_the_update,
     remaining_not_undone,
     stopped_in_the_irreversible_part,
-    updated_cluster_result,
 )
 from redis_enterprise_services.update.requests.update_database_permissions_request import (
     UpdateDatabasePermissionsRequest,
@@ -170,11 +169,10 @@ class SingleSitePermissionsUpdate:
                 "kind": DatabaseKind.SINGLE_SITE,
                 "name": database[NAME_FIELD],
                 "memory_size": database[MEMORY_SIZE_FIELD],
-                "cluster": updated_cluster_result(
+                "cluster": read_cluster_result(
                     cluster=prepared.site.cluster,
                     record=record,
-                    users=prepared.users,
-                    passwords_set=passwords_set_by_the_update(
+                    passwords=passwords_set_by_the_update(
                         users=prepared.users,
                         added_names={user.name for user in update.diff.added},
                         password_changes=self._planner.password_changes(update=update),
