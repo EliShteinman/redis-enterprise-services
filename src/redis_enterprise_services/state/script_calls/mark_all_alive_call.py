@@ -7,6 +7,7 @@ from redis_enterprise_services.state.script_runner.script_values import ScriptAr
 
 class MarkAllAliveCall(ScriptCall):
     script_name: ClassVar[str] = "mark_all_alive"
+    lua_library_names: ClassVar[tuple[str, ...]] = ("set_with_expiry",)
 
     heartbeat_keys: ScriptKeyList
     heartbeat_value: ScriptArgument = HEARTBEAT_VALUE
