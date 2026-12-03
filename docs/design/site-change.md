@@ -12,7 +12,9 @@
 - **הקריאה:** `POST /v1/crdbs/{guid}/updates` נשלחת לחבר ב-CRDB. התשובה היא task, שהשירות עוקב אחריו כמו בשאר פעולות
   ה-CRDB (`CrdbTasks`). זו הדרך היחידה להוסיף או להסיר instance.
 - **הוספה:**
-  - הגוף: `{"add_instances": [{"cluster": {"url", "name", "credentials"}}]}`.
+  - הגוף: `{"add_instances": [{"cluster": {"url", "name", "credentials"}, "compression"}]}`. ה-`compression` נשלח
+    מהקונפיג, כמו ביצירה (אותו מבנה של instance). ההקלטות של המעבדה שלחו בלי `compression`, ולכן הוא יוקלט בהרצה
+    הבאה.
   - ה-CRDB עצמו פותח את ה-DB המקומי בקלאסטר החדש. ה-DB כבר `active` כשה-task מסתיים, אחרי כ-8 שניות.
   - ל-instance החדש אין `roles_permissions`.
   - Redis נותן ל-instance את ה-id הפנוי הראשון, ויכול לתת שוב id שהתפנה.
@@ -64,7 +66,7 @@
 
 | # | מפתח | סוג | צעד |
 |---|---|---|---|
-| 1 | `add-instance` | `COMPENSATABLE` | `AddCrdbInstanceStep` באתר הראשון: `add_instances`, task id קבוע, מחכה ל-task, ושומר את ה-instance id לפי שם הקלאסטר. הביטול: הסרה רגילה של ה-instance |
+| 1 | `add-instance` | `COMPENSATABLE` | `AddCrdbInstanceStep` באתר הראשון: `add_instances`, task id קבוע, מחכה ל-task, ושומר את ה-instance id לפי ה-URL של הקלאסטר. הביטול: הסרה רגילה של ה-instance שנמצא כרגע לפי ה-URL |
 | 2 | `<fqdn>/local-database` | `COMPENSATABLE` | `FindLocalCrdbInstanceStep` באתר החדש, כמו ביצירה: ה-`instance_id` וה-`db_uid` המקומי |
 | 3 | `<fqdn>/acl/<u>`, `<fqdn>/role/<u>`, `<fqdn>/user/<u>` | `COMPENSATABLE` | צעדי היצירה (`CreationSteps.user_steps`), עם ה-`db_uid` מצעד 2 |
 | 4 | `permissions` | `COMPENSATABLE` | `UpdateCrdbInstancesStep` באתר הראשון: `roles_permissions` רק ל-instance החדש |
@@ -82,8 +84,11 @@
 
 - **הקריאות לפני ההסרה:** ההסרה לא משנה את האתרים שנשארים ואת ה-instance ids שלהם. לכן קריאה שנכשלת נגמרת לפני
   שמשהו השתנה, ולא בטיפול ידני.
-- **`add-instance` אחרי תשובה שאבדה:** אותו task id ⇐ `406 job_exists`, והצעד מצטרף ל-task הקיים, כמו ביצירה.
-  instance של הקלאסטר כבר ב-CRDB ⇐ הצעד גמור.
+- **`add-instance` אחרי תשובה שאבדה:** מה שמכריע הוא ה-instance של הקלאסטר, לפי ה-URL: הוא ב-CRDB ⇐ הצעד גמור; הוא
+  לא שם ⇐ הצעד לא רץ. אותו task id מצטרף ל-task רק כל עוד הוא רץ (`406 job_exists`). אחרי שהסתיים, אותו id פותח
+  task חדש (ממצא 80).
+- **`add-instance` שה-task שלו נכשל:** אם הקלאסטר בכל זאת נכנס ל-CRDB, הצעד שומר את ה-instance לפני שהוא מדווח על
+  הכישלון, כדי שהביטול יסיר אותו. בלי זה הפעולה הייתה `rolled_back` עם חבר עודף ב-CRDB.
 - **`remove-instance` אחרי תשובה שאבדה:** ה-instance כבר לא ב-CRDB ⇐ הצעד גמור.
 
 ## 5. התוצאה
@@ -91,7 +96,7 @@
 - **הוספה הצליחה:** `database` בצורה של עדכון ההרשאות ב-AA, עם כל האתרים כולל החדש, שנקרא מהקלאסטרים.
   `user_password` רק ליוזרים של האתר החדש.
 - **הסרה הצליחה:**
-  - `database`: העץ של האתרים שנשארו.
+  - `database`: העץ של האתרים שנשארו. ה-`read-crdb` נקרא לפני ההסרה, ולכן ה-instance של האתר המוסר מסונן ממנו.
   - `deleted[]`: ה-DB המקומי באתר המוסר, וה-user, ה-role וה-ACL של כל יוזר שלו.
 - **כישלון בהוספה:** הכל מתבטל ⇐ `rolled_back`, כולל הסרה של ה-instance. ביטול שנכשל ⇐ `requires_manual_intervention`,
   ו-`not_rolled_back` מונה את מה שנשאר, כמו ביצירה.
@@ -104,4 +109,7 @@
 
 - **אתר שלא עונה:** הסרה של אתר כזה (`force_remove` ואחריו `purge`) לא נתמכת. בדיקת העץ דוחה את הבקשה לפני שמשהו
   משתנה.
+- **ביטול של הוספה כשהקלאסטר החדש הפסיק לענות:** ההסרה הרגילה נתקעת ב-`started` ונועלת את ה-CRDB (קטלוג 16). התוצאה
+  `requires_manual_intervention`. השחרור: להחזיר את הקלאסטר, או להסיר אותו ב-`force_remove` ואז `purge`, לפי
+  קטלוג 16.
 - **הגדרות לכל instance (`db_config`) באתר החדש:** האתר מקבל את `default_db_config` של ה-CRDB.

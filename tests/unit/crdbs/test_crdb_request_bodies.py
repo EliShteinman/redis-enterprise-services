@@ -54,7 +54,7 @@ def test_every_instance_sends_the_cluster_admin_password_as_plain_text() -> None
     assert sent == ["secret", "secret"]
 
 
-def test_an_added_instance_is_the_cluster_with_its_credentials_as_the_lab_recorded_it() -> None:
+def test_an_added_instance_is_the_cluster_with_its_credentials_and_compression() -> None:
     assert instance_addition_body(member=MEMBERS[1], compression=3).model_dump(mode="json") == {
         "add_instances": [
             {
