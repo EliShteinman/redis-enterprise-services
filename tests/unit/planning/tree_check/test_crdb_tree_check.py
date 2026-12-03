@@ -21,7 +21,6 @@ from redis_enterprise_services.planning.role_permissions import RolePermission
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck, same_members
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
 ADDRESSES: list[ClusterAddress] = [
@@ -67,18 +66,6 @@ def crdb(
     )
 
 
-def opened_at_addresses() -> MagicMock:
-    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-
-    def opened(*, address: ClusterAddress) -> MagicMock:
-        cluster: MagicMock = MagicMock()
-        cluster.connection.api_url = address.api_url
-        return cluster
-
-    clusters.open.side_effect = opened
-    return clusters
-
-
 def checked(*reads: Crdb | Exception) -> MagicMock:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.side_effect = list(reads)
@@ -86,7 +73,6 @@ def checked(*reads: Crdb | Exception) -> MagicMock:
     CrdbTreeCheck(
         crdbs=crdbs_returning(repository),
         database_tree_check=database_tree_check,
-        clusters=opened_at_addresses(),
     ).ensure_only_the_tree(tree=TREE, addresses=ADDRESSES)
     return database_tree_check
 
@@ -160,7 +146,6 @@ def checked_whole(
     CrdbTreeCheck(
         crdbs=crdbs_returning(repository),
         database_tree_check=create_autospec(spec=DatabaseTreeCheck, instance=True),
-        clusters=opened_at_addresses(),
     ).ensure_the_whole_tree(tree=tree, addresses=ADDRESSES, kept_user_names=kept_user_names or set())
 
 
