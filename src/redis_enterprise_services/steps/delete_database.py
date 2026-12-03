@@ -5,12 +5,12 @@ from redis_enterprise_services.databases.database_deletion import start_or_join_
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_objects import DeletionStarted
 from redis_enterprise_services.enums.saga import StepKind
+from redis_enterprise_services.resources.deleted_resource import deleted
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-from redis_enterprise_services.steps.delete_resource import deleted
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
