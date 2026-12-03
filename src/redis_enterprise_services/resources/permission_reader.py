@@ -2,12 +2,11 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject
 from redis_enterprise_services.resources.cluster_object_fields import acl_rule_of, role_uids_of
-from redis_enterprise_services.resources.models import NamedSpec, NewAcl, NewRole, NewUser
-from redis_enterprise_services.resources.resource_kind import ResourceKind
-from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
+from redis_enterprise_services.resources.models import NewAcl, NewRole, NewUser
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 
 
 class PermissionUids(BaseModel):
@@ -32,18 +31,18 @@ class PermissionReader:
     def __init__(
         self,
         *,
-        users: ResourceKind[NewUser],
-        roles: ResourceKind[NewRole],
-        acls: ResourceKind[NewAcl],
+        users: ResourceRepositoryOpener[NewUser],
+        roles: ResourceRepositoryOpener[NewRole],
+        acls: ResourceRepositoryOpener[NewAcl],
     ) -> None:
-        self._users: ResourceKind[NewUser] = users
-        self._roles: ResourceKind[NewRole] = roles
-        self._acls: ResourceKind[NewAcl] = acls
+        self._users: ResourceRepositoryOpener[NewUser] = users
+        self._roles: ResourceRepositoryOpener[NewRole] = roles
+        self._acls: ResourceRepositoryOpener[NewAcl] = acls
 
-    def read(self, *, connection: ClusterConnection, uids: PermissionUids) -> ClusterPermission:
-        user: ClusterObject = read_on(connection=connection, kind=self._users, uid=uids.user_uid)
-        role: ClusterObject = read_on(connection=connection, kind=self._roles, uid=uids.role_uid)
-        acl: ClusterObject = read_on(connection=connection, kind=self._acls, uid=uids.acl_uid)
+    def read(self, *, address: ClusterAddress, uids: PermissionUids) -> ClusterPermission:
+        user: ClusterObject = self._users.open(address=address).read(uid=uids.user_uid)
+        role: ClusterObject = self._roles.open(address=address).read(uid=uids.role_uid)
+        acl: ClusterObject = self._acls.open(address=address).read(uid=uids.acl_uid)
         return ClusterPermission(
             user_uid=user.uid,
             user_name=user.name,
@@ -53,9 +52,3 @@ class PermissionReader:
             acl_uid=acl.uid,
             acl_rule=acl_rule_of(acl=acl),
         )
-
-
-def read_on[TSpec: NamedSpec](
-    *, connection: ClusterConnection, kind: ResourceKind[TSpec], uid: int
-) -> ClusterObject:
-    return RestResourceRepository(connection=connection, kind=kind).read_created(uid=uid)

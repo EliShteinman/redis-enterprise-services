@@ -11,12 +11,14 @@ from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
+from redis_enterprise_services.cluster_failures.cluster_failure_classifier import ClusterFailureClassifier
 from redis_enterprise_services.commands.command_execution import CommandExecution
 from redis_enterprise_services.commands.command_kind import CommandKind
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.composition.config_checks import reject_inconsistent_config
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
+from redis_enterprise_services.composition.resource_repository_openers import ResourceRepositoryOpeners
 from redis_enterprise_services.config.clusters.cluster_tree import (
     cluster_tree_from_files,
     configured_clusters,
@@ -37,7 +39,7 @@ from redis_enterprise_services.config.service.saga_settings import SagaSettings
 from redis_enterprise_services.config.service.state_settings import StateSettings
 from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
-from redis_enterprise_services.crdbs.crdb_repositories import CrdbRepositories
+from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.creation.active_active_creation import (
     ActiveActiveCreation,
     ActiveActiveDatabaseCreation,
@@ -45,6 +47,9 @@ from redis_enterprise_services.creation.active_active_creation import (
 from redis_enterprise_services.creation.single_site_creation import (
     SingleSiteCreation,
     SingleSiteDatabaseCreation,
+)
+from redis_enterprise_services.databases.database_fields_repository_opener import (
+    DatabaseFieldsRepositoryOpener,
 )
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.deletion.active_active_deletion import (
@@ -85,20 +90,19 @@ from redis_enterprise_services.planning.update.single_site_permissions_planner i
 )
 from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
-from redis_enterprise_services.resources.models import NamedSpec
 from redis_enterprise_services.resources.permission_reader import PermissionReader
-from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
 from redis_enterprise_services.saga.engine.step_runner import StepRunner
-from redis_enterprise_services.state.redis_abandoned_store import RedisAbandonedStore
+from redis_enterprise_services.state.abandoned.redis_abandoned_candidates import RedisAbandonedCandidates
+from redis_enterprise_services.state.abandoned.redis_abandoned_finalizer import RedisAbandonedFinalizer
+from redis_enterprise_services.state.abandoned.redis_stored_saga_reader import RedisStoredSagaReader
 from redis_enterprise_services.state.redis_client import build_redis_client
 from redis_enterprise_services.state.redis_heartbeat_store import RedisHeartbeatStore
 from redis_enterprise_services.state.redis_keys import RedisKeys
 from redis_enterprise_services.state.redis_operation_store import RedisOperationStore
 from redis_enterprise_services.state.redis_saga_lock import RedisSagaLock
 from redis_enterprise_services.state.redis_saga_record_store import RedisSagaRecordStore
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
 from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbStep
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceStep
@@ -107,7 +111,6 @@ from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrd
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
 from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
-from redis_enterprise_services.steps.failure_classifier import ClusterFailureClassifier
 from redis_enterprise_services.steps.permissions.read_permissions import ReadPermissionsStep
 from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordStep
 from redis_enterprise_services.steps.permissions.update_acl import UpdateAclStep
@@ -184,8 +187,12 @@ class ServiceWiring:
                 sleep=sleep_for,
             ),
         )
-        self._abandoned_store: RedisAbandonedStore = RedisAbandonedStore(
-            client=self._redis_client, keys=keys, finished_ttl=state.finished_ttl
+        self._abandoned_sweep: AbandonedSweep = AbandonedSweep(
+            candidates=RedisAbandonedCandidates(client=self._redis_client, keys=keys),
+            saga_reader=RedisStoredSagaReader(client=self._redis_client, keys=keys),
+            finalizer=RedisAbandonedFinalizer(
+                client=self._redis_client, keys=keys, finished_ttl=state.finished_ttl
+            ),
         )
 
     def _wire_background(self) -> None:
@@ -202,18 +209,19 @@ class ServiceWiring:
         self._abandoned_sweep_thread: PeriodicThread = PeriodicThread(
             name=ABANDONED_SWEEP_THREAD_NAME,
             interval=liveness.abandoned_sweep_interval,
-            task=AbandonedSweep(store=self._abandoned_store).sweep,
+            task=self._abandoned_sweep.sweep,
         )
 
     def _wire_cluster_access(self) -> None:
         self._edge_session: requests.Session = session_without_cookies()
-        self._cluster_resources: ClusterResourcesOpener = ClusterResourcesOpener(
-            connections=ClusterConnections(
-                credentials_by_api_url={cluster.api_url: cluster.credentials for cluster in self._clusters},
-                cluster_api_caller=EdgeClusterApiCaller(
-                    edge_client=EdgeClient(settings=EdgeSettings.load(), session=self._edge_session)
-                ),
-            )
+        self._cluster_connections: ClusterConnections = ClusterConnections(
+            credentials_by_api_url={cluster.api_url: cluster.credentials for cluster in self._clusters},
+            cluster_api_caller=EdgeClusterApiCaller(
+                edge_client=EdgeClient(settings=EdgeSettings.load(), session=self._edge_session)
+            ),
+        )
+        self._database_fields: DatabaseFieldsRepositoryOpener = DatabaseFieldsRepositoryOpener(
+            connections=self._cluster_connections
         )
         read_again_polling: ReadAgainPolling = ReadAgainPolling(deadline_polling=self._deadline_polling)
         status_polling: StatusPolling = StatusPolling(read_again_polling=read_again_polling)
@@ -221,23 +229,29 @@ class ServiceWiring:
             read_again_polling=read_again_polling,
             status_polling=status_polling,
             settings=self._database_settings,
-        )
-        self._polling_action_waiter: PollingActionWaiter = PollingActionWaiter(
-            status_polling=status_polling, settings=ActionSettings.load()
+            fields_repositories=self._database_fields,
         )
         self._action_waiter: ActionCompletionWaiter = ActionCompletionWaiter(
-            action_waiter=self._polling_action_waiter
+            action_waiter=PollingActionWaiter(status_polling=status_polling, settings=ActionSettings.load()),
+            connections=self._cluster_connections,
         )
         self._crdb_tasks: CrdbTasks = CrdbTasks(
-            status_polling=status_polling, settings=self._crdb_task_settings
+            status_polling=status_polling,
+            settings=self._crdb_task_settings,
+            connections=self._cluster_connections,
         )
 
     def _wire_database_creation(self) -> None:
         user_resources: UserResourcesSettings = UserResourcesSettings.load()
         resource_naming: UserResourceNaming = UserResourceNaming(settings=user_resources)
         resource_kinds: ResourceKinds = ResourceKinds(default_tags=self._database_settings.default_tags)
-        crdbs: CrdbRepositories = CrdbRepositories(
-            database_body_builder=resource_kinds.database.build_body, task_settings=self._crdb_task_settings
+        repositories: ResourceRepositoryOpeners = ResourceRepositoryOpeners(
+            connections=self._cluster_connections, kinds=resource_kinds
+        )
+        crdbs: CrdbRepositoryOpener = CrdbRepositoryOpener(
+            connections=self._cluster_connections,
+            database_body_builder=resource_kinds.database.build_body,
+            task_settings=self._crdb_task_settings,
         )
         database_defaults: DatabaseDefaults = DatabaseDefaults(settings=DatabaseDefaultsSettings.load())
         spec_rules: SpecRules = SpecRules(
@@ -248,35 +262,26 @@ class ServiceWiring:
         )
         name_availability: NameAvailability = NameAvailability(
             list_names_by_kind=name_listers_counting_crdb_names(
-                resource_kinds=resource_kinds.by_cluster_resource_kind(), crdbs=crdbs
+                repositories=repositories.by_cluster_resource_kind(), crdbs=crdbs
             ),
-            cluster_resources=self._cluster_resources,
         )
         steps: CreationSteps = CreationSteps(
             create_database=CreateResourceStep(
-                resource_kind=resource_kinds.database,
-                completion_waiter=self._database_waiter,
-                clusters=self._cluster_resources,
+                repositories=repositories.database, completion_waiter=self._database_waiter
             ),
             create_acl=CreateResourceStep(
-                resource_kind=resource_kinds.acl,
-                completion_waiter=self._action_waiter,
-                clusters=self._cluster_resources,
+                repositories=repositories.acl, completion_waiter=self._action_waiter
             ),
             create_role=CreateResourceStep(
-                resource_kind=resource_kinds.role,
-                completion_waiter=self._action_waiter,
-                clusters=self._cluster_resources,
+                repositories=repositories.role, completion_waiter=self._action_waiter
             ),
             create_user=CreateResourceStep(
-                resource_kind=resource_kinds.user,
-                completion_waiter=self._action_waiter,
-                clusters=self._cluster_resources,
+                repositories=repositories.user, completion_waiter=self._action_waiter
             ),
             update_database=UpdateDatabaseStep(
-                clusters=self._cluster_resources, activation_waiter=self._database_waiter
+                repositories=self._database_fields, activation_waiter=self._database_waiter
             ),
-            read_database=ReadDatabaseStep(clusters=self._cluster_resources),
+            read_database=ReadDatabaseStep(repositories=self._database_fields),
             role_management=user_resources.role_management,
         )
         active_active_steps: ActiveActiveSteps = ActiveActiveSteps(
@@ -284,15 +289,12 @@ class ServiceWiring:
                 crdbs=crdbs,
                 crdb_tasks=self._crdb_tasks,
                 crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=self._crdb_tasks),
-                clusters=self._cluster_resources,
             ),
             find_local_instance=FindLocalCrdbInstanceStep(
-                crdbs=crdbs, activation_waiter=self._database_waiter, clusters=self._cluster_resources
+                crdbs=crdbs, activation_waiter=self._database_waiter
             ),
-            update_instances=UpdateCrdbInstancesStep(
-                crdbs=crdbs, crdb_tasks=self._crdb_tasks, clusters=self._cluster_resources
-            ),
-            read_crdb=ReadCrdbStep(crdbs=crdbs, clusters=self._cluster_resources),
+            update_instances=UpdateCrdbInstancesStep(crdbs=crdbs, crdb_tasks=self._crdb_tasks),
+            read_crdb=ReadCrdbStep(crdbs=crdbs),
             database_body_builder=resource_kinds.database.build_body,
         )
         operation_starter: OperationStarter = OperationStarter(
@@ -329,14 +331,14 @@ class ServiceWiring:
         )
         self._wire_permissions_update(
             resource_naming=resource_naming,
-            resource_kinds=resource_kinds,
+            repositories=repositories,
             operation_starter=operation_starter,
             creation_steps=steps,
             name_availability=name_availability,
         )
         self._wire_database_deletion(
             resource_naming=resource_naming,
-            resource_kinds=resource_kinds,
+            repositories=repositories,
             crdbs=crdbs,
             operation_starter=operation_starter,
         )
@@ -345,29 +347,26 @@ class ServiceWiring:
         self,
         *,
         resource_naming: UserResourceNaming,
-        resource_kinds: ResourceKinds,
-        crdbs: CrdbRepositories,
+        repositories: ResourceRepositoryOpeners,
+        crdbs: CrdbRepositoryOpener,
         operation_starter: OperationStarter,
     ) -> None:
         tree_check: DatabaseTreeCheck = self._tree_check(
-            resource_naming=resource_naming, resource_kinds=resource_kinds
+            resource_naming=resource_naming, repositories=repositories
         )
         site_planner: SingleSiteDeletionPlanner = self._deletion_planner(
-            resource_naming=resource_naming, resource_kinds=resource_kinds
+            resource_naming=resource_naming, repositories=repositories
         )
         single_site: SingleSiteDeletion = SingleSiteDeletion(
             clusters=self._clusters, tree_check=tree_check, planner=site_planner
         )
         active_active: ActiveActiveDeletion = ActiveActiveDeletion(
             clusters=self._clusters,
-            tree_check=CrdbTreeCheck(
-                crdbs=crdbs, database_tree_check=tree_check, clusters=self._cluster_resources
-            ),
+            tree_check=CrdbTreeCheck(crdbs=crdbs, database_tree_check=tree_check),
             planner=ActiveActiveDeletionPlanner(
                 delete_crdb=DeleteCrdbStep(
                     crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=self._crdb_tasks),
-                    databases=resource_kinds.database,
-                    clusters=self._cluster_resources,
+                    databases=repositories.database,
                 ),
                 site_planner=site_planner,
             ),
@@ -383,33 +382,26 @@ class ServiceWiring:
         self,
         *,
         resource_naming: UserResourceNaming,
-        resource_kinds: ResourceKinds,
+        repositories: ResourceRepositoryOpeners,
         operation_starter: OperationStarter,
         creation_steps: CreationSteps,
         name_availability: NameAvailability,
     ) -> None:
         permissions_steps: PermissionsSteps = PermissionsSteps(
-            update_acl=UpdateAclStep(
-                resource_kind=resource_kinds.acl,
-                action_waiter=self._polling_action_waiter,
-                clusters=self._cluster_resources,
-            ),
+            update_acl=UpdateAclStep(repositories=repositories.acl, update_waiter=self._action_waiter),
             read_permissions=ReadPermissionsStep(
                 reader=PermissionReader(
-                    users=resource_kinds.user, roles=resource_kinds.role, acls=resource_kinds.acl
-                ),
-                clusters=self._cluster_resources,
+                    users=repositories.user, roles=repositories.role, acls=repositories.acl
+                )
             ),
             set_password=SetUserPasswordStep(
-                resource_kind=resource_kinds.user,
-                action_waiter=self._polling_action_waiter,
-                clusters=self._cluster_resources,
+                repositories=repositories.user, update_waiter=self._action_waiter
             ),
         )
         single_site: SingleSitePermissionsUpdate = SingleSitePermissionsUpdate(
             clusters=self._clusters,
             users_rules=DesiredUsersRules(resource_naming=resource_naming),
-            tree_check=self._tree_check(resource_naming=resource_naming, resource_kinds=resource_kinds),
+            tree_check=self._tree_check(resource_naming=resource_naming, repositories=repositories),
             name_availability=name_availability,
             resource_naming=resource_naming,
             planner=SingleSitePermissionsPlanner(
@@ -417,7 +409,7 @@ class ServiceWiring:
                 creation_steps=creation_steps,
                 permissions_steps=permissions_steps,
                 deletion_planner=self._deletion_planner(
-                    resource_naming=resource_naming, resource_kinds=resource_kinds
+                    resource_naming=resource_naming, repositories=repositories
                 ),
             ),
         )
@@ -426,29 +418,32 @@ class ServiceWiring:
         )
 
     def _tree_check(
-        self, *, resource_naming: UserResourceNaming, resource_kinds: ResourceKinds
+        self, *, resource_naming: UserResourceNaming, repositories: ResourceRepositoryOpeners
     ) -> DatabaseTreeCheck:
         return DatabaseTreeCheck(
-            databases=resource_kinds.database,
-            acls=resource_kinds.acl,
-            roles=resource_kinds.role,
-            users=resource_kinds.user,
+            databases=repositories.database,
+            acls=repositories.acl,
+            roles=repositories.role,
+            users=repositories.user,
             resource_naming=resource_naming,
-            clusters=self._cluster_resources,
         )
 
     def _deletion_planner(
-        self, *, resource_naming: UserResourceNaming, resource_kinds: ResourceKinds
+        self, *, resource_naming: UserResourceNaming, repositories: ResourceRepositoryOpeners
     ) -> SingleSiteDeletionPlanner:
         return SingleSiteDeletionPlanner(
             delete_database=DeleteDatabaseStep(
-                resource_kind=resource_kinds.database,
-                deletion_waiter=self._database_waiter,
-                clusters=self._cluster_resources,
+                repositories=repositories.database, deletion_waiter=self._database_waiter
             ),
-            delete_user=self._delete_step(resource_kind=resource_kinds.user),
-            delete_role=self._delete_step(resource_kind=resource_kinds.role),
-            delete_acl=self._delete_step(resource_kind=resource_kinds.acl),
+            delete_user=DeleteResourceStep(
+                repositories=repositories.user, completion_waiter=self._action_waiter
+            ),
+            delete_role=DeleteResourceStep(
+                repositories=repositories.role, completion_waiter=self._action_waiter
+            ),
+            delete_acl=DeleteResourceStep(
+                repositories=repositories.acl, completion_waiter=self._action_waiter
+            ),
             resource_naming=resource_naming,
         )
 
@@ -464,13 +459,4 @@ class ServiceWiring:
                 operation_store=self.operation_store,
             ),
             operation_starter=operation_starter,
-        )
-
-    def _delete_step[TSpec: NamedSpec](
-        self, *, resource_kind: ResourceKind[TSpec]
-    ) -> DeleteResourceStep[TSpec]:
-        return DeleteResourceStep(
-            resource_kind=resource_kind,
-            completion_waiter=self._action_waiter,
-            clusters=self._cluster_resources,
         )
