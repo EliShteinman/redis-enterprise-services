@@ -3,12 +3,11 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
-from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted
 from redis_enterprise_services.exceptions.cluster import ClusterActionTimeoutError
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
+from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.permissions.set_user_password import (
     PasswordSet,
     SetUserPasswordInput,
@@ -28,19 +27,18 @@ def ignore_found(*, result: PasswordSet) -> None:
 
 @pytest.fixture
 def action_waiter() -> MagicMock:
-    return create_autospec(spec=PollingActionWaiter, instance=True)
+    return create_autospec(spec=ResourceUpdateWaiter, instance=True)
 
 
 @pytest.fixture
 def step(action_waiter: MagicMock) -> SetUserPasswordStep:
     repository: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
     repository.start_update.return_value = ActionStarted(action_uid="a1")
-    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-    clusters.open.return_value.of_kind.return_value = repository
+    repositories: MagicMock = create_autospec(spec=ResourceRepositoryOpener, instance=True)
+    repositories.open.return_value = repository
     return SetUserPasswordStep(
-        resource_kind=ResourceKinds(default_tags=[]).user,
-        action_waiter=action_waiter,
-        clusters=clusters,
+        repositories=repositories,
+        update_waiter=action_waiter,
     )
 
 
@@ -54,7 +52,7 @@ def test_nothing_is_kept_when_the_action_does_not_complete(
     action_waiter: MagicMock, step: SetUserPasswordStep
 ) -> None:
     kept: list[PasswordSet] = []
-    action_waiter.wait_until_completed.side_effect = ClusterActionTimeoutError(message="slow")
+    action_waiter.wait_for_pending_update.side_effect = ClusterActionTimeoutError(message="slow")
 
     with pytest.raises(expected_exception=ClusterActionTimeoutError):
         step.execute(step_input=STEP_INPUT, keep_result=lambda result: kept.append(result))

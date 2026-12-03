@@ -58,22 +58,13 @@ class PermissionsUpdateWiring:
     @staticmethod
     def _permissions_steps(*, parts: CommandParts) -> PermissionsSteps:
         return PermissionsSteps(
-            update_acl=UpdateAclStep(
-                resource_kind=parts.resource_kinds.acl,
-                action_waiter=parts.polling_action_waiter,
-                clusters=parts.cluster_resources,
-            ),
+            update_acl=UpdateAclStep(repositories=parts.repositories.acl, update_waiter=parts.action_waiter),
             read_permissions=ReadPermissionsStep(
                 reader=PermissionReader(
-                    users=parts.resource_kinds.user,
-                    roles=parts.resource_kinds.role,
-                    acls=parts.resource_kinds.acl,
-                ),
-                clusters=parts.cluster_resources,
+                    users=parts.repositories.user, roles=parts.repositories.role, acls=parts.repositories.acl
+                )
             ),
             set_password=SetUserPasswordStep(
-                resource_kind=parts.resource_kinds.user,
-                action_waiter=parts.polling_action_waiter,
-                clusters=parts.cluster_resources,
+                repositories=parts.repositories.user, update_waiter=parts.action_waiter
             ),
         )
