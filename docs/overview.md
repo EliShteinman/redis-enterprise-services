@@ -82,14 +82,14 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
 | צעדים, מצב וזיהוי קריסה | `steps`, `state`, `recovery` | צעדי ה-Saga מול הקלאסטר; המימושים ב-Redis; זיהוי קריסה |
 | משאבים | `databases`, `resources` | ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי ה-`ResourceApi` של המשאב ב-`consts/resource_apis.py` |
-| תעבורה | `cluster`, `edge` | קריאה ל-REST של הקלאסטר דרך cluster-relay |
+| תעבורה | `cluster_failures`, `cluster`, `edge` | קריאה ל-REST של הקלאסטר דרך cluster-relay; מיון שגיאות הקלאסטר ל-Saga |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
 | תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
 | בסיס | `dtos`, `consts`, `inventory`, `urls`, `sequences`, `models`, `enums` | הגופים מול הקלאסטר וה-relay (`dtos`), עובדות שמנוהלות במקום אחד (`consts`), הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`), המודלים הנמוכים וה-enums |
 
 - המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או שירות קצה.
-- המשאבים והתעבורה לא מכירים את ה-Saga. היוצא היחיד הוא `ClusterFailureClassifier` (`cluster/`), שמממש את
-  `FailureClassifier` ומייבא רק את `saga/contract/`.
+- המשאבים והתעבורה לא מכירים את ה-Saga. את שגיאות הקלאסטר ממיין ל-Saga `ClusterFailureClassifier`
+  (`cluster_failures/`), שמממש את `FailureClassifier` ומייבא רק את `saga/contract/`.
 - טסטים: `tests/unit/`, על הלוגיקה המרכזית. `tests/integration/` מריץ את סקריפטי ה-Lua מול ה-Redis של ה-saga-state
   בקלאסטרים המקומיים, ומדלג כשהוא לא זמין. הזרימה המלאה נבדקה ידנית מול הקלאסטרים המקומיים (סעיף 2).
 
