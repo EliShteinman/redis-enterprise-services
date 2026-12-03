@@ -35,3 +35,8 @@ def fields_query_string(*, field_names: list[str]) -> str:
     return urlencode(
         query={FIELDS_QUERY_NAME: FIELDS_QUERY_SEPARATOR.join(field_names)}, safe=FIELDS_QUERY_SEPARATOR
     )
+
+
+def list_field(*, body: JsonValue, name: str) -> list[JsonValue]:
+    items: JsonValue = body.get(name) if isinstance(body, dict) else None
+    return items if isinstance(items, list) else []

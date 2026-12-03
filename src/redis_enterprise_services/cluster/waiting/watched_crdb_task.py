@@ -1,0 +1,77 @@
+import logging
+from http import HTTPMethod
+from urllib.parse import urlsplit
+
+from pydantic import JsonValue
+
+from redis_enterprise_services.cluster.bodies import list_field, string_field
+from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.config.redis_api.redis_api_settings import WaitSettings
+from redis_enterprise_services.consts.crdbs import (
+    CRDB_TASK_COMPLETED_STATUS,
+    CRDB_TASK_ERROR_CLUSTER_FIELD,
+    CRDB_TASK_ERROR_CODE_FIELD,
+    CRDB_TASK_ERRORS_FIELD,
+    CRDB_TASK_FAILED_STATUSES,
+    CRDB_TASK_ITEM_PATH,
+)
+from redis_enterprise_services.consts.errors import UNNAMED_CLUSTER_MESSAGE
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
+from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, CrdbTaskTimeoutError
+
+logger: logging.Logger = logging.getLogger(name=__name__)
+
+
+class WatchedCrdbTask:
+    def __init__(self, *, connection: ClusterConnection, task_id: str, wait: WaitSettings) -> None:
+        self._connection: ClusterConnection = connection
+        self._task_id: str = task_id
+        self.wait: WaitSettings = wait
+        self.subject: str = f"CRDB task {task_id}"
+        self.done_status: str = CRDB_TASK_COMPLETED_STATUS
+        self.failed_statuses: frozenset[str] = CRDB_TASK_FAILED_STATUSES
+
+    def read(self) -> JsonValue:
+        return read_crdb_task(connection=self._connection, task_id=self._task_id)
+
+    def fields_of(self, answer: JsonValue) -> JsonValue:
+        return answer
+
+    def failure_error(self, *, status: str, last_read: JsonValue) -> CrdbTaskFailedError:
+        logger.warning(msg=f"the body of {status} {self.subject}: {last_read}")
+        errors: list[JsonValue] = list_field(body=last_read, name=CRDB_TASK_ERRORS_FIELD)
+        failing_sites: list[str] = list(dict.fromkeys(failing_site(error=error) for error in errors))
+        return CrdbTaskFailedError(
+            message=f"{self.subject} ended as {status}"
+            + (f" on {', '.join(failing_sites)}" if failing_sites else ""),
+            cluster_error_code=error_code_of_the_polled_cluster(
+                polled_api_url=self._connection.api_url, errors=errors
+            ),
+        )
+
+    def timeout_error(self) -> CrdbTaskTimeoutError:
+        return CrdbTaskTimeoutError(
+            message=f"{self.subject} did not finish in {self.wait.timeout} and may still finish"
+        )
+
+
+def read_crdb_task(*, connection: ClusterConnection, task_id: str) -> JsonValue:
+    return connection.send(
+        call=ClusterCall(method=HTTPMethod.GET, path=CRDB_TASK_ITEM_PATH.format(uid=task_id))
+    ).body
+
+
+def error_code_of_the_polled_cluster(*, polled_api_url: str, errors: list[JsonValue]) -> str | None:
+    polled_host: str | None = urlsplit(polled_api_url).hostname
+    codes: set[str | None] = {
+        string_field(body=error, name=CRDB_TASK_ERROR_CODE_FIELD)
+        for error in errors
+        if (string_field(body=error, name=CRDB_TASK_ERROR_CLUSTER_FIELD) or "").lower() == polled_host
+    }
+    return codes.pop() if len(codes) == 1 else None
+
+
+def failing_site(*, error: JsonValue) -> str:
+    cluster_name: str | None = string_field(body=error, name=CRDB_TASK_ERROR_CLUSTER_FIELD)
+    error_code: str | None = string_field(body=error, name=CRDB_TASK_ERROR_CODE_FIELD)
+    return f"{cluster_name or UNNAMED_CLUSTER_MESSAGE}" + ("" if error_code is None else f" ({error_code})")

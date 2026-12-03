@@ -11,6 +11,7 @@ from redis_enterprise_services.dtos.cluster.cluster_messages import (
     ClusterResponse,
 )
 from redis_enterprise_services.edge.client import EdgeClient
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -27,11 +28,25 @@ class EdgeClusterApiCaller:
             credentials=target.credentials,
             body=call.body,
             cluster_state_id=call.cluster_state_id,
+            crdb_task_id=call.crdb_task_id,
+            result_ttl=call.result_ttl,
         )
-        response: ClusterResponse = self._edge_client.send(network=target.address.network, request=request)
+        response: ClusterResponse = self._sent_naming_the_cluster_on_error(target=target, request=request)
         if is_cluster_rejection(status_code=response.status_code):
-            raise cluster_rejection(request=request, response=response)
+            raise with_cluster_url(
+                error=cluster_rejection(request=request, response=response),
+                cluster_url=target.address.api_url,
+            )
         return SuccessfulClusterResponse(body=response.body, cluster_state_id=response.cluster_state_id)
+
+    def _sent_naming_the_cluster_on_error(
+        self, *, target: ClusterTarget, request: ClusterRequest
+    ) -> ClusterResponse:
+        try:
+            return self._edge_client.send(network=target.address.network, request=request)
+        except RedisEnterpriseServicesError as error:
+            with_cluster_url(error=error, cluster_url=target.address.api_url)
+            raise
 
 
 def is_cluster_rejection(*, status_code: int) -> bool:
