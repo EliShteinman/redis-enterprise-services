@@ -42,11 +42,14 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ## 2. מה בנוי
 
-**יצירת DB, באתר אחד או Active-Active על כמה אתרים, מקצה לקצה.**
+**יצירה ומחיקה של DB, באתר אחד או Active-Active על כמה אתרים, מקצה לקצה.**
 
 - **ממשק** (`contracts/service-api.md`): `POST /v1/databases/create` לאתר אחד ו-`POST /v1/crdbs/create` ל-Active-Active
   מחזירים `202` והריצה ברקע; `GET /v1/operations/{trace_id}` מחזיר את המצב. ה-trace id של `traceparent` מזהה את
-  הפעולה, ואותו trace פעמיים לא מריץ פעמיים.
+  הפעולה, ואותו trace פעמיים לא מריץ פעמיים. `POST /v1/databases/delete` ו-`POST /v1/crdbs/delete` מוחקים בדיוק את
+  מה שהיצירה יצרה, לפי עץ הזהויות מתוצאת היצירה.
+- **מחיקה** (`design/deletion.md`): בדיקה שבקלאסטר יש בדיוק את העץ של הבקשה ושום דבר זר, ואז ה-DB או ה-CRDB
+  (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. מה שכבר נמחק מסומן `already_gone`.
 - **הכנה, צעדים ותוצאה** (`design/creation.md`): בדיקות בלי הקלאסטר, הקלאסטר מהקונפיג, ברירות מחדל לפי מקום ולפי
   סוג; DB (או CRDB אחד), יוזרים בכל אתר, הרשאות וקריאה אחרונה; עץ ה-DB (`single_site` או `active_active`) שכל ערך
   בו נקרא מהקלאסטר, או קוד שגיאה ומה שלא בוטל.
@@ -62,7 +65,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ## 3. מה חסר
 
-בחירת קלאסטר, הזדהות, עריכה ומחיקה (גם של CRDB), הוספה והסרה של אתר, קריאה ישירה לקלאסטר, `Location` בתשובת `202`
+בחירת קלאסטר, הזדהות, עריכה (גם של CRDB), הוספה והסרה של אתר, קריאה ישירה לקלאסטר, `Location` בתשובת `202`
 וכלי לטיפול ידני: הטבלה והעיצוב ב-`design/planned.md`.
 
 ---
@@ -78,15 +81,15 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 |---|---|---|
 | הרכבה | `composition` | הרצת השרת (`server`), בניית האפליקציה (`app`), כל המחלקות הקונקרטיות ובדיקות הקונפיג בעלייה (`config_checks`) |
 | כניסה | `api` | routes, `traceparent`, טיפול בשגיאות |
-| פקודות | `creation` | הסוגים של היצירה: הכנה, תוכנית, עץ התוצאה |
+| פקודות | `creation`, `deletion` | הסוגים של היצירה ושל המחיקה: הכנה, תוכנית, תוצאה |
 | פקודה כללית | `commands` | המסלול המשותף לכל פקודה: התחלה פעם אחת, ריצה ברקע, תרגום התוצאה |
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
 | צעדים, מצב וזיהוי קריסה | `steps`, `state`, `recovery` | צעדי ה-Saga מול הקלאסטר; המימושים ב-Redis; זיהוי קריסה |
 | משאבים | `crdbs`, `databases`, `resources` | ה-CRDB; ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי ה-`ResourceApi` של המשאב ב-`consts/resource_apis.py` |
 | תעבורה | `cluster_failures`, `cluster`, `edge` | קריאה ל-REST של הקלאסטר דרך cluster-relay; מיון שגיאות הקלאסטר ל-Saga |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
-| תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
-| בסיס | `inventory`, `urls`, `sequences`, `enums` | הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`) וה-enums |
+| תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions`, `dtos` | `dtos`: הגופים שנשלחים לקלאסטר ולריליי והתשובות שלהם |
+| בסיס | `consts`, `inventory`, `urls`, `sequences`, `models`, `enums` | עובדות קבועות על Redis, הריליי והחוזה (`consts`), הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`), מודלים משותפים (`models`) וה-enums |
 
 - המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או שירות קצה.
 - המשאבים והתעבורה לא מכירים את ה-Saga. את שגיאות הקלאסטר ממיין ל-Saga `ClusterFailureClassifier`
@@ -104,6 +107,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | `contracts/service-api.md` | ה-API: שדות, תשובות, קודי שגיאה |
 | `contracts/edge-service.md` | מה השירות דורש מ-cluster-relay |
 | `design/creation.md` | איך בקשת יצירה רצה |
+| `design/deletion.md` | איך בקשת מחיקה רצה |
 | `design/saga-engine-and-state.md` | המנוע, Redis, heartbeat וזיהוי קריסה, טיפול ידני |
 | `design/redis-rest-api-behaviour.md` | התנהגויות של ה-REST API של הקלאסטר שהעיצוב נשען עליהן |
 | `design/planned.md` | כל מה שלא בנוי, ושאלות פתוחות |

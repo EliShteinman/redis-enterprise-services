@@ -102,9 +102,10 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 - **אובייקט מלא:** כל צעד יצירה שומר את כל מה שהקלאסטר החזיר, חוץ מ-`secret_fields` של המשאב, ורק אז בודק שכל שדה
   שנשלח חזר עם ערך (חוץ מ-`unreturned_fields`, היום סיסמת היוזר). חסר ערך ⇐ `incomplete_cluster_object`, כישלון
   ודאי: ה-uid כבר שמור, ולכן הביטול מוחק גם את האובייקט הזה.
-- **צעד 6** קורא את ה-DB המלא: כל שדה של מודל היצירה ו-`required_fields` חייבים ערך, כל endpoint חייב
-  `endpoint_fields`, ו-`roles_permissions` חייב להכיל כל זוג שצעד 5 קבע, בלי חשיבות לסדר. ערך חסר ⇐
-  `incomplete_cluster_object`; ערך שלא מחזיק את מה שנקבע ⇐ `values_not_held`. שניהם אותו כישלון ודאי.
+- **צעד 6** קורא את ה-DB המלא: כל שדה של מודל היצירה ו-`DATABASE_REQUIRED_FIELDS` חייבים ערך, כל endpoint חייב
+  `DATABASE_ENDPOINT_FIELDS` (שניהם ב-`consts/databases.py`), ו-`roles_permissions` חייב להכיל כל זוג שצעד 5 קבע, בלי
+  חשיבות לסדר. ערך חסר ⇐ `incomplete_cluster_object`; ערך שלא מחזיק את מה שנקבע ⇐ `values_not_held`. שניהם אותו
+  כישלון ודאי.
 - **כל קריאה לקלאסטר מחזירה את האובייקט המלא,** ומי שקורא בוחר מה הוא צריך, כך שראוטים אחרים משתמשים באותן קריאות.
 - **התוצאה** (`service-api.md` סעיף 4) נבנית רק מהאובייקטים ששמורים ב-saga record. הסיסמה היא זו שהקלאסטר קיבל.
 - **המתנה בקלאסטר:** כל המתנה קוראת את המצב כל `poll_interval` עד `timeout` (`database.wait`, `action.wait`,
@@ -195,7 +196,9 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
   `requires_manual_intervention`, בלי חיפוש ובלי שליחה חוזרת, כי שליחה חוזרת לקלאסטר שמתעלם מה-id יכולה ליצור CRDB
   שני.
 - **task id של ביטול:** הביטול (מחיקת ה-CRDB, או שחזור ההרשאות) שולח task id שני, שנגזר מה-id של הצעד
-  (`undo_task_id`), כך שב-record יש עד שני task ids לכל צעד. ביטול שנכשל לא נשלח שוב עם id חדש: הוא מצטרף ל-task
+  (`undo_task_id`), כך שב-record יש עד שני task ids לכל צעד. מחיקת ה-CRDB בביטול משתמשת באותו חלק של
+  `POST /v1/crdbs/delete` שמוחק את ה-CRDB באתר המתאם (`CrdbDeletion`, `deletion.md`), בלי בדיקת ה-DBs המקומיים: CRDB שכבר
+  לא קיים (`404`, או task שנכשל על CRDB שנמחק בינתיים) = הביטול הצליח. ביטול שנכשל לא נשלח שוב עם id חדש: הוא מצטרף ל-task
   שנכשל עד שהתוצאה פגה, ונגמר בהתערבות ידנית.
 - **קריאת task שנדחית אחרי השליחה:** קלאסטר או relay שדוחים את קריאת ה-task (למשל `401`, `403`, `404`) ⇐ תוצאה
   לא ידועה (`crdb_task_read_refused`), ולא כישלון ודאי. התוצאה נמצאת לפי ה-task id, כמו בסעיף הבא, ואם גם זה נדחה ⇐

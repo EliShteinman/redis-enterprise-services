@@ -14,8 +14,9 @@ class RemainingResource(BaseModel):
     """The cluster the resource is on."""
 
     resource_type: ClusterResourceKind = Field(examples=["crdb"])
-    """crdb is the Active-Active database itself, with its local databases on every site. permissions are
-    the role-to-ACL links of the database."""
+    """crdb is the Active-Active database itself; after a creation it stands for its local databases on
+    every site too; after a delete, each local database is its own database item. permissions are the
+    role-to-ACL links of the database."""
 
     name: str = Field(examples=["orders"])
     """The resource name. For permissions and crdb: the database name."""

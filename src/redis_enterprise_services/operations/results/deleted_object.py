@@ -31,5 +31,5 @@ class DeletedObject(BaseModel):
 
     already_gone: bool = Field(examples=[False])
     """true when the object was no longer on the cluster when the delete reached it: someone or an earlier
-    delete had removed it. After a lost answer and a retry, it can also be true for an object this delete
+    delete had removed it. After any retry of a step, it can also be true for an object this delete
     removed. Either way the object is not on the cluster."""
