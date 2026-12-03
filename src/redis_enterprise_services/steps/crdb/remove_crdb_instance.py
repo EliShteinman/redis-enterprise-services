@@ -76,17 +76,22 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
         keep_result_if_none_kept: KeepResult[RemovedInstance],
     ) -> RemovedInstance | None:
         if kept_result is not None:
+            self._reject_a_local_database_left_behind(step_input=step_input)
             return kept_result
         coordinator: ClusterConnection = self._coordinator(step_input=step_input)
         task: JsonValue | None = self._crdb_tasks.task_or_none(
             connection=coordinator, task_id=step_input.task_id
         )
         if task is not None:
-            self._crdb_tasks.finished_task(connection=coordinator, task=task, task_id=step_input.task_id)
+            try:
+                self._crdb_tasks.finished_task(connection=coordinator, task=task, task_id=step_input.task_id)
+            except CrdbTaskFailedError:
+                self._reject_a_partial_removal(step_input=step_input)
+                raise
         if self._is_member(step_input=step_input):
             return None
         return self._keep_after_removal(
-            step_input=step_input, already_gone=False, keep=keep_result_if_none_kept
+            step_input=step_input, already_gone=task is None, keep=keep_result_if_none_kept
         )
 
     def compensate(self, *, step_input: RemoveCrdbInstanceInput, result: RemovedInstance) -> None:
@@ -110,6 +115,12 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
                 message=f"the removal task of instance {step_input.instance_id} failed, but the instance "
                 f"left CRDB {step_input.guid}, so its local database may be half removed"
             )
+        if self._local_database_state(step_input=step_input) is not False:
+            raise StepNeedsManualInterventionError(
+                message=f"the removal task of instance {step_input.instance_id} failed, and its local "
+                f"database {step_input.local_database.db_uid} is gone or cannot be read, so the site may "
+                "be half removed"
+            )
 
     def _keep_after_removal(
         self, *, step_input: RemoveCrdbInstanceInput, already_gone: bool, keep: KeepResult[RemovedInstance]
@@ -118,13 +129,16 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
             instance_id=step_input.instance_id, already_gone=already_gone
         )
         keep(result=result)
-        if not self._local_database_is_gone(step_input=step_input):
+        self._reject_a_local_database_left_behind(step_input=step_input)
+        return result
+
+    def _reject_a_local_database_left_behind(self, *, step_input: RemoveCrdbInstanceInput) -> None:
+        if self._local_database_state(step_input=step_input) is not True:
             local: LocalDatabase = step_input.local_database
             raise StepNeedsManualInterventionError(
                 message=f"instance {step_input.instance_id} left CRDB {step_input.guid}, but its local "
                 f"database {local.db_uid} on {local.cluster.api_url} is still there or cannot be read"
             )
-        return result
 
     def _is_member(self, *, step_input: RemoveCrdbInstanceInput) -> bool:
         instance_ids: set[int] = {
@@ -135,7 +149,7 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
         }
         return step_input.instance_id in instance_ids
 
-    def _local_database_is_gone(self, *, step_input: RemoveCrdbInstanceInput) -> bool:
+    def _local_database_state(self, *, step_input: RemoveCrdbInstanceInput) -> bool | None:
         local: LocalDatabase = step_input.local_database
         try:
             return is_gone(
@@ -149,7 +163,7 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
             logger.warning(
                 msg=f"local database {local.db_uid} on {local.cluster.api_url} cannot be read: {error}"
             )
-            return False
+            return None
 
     def _coordinator(self, *, step_input: RemoveCrdbInstanceInput) -> ClusterConnection:
         return self._clusters.open(address=step_input.coordinator).connection
