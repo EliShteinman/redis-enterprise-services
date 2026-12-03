@@ -28,10 +28,12 @@ from redis_enterprise_services.exceptions.contract import OpenApiContractMismatc
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.planning.creation.request_rules import ACL_RULE_REGEX
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 
 type OpenApiSchema = dict[str, Any]
 
 INTEGER_TYPE: str = "integer"
+STRING_TYPE: str = "string"
 
 
 def openapi_with_contract_details(*, app: FastAPI) -> Callable[[], OpenApiSchema]:
@@ -91,6 +93,12 @@ def with_redis_rules(*, schema: OpenApiSchema) -> None:
     password["minLength"] = PASSWORD_MIN_LENGTH
     password["maxLength"] = PASSWORD_MAX_LENGTH
     field_schema(schema=schema, model=DatabaseUserSpec, field="acl_rule")["pattern"] = ACL_RULE_REGEX.pattern
+    desired_password: OpenApiSchema = typed_schema(
+        schema=schema, model=DesiredUser, field="password", json_type=STRING_TYPE
+    )
+    desired_password["minLength"] = PASSWORD_MIN_LENGTH
+    desired_password["maxLength"] = PASSWORD_MAX_LENGTH
+    field_schema(schema=schema, model=DesiredUser, field="acl_rule")["pattern"] = ACL_RULE_REGEX.pattern
     compression: OpenApiSchema = integer_schema(schema=schema, model=CrdbSpec, field="compression")
     compression["minimum"] = CRDB_COMPRESSION_MIN
     compression["maximum"] = CRDB_COMPRESSION_MAX
@@ -128,12 +136,18 @@ def field_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -
 
 
 def integer_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -> OpenApiSchema:
+    return typed_schema(schema=schema, model=model, field=field, json_type=INTEGER_TYPE)
+
+
+def typed_schema(
+    *, schema: OpenApiSchema, model: type[BaseModel], field: str, json_type: str
+) -> OpenApiSchema:
     found: OpenApiSchema = field_schema(schema=schema, model=model, field=field)
     for candidate in (found, *found.get("anyOf", [])):
-        if candidate.get("type") == INTEGER_TYPE:
+        if candidate.get("type") == json_type:
             return candidate
     raise OpenApiContractMismatchError(
-        message=f"the OpenAPI schema of {model.__name__}.{field} is not an integer"
+        message=f"the OpenAPI schema of {model.__name__}.{field} is not {json_type}"
     )
 
 

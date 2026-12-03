@@ -52,6 +52,16 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[int, str]] = {
         ),
         500: "internal_error (a fixed message; the details are in the service log, by trace_id).",
     },
+    "/v1/databases/permissions/update": {
+        422: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error; also an added user without a password, a password shorter "
+            "than 8 or longer than 100 characters, or an acl_rule outside Redis's ACL syntax), the name "
+            "of an added user or the ACL or role name built from it breaks the naming rules "
+            "(invalid_name), or no configured cluster has the FQDN of target.cluster (no_matching_cluster)."
+        ),
+        500: "internal_error (a fixed message; the details are in the service log, by trace_id).",
+    },
     "/v1/operations/{trace_id}": {
         404: "The trace_id is not known, or its result has expired (operation_not_found).",
         422: (
