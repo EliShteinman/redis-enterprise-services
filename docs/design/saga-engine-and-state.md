@@ -92,7 +92,7 @@
 ## 5. מיון כשלים
 
 המנוע לא מכיר את השגיאות של הקלאסטר. `FailureClassifier` ממיין כל שגיאה לאחת מארבע קטגוריות. המימוש לקלאסטר הוא
-`ClusterFailureClassifier` (`cluster/cluster_failure_classifier.py`):
+`ClusterFailureClassifier` (`cluster_failures/cluster_failure_classifier.py`):
 
 | קטגוריה | שגיאות | המנוע |
 |---|---|---|
