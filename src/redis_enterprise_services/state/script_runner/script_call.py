@@ -9,6 +9,7 @@ class ScriptCall(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     script_name: ClassVar[str]
+    lua_library_names: ClassVar[tuple[str, ...]] = ()
 
     def script_keys(self) -> list[str]:
         return self._values_in_role(role=ScriptValueRole.KEY)

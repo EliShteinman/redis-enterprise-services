@@ -9,7 +9,9 @@ from redis_enterprise_services.state.script_runner.script_call import ScriptCall
 class LuaScriptRunner[CallT: ScriptCall, ResultT]:
     def __init__(self, *, client: Redis, call_type: type[CallT], result: TypeAdapter[ResultT]) -> None:
         self._script: Script = client.register_script(
-            script=lua_script_source(script_name=call_type.script_name)
+            script=lua_script_source(
+                script_name=call_type.script_name, library_names=call_type.lua_library_names
+            )
         )
         self._result: TypeAdapter[ResultT] = result
 
