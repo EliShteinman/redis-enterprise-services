@@ -5,13 +5,11 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.consts.crdbs import CRDB_CLUSTER_ADDED_ITEM_FIELDS
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
-from redis_enterprise_services.databases.value_comparison import fields_not_holding
+from redis_enterprise_services.crdbs.crdb_value_checks import raise_if_crdb_differs
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
@@ -73,40 +71,14 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
         stored: dict[str, JsonValue] = without_fields(
             fields=crdb.default_db_config, names=DATABASE_API.secret_fields
         )
-        raise_if_differing(
+        raise_if_crdb_differs(
             guid=step_input.guid,
-            differing=config_fields_not_holding(stored=stored, expected=step_input.expected_config)
-            + sync_settings_not_holding(crdb=crdb, expected=step_input.expected_settings),
+            crdb=crdb,
+            stored_config=stored,
+            expected_config=step_input.expected_config,
+            expected_settings=step_input.expected_settings,
         )
         return snapshot_of(crdb=crdb, stored_config=stored, checked_settings=step_input.expected_settings)
-
-
-def config_fields_not_holding(*, stored: dict[str, JsonValue], expected: dict[str, JsonValue]) -> list[str]:
-    return fields_not_holding(
-        current=comparable(config=stored),
-        expected=comparable(config=without_fields(fields=expected, names=DATABASE_API.secret_fields)),
-    )
-
-
-def comparable(*, config: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    return {
-        name: without_item_fields(value=value, names=CRDB_CLUSTER_ADDED_ITEM_FIELDS)
-        for name, value in config.items()
-    }
-
-
-def without_item_fields(*, value: JsonValue, names: frozenset[str]) -> JsonValue:
-    if not isinstance(value, list):
-        return value
-    return [
-        {key: field for key, field in item.items() if key not in names} if isinstance(item, dict) else item
-        for item in value
-    ]
-
-
-def raise_if_differing(*, guid: str, differing: list[str]) -> None:
-    if differing:
-        raise ValuesNotHeldError(message=f"CRDB {guid} does not hold what was sent for {differing}")
 
 
 def snapshot_of(
@@ -125,16 +97,3 @@ def snapshot_of(
             for instance in crdb.instances
         ],
     )
-
-
-def sync_settings_not_holding(*, crdb: Crdb, expected: CrdbCreationSettings) -> list[str]:
-    held_and_expected: tuple[tuple[str, bool | None, bool], ...] = (
-        ("causal_consistency", crdb.causal_consistency, expected.causal_consistency),
-        ("encryption", crdb.encryption, expected.encryption),
-    )
-    differing: list[str] = [name for name, held, sent in held_and_expected if held != sent]
-    return differing + [
-        f"instances[{instance.id}].compression"
-        for instance in crdb.instances
-        if instance.compression != expected.compression
-    ]

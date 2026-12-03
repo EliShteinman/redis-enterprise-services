@@ -5,18 +5,17 @@ from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
-from redis_enterprise_services.consts.databases import DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST
-from redis_enterprise_services.crdbs.crdb_instance_values import InstanceValues, held_instance_values
+from redis_enterprise_services.crdbs.crdb_instance_values import (
+    InstanceValues,
+    held_instance_values,
+    instance_values,
+)
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
-from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.cluster import (
-    IncompleteClusterObjectError,
-    UnrestorableFieldsError,
-    UpdateOutcomeUnclearError,
-)
+from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
 from redis_enterprise_services.models.non_empty import NonEmptyMap
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
@@ -142,20 +141,3 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
             task_id=task_id,
         )
         self._crdb_tasks.wait_after_send(cluster=step_input.coordinator, task_id=task_id)
-
-
-def instance_values(*, crdb: Crdb, instance_id: int, names: list[str]) -> dict[str, JsonValue]:
-    instance: CrdbInstance | None = next((i for i in crdb.instances if i.id == instance_id), None)
-    if instance is None:
-        raise IncompleteClusterObjectError(message=f"CRDB {crdb.guid} has no instance {instance_id}")
-    unrestorable: list[str] = [
-        name
-        for name in names
-        if name not in instance.db_config and name not in DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST
-    ]
-    if unrestorable:
-        raise UnrestorableFieldsError(
-            message=f"CRDB {crdb.guid} instance {instance_id} has no {unrestorable}, so an undo could "
-            "not put them back"
-        )
-    return {name: instance.db_config.get(name, []) for name in names}
