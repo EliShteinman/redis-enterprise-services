@@ -9,8 +9,8 @@ from redis_enterprise_services.cluster.cluster_connections import ClusterConnect
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import (
     is_definite_refusal,
-    is_not_found,
     is_safe_to_read_again,
+    none_if_not_found,
 )
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.cluster.waiting.watched_crdb_task import WatchedCrdbTask, read_crdb_task
@@ -80,13 +80,12 @@ class CrdbTasks:
             logger.info(msg=f"CRDB task {task_id} already reached the cluster, waiting for it")
 
     def task_or_none(self, *, cluster: ClusterAddress, task_id: str) -> JsonValue | None:
-        try:
-            return self.read_task(cluster=cluster, task_id=task_id)
-        except ClusterRejectedRequestError as error:
-            if not is_not_found(error=error):
-                raise
+        task: JsonValue | None = none_if_not_found(
+            call=lambda: self.read_task(cluster=cluster, task_id=task_id)
+        )
+        if task is None:
             logger.info(msg=f"CRDB task {task_id} is unknown to the cluster")
-            return None
+        return task
 
     def finished_task(self, *, cluster: ClusterAddress, task: JsonValue, task_id: str) -> JsonValue:
         if is_finished(task=task):

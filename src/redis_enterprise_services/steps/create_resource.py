@@ -1,6 +1,6 @@
 import logging
 
-from redis_enterprise_services.cluster.rejection_kind import is_not_found
+from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
     CreatedResource,
     DeletionStarted,
@@ -8,7 +8,6 @@ from redis_enterprise_services.dtos.cluster.cluster_objects import (
 )
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import (
-    ClusterRejectedRequestError,
     IncompleteClusterObjectError,
 )
 from redis_enterprise_services.resources.models import CreateResourceInput, NamedSpec
@@ -70,11 +69,10 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
     def compensate(self, *, step_input: CreateResourceInput[TSpec], result: CreatedResource) -> None:
         logger.info(msg=f"removing created {result.name}")
         repository: RestResourceRepository[TSpec] = self._repositories.open(address=step_input.cluster)
-        try:
-            deletion: DeletionStarted = repository.start_deletion(uid=result.uid)
-        except ClusterRejectedRequestError as error:
-            if not is_not_found(error=error):
-                raise
+        deletion: DeletionStarted | None = none_if_not_found(
+            call=lambda: repository.start_deletion(uid=result.uid)
+        )
+        if deletion is None:
             logger.info(msg=f"{result.name} is already gone")
             return
         self._completion_waiter.wait_for_pending_deletion(
@@ -96,13 +94,10 @@ def read_current[TSpec: NamedSpec](
 def kept_or_none[TSpec: NamedSpec](
     *, repository: RestResourceRepository[TSpec], kept_result: CreatedResource
 ) -> CreatedResource | None:
-    try:
-        return repository.read(uid=kept_result.uid)
-    except ClusterRejectedRequestError as error:
-        if not is_not_found(error=error):
-            raise
+    current: CreatedResource | None = none_if_not_found(call=lambda: repository.read(uid=kept_result.uid))
+    if current is None:
         logger.warning(msg=f"kept {kept_result.name} (uid {kept_result.uid}) is no longer on the cluster")
-        return None
+    return current
 
 
 def raise_if_incomplete(*, created: CreatedResource, missing: list[str]) -> None:
