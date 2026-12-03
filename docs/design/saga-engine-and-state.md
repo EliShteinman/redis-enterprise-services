@@ -69,7 +69,7 @@ class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
 |---|---|---|---|
 | `CreateResourceStep` (DB, ACL, role, user) | `CreatedResource`: `uid`, `name`, `action_uid`, ו-`fields`: כל התשובה בלי `secret_fields`. שדה שנשלח וחזר בלי ערך ⇐ `IncompleteClusterObjectError` (כישלון ודאי) אחרי שהתוצאה נשמרה, כך שהביטול מוחק גם אותו | יש תוצאה שמורה ⇐ קריאה מלאה מחדש לפי ה-uid ובדיקת שלמות, והמתנה לסיום עם ה-`action_uid` השמור. אחרת חיפוש לפי שם וקריאה מלאה לפי uid; יותר ממשאב אחד ⇐ `DuplicateResourceNameError`. ACL, role או user שנמצאו לפי שם אין להם `action_uid`, ולכן לא ממתינים להם | `DELETE`, והמתנה ל-`action_uid` אם יש. ב-DB המתנה ל-404 |
 | `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד (ה-DB נקרא מלא). שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`, כי אין מה להחזיר. ה-`PUT` נשלח עם `cluster-state-id`, ואחריו המתנה ל-`active` | הערכים בקלאסטר שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד מהשניים ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית), כדי שניסיון חוזר לא ידרוס את ה-snapshot. סדר ברשימה נבדק, חוץ משדות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS` (`consts/databases.py`) | `PUT` של ה-snapshot. אם ה-DB כבר בערכים הישנים, לא עושה כלום. אם הוא לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, והצעד `compensation_failed` (התערבות ידנית) |
-| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`. כל שדה של מודל היצירה ו-`DATABASE_REQUIRED_FIELDS` חייב ערך; כל endpoint חייב `dns_name`, `port` ו-`addr` לא ריקים; `expected_values` (ההרשאות שנקבעו) חייבים להיות ב-DB, בלי חשיבות לסדר. אחרת `IncompleteClusterObjectError` (כישלון ודאי) | יש תוצאה שמורה ⇐ היא. אחרת קריאה ובדיקה כמו ב-execute, ושמירה | אין מה לבטל |
+| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`. כל שדה של מודל היצירה ו-`DATABASE_REQUIRED_FIELDS` חייב ערך; כל endpoint חייב `dns_name`, `port` ו-`addr` לא ריקים; `expected_values` (ההרשאות שנקבעו) חייבים להיות ב-DB, בלי חשיבות לסדר. ערך חסר ⇐ `IncompleteClusterObjectError`, הרשאות שלא ב-DB ⇐ `ValuesNotHeldError` (שתיהן כישלון ודאי) | יש תוצאה שמורה ⇐ היא. אחרת קריאה ובדיקה כמו ב-execute, ושמירה | אין מה לבטל |
 
 ---
 
@@ -120,7 +120,7 @@ PlannedStep(
 ## 5. מיון כשלים
 
 המנוע לא מכיר את השגיאות של הקלאסטר. `FailureClassifier` ממיין כל שגיאה לאחת מארבע קטגוריות. המימוש לקלאסטר הוא
-`ClusterFailureClassifier` (`steps/failure_classifier.py`):
+`ClusterFailureClassifier` (`cluster/cluster_failure_classifier.py`):
 
 | קטגוריה | שגיאות | המנוע |
 |---|---|---|
