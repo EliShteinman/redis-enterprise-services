@@ -37,6 +37,7 @@ from redis_enterprise_services.config.service.liveness_settings import LivenessS
 from redis_enterprise_services.config.service.saga_settings import SagaSettings
 from redis_enterprise_services.config.service.state_settings import StateSettings
 from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
+from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.creation.active_active_creation import (
     ActiveActiveCreation,
@@ -260,7 +261,11 @@ class ServiceWiring:
             role_management=user_resources.role_management,
         )
         active_active_steps: ActiveActiveSteps = ActiveActiveSteps(
-            create_crdb=CreateCrdbStep(crdbs=crdbs, crdb_tasks=self._crdb_tasks),
+            create_crdb=CreateCrdbStep(
+                crdbs=crdbs,
+                crdb_tasks=self._crdb_tasks,
+                crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=self._crdb_tasks),
+            ),
             find_local_instance=FindLocalCrdbInstanceStep(
                 crdbs=crdbs, activation_waiter=self._database_waiter
             ),

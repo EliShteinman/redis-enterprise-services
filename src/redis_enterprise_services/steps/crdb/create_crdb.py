@@ -6,10 +6,10 @@ from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 from redis_enterprise_services.cluster.bodies import required_string_field
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.consts.crdbs import CRDB_GUID_FIELD
+from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
@@ -42,9 +42,12 @@ class CreatedCrdb(BaseModel):
 
 
 class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
-    def __init__(self, *, crdbs: CrdbRepositoryOpener, crdb_tasks: CrdbTasks) -> None:
+    def __init__(
+        self, *, crdbs: CrdbRepositoryOpener, crdb_tasks: CrdbTasks, crdb_deletion: CrdbDeletion
+    ) -> None:
         self._crdbs: CrdbRepositoryOpener = crdbs
         self._crdb_tasks: CrdbTasks = crdb_tasks
+        self._crdb_deletion: CrdbDeletion = crdb_deletion
 
     @property
     def kind(self) -> StepKind:
@@ -95,17 +98,11 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
 
     def compensate(self, *, step_input: CreateCrdbInput, result: CreatedCrdb) -> None:
         logger.info(msg=f"deleting CRDB {result.guid}")
-        coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
-        task_id: str = undo_task_id(task_id=step_input.task_id)
-        if is_gone(
-            call=lambda: self._crdb_tasks.send_or_join(
-                send=lambda: coordinator.start_deletion(guid=result.guid, task_id=task_id),
-                task_id=task_id,
-            )
-        ):
-            logger.info(msg=f"CRDB {result.guid} is already gone")
-            return
-        self._crdb_tasks.wait_after_send(cluster=step_input.coordinator, task_id=task_id)
+        self._crdb_deletion.delete(
+            coordinator=step_input.coordinator,
+            guid=result.guid,
+            task_id=undo_task_id(task_id=step_input.task_id),
+        )
 
     def _finished_task(self, *, step_input: CreateCrdbInput, wait: Callable[[], JsonValue]) -> JsonValue:
         try:
@@ -122,7 +119,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
             )
 
     def _exists(self, *, step_input: CreateCrdbInput, guid: str) -> bool:
-        return not is_gone(call=lambda: self._crdbs.open(address=step_input.coordinator).read(guid=guid))
+        return not self._crdb_deletion.crdb_is_gone(coordinator=step_input.coordinator, guid=guid)
 
 
 def guid_of(*, task: JsonValue, task_id: str) -> str:
