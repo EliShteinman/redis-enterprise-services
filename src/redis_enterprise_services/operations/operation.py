@@ -37,11 +37,13 @@ class Operation(BaseModel):
     """The database as the cluster reported it when the operation ended, when it succeeded. Also after a
     permissions update that stopped at or after its first password or user removal with nothing undone
     (requires_manual_intervention): the database as read just before those steps, with user_password only
-    for the passwords that were set; store it and send it as the tree of the next update. Otherwise null,
-    also when the update undid its changes and an undo failed."""
+    for the passwords that were set; and after a site removal that stopped once the site had left: the
+    remaining sites as read just before the removal. Store it and send it as the tree of the next command.
+    Otherwise null, also when the update undid its changes and an undo failed."""
 
     deleted: list[DeletedObject] | None = Field(default=None, exclude_if=lambda value: value is None)
-    """Only for a delete that succeeded: every object the delete removed, or found already gone."""
+    """Only for a delete or a site removal that succeeded: every object it removed, or found already
+    gone."""
 
     error: PublicError | None = Field(default=None, exclude_if=lambda value: value is None)
     """Why the operation did not succeed. Present for every status except running and succeeded."""
