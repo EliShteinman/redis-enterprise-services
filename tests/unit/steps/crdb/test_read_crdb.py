@@ -2,13 +2,13 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from pydantic import JsonValue
-from tests.unit.steps.crdb.conftest import crdbs_returning, opened_clusters
+from tests.unit.steps.crdb.conftest import crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
-from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
+from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, ReadCrdbInput, ReadCrdbStep
 
 SENT: dict[str, JsonValue] = {
@@ -52,7 +52,6 @@ def read_with(
     kept: list[CrdbConfigSnapshot] = []
     ReadCrdbStep(
         crdbs=crdbs_returning(repository),
-        clusters=opened_clusters(),
     ).execute(
         step_input=ReadCrdbInput(
             coordinator=ClusterAddress(network="net-a", api_url="https://cluster-a:9443"),
@@ -79,8 +78,8 @@ def test_the_crdb_settings_are_kept_without_secrets() -> None:
     assert "authentication_redis_pass" not in read_with(stored={**SENT, "port": 12000}).default_db_config
 
 
-def test_a_sent_field_the_crdb_does_not_hold_is_an_incomplete_crdb() -> None:
-    with pytest.raises(expected_exception=IncompleteClusterObjectError):
+def test_a_sent_field_the_crdb_does_not_hold_is_values_not_held() -> None:
+    with pytest.raises(expected_exception=ValuesNotHeldError):
         read_with(stored={key: value for key, value in SENT.items() if key != "replication"})
 
 
@@ -88,8 +87,8 @@ def test_a_sent_field_the_crdb_does_not_hold_is_an_incomplete_crdb() -> None:
     argnames="changed",
     argvalues=[{"causal_consistency": True}, {"encryption": None}, {"compression": 6}],
 )
-def test_a_sync_setting_the_crdb_does_not_hold_as_sent_is_an_incomplete_crdb(
+def test_a_sync_setting_the_crdb_does_not_hold_as_sent_is_values_not_held(
     changed: dict[str, JsonValue],
 ) -> None:
-    with pytest.raises(expected_exception=IncompleteClusterObjectError):
+    with pytest.raises(expected_exception=ValuesNotHeldError):
         read_with(stored=SENT, settings={**STORED_SETTINGS, **changed})

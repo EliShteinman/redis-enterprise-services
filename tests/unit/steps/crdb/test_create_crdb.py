@@ -2,7 +2,7 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from pydantic import JsonValue
-from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning, opened_clusters
+from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
@@ -41,7 +41,6 @@ class StepHarness:
         self.step: CreateCrdbStep = CreateCrdbStep(
             crdbs=crdbs_returning(self.repository),
             crdb_tasks=crdb_tasks_over(self.task_reads),
-            clusters=opened_clusters(),
         )
 
     def find_outcome_with_task(self, *, task: JsonValue | Exception) -> CreatedCrdb | None:

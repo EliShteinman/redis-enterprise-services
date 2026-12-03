@@ -8,9 +8,10 @@ from tests.unit.saga.test_saga_executor import (
     InMemorySagaRecordWriter,
     RecordingSleeper,
 )
-from tests.unit.steps.crdb.conftest import crdbs_returning, opened_clusters
+from tests.unit.steps.crdb.conftest import crdbs_returning
 from tests.unit.steps.crdb.test_create_crdb import STEP_INPUT
 
+from redis_enterprise_services.cluster_failures.cluster_failure_classifier import ClusterFailureClassifier
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
@@ -21,7 +22,6 @@ from redis_enterprise_services.saga.engine.step_runner import StepRunner
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
-from redis_enterprise_services.steps.failure_classifier import ClusterFailureClassifier
 
 
 def run_creation_with_refused_task_read(
@@ -29,14 +29,13 @@ def run_creation_with_refused_task_read(
 ) -> SagaRecord:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.list_crdb_names.return_value = []
-    clusters: MagicMock = opened_clusters()
-    clusters.open.return_value.connection = connection_failing_with(
+    failing_connection: MagicMock = connection_failing_with(
         error=ClusterRejectedRequestError(
             message="m", cluster_status_code=status, cluster_error_code=error_code
         )
     )
     step: CreateCrdbStep = CreateCrdbStep(
-        crdbs=crdbs_returning(repository), crdb_tasks=tasks(), clusters=clusters
+        crdbs=crdbs_returning(repository), crdb_tasks=tasks(connection=failing_connection)
     )
     classifier: ClusterFailureClassifier = ClusterFailureClassifier()
     sleeper: RecordingSleeper = RecordingSleeper()
