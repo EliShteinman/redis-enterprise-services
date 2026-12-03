@@ -22,3 +22,6 @@ class TelemetrySettings(TopicSettings):
         if self.export_enabled and self.otlp_endpoint is None:
             raise ValueError("telemetry.otlp_endpoint is required when export_enabled is true")
         return self
+
+    def export_endpoint(self) -> str | None:
+        return self.otlp_endpoint if self.export_enabled else None
