@@ -1,16 +1,13 @@
 import logging
-from uuid import UUID
 
-from pydantic import JsonValue, ValidationError
+from pydantic import JsonValue
 
 from redis_enterprise_services.commands.database_results import (
     active_active_cluster_result,
     crdb_result,
     created_resource,
-    created_uid_or_none,
     database_cluster_result,
 )
-from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
@@ -18,7 +15,6 @@ from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
@@ -32,7 +28,6 @@ from redis_enterprise_services.planning.keys import (
     READ_DATABASE_STEP_KEY,
 )
 from redis_enterprise_services.planning.planned import (
-    PlannedResource,
     UserResourceNaming,
     UserResources,
     user_resources,
@@ -44,7 +39,7 @@ from redis_enterprise_services.planning.spec.database_spec import (
     DatabaseUserSpec,
 )
 from redis_enterprise_services.resources.models import NewAcl
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot
 
@@ -172,42 +167,5 @@ def created_crdb_guid(*, record: SagaRecord) -> str:
     return CreatedCrdb.model_validate(obj=record.step(key=CRDB_STEP_KEY).result).guid
 
 
-def created_crdb_guid_or_none(*, record: SagaRecord, planned: PlannedResource) -> UUID | None:
-    if planned.uid_step_key != CRDB_STEP_KEY:
-        return None
-    try:
-        guid: str = created_crdb_guid(record=record)
-    except ValidationError:
-        return None
-    try:
-        return UUID(guid)
-    except ValueError:
-        logger.warning(msg=f"step {CRDB_STEP_KEY} holds {guid!r}, which is not a CRDB guid")
-        return None
-
-
 def succeeded_creation(*, trace_id: str, database: DatabaseResult | ActiveActiveDatabaseResult) -> Operation:
     return Operation(trace_id=trace_id, status=OperationStatus.SUCCEEDED, database=database)
-
-
-def remaining_resources(
-    *, planned_by_step_key: dict[str, PlannedResource], record: SagaRecord
-) -> list[RemainingResource]:
-    return [
-        remaining_resource(planned=planned_by_step_key[step.key], record=record, step=step)
-        for step in record.not_rolled_back_steps()
-        if step.key in planned_by_step_key
-    ]
-
-
-def remaining_resource(
-    *, planned: PlannedResource, record: SagaRecord, step: StepRecord
-) -> RemainingResource:
-    return RemainingResource(
-        cluster_url=planned.cluster.api_url,
-        resource_type=planned.resource_type,
-        name=planned.name,
-        uid=created_uid_or_none(record=record, step_key=planned.uid_step_key),
-        crdb_guid=created_crdb_guid_or_none(record=record, planned=planned),
-        last_error=public_code_and_message(error=step.last_error()),
-    )

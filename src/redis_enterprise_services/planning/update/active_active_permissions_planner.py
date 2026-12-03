@@ -13,7 +13,6 @@ from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.planning.update.permissions_steps import (
-    AnyPlannedStep,
     PermissionSource,
     crdb_role_permissions_input,
 )
@@ -25,7 +24,7 @@ from redis_enterprise_services.planning.update.single_site_permissions_planner i
     site_update,
 )
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
-from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
 
 logger: logging.Logger = logging.getLogger(name=__name__)

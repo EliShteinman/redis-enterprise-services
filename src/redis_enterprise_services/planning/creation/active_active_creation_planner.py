@@ -5,7 +5,6 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.planning.creation.active_active_steps import (
     ActiveActiveSteps,
-    AnyPlannedStep,
     local_database_uid,
 )
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
@@ -15,7 +14,7 @@ from redis_enterprise_services.planning.planned import UserResourceNaming, UserR
 from redis_enterprise_services.planning.site import Site, Sites
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec
-from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 

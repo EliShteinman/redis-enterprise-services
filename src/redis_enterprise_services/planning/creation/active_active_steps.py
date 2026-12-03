@@ -1,5 +1,4 @@
 from functools import partial
-from typing import Any
 
 from pydantic import JsonValue
 
@@ -25,6 +24,7 @@ from redis_enterprise_services.resources.cluster_object_body import without_fiel
 from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput, CreatedCrdb
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import (
@@ -36,8 +36,6 @@ from redis_enterprise_services.steps.crdb.update_crdb_instances import (
     CrdbInstancesSnapshot,
     UpdateCrdbInstancesInput,
 )
-
-type AnyPlannedStep = PlannedStep[Any, Any]
 
 
 class ActiveActiveSteps:

@@ -5,9 +5,9 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.remaining_resources import not_rolled_back, remaining_resources
 from redis_enterprise_services.creation.creation_result import (
     created_active_active_result,
-    remaining_resources,
     succeeded_creation,
 )
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
@@ -25,13 +25,13 @@ from redis_enterprise_services.planning.creation.active_active_creation_planner 
     ActiveActiveCreationPlanner,
 )
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability, requested_names
+from redis_enterprise_services.planning.creation.planned_creation import planned_active_active_creation
 from redis_enterprise_services.planning.creation.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.placement import repeated_api_urls, resolve_cluster
 from redis_enterprise_services.planning.planned import (
-    PlannedResource,
     UserResourceNaming,
-    active_active_planned_resources,
 )
+from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
@@ -121,11 +121,12 @@ class ActiveActiveCreation:
         self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord
     ) -> list[RemainingResource]:
         return remaining_resources(
-            planned_by_step_key=self._planned_resources(prepared=prepared), record=record
+            left=not_rolled_back(planned=self._planned_resources(prepared=prepared), record=record),
+            record=record,
         )
 
-    def _planned_resources(self, *, prepared: PreparedActiveActiveCreation) -> dict[str, PlannedResource]:
-        return active_active_planned_resources(
+    def _planned_resources(self, *, prepared: PreparedActiveActiveCreation) -> list[PlannedResource]:
+        return planned_active_active_creation(
             spec=prepared.spec, resource_naming=self._resource_naming, sites=prepared.sites
         )
 

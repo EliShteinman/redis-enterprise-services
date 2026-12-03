@@ -24,11 +24,11 @@ from redis_enterprise_services.planning.planned import (
     UserResources,
     user_resources,
 )
+from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.permissions_steps import (
-    AnyPlannedStep,
     CreatedPermission,
     HeldPermission,
     PermissionSource,
@@ -36,10 +36,9 @@ from redis_enterprise_services.planning.update.permissions_steps import (
     read_database_input,
     update_role_permissions_input,
 )
-from redis_enterprise_services.planning.update.planned_change import PlannedChange
 from redis_enterprise_services.planning.update.users_diff import KeptUser, UsersDiff, as_new_user, users_diff
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
-from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.permissions.read_permissions import WantedPermission
 from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordInput
@@ -123,12 +122,12 @@ class SingleSitePermissionsPlanner:
             removals=self._removal_steps(update=update),
         )
 
-    def reversible_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
+    def reversible_changes(self, *, update: SiteUpdate) -> list[PlannedResource]:
         return [
             *(
-                PlannedChange(
+                PlannedResource(
                     step_key=resource.step_key,
-                    cluster=update.site.cluster,
+                    cluster_url=update.site.cluster.api_url,
                     resource_type=resource.kind,
                     name=resource.name,
                     uid=None,
@@ -137,9 +136,9 @@ class SingleSitePermissionsPlanner:
                 for resource in self.user_resources(update=update, user_name=user.name).in_creation_order()
             ),
             *(
-                PlannedChange(
+                PlannedResource(
                     step_key=update.site.keys.of(step_key=update_acl_step_key(user_name=user.held.user_name)),
-                    cluster=update.site.cluster,
+                    cluster_url=update.site.cluster.api_url,
                     resource_type=ClusterResourceKind.ACL,
                     name=self._resource_naming.acl_name(
                         database_name=update.tree.name, user_name=user.held.user_name
@@ -151,11 +150,11 @@ class SingleSitePermissionsPlanner:
             ),
         ]
 
-    def password_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
+    def password_changes(self, *, update: SiteUpdate) -> list[PlannedResource]:
         return [
-            PlannedChange(
+            PlannedResource(
                 step_key=update.site.keys.of(step_key=password_step_key(user_name=new.held.user_name)),
-                cluster=update.site.cluster,
+                cluster_url=update.site.cluster.api_url,
                 resource_type=ClusterResourceKind.USER,
                 name=new.held.user_name,
                 uid=new.held.user_uid,
@@ -163,13 +162,13 @@ class SingleSitePermissionsPlanner:
             for new in update.diff.new_passwords()
         ]
 
-    def role_permissions_change(self, *, update: SiteUpdate) -> list[PlannedChange]:
+    def role_permissions_change(self, *, update: SiteUpdate) -> list[PlannedResource]:
         if not update.diff.changes_the_role_permissions():
             return []
         return [
-            PlannedChange(
+            PlannedResource(
                 step_key=PERMISSIONS_STEP_KEY,
-                cluster=update.site.cluster,
+                cluster_url=update.site.cluster.api_url,
                 resource_type=ClusterResourceKind.PERMISSIONS,
                 name=update.tree.name,
                 uid=update.tree.db_uid,

@@ -4,9 +4,9 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.remaining_resources import not_rolled_back, remaining_resources
 from redis_enterprise_services.creation.creation_result import (
     created_database_result,
-    remaining_resources,
     succeeded_creation,
 )
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
@@ -17,14 +17,14 @@ from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.database_result import DatabaseResult
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability, requested_names
+from redis_enterprise_services.planning.creation.planned_creation import planned_single_site_creation
 from redis_enterprise_services.planning.creation.request_rules import SpecRules
 from redis_enterprise_services.planning.creation.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.placement import resolve_cluster
 from redis_enterprise_services.planning.planned import (
-    PlannedResource,
     UserResourceNaming,
-    planned_resources_by_step_key,
 )
+from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
@@ -102,14 +102,13 @@ class SingleSiteCreation:
         self, *, prepared: PreparedCreation, record: SagaRecord
     ) -> list[RemainingResource]:
         return remaining_resources(
-            planned_by_step_key=self._planned_resources(prepared=prepared), record=record
+            left=not_rolled_back(planned=self._planned_resources(prepared=prepared), record=record),
+            record=record,
         )
 
-    def _planned_resources(self, *, prepared: PreparedCreation) -> dict[str, PlannedResource]:
-        return planned_resources_by_step_key(
-            spec=prepared.spec,
-            resource_naming=self._resource_naming,
-            cluster=prepared.cluster,
+    def _planned_resources(self, *, prepared: PreparedCreation) -> list[PlannedResource]:
+        return planned_single_site_creation(
+            spec=prepared.spec, resource_naming=self._resource_naming, cluster=prepared.cluster
         )
 
     def database_after_failure(self, *, prepared: PreparedCreation, record: SagaRecord) -> None:

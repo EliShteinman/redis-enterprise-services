@@ -1,5 +1,5 @@
 from functools import partial
-from typing import Any, ClassVar, Protocol, runtime_checkable
+from typing import ClassVar, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
@@ -9,6 +9,7 @@ from redis_enterprise_services.planning.role_permissions import RolePermission, 
 from redis_enterprise_services.planning.step_inputs import fixed_input, uid_created_by_step
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
 from redis_enterprise_services.steps.permissions.read_permissions import (
@@ -20,8 +21,6 @@ from redis_enterprise_services.steps.permissions.set_user_password import Passwo
 from redis_enterprise_services.steps.permissions.update_acl import AclRuleSnapshot, UpdateAclInput
 from redis_enterprise_services.steps.read_database import ReadDatabaseInput
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput
-
-type AnyPlannedStep = PlannedStep[Any, Any]
 
 
 @runtime_checkable

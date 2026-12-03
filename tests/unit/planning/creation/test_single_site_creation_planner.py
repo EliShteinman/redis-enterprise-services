@@ -8,9 +8,10 @@ from redis_enterprise_services.enums.cluster import ClusterType, Environment, Ro
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
+from redis_enterprise_services.planning.creation.planned_creation import planned_single_site_creation
 from redis_enterprise_services.planning.creation.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY
-from redis_enterprise_services.planning.planned import UserResourceNaming, planned_resources_by_step_key
+from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
@@ -168,10 +169,11 @@ def test_the_read_back_must_find_the_permissions_the_update_set() -> None:
 def test_the_planned_resources_name_exactly_the_steps_that_create_something(
     users: list[DatabaseUserSpec],
 ) -> None:
-    assert set(
-        planned_resources_by_step_key(
+    assert {
+        planned.step_key
+        for planned in planned_single_site_creation(
             spec=DatabaseSpec(database=DATABASE, users=users),
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),
             cluster=CLUSTER,
         )
-    ) == {step.key for step in plan(users=users).steps} - {READ_DATABASE_STEP_KEY}
+    } == {step.key for step in plan(users=users).steps} - {READ_DATABASE_STEP_KEY}

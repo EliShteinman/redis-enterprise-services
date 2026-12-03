@@ -4,7 +4,7 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
+from redis_enterprise_services.commands.remaining_resources import not_done, remaining_resources
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
@@ -99,8 +99,12 @@ class ActiveActiveDeletion:
         remaining_crdb: list[RemainingResource] = self._remaining_of_the_crdb(
             prepared=prepared, crdb_step=record.step(key=DELETE_CRDB_STEP_KEY)
         )
-        return remaining_crdb + remaining_deletions(
-            planned_deletions=self._children(prepared=prepared), record=record
+        return remaining_crdb + remaining_resources(
+            left=not_done(
+                planned=[planned.planned_resource() for planned in self._children(prepared=prepared)],
+                record=record,
+            ),
+            record=record,
         )
 
     def _remaining_of_the_crdb(

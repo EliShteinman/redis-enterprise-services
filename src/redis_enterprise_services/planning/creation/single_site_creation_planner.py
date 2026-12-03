@@ -3,7 +3,6 @@ import logging
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.creation_steps import (
-    AnyPlannedStep,
     CreationSteps,
     created_database_uid,
 )
@@ -12,7 +11,7 @@ from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, user_resources
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
-from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 

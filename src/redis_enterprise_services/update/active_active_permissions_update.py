@@ -5,7 +5,6 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.database_results import active_active_cluster_result, crdb_result
-from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
 from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.database import DatabaseKind
@@ -31,6 +30,7 @@ from redis_enterprise_services.planning.keys import (
 )
 from redis_enterprise_services.planning.placement import cluster_named, reject_a_cluster_named_by_two_sites
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
@@ -39,7 +39,6 @@ from redis_enterprise_services.planning.update.active_active_permissions_planner
     ActiveActivePermissionsPlanner,
     site_updates,
 )
-from redis_enterprise_services.planning.update.planned_change import PlannedChange
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
     SiteUpdate,
@@ -176,8 +175,12 @@ class ActiveActivePermissionsUpdate:
         updates: list[SiteUpdate] = prepared.site_updates()
         if stopped_in_the_irreversible_part(record=record):
             return changes_not_done(
-                changes=self._password_changes(updates=updates), record=record
-            ) + remaining_deletions(planned_deletions=self._removals(updates=updates), record=record)
+                changes=[
+                    *self._password_changes(updates=updates),
+                    *(planned.planned_resource() for planned in self._removals(updates=updates)),
+                ],
+                record=record,
+            )
         return changes_not_undone(
             changes=[
                 *self._reversible_changes(updates=updates),
@@ -186,13 +189,13 @@ class ActiveActivePermissionsUpdate:
             record=record,
         )
 
-    def _password_changes(self, *, updates: list[SiteUpdate]) -> list[PlannedChange]:
+    def _password_changes(self, *, updates: list[SiteUpdate]) -> list[PlannedResource]:
         return [change for update in updates for change in self._site_planner.password_changes(update=update)]
 
     def _removals(self, *, updates: list[SiteUpdate]) -> list[PlannedDeletion]:
         return [planned for update in updates for planned in self._site_planner.removals(update=update)]
 
-    def _reversible_changes(self, *, updates: list[SiteUpdate]) -> list[PlannedChange]:
+    def _reversible_changes(self, *, updates: list[SiteUpdate]) -> list[PlannedResource]:
         return [
             change for update in updates for change in self._site_planner.reversible_changes(update=update)
         ]
@@ -239,13 +242,13 @@ class ActiveActivePermissionsUpdate:
 
 def crdb_role_permissions_change(
     *, prepared: PreparedCrdbPermissionsUpdate, updates: list[SiteUpdate]
-) -> list[PlannedChange]:
+) -> list[PlannedResource]:
     if not any(update.diff.changes_the_role_permissions() for update in updates):
         return []
     return [
-        PlannedChange(
+        PlannedResource(
             step_key=PERMISSIONS_STEP_KEY,
-            cluster=prepared.sites.coordinator.cluster,
+            cluster_url=prepared.sites.coordinator.cluster.api_url,
             resource_type=ClusterResourceKind.PERMISSIONS,
             name=prepared.tree.name,
             uid=None,

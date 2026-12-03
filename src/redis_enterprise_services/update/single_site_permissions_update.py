@@ -4,7 +4,6 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
 from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -142,8 +141,12 @@ class SingleSitePermissionsUpdate:
         update: SiteUpdate = prepared.site_update()
         if stopped_in_the_irreversible_part(record=record):
             return changes_not_done(
-                changes=self._planner.password_changes(update=update), record=record
-            ) + remaining_deletions(planned_deletions=self._planner.removals(update=update), record=record)
+                changes=[
+                    *self._planner.password_changes(update=update),
+                    *(planned.planned_resource() for planned in self._planner.removals(update=update)),
+                ],
+                record=record,
+            )
         return changes_not_undone(
             changes=[
                 *self._planner.reversible_changes(update=update),
