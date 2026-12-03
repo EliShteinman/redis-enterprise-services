@@ -11,9 +11,9 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabasePermissionResult,
 )
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, READ_PERMISSIONS_STEP_KEY
+from redis_enterprise_services.planning.site import SiteKeys
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.planned_change import PlannedChange
-from redis_enterprise_services.planning.update.single_site_permissions_planner import KeyOf
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.steps.permissions.read_permissions import PermissionsSnapshot
 from redis_enterprise_services.steps.permissions.update_acl import AclRuleSnapshot
@@ -29,16 +29,16 @@ def updated_cluster_result(
     record: SagaRecord,
     users: list[DesiredUser],
     passwords_set: dict[str, str],
-    key_of: KeyOf,
+    keys: SiteKeys,
 ) -> DatabaseClusterResult:
     return database_cluster_result(
         cluster=cluster,
-        database=database_read(record=record, key_of=key_of),
+        database=database_read(record=record, keys=keys),
         permissions=[
             DatabasePermissionResult(**read.model_dump(), user_password=passwords_set.get(user.name))
             for read, user in zip(
                 PermissionsSnapshot.model_validate(
-                    obj=record.step(key=key_of(step_key=READ_PERMISSIONS_STEP_KEY)).result
+                    obj=record.step(key=keys.of(step_key=READ_PERMISSIONS_STEP_KEY)).result
                 ).permissions,
                 users,
                 strict=True,
@@ -47,9 +47,9 @@ def updated_cluster_result(
     )
 
 
-def database_read(*, record: SagaRecord, key_of: KeyOf) -> dict[str, JsonValue]:
+def database_read(*, record: SagaRecord, keys: SiteKeys) -> dict[str, JsonValue]:
     return DatabaseFieldsSnapshot.model_validate(
-        obj=record.step(key=key_of(step_key=READ_DATABASE_STEP_KEY)).result
+        obj=record.step(key=keys.of(step_key=READ_DATABASE_STEP_KEY)).result
     ).values
 
 

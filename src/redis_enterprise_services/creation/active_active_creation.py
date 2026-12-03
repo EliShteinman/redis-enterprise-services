@@ -2,7 +2,7 @@ import logging
 from collections.abc import Sequence
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.creation.creation_result import (
@@ -26,13 +26,13 @@ from redis_enterprise_services.planning.creation.active_active_creation_planner 
 )
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability, requested_names
 from redis_enterprise_services.planning.creation.request_rules import SpecRules, ensure_valid_crdb
-from redis_enterprise_services.planning.keys import LOCAL_DATABASE_STEP_KEY, READ_DATABASE_STEP_KEY, on_site
-from redis_enterprise_services.planning.placement import coordinator_of, repeated_api_urls, resolve_cluster
+from redis_enterprise_services.planning.placement import repeated_api_urls, resolve_cluster
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
     active_active_planned_resources,
 )
+from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
@@ -40,13 +40,11 @@ from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
-DATABASE_STEP_KEYS_ON_A_SITE: tuple[str, ...] = (LOCAL_DATABASE_STEP_KEY, READ_DATABASE_STEP_KEY)
-
 
 class PreparedActiveActiveCreation(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    clusters: list[ConfiguredCluster] = Field(min_length=1)
+    sites: Sites
     spec: ActiveActiveSpec
 
 
@@ -84,23 +82,23 @@ class ActiveActiveCreation:
             "is prepared"
         )
         return PreparedActiveActiveCreation(
-            clusters=clusters, spec=request.spec.with_database(database=filled_database)
+            sites=Sites.of_crdb(clusters=clusters), spec=request.spec.with_database(database=filled_database)
         )
 
     def task_name(self, *, prepared: PreparedActiveActiveCreation) -> str:
         return f"creating Active-Active {prepared.spec.database.name}"
 
     def plan(self, *, trace_id: str, prepared: PreparedActiveActiveCreation) -> SagaPlan:
-        return self._planner.plan(saga_id=trace_id, clusters=prepared.clusters, spec=prepared.spec)
+        return self._planner.plan(saga_id=trace_id, sites=prepared.sites, spec=prepared.spec)
 
     def check_before_start(self, *, prepared: PreparedActiveActiveCreation) -> None:
         self._name_availability.ensure_free(
-            clusters=prepared.clusters,
+            clusters=prepared.sites.clusters,
             requested_names=requested_names(spec=prepared.spec, resource_naming=self._resource_naming),
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedActiveActiveCreation) -> str:
-        return coordinator_of(clusters=prepared.clusters).api_url
+        return prepared.sites.coordinator.cluster.api_url
 
     def succeeded_operation(
         self, *, trace_id: str, prepared: PreparedActiveActiveCreation, record: SagaRecord
@@ -113,7 +111,7 @@ class ActiveActiveCreation:
         self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord
     ) -> ActiveActiveDatabaseResult:
         return created_active_active_result(
-            clusters=prepared.clusters,
+            sites=prepared.sites,
             spec=prepared.spec,
             record=record,
             resource_naming=self._resource_naming,
@@ -128,27 +126,14 @@ class ActiveActiveCreation:
 
     def _planned_resources(self, *, prepared: PreparedActiveActiveCreation) -> dict[str, PlannedResource]:
         return active_active_planned_resources(
-            spec=prepared.spec,
-            resource_naming=self._resource_naming,
-            clusters=prepared.clusters,
+            spec=prepared.spec, resource_naming=self._resource_naming, sites=prepared.sites
         )
 
     def database_after_failure(self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord) -> None:
         return None
 
     def cluster_of_step(self, *, prepared: PreparedActiveActiveCreation, step_key: str) -> ConfiguredCluster:
-        planned: PlannedResource | None = self._planned_resources(prepared=prepared).get(step_key)
-        if planned is not None:
-            return planned.cluster
-        return next(
-            (
-                cluster
-                for cluster in prepared.clusters
-                if step_key
-                in {on_site(cluster_fqdn=cluster.fqdn, step_key=key) for key in DATABASE_STEP_KEYS_ON_A_SITE}
-            ),
-            coordinator_of(clusters=prepared.clusters),
-        )
+        return prepared.sites.cluster_of_step(step_key=step_key)
 
     def _same_database_on_every_site(
         self, *, clusters: list[ConfiguredCluster], requested: NewDatabase

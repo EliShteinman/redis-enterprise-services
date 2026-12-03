@@ -7,21 +7,19 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     LOCAL_DATABASE_STEP_KEY,
     PERMISSIONS_STEP_KEY,
     READ_CRDB_STEP_KEY,
     crdb_task_id,
-    on_site,
 )
-from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.planning.role_permissions import (
     created_role_permissions,
     roles_permissions_values,
 )
+from redis_enterprise_services.planning.site import Site, SiteKeys
 from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
@@ -84,11 +82,11 @@ class ActiveActiveSteps:
             ),
         )
 
-    def local_instance_step(self, *, cluster: ConfiguredCluster) -> AnyPlannedStep:
+    def local_instance_step(self, *, site: Site) -> AnyPlannedStep:
         return PlannedStep(
-            key=on_site(cluster_fqdn=cluster.fqdn, step_key=LOCAL_DATABASE_STEP_KEY),
+            key=site.keys.of(step_key=LOCAL_DATABASE_STEP_KEY),
             step=self.find_local_instance,
-            build_input=partial(local_instance_input, address=address_of(cluster=cluster)),
+            build_input=partial(local_instance_input, address=site.address),
         )
 
     def permissions_steps(
@@ -96,9 +94,9 @@ class ActiveActiveSteps:
         *,
         saga_id: str,
         coordinator: ClusterAddress,
-        resources_of_users_by_fqdn: dict[str, list[UserResources]],
+        resources_of_users_by_site: list[tuple[Site, list[UserResources]]],
     ) -> list[AnyPlannedStep]:
-        if not any(resources_of_users_by_fqdn.values()):
+        if not any(resources_of_users for _, resources_of_users in resources_of_users_by_site):
             return []
         return [
             PlannedStep(
@@ -107,7 +105,7 @@ class ActiveActiveSteps:
                 build_input=partial(
                     crdb_permissions_input,
                     coordinator=coordinator,
-                    resources_of_users_by_fqdn=resources_of_users_by_fqdn,
+                    resources_of_users_by_site=resources_of_users_by_site,
                     task_id=crdb_task_id(saga_id=saga_id, step_key=PERMISSIONS_STEP_KEY),
                 ),
             )
@@ -134,15 +132,14 @@ def created_crdb_of(*, step_results: StepResults) -> CreatedCrdb:
     return step_results.result_of(key=CRDB_STEP_KEY, result_type=CreatedCrdb)
 
 
-def local_instance_of(*, step_results: StepResults, cluster_fqdn: str) -> LocalCrdbInstance:
+def local_instance_of(*, step_results: StepResults, keys: SiteKeys) -> LocalCrdbInstance:
     return step_results.result_of(
-        key=on_site(cluster_fqdn=cluster_fqdn, step_key=LOCAL_DATABASE_STEP_KEY),
-        result_type=LocalCrdbInstance,
+        key=keys.of(step_key=LOCAL_DATABASE_STEP_KEY), result_type=LocalCrdbInstance
     )
 
 
-def local_database_uid(*, step_results: StepResults, cluster_fqdn: str) -> int:
-    return local_instance_of(step_results=step_results, cluster_fqdn=cluster_fqdn).db_uid
+def local_database_uid(*, step_results: StepResults, keys: SiteKeys) -> int:
+    return local_instance_of(step_results=step_results, keys=keys).db_uid
 
 
 def local_instance_input(*, step_results: StepResults, address: ClusterAddress) -> FindLocalCrdbInstanceInput:
@@ -153,18 +150,16 @@ def crdb_permissions_input(
     *,
     step_results: StepResults,
     coordinator: ClusterAddress,
-    resources_of_users_by_fqdn: dict[str, list[UserResources]],
+    resources_of_users_by_site: list[tuple[Site, list[UserResources]]],
     task_id: str,
 ) -> UpdateCrdbInstancesInput:
     values_by_instance: dict[int, dict[str, JsonValue]] = {
-        local_instance_of(
-            step_results=step_results, cluster_fqdn=cluster_fqdn
-        ).instance_id: roles_permissions_values(
+        local_instance_of(step_results=step_results, keys=site.keys).instance_id: roles_permissions_values(
             role_permissions=created_role_permissions(
                 step_results=step_results, resources_of_users=resources_of_users
             )
         )
-        for cluster_fqdn, resources_of_users in resources_of_users_by_fqdn.items()
+        for site, resources_of_users in resources_of_users_by_site
     }
     return UpdateCrdbInstancesInput(
         coordinator=coordinator,

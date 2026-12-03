@@ -11,8 +11,8 @@ from redis_enterprise_services.inventory.configured_cluster import ClusterCreden
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.placement import PlacedSite
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.active_active_permissions_planner import (
@@ -71,7 +71,7 @@ SITE_A: SiteTree = SiteTree(
 )
 SITE_B: SiteTree = SiteTree(cluster="cluster-b.net-a", instance_id=2, db_uid=5, permissions=[APP_ON_B])
 TREE: CrdbTree = CrdbTree(crdb_guid=UUID(GUID), name="orders", sites=[SITE_A, SITE_B])
-SITES: list[PlacedSite] = [(cluster(name="a"), SITE_A), (cluster(name="b"), SITE_B)]
+SITES: Sites = Sites.of_crdb(clusters=[cluster(name="a"), cluster(name="b")])
 
 
 def step(*, step_type: type, kind: StepKind = StepKind.COMPENSATABLE) -> MagicMock:

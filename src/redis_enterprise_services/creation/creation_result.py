@@ -30,15 +30,14 @@ from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     READ_CRDB_STEP_KEY,
     READ_DATABASE_STEP_KEY,
-    on_site,
 )
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
     UserResources,
-    site_user_resources,
     user_resources,
 )
+from redis_enterprise_services.planning.site import SiteKeys, Sites
 from redis_enterprise_services.planning.spec.database_spec import (
     ActiveActiveSpec,
     DatabaseSpec,
@@ -110,7 +109,7 @@ def created_permission(
 
 def created_active_active_result(
     *,
-    clusters: list[ConfiguredCluster],
+    sites: Sites,
     spec: ActiveActiveSpec,
     record: SagaRecord,
     resource_naming: UserResourceNaming,
@@ -119,7 +118,7 @@ def created_active_active_result(
         obj=record.step(key=READ_CRDB_STEP_KEY).result
     )
     databases: list[dict[str, JsonValue]] = [
-        database_read_on(cluster=cluster, record=record) for cluster in clusters
+        database_read_on(keys=site.keys, record=record) for site in sites.members
     ]
     return ActiveActiveDatabaseResult.model_validate(
         obj={
@@ -129,17 +128,17 @@ def created_active_active_result(
             "crdb": crdb_result(guid=created_crdb_guid(record=record), crdb=crdb),
             "clusters": [
                 active_active_cluster_result(
-                    cluster=cluster,
+                    cluster=site.cluster,
                     instances=crdb.instances,
                     cluster_result=database_cluster_result(
-                        cluster=cluster,
+                        cluster=site.cluster,
                         database=database,
                         permissions=created_site_permissions(
-                            record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
+                            record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
                         ),
                     ),
                 )
-                for cluster, database in zip(clusters, databases, strict=True)
+                for site, database in zip(sites.members, databases, strict=True)
             ],
         }
     )
@@ -150,25 +149,22 @@ def created_site_permissions(
     record: SagaRecord,
     spec: ActiveActiveSpec,
     resource_naming: UserResourceNaming,
-    cluster: ConfiguredCluster,
+    keys: SiteKeys,
 ) -> list[DatabasePermissionResult]:
     return [
         created_permission(
             record=record,
             user=user,
-            resources=site_user_resources(
-                naming=resource_naming,
-                database_name=spec.database.name,
-                user_name=user.name,
-                cluster_fqdn=cluster.fqdn,
+            resources=user_resources(
+                naming=resource_naming, database_name=spec.database.name, user_name=user.name, keys=keys
             ),
         )
         for user in spec.users
     ]
 
 
-def database_read_on(*, cluster: ConfiguredCluster, record: SagaRecord) -> dict[str, JsonValue]:
-    read_step_key: str = on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY)
+def database_read_on(*, keys: SiteKeys, record: SagaRecord) -> dict[str, JsonValue]:
+    read_step_key: str = keys.of(step_key=READ_DATABASE_STEP_KEY)
     return DatabaseFieldsSnapshot.model_validate(obj=record.step(key=read_step_key).result).values
 
 

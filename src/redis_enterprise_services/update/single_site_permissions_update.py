@@ -20,13 +20,13 @@ from redis_enterprise_services.planning.creation.name_availability import (
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.placement import address_of, cluster_named
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
     SiteUpdate,
-    same_key,
     site_update,
 )
 from redis_enterprise_services.planning.update.users_diff import (
@@ -59,7 +59,7 @@ class PreparedPermissionsUpdate(BaseModel):
     users: list[DesiredUser]
 
     def site_update(self) -> SiteUpdate:
-        return site_update(cluster=self.cluster, tree=self.tree, users=self.users, key_of=same_key)
+        return site_update(site=Site.alone(cluster=self.cluster), tree=self.tree, users=self.users)
 
 
 class SingleSitePermissionsUpdate:
@@ -157,7 +157,7 @@ class SingleSitePermissionsUpdate:
 
     def _database_result(self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord) -> DatabaseResult:
         update: SiteUpdate = prepared.site_update()
-        database: dict[str, JsonValue] = database_read(record=record, key_of=update.key_of)
+        database: dict[str, JsonValue] = database_read(record=record, keys=update.site.keys)
         return DatabaseResult.model_validate(
             obj={
                 "kind": DatabaseKind.SINGLE_SITE,
@@ -173,7 +173,7 @@ class SingleSitePermissionsUpdate:
                         password_changes=self._planner.password_changes(update=update),
                         record=record,
                     ),
-                    key_of=update.key_of,
+                    keys=update.site.keys,
                 ),
             }
         )

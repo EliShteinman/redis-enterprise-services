@@ -1,10 +1,8 @@
 import logging
 from functools import partial
 
-from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.active_active_steps import (
     ActiveActiveSteps,
     AnyPlannedStep,
@@ -12,9 +10,9 @@ from redis_enterprise_services.planning.creation.active_active_steps import (
 )
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.creation.database_to_create_on import database_to_create_on
-from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys, on_site
-from redis_enterprise_services.planning.placement import address_of, coordinator_of
-from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, site_user_resources
+from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys
+from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, user_resources
+from redis_enterprise_services.planning.site import Site, Sites
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
@@ -36,79 +34,76 @@ class ActiveActiveCreationPlanner:
         self._steps: CreationSteps = steps
         self._active_active_steps: ActiveActiveSteps = active_active_steps
 
-    def plan(self, *, saga_id: str, clusters: list[ConfiguredCluster], spec: ActiveActiveSpec) -> SagaPlan:
-        steps: list[AnyPlannedStep] = self._planned_steps(saga_id=saga_id, clusters=clusters, spec=spec)
-        logger.info(
-            msg=f"Active-Active database {spec.database.name} on {[cluster.fqdn for cluster in clusters]} "
-            f"plans {len(steps)} steps"
-        )
+    def plan(self, *, saga_id: str, sites: Sites, spec: ActiveActiveSpec) -> SagaPlan:
+        steps: list[AnyPlannedStep] = self._planned_steps(saga_id=saga_id, sites=sites, spec=spec)
+        fqdns: list[str] = [cluster.fqdn for cluster in sites.clusters]
+        logger.info(msg=f"Active-Active database {spec.database.name} on {fqdns} plans {len(steps)} steps")
         return SagaPlan(
             steps=steps,
             lock_keys=lock_keys(
-                clusters=clusters,
+                clusters=sites.clusters,
                 database_name=spec.database.name,
                 user_names=[user.name for user in spec.users],
             ),
         )
 
-    def _planned_steps(
-        self, *, saga_id: str, clusters: list[ConfiguredCluster], spec: ActiveActiveSpec
-    ) -> list[AnyPlannedStep]:
-        coordinator_cluster: ConfiguredCluster = coordinator_of(clusters=clusters)
-        coordinator: ClusterAddress = address_of(cluster=coordinator_cluster)
+    def _planned_steps(self, *, saga_id: str, sites: Sites, spec: ActiveActiveSpec) -> list[AnyPlannedStep]:
+        coordinator: Site = sites.coordinator
         database: DatabaseToCreate = database_to_create_on(
-            cluster=coordinator_cluster, database=spec.database
+            cluster=coordinator.cluster, database=spec.database
         )
         settings: CrdbCreationSettings = self._database_defaults.crdb_settings(
-            cluster=coordinator_cluster, requested=spec.crdb
+            cluster=coordinator.cluster, requested=spec.crdb
         )
-        resources_of_users_by_fqdn: dict[str, list[UserResources]] = {
-            cluster.fqdn: [
-                site_user_resources(
-                    naming=self._resource_naming,
-                    database_name=spec.database.name,
-                    user_name=user.name,
-                    cluster_fqdn=cluster.fqdn,
-                )
-                for user in spec.users
-            ]
-            for cluster in clusters
-        }
+        resources_of_users_by_site: list[tuple[Site, list[UserResources]]] = [
+            (site, self._resources_of_users(site=site, spec=spec)) for site in sites.members
+        ]
         return [
             self._active_active_steps.creation_step(
                 saga_id=saga_id,
-                coordinator=coordinator,
-                members=[address_of(cluster=cluster) for cluster in clusters],
+                coordinator=coordinator.address,
+                members=sites.addresses,
                 database=database,
                 settings=settings,
             ),
-            *(self._active_active_steps.local_instance_step(cluster=cluster) for cluster in clusters),
+            *(self._active_active_steps.local_instance_step(site=site) for site in sites.members),
             *(
                 step
-                for cluster in clusters
-                for user, resources in zip(spec.users, resources_of_users_by_fqdn[cluster.fqdn], strict=True)
+                for site, resources_of_users in resources_of_users_by_site
+                for user, resources in zip(spec.users, resources_of_users, strict=True)
                 for step in self._steps.user_steps(
-                    address=address_of(cluster=cluster),
+                    address=site.address,
                     user=user,
                     resources=resources,
-                    database_uid=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
+                    database_uid=partial(local_database_uid, keys=site.keys),
                 )
             ),
             *self._active_active_steps.permissions_steps(
                 saga_id=saga_id,
-                coordinator=coordinator,
-                resources_of_users_by_fqdn=resources_of_users_by_fqdn,
+                coordinator=coordinator.address,
+                resources_of_users_by_site=resources_of_users_by_site,
             ),
             *(
                 self._steps.read_database_step(
-                    key=on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY),
-                    address=address_of(cluster=cluster),
-                    database_uid=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
-                    resources_of_users=resources_of_users_by_fqdn[cluster.fqdn],
+                    key=site.keys.of(step_key=READ_DATABASE_STEP_KEY),
+                    address=site.address,
+                    database_uid=partial(local_database_uid, keys=site.keys),
+                    resources_of_users=resources_of_users,
                 )
-                for cluster in clusters
+                for site, resources_of_users in resources_of_users_by_site
             ),
             self._active_active_steps.read_crdb_step(
-                coordinator=coordinator, database=database, settings=settings
+                coordinator=coordinator.address, database=database, settings=settings
             ),
+        ]
+
+    def _resources_of_users(self, *, site: Site, spec: ActiveActiveSpec) -> list[UserResources]:
+        return [
+            user_resources(
+                naming=self._resource_naming,
+                database_name=spec.database.name,
+                user_name=user.name,
+                keys=site.keys,
+            )
+            for user in spec.users
         ]

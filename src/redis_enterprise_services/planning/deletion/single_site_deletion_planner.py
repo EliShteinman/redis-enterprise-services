@@ -8,8 +8,8 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.keys import DELETE_DATABASE_STEP_KEY, delete_step_key, lock_keys
-from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
@@ -69,17 +69,17 @@ class SingleSiteDeletionPlanner:
         )
 
     def planned_deletions(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> list[PlannedDeletion]:
+        site: Site = Site.alone(cluster=cluster)
         database: PlannedDeletion = planned(
             step_key=DELETE_DATABASE_STEP_KEY,
             resource_type=ClusterResourceKind.DATABASE,
-            address=address_of(cluster=cluster),
+            address=site.address,
             uid=tree.db_uid,
             name=tree.name,
         )
-        return [database, *self.user_deletions(cluster=cluster, tree=tree)]
+        return [database, *self.user_deletions(site=site, tree=tree)]
 
-    def user_deletions(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> list[PlannedDeletion]:
-        address: ClusterAddress = address_of(cluster=cluster)
+    def user_deletions(self, *, site: Site, tree: DatabaseTree) -> list[PlannedDeletion]:
         deletions: list[PlannedDeletion] = []
         for user in tree.permissions:
             acl_name: str = self._resource_naming.acl_name(database_name=tree.name, user_name=user.user_name)
@@ -90,9 +90,11 @@ class SingleSiteDeletionPlanner:
             ):
                 deletions.append(
                     planned(
-                        step_key=delete_step_key(resource_type=resource_type, user_name=user.user_name),
+                        step_key=site.keys.of(
+                            step_key=delete_step_key(resource_type=resource_type, user_name=user.user_name)
+                        ),
                         resource_type=resource_type,
-                        address=address,
+                        address=site.address,
                         uid=uid,
                         name=name,
                     )

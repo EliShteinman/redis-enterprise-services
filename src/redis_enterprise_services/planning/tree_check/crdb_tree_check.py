@@ -18,7 +18,7 @@ from redis_enterprise_services.urls.url_format import comparable_url
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
-type SiteCluster = tuple[SiteTree, ClusterResources]
+type OpenedSite = tuple[ClusterResources, SiteTree]
 type Member = tuple[int, str]
 
 
@@ -54,16 +54,16 @@ class CrdbTreeCheck:
 
     def _ensure(self, *, findings: TreeFindings, tree: CrdbTree, addresses: list[ClusterAddress]) -> None:
         guid: str = str(tree.crdb_guid)
-        sites: list[SiteCluster] = [
-            (site, self._clusters.open(address=address))
+        sites: list[OpenedSite] = [
+            (self._clusters.open(address=address), site)
             for site, address in zip(tree.sites, addresses, strict=True)
         ]
-        crdbs: list[Crdb | None] = [self._read(cluster=cluster, guid=guid) for _, cluster in sites]
+        crdbs: list[Crdb | None] = [self._read(cluster=cluster, guid=guid) for cluster, _ in sites]
         crdb_is_gone: bool = all(crdb is None for crdb in crdbs)
         if crdb_is_gone:
-            report_gone_crdb(findings=findings, tree=tree, cluster_url=sites[0][1].connection.api_url)
-        members: list[Member] = [(site.instance_id, cluster.connection.api_url) for site, cluster in sites]
-        for (site, cluster), crdb in zip(sites, crdbs, strict=True):
+            report_gone_crdb(findings=findings, tree=tree, cluster_url=sites[0][0].connection.api_url)
+        members: list[Member] = [(site.instance_id, cluster.connection.api_url) for cluster, site in sites]
+        for (cluster, site), crdb in zip(sites, crdbs, strict=True):
             self._check_site(
                 findings=findings,
                 tree=tree,

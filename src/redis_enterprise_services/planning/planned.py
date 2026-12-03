@@ -10,11 +10,10 @@ from redis_enterprise_services.planning.keys import (
     DATABASE_STEP_KEY,
     PERMISSIONS_STEP_KEY,
     acl_step_key,
-    on_site,
     role_step_key,
     user_step_key,
 )
-from redis_enterprise_services.planning.placement import coordinator_of
+from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS, SiteKeys, Sites
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 
 
@@ -57,38 +56,25 @@ class PlannedResource(BaseModel):
     uid_step_key: str
 
 
-def user_resources(*, naming: UserResourceNaming, database_name: str, user_name: str) -> UserResources:
+def user_resources(
+    *, naming: UserResourceNaming, database_name: str, user_name: str, keys: SiteKeys = SINGLE_SITE_KEYS
+) -> UserResources:
     return UserResources(
         acl=UserResource(
             kind=ClusterResourceKind.ACL,
             name=naming.acl_name(database_name=database_name, user_name=user_name),
-            step_key=acl_step_key(user_name=user_name),
+            step_key=keys.of(step_key=acl_step_key(user_name=user_name)),
         ),
         role=UserResource(
             kind=ClusterResourceKind.ROLE,
             name=naming.role_name(database_name=database_name, user_name=user_name),
-            step_key=role_step_key(user_name=user_name),
+            step_key=keys.of(step_key=role_step_key(user_name=user_name)),
         ),
         user=UserResource(
-            kind=ClusterResourceKind.USER, name=user_name, step_key=user_step_key(user_name=user_name)
+            kind=ClusterResourceKind.USER,
+            name=user_name,
+            step_key=keys.of(step_key=user_step_key(user_name=user_name)),
         ),
-    )
-
-
-def site_user_resources(
-    *, naming: UserResourceNaming, database_name: str, user_name: str, cluster_fqdn: str
-) -> UserResources:
-    resources: UserResources = user_resources(naming=naming, database_name=database_name, user_name=user_name)
-    return UserResources(
-        acl=on_site_resource(cluster_fqdn=cluster_fqdn, resource=resources.acl),
-        role=on_site_resource(cluster_fqdn=cluster_fqdn, resource=resources.role),
-        user=on_site_resource(cluster_fqdn=cluster_fqdn, resource=resources.user),
-    )
-
-
-def on_site_resource(*, cluster_fqdn: str, resource: UserResource) -> UserResource:
-    return resource.model_copy(
-        update={"step_key": on_site(cluster_fqdn=cluster_fqdn, step_key=resource.step_key)}
     )
 
 
@@ -125,10 +111,10 @@ def planned_resources_by_step_key(
 
 
 def active_active_planned_resources(
-    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, clusters: list[ConfiguredCluster]
+    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, sites: Sites
 ) -> dict[str, PlannedResource]:
     database_name: str = spec.database.name
-    coordinator: ConfiguredCluster = coordinator_of(clusters=clusters)
+    coordinator: ConfiguredCluster = sites.coordinator.cluster
     planned: dict[str, PlannedResource] = {
         CRDB_STEP_KEY: PlannedResource(
             cluster=coordinator,
@@ -137,16 +123,13 @@ def active_active_planned_resources(
             uid_step_key=CRDB_STEP_KEY,
         )
     }
-    for cluster in clusters:
+    for site in sites.members:
         for user in spec.users:
-            for resource in site_user_resources(
-                naming=resource_naming,
-                database_name=database_name,
-                user_name=user.name,
-                cluster_fqdn=cluster.fqdn,
+            for resource in user_resources(
+                naming=resource_naming, database_name=database_name, user_name=user.name, keys=site.keys
             ).in_creation_order():
                 planned[resource.step_key] = PlannedResource(
-                    cluster=cluster,
+                    cluster=site.cluster,
                     resource_type=resource.kind,
                     name=resource.name,
                     uid_step_key=resource.step_key,
