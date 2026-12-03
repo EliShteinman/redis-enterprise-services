@@ -12,13 +12,13 @@ from redis_enterprise_services.planning.keys import (
     REMOVE_INSTANCE_STEP_KEY,
     crdb_task_id,
     lock_keys,
+    locked_user_names,
 )
 from redis_enterprise_services.planning.site import PlacedSite, Site
 from redis_enterprise_services.planning.site_change.site_reads import unchanged_site_reads
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
-from redis_enterprise_services.planning.update.single_site_permissions_planner import locked_user_names
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
@@ -48,7 +48,8 @@ class SiteRemovalPlanner:
     def plan(
         self, *, saga_id: str, remaining: list[PlacedSite], leaving: PlacedSite, tree: CrdbTree
     ) -> SagaPlan:
-        coordinator: Site = remaining[0][0]
+        coordinator, _ = remaining[0]
+        leaving_site, _ = leaving
         steps: list[AnyPlannedStep] = [
             *(
                 step
@@ -74,12 +75,13 @@ class SiteRemovalPlanner:
             ),
         ]
         logger.info(
-            msg=f"removing {leaving[0].cluster.fqdn} from Active-Active {tree.name} plans {len(steps)} steps"
+            msg=f"removing {leaving_site.cluster.fqdn} from Active-Active {tree.name} plans "
+            f"{len(steps)} steps"
         )
         return SagaPlan(
             steps=steps,
             lock_keys=lock_keys(
-                clusters=[*(site.cluster for site, _ in remaining), leaving[0].cluster],
+                clusters=[*(site.cluster for site, _ in remaining), leaving_site.cluster],
                 database_name=tree.name,
                 user_names=locked_user_names(
                     trees=[site_tree.database_tree(name=tree.name) for site_tree in tree.sites], user_names=[]

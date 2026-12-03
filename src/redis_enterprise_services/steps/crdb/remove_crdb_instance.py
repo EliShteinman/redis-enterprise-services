@@ -64,7 +64,7 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
         try:
             self._remove(step_input=step_input)
         except CrdbTaskFailedError:
-            self._reject_a_partial_removal(step_input=step_input)
+            self._reject_a_partial_removal(step_input=step_input, keep=keep_result)
             raise
         self._keep_after_removal(step_input=step_input, already_gone=False, keep=keep_result)
 
@@ -86,7 +86,7 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
             try:
                 self._crdb_tasks.finished_task(connection=coordinator, task=task, task_id=step_input.task_id)
             except CrdbTaskFailedError:
-                self._reject_a_partial_removal(step_input=step_input)
+                self._reject_a_partial_removal(step_input=step_input, keep=keep_result_if_none_kept)
                 raise
         if self._is_member(step_input=step_input):
             return None
@@ -109,8 +109,11 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
         )
         self._crdb_tasks.wait_after_send(connection=coordinator, task_id=step_input.task_id)
 
-    def _reject_a_partial_removal(self, *, step_input: RemoveCrdbInstanceInput) -> None:
+    def _reject_a_partial_removal(
+        self, *, step_input: RemoveCrdbInstanceInput, keep: KeepResult[RemovedInstance]
+    ) -> None:
         if not self._is_member(step_input=step_input):
+            keep(result=RemovedInstance(instance_id=step_input.instance_id, already_gone=False))
             raise StepNeedsManualInterventionError(
                 message=f"the removal task of instance {step_input.instance_id} failed, but the instance "
                 f"left CRDB {step_input.guid}, so its local database may be half removed"
