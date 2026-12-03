@@ -11,7 +11,7 @@ from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositor
 from redis_enterprise_services.databases.value_comparison import fields_not_holding
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
+from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
@@ -106,7 +106,7 @@ def without_item_fields(*, value: JsonValue, names: frozenset[str]) -> JsonValue
 
 def raise_if_differing(*, guid: str, differing: list[str]) -> None:
     if differing:
-        raise IncompleteClusterObjectError(message=f"CRDB {guid} does not hold what was sent for {differing}")
+        raise ValuesNotHeldError(message=f"CRDB {guid} does not hold what was sent for {differing}")
 
 
 def snapshot_of(
