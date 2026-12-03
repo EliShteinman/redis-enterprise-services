@@ -1,4 +1,4 @@
-from unittest.mock import create_autospec
+from unittest.mock import MagicMock, create_autospec
 from uuid import UUID
 
 import pytest
@@ -52,12 +52,12 @@ TREE: CrdbTree = CrdbTree(
 USERS: list[DesiredUser] = [DesiredUser(name="app", acl_rule="+@all ~orders:*", password="N3w-Passw0rd")]
 
 
-def addition() -> CrdbSiteAddition:
+def addition(*, name_availability: MagicMock | None = None) -> CrdbSiteAddition:
     return CrdbSiteAddition(
         clusters=CLUSTERS,
         users_rules=DesiredUsersRules(resource_naming=NAMING),
         tree_check=create_autospec(spec=CrdbTreeCheck, instance=True),
-        name_availability=create_autospec(spec=NameAvailability, instance=True),
+        name_availability=name_availability or create_autospec(spec=NameAvailability, instance=True),
         resource_naming=NAMING,
         planner=create_autospec(spec=SiteAdditionPlanner, instance=True),
     )
@@ -93,3 +93,25 @@ def test_a_step_on_the_new_site_belongs_to_the_new_cluster() -> None:
     assert addition().cluster_of_step(prepared=prepared, step_key="cluster-c.net-a/acl/app").fqdn == (
         "cluster-c.net-a"
     )
+
+
+def test_only_the_new_cluster_is_checked_for_the_database_and_user_names() -> None:
+    name_availability: MagicMock = create_autospec(spec=NameAvailability, instance=True)
+    kind: CrdbSiteAddition = addition(name_availability=name_availability)
+
+    kind.check_before_start(prepared=kind.prepare(request=request_adding(fqdn="cluster-c.net-a")))
+
+    checked: dict[str, list[str]] = {
+        cluster.fqdn: [
+            requested.name for requested in name_availability.ensure_free.call_args.kwargs["requested_names"]
+        ]
+        for cluster in name_availability.ensure_free.call_args.kwargs["clusters"]
+    }
+    assert checked == {
+        "cluster-c.net-a": [
+            "orders",
+            NAMING.acl_name(database_name="orders", user_name="app"),
+            NAMING.role_name(database_name="orders", user_name="app"),
+            "app",
+        ]
+    }

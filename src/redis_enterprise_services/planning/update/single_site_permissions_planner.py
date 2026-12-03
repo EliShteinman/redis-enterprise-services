@@ -15,6 +15,7 @@ from redis_enterprise_services.planning.keys import (
     READ_DATABASE_STEP_KEY,
     READ_PERMISSIONS_STEP_KEY,
     lock_keys,
+    locked_user_names,
     password_step_key,
     update_acl_step_key,
 )
@@ -314,12 +315,6 @@ def permission_source(
 
 def fixed_uid(*, step_results: StepResults, uid: int) -> int:
     return uid
-
-
-def locked_user_names(*, trees: list[DatabaseTree], user_names: list[str]) -> list[str]:
-    return list(
-        dict.fromkeys([*(user.user_name for tree in trees for user in tree.permissions), *user_names])
-    )
 
 
 def update_acl_key(*, update: SiteUpdate, user_name: str) -> str:

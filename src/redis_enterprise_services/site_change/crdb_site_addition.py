@@ -20,7 +20,6 @@ from redis_enterprise_services.planning.creation.name_availability import (
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.placement import (
     cluster_named,
-    reject_a_cluster_named_by_two_sites,
     reject_clusters_that_cannot_share_a_crdb,
 )
 from redis_enterprise_services.planning.site import Site, Sites
@@ -72,7 +71,6 @@ class CrdbSiteAddition:
             cluster_named(clusters=self._clusters, fqdn=site.cluster) for site in request.crdb.sites
         ]
         new_cluster: ConfiguredCluster = cluster_named(clusters=self._clusters, fqdn=request.cluster)
-        reject_a_cluster_named_by_two_sites(clusters=[*clusters, new_cluster])
         reject_clusters_that_cannot_share_a_crdb(clusters=[*clusters, new_cluster])
         self._users_rules.ensure_valid(
             database_name=request.crdb.name,
