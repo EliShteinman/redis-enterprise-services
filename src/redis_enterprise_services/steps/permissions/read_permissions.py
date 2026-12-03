@@ -12,7 +12,6 @@ from redis_enterprise_services.resources.permission_reader import (
     PermissionUids,
 )
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -42,9 +41,8 @@ class PermissionsSnapshot(BaseModel):
 
 
 class ReadPermissionsStep(SagaStep[ReadPermissionsInput, PermissionsSnapshot]):
-    def __init__(self, *, reader: PermissionReader, clusters: ClusterResourcesOpener) -> None:
+    def __init__(self, *, reader: PermissionReader) -> None:
         self._reader: PermissionReader = reader
-        self._clusters: ClusterResourcesOpener = clusters
 
     @property
     def kind(self) -> StepKind:
@@ -68,10 +66,9 @@ class ReadPermissionsStep(SagaStep[ReadPermissionsInput, PermissionsSnapshot]):
         logger.info(msg=f"nothing to undo for the read of {len(result.permissions)} permissions")
 
     def _checked_permissions(self, *, step_input: ReadPermissionsInput) -> PermissionsSnapshot:
-        cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
         return PermissionsSnapshot(
             permissions=[
-                checked(wanted=wanted, read=self._reader.read(connection=cluster.connection, uids=wanted))
+                checked(wanted=wanted, read=self._reader.read(address=step_input.cluster, uids=wanted))
                 for wanted in step_input.wanted
             ]
         )

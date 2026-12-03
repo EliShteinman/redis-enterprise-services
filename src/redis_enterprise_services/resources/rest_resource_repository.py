@@ -6,6 +6,7 @@ from pydantic import ConfigDict, JsonValue, TypeAdapter
 from redis_enterprise_services.cluster.bodies import fields_query_string, parse_cluster_body, string_field
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.consts.cluster_api import ACTION_UID_FIELD, NAME_FIELD
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
     ActionStarted,
     ClusterObject,
@@ -36,7 +37,7 @@ class RestResourceRepository[TSpec: NamedSpec]:
         creation_body: dict[str, JsonValue] = self._build_body(spec=spec)
         logger.info(msg=f"creating {self._api.collection_path} {creation_body.get(NAME_FIELD)}")
         response_body: JsonValue = self._connection.send(
-            method=HTTPMethod.POST, path=self._api.collection_path, body=creation_body
+            call=ClusterCall(method=HTTPMethod.POST, path=self._api.collection_path, body=creation_body)
         ).body
         return created_resource(
             response_body=response_body,
@@ -47,23 +48,31 @@ class RestResourceRepository[TSpec: NamedSpec]:
     def start_deletion(self, *, uid: int) -> ActionStarted:
         path: str = self._api.item_path.format(uid=uid)
         logger.info(msg=f"deleting {path}")
-        response_body: JsonValue = self._connection.send(method=HTTPMethod.DELETE, path=path).body
+        response_body: JsonValue = self._connection.send(
+            call=ClusterCall(method=HTTPMethod.DELETE, path=path)
+        ).body
         return ActionStarted(action_uid=string_field(body=response_body, name=ACTION_UID_FIELD))
 
     def start_update(self, *, uid: int, values: dict[str, JsonValue]) -> ActionStarted:
         path: str = self._api.item_path.format(uid=uid)
         logger.info(msg=f"updating {sorted(values)} of {path}")
-        response_body: JsonValue = self._connection.send(method=HTTPMethod.PUT, path=path, body=values).body
+        response_body: JsonValue = self._connection.send(
+            call=ClusterCall(method=HTTPMethod.PUT, path=path, body=values)
+        ).body
         return ActionStarted(action_uid=string_field(body=response_body, name=ACTION_UID_FIELD))
 
-    def read_created(self, *, uid: int) -> CreatedResource:
+    def read(self, *, uid: int) -> CreatedResource:
         path: str = self._api.item_path.format(uid=uid)
-        response_body: JsonValue = self._connection.send(method=HTTPMethod.GET, path=path).body
+        response_body: JsonValue = self._connection.send(
+            call=ClusterCall(method=HTTPMethod.GET, path=path)
+        ).body
         return created_resource(response_body=response_body, subject=f"read {path}", action_uid=None)
 
     def list_objects(self) -> list[ClusterObject]:
         response_body: JsonValue = self._connection.send(
-            method=HTTPMethod.GET, path=self._api.collection_path, query_string=self._list_query_string()
+            call=ClusterCall(
+                method=HTTPMethod.GET, path=self._api.collection_path, query_string=self._list_query_string()
+            )
         ).body
         listed: list[JsonValue] = parse_cluster_body(
             body=response_body,

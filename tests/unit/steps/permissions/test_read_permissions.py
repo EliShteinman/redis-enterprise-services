@@ -1,15 +1,16 @@
-from http import HTTPMethod
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.resources.permission_reader import PermissionReader
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.steps.permissions.read_permissions import (
     PermissionsSnapshot,
     ReadPermission,
@@ -39,15 +40,19 @@ def step_reading(*, user_role_uids: list[JsonValue] | None = None, rule: str = R
     }
     connection: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
 
-    def send(*, method: HTTPMethod, path: str) -> MagicMock:
-        return answers[path]
+    def send(*, call: ClusterCall) -> MagicMock:
+        return answers[call.path]
 
     connection.send.side_effect = send
-    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-    clusters.open.return_value.connection = connection
+    connections: MagicMock = create_autospec(spec=ClusterConnections, instance=True)
+    connections.open.return_value = connection
     kinds: ResourceKinds = ResourceKinds(default_tags=[])
     return ReadPermissionsStep(
-        reader=PermissionReader(users=kinds.user, roles=kinds.role, acls=kinds.acl), clusters=clusters
+        reader=PermissionReader(
+            users=ResourceRepositoryOpener(connections=connections, kind=kinds.user),
+            roles=ResourceRepositoryOpener(connections=connections, kind=kinds.role),
+            acls=ResourceRepositoryOpener(connections=connections, kind=kinds.acl),
+        )
     )
 
 

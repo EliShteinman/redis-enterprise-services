@@ -4,15 +4,13 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.crdbs.crdb_repositories import CrdbRepositories
-from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.databases.database_activation_waiter import DatabaseActivationWaiter
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -30,16 +28,9 @@ class LocalCrdbInstance(BaseModel):
 
 
 class FindLocalCrdbInstanceStep(SagaStep[FindLocalCrdbInstanceInput, LocalCrdbInstance]):
-    def __init__(
-        self,
-        *,
-        crdbs: CrdbRepositories,
-        activation_waiter: PollingDatabaseWaiter,
-        clusters: ClusterResourcesOpener,
-    ) -> None:
-        self._crdbs: CrdbRepositories = crdbs
-        self._activation_waiter: PollingDatabaseWaiter = activation_waiter
-        self._clusters: ClusterResourcesOpener = clusters
+    def __init__(self, *, crdbs: CrdbRepositoryOpener, activation_waiter: DatabaseActivationWaiter) -> None:
+        self._crdbs: CrdbRepositoryOpener = crdbs
+        self._activation_waiter: DatabaseActivationWaiter = activation_waiter
 
     @property
     def kind(self) -> StepKind:
@@ -66,10 +57,9 @@ class FindLocalCrdbInstanceStep(SagaStep[FindLocalCrdbInstanceInput, LocalCrdbIn
         logger.info(msg=f"nothing to undo for finding database {result.db_uid} of CRDB {step_input.guid}")
 
     def _active_local_instance(self, *, step_input: FindLocalCrdbInstanceInput) -> LocalCrdbInstance:
-        connection: ClusterConnection = self._clusters.open(address=step_input.cluster).connection
-        crdb: Crdb = self._crdbs.on(connection=connection).read(guid=step_input.guid)
-        local: LocalCrdbInstance = local_instance(crdb=crdb, api_url=connection.api_url)
-        self._activation_waiter.wait_until_active(connection=connection, uid=local.db_uid)
+        crdb: Crdb = self._crdbs.open(address=step_input.cluster).read(guid=step_input.guid)
+        local: LocalCrdbInstance = local_instance(crdb=crdb, api_url=step_input.cluster.api_url)
+        self._activation_waiter.wait_until_active(cluster=step_input.cluster, uid=local.db_uid)
         return local
 
 
