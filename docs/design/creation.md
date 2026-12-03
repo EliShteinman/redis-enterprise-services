@@ -25,7 +25,8 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 
 **סוג אחד לכל סוג DB.** המסלול משותף, ומה שתלוי בסוג (הכנה, תוכנית, בדיקת שמות, עץ התוצאה) במחלקה אחת לכל סוג
 שמממשת את `CommandKind` (`commands/`). המסלול עצמו (`CommandStarter`, `CommandExecution`, `OutcomeTranslator`) משותף לכל פקודה, גם למחיקה ולעריכה. `OperationStarter` (`operations/`) מחזיק את הסדר המשותף לכל פקודה (`saga-engine-and-state.md`
-סעיף 8), והמחלקות הקונקרטיות נבנות ב-`composition/service_wiring.py`.
+סעיף 8), והמחלקות הקונקרטיות נבנות ב-`composition/`: לכל פקודה קובץ חיווט משלה (`creation_wiring.py`,
+`deletion_wiring.py`, `permissions_update_wiring.py`), והחלקים שכמה פקודות חולקות נבנים פעם אחת ב-`command_parts.py`.
 
 ---
 
