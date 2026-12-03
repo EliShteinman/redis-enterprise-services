@@ -5,7 +5,7 @@ from fastapi.routing import APIRoute
 
 from redis_enterprise_services.api.rejections.rejection_error import RejectionError
 from redis_enterprise_services.api.rejections.rejection_response import rejection_response
-from redis_enterprise_services.api.routes.command_route import COMMAND_ROUTE_TAG
+from redis_enterprise_services.api.routes.command_route_tag import COMMAND_ROUTE_TAG
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorKind
 
 ERROR: RejectionError = RejectionError(

@@ -1,6 +1,5 @@
 from redis_enterprise_services.composition.command_parts import CommandParts
 from redis_enterprise_services.composition.command_starters import CommandStarters
-from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.update.active_active_permissions_planner import (
     ActiveActivePermissionsPlanner,
@@ -29,7 +28,7 @@ class PermissionsUpdateWiring:
         site_planner: SingleSitePermissionsPlanner = SingleSitePermissionsPlanner(
             resource_naming=parts.resource_naming,
             creation_steps=parts.creation_steps,
-            permissions_steps=permissions_steps(parts=parts),
+            permissions_steps=self._permissions_steps(parts=parts),
             deletion_planner=parts.single_site_deletion_planner,
         )
         self.database_permissions_update: SingleSiteDatabasePermissionsUpdate = starters.of(
@@ -56,22 +55,25 @@ class PermissionsUpdateWiring:
             )
         )
 
-
-def permissions_steps(*, parts: CommandParts) -> PermissionsSteps:
-    kinds: ResourceKinds = parts.resource_kinds
-    return PermissionsSteps(
-        update_acl=UpdateAclStep(
-            resource_kind=kinds.acl,
-            action_waiter=parts.access.polling_action_waiter,
-            clusters=parts.cluster_resources,
-        ),
-        read_permissions=ReadPermissionsStep(
-            reader=PermissionReader(users=kinds.user, roles=kinds.role, acls=kinds.acl),
-            clusters=parts.cluster_resources,
-        ),
-        set_password=SetUserPasswordStep(
-            resource_kind=kinds.user,
-            action_waiter=parts.access.polling_action_waiter,
-            clusters=parts.cluster_resources,
-        ),
-    )
+    @staticmethod
+    def _permissions_steps(*, parts: CommandParts) -> PermissionsSteps:
+        return PermissionsSteps(
+            update_acl=UpdateAclStep(
+                resource_kind=parts.resource_kinds.acl,
+                action_waiter=parts.polling_action_waiter,
+                clusters=parts.cluster_resources,
+            ),
+            read_permissions=ReadPermissionsStep(
+                reader=PermissionReader(
+                    users=parts.resource_kinds.user,
+                    roles=parts.resource_kinds.role,
+                    acls=parts.resource_kinds.acl,
+                ),
+                clusters=parts.cluster_resources,
+            ),
+            set_password=SetUserPasswordStep(
+                resource_kind=parts.resource_kinds.user,
+                action_waiter=parts.polling_action_waiter,
+                clusters=parts.cluster_resources,
+            ),
+        )

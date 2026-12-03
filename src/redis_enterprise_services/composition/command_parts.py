@@ -1,3 +1,4 @@
+from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.composition.cluster_access_wiring import ClusterAccessWiring
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
@@ -39,14 +40,14 @@ class CommandParts:
         crdb_task_settings: CrdbTaskSettings,
     ) -> None:
         self.clusters: list[ConfiguredCluster] = clusters
-        self.access: ClusterAccessWiring = access
-        self.user_resources: UserResourcesSettings = UserResourcesSettings.load()
-        self.resource_naming: UserResourceNaming = UserResourceNaming(settings=self.user_resources)
+        self._access: ClusterAccessWiring = access
+        self._user_resources: UserResourcesSettings = UserResourcesSettings.load()
+        self.resource_naming: UserResourceNaming = UserResourceNaming(settings=self._user_resources)
         self.resource_kinds: ResourceKinds = ResourceKinds(default_tags=database_settings.default_tags)
         self.crdbs: CrdbRepositories = CrdbRepositories(
             database_body_builder=self.resource_kinds.database.build_body, task_settings=crdb_task_settings
         )
-        self.crdb_deletion: CrdbDeletion = CrdbDeletion(crdbs=self.crdbs, crdb_tasks=access.crdb_tasks)
+        self.crdb_deleter: CrdbDeletion = CrdbDeletion(crdbs=self.crdbs, crdb_tasks=access.crdb_tasks)
         self.name_availability: NameAvailability = NameAvailability(
             list_names_by_kind=name_listers_counting_crdb_names(
                 resource_kinds=self.resource_kinds.by_cluster_resource_kind(), crdbs=self.crdbs
@@ -65,40 +66,44 @@ class CommandParts:
 
     @property
     def cluster_resources(self) -> ClusterResourcesOpener:
-        return self.access.cluster_resources
+        return self._access.cluster_resources
+
+    @property
+    def polling_action_waiter(self) -> PollingActionWaiter:
+        return self._access.polling_action_waiter
 
     def _creation_steps(self) -> CreationSteps:
         return CreationSteps(
             create_database=CreateResourceStep(
                 resource_kind=self.resource_kinds.database,
-                completion_waiter=self.access.database_waiter,
+                completion_waiter=self._access.database_waiter,
                 clusters=self.cluster_resources,
             ),
             create_acl=self._create_step(resource_kind=self.resource_kinds.acl),
             create_role=self._create_step(resource_kind=self.resource_kinds.role),
             create_user=self._create_step(resource_kind=self.resource_kinds.user),
             update_database=UpdateDatabaseStep(
-                clusters=self.cluster_resources, activation_waiter=self.access.database_waiter
+                clusters=self.cluster_resources, activation_waiter=self._access.database_waiter
             ),
             read_database=ReadDatabaseStep(clusters=self.cluster_resources),
-            role_management=self.user_resources.role_management,
+            role_management=self._user_resources.role_management,
         )
 
     def _active_active_steps(self) -> ActiveActiveSteps:
         return ActiveActiveSteps(
             create_crdb=CreateCrdbStep(
                 crdbs=self.crdbs,
-                crdb_tasks=self.access.crdb_tasks,
-                crdb_deletion=self.crdb_deletion,
+                crdb_tasks=self._access.crdb_tasks,
+                crdb_deletion=self.crdb_deleter,
                 clusters=self.cluster_resources,
             ),
             find_local_instance=FindLocalCrdbInstanceStep(
                 crdbs=self.crdbs,
-                activation_waiter=self.access.database_waiter,
+                activation_waiter=self._access.database_waiter,
                 clusters=self.cluster_resources,
             ),
             update_instances=UpdateCrdbInstancesStep(
-                crdbs=self.crdbs, crdb_tasks=self.access.crdb_tasks, clusters=self.cluster_resources
+                crdbs=self.crdbs, crdb_tasks=self._access.crdb_tasks, clusters=self.cluster_resources
             ),
             read_crdb=ReadCrdbStep(crdbs=self.crdbs, clusters=self.cluster_resources),
             database_body_builder=self.resource_kinds.database.build_body,
@@ -118,7 +123,7 @@ class CommandParts:
         return SingleSiteDeletionPlanner(
             delete_database=DeleteDatabaseStep(
                 resource_kind=self.resource_kinds.database,
-                deletion_waiter=self.access.database_waiter,
+                deletion_waiter=self._access.database_waiter,
                 clusters=self.cluster_resources,
             ),
             delete_user=self._delete_step(resource_kind=self.resource_kinds.user),
@@ -132,7 +137,7 @@ class CommandParts:
     ) -> CreateResourceStep[TSpec]:
         return CreateResourceStep(
             resource_kind=resource_kind,
-            completion_waiter=self.access.action_waiter,
+            completion_waiter=self._access.action_waiter,
             clusters=self.cluster_resources,
         )
 
@@ -141,6 +146,6 @@ class CommandParts:
     ) -> DeleteResourceStep[TSpec]:
         return DeleteResourceStep(
             resource_kind=resource_kind,
-            completion_waiter=self.access.action_waiter,
+            completion_waiter=self._access.action_waiter,
             clusters=self.cluster_resources,
         )
