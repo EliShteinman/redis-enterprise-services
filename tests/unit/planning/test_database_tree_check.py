@@ -6,9 +6,7 @@ import pytest
 from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.consts.resource_apis import ACL_API, DATABASE_API, ROLE_API, USER_API
 from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject, CreatedResource
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
@@ -19,9 +17,8 @@ from redis_enterprise_services.exceptions.planning import ForeignResourcesError,
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
-from redis_enterprise_services.resources.resource_kind import ResourceKind
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster-a.net-a:9443")
 TREE: DatabaseTree = DatabaseTree(
@@ -45,11 +42,17 @@ def repository(
 ) -> MagicMock:
     mock: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
     if isinstance(read, Exception):
-        mock.read_created.side_effect = read
+        mock.read.side_effect = read
     else:
-        mock.read_created.return_value = read
+        mock.read.return_value = read
     mock.list_objects.return_value = listed or []
     return mock
+
+
+def opener_of(*, repository: MagicMock) -> MagicMock:
+    opener: MagicMock = create_autospec(spec=ResourceRepositoryOpener, instance=True)
+    opener.open.return_value = repository
+    return opener
 
 
 DATABASE: CreatedResource = created(
@@ -74,27 +77,12 @@ def check_of() -> CheckOf:
         acl: CreatedResource | Exception = ACL,
         users: list[ClusterObject] | None = None,
     ) -> DatabaseTreeCheck:
-        repositories: dict[str, MagicMock] = {
-            DATABASE_API.collection_path: repository(read=database, listed=other_databases),
-            ACL_API.collection_path: repository(read=acl),
-            ROLE_API.collection_path: repository(read=role),
-            USER_API.collection_path: repository(listed=[USER] if users is None else users),
-        }
-        clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-        clusters.open.return_value.connection.api_url = ADDRESS.api_url
-
-        def of_kind(*, kind: ResourceKind[Any]) -> MagicMock:
-            return repositories[kind.api.collection_path]
-
-        clusters.open.return_value.of_kind.side_effect = of_kind
-        kinds: ResourceKinds = ResourceKinds(default_tags=[])
         return DatabaseTreeCheck(
-            databases=kinds.database,
-            acls=kinds.acl,
-            roles=kinds.role,
-            users=kinds.user,
+            databases=opener_of(repository=repository(read=database, listed=other_databases)),
+            acls=opener_of(repository=repository(read=acl)),
+            roles=opener_of(repository=repository(read=role)),
+            users=opener_of(repository=repository(listed=[USER] if users is None else users)),
             resource_naming=UserResourceNaming(settings=UserResourcesSettings.load()),
-            clusters=clusters,
         )
 
     return check

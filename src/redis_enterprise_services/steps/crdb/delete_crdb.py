@@ -3,7 +3,6 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
@@ -12,9 +11,8 @@ from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
-from redis_enterprise_services.resources.resource_kind import ResourceKind
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -48,12 +46,10 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         self,
         *,
         crdb_deletion: CrdbDeletion,
-        databases: ResourceKind[DatabaseToCreate],
-        clusters: ClusterResourcesOpener,
+        databases: ResourceRepositoryOpener[DatabaseToCreate],
     ) -> None:
         self._crdb_deletion: CrdbDeletion = crdb_deletion
-        self._databases: ResourceKind[DatabaseToCreate] = databases
-        self._clusters: ClusterResourcesOpener = clusters
+        self._databases: ResourceRepositoryOpener[DatabaseToCreate] = databases
 
     @property
     def kind(self) -> StepKind:
@@ -62,7 +58,7 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
     def execute(self, *, step_input: DeleteCrdbInput, keep_result: KeepResult[DeletedCrdb]) -> None:
         try:
             already_gone: bool = self._crdb_deletion.delete(
-                coordinator=self._coordinator(step_input=step_input),
+                coordinator=step_input.coordinator,
                 guid=step_input.guid,
                 task_id=step_input.task_id,
             )
@@ -80,9 +76,7 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
     ) -> DeletedCrdb | None:
         if kept_result is not None:
             return kept_result
-        if not self._crdb_deletion.crdb_is_gone(
-            coordinator=self._coordinator(step_input=step_input), guid=step_input.guid
-        ):
+        if not self._crdb_deletion.crdb_is_gone(coordinator=step_input.coordinator, guid=step_input.guid):
             return None
         return self._keep_what_the_delete_left(
             step_input=step_input, already_gone=False, keep=keep_result_if_none_kept
@@ -137,13 +131,4 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
             return None
 
     def _is_gone(self, *, local: LocalDatabase) -> bool:
-        return is_gone(
-            call=lambda: (
-                self._clusters.open(address=local.cluster)
-                .of_kind(kind=self._databases)
-                .read_created(uid=local.db_uid)
-            )
-        )
-
-    def _coordinator(self, *, step_input: DeleteCrdbInput) -> ClusterConnection:
-        return self._clusters.open(address=step_input.coordinator).connection
+        return is_gone(call=lambda: self._databases.open(address=local.cluster).read(uid=local.db_uid))

@@ -115,6 +115,7 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     "database_creation_failed": PublicErrorCode.CLUSTER_REQUEST_FAILED,
     "cluster_action_failed": PublicErrorCode.CLUSTER_REQUEST_FAILED,
     "incomplete_cluster_object": PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    "values_not_held": PublicErrorCode.CLUSTER_REQUEST_FAILED,
     "database_activation_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
     "database_deletion_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
     "cluster_action_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
