@@ -54,3 +54,18 @@ class ValuesNotHeldError(RedisEnterpriseServicesError):
 
 class UnreadableClusterResponseError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "unreadable_cluster_response"
+
+
+class CrdbTaskFailedError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "crdb_task_failed"
+
+    def __init__(self, *, message: str, cluster_error_code: str | None) -> None:
+        super().__init__(message=message, cluster=ClusterErrorDetails(error_code=cluster_error_code))
+
+
+class CrdbTaskTimeoutError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "crdb_task_timeout"
+
+
+class CrdbTaskIdMismatchError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "crdb_task_id_mismatch"

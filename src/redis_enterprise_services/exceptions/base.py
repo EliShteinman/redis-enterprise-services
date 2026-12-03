@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict
 class ClusterErrorDetails(BaseModel):
     model_config = ConfigDict(frozen=True)
 
+    url: str | None = None
     error_code: str | None = None
 
 

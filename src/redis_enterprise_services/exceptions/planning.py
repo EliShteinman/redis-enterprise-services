@@ -7,6 +7,14 @@ class NoMatchingClusterError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "no_matching_cluster"
 
 
+class MixedNetworksError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "mixed_networks"
+
+
+class DuplicateSitesError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "duplicate_sites"
+
+
 class InvalidNameError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "invalid_name"
 

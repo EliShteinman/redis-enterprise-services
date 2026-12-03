@@ -29,6 +29,16 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
         meaning="no configured cluster for the target",
     ),
+    PublicErrorCode.MIXED_NETWORKS: ErrorCodeRule(
+        kind=ErrorKind.CUSTOMER_FIXABLE,
+        http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
+        meaning="the sites of an Active-Active database are not all on one network",
+    ),
+    PublicErrorCode.DUPLICATE_SITES: ErrorCodeRule(
+        kind=ErrorKind.CUSTOMER_FIXABLE,
+        http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
+        meaning="two sites of an Active-Active database resolve to the same cluster",
+    ),
     PublicErrorCode.CLUSTER_UNAVAILABLE: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -82,6 +92,8 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
 PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     "resources_locked": PublicErrorCode.RESOURCES_LOCKED,
     "no_matching_cluster": PublicErrorCode.NO_MATCHING_CLUSTER,
+    "mixed_networks": PublicErrorCode.MIXED_NETWORKS,
+    "duplicate_sites": PublicErrorCode.DUPLICATE_SITES,
     "invalid_name": PublicErrorCode.INVALID_NAME,
     "name_taken": PublicErrorCode.NAME_TAKEN,
     "invalid_request_value": ApiErrorCode.VALIDATION_ERROR,
@@ -95,6 +107,8 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     "database_activation_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
     "database_deletion_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
     "cluster_action_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
+    "crdb_task_failed": PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    "crdb_task_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
     "unreadable_cluster_response": PublicErrorCode.CLUSTER_UNAVAILABLE,
     "edge_unanswered": PublicErrorCode.CLUSTER_UNAVAILABLE,
     "edge_unreachable": PublicErrorCode.CLUSTER_UNAVAILABLE,

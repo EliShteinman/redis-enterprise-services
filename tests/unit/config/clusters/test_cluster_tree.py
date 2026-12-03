@@ -3,6 +3,7 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from redis_enterprise_services.config.clusters.cluster_tree import ClusterTree, configured_clusters
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.models.database_values import DatabaseValues
 
 TREE: TypeAdapter[ClusterTree] = TypeAdapter(ClusterTree)
@@ -122,6 +123,60 @@ def test_a_cluster_without_a_value_it_needs_on_any_level_is_refused(missing: str
 
     with pytest.raises(expected_exception=ValueError, match=f"cluster c1.net-a has no {missing}"):
         configured_clusters(tree=tree)
+
+
+def test_active_active_values_apply_only_to_active_active() -> None:
+    configured: ConfiguredCluster = only_cluster(
+        tree=a_tree(network={"active_active": {"database": {"eviction_policy": "noeviction"}}})
+    )
+
+    assert (configured.database_override_levels, configured.active_active_database_override_levels) == (
+        [DatabaseValues()] * 4,
+        [DatabaseValues(), DatabaseValues(eviction_policy="noeviction")],
+    )
+
+
+def test_a_single_site_value_on_any_level_never_reaches_active_active() -> None:
+    configured: ConfiguredCluster = only_cluster(
+        tree=a_tree(
+            environment={"active_active": {"database": {"eviction_policy": "noeviction"}}},
+            clusters={
+                "c1.net-a": a_cluster(database={"eviction_policy": "allkeys-lru", "replication": False})
+            },
+        )
+    )
+
+    assert configured.active_active_database_override_levels == [
+        DatabaseValues(eviction_policy="noeviction"),
+        DatabaseValues(),
+    ]
+
+
+def test_crdb_values_of_the_network_beat_those_of_the_environment() -> None:
+    configured: ConfiguredCluster = only_cluster(
+        tree=a_tree(
+            environment={"active_active": {"crdb": {"compression": 1, "encryption": True}}},
+            network={"active_active": {"crdb": {"compression": 4}}},
+        )
+    )
+
+    assert configured.crdb_overrides == CrdbValues(compression=4, encryption=True)
+
+
+@pytest.mark.parametrize(
+    argnames="active_active",
+    argvalues=[
+        pytest.param({"crdb": {"compression": 6}}, id="crdb"),
+        pytest.param({"database": {"sharding": True}}, id="database"),
+    ],
+)
+def test_active_active_values_on_a_site_or_a_cluster_are_refused_when_the_config_loads(
+    active_active: dict[str, JsonValue],
+) -> None:
+    with pytest.raises(expected_exception=ValidationError, match="active_active"):
+        a_tree(site={"active_active": active_active})
+    with pytest.raises(expected_exception=ValidationError, match="active_active"):
+        a_tree(clusters={"c1.net-a": a_cluster(active_active=active_active)})
 
 
 def test_a_cluster_without_an_api_port_on_any_level_uses_the_redis_enterprise_port() -> None:

@@ -1,7 +1,9 @@
 # One file for every cluster: environment -> network -> site -> cluster (its FQDN).
 # username, password, default_user_password, api_port and database may be set on any level;
 # the lowest level that sets a value wins.
-# The network name is sent as is in the relay's network header (edge.headers.network).
+# active_active (its database and crdb) may be set only on the environment or the network, not on a site
+# or a cluster: every site of an Active-Active database takes the same settings.
+# The network name is sent as is in the relay's network header (x-network).
 clusters:
   prod:
     username: FILL-IN-CLUSTER-ADMIN-USERNAME

@@ -1,7 +1,7 @@
 from datetime import timedelta
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from redis_enterprise_services.config.field_types import PositiveDuration
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
@@ -47,3 +47,28 @@ class DatabaseSettings(TopicSettings):
 
     default_tags: DefaultTags = Field(default_factory=list)
     wait: DatabaseWaitSettings = DatabaseWaitSettings()
+
+
+class CrdbTaskWaitSettings(WaitSettings):
+    poll_interval: PositiveDuration = timedelta(seconds=2)
+    timeout: PositiveDuration = timedelta(seconds=600)
+
+
+class CrdbTaskSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    result_ttl: PositiveDuration = timedelta(days=1)
+    wait: CrdbTaskWaitSettings = CrdbTaskWaitSettings()
+
+    @model_validator(mode="after")
+    def reject_a_result_that_expires_during_the_wait(self) -> Self:
+        if self.result_ttl <= self.wait.timeout:
+            raise ValueError("result_ttl must be longer than wait.timeout")
+        return self
+
+
+class CrdbSettings(TopicSettings):
+    section: ClassVar[str] = "crdb"
+    model_config = topic_config(section=section)
+
+    task: CrdbTaskSettings = CrdbTaskSettings()

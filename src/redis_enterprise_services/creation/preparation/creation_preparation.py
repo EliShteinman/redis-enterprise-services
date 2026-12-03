@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.models.name_limit import NameLimit
 from redis_enterprise_services.planning.name_rules import ensure_valid_name, ensure_valid_user_names
@@ -47,7 +48,7 @@ class CreationPreparation:
             clusters=self._clusters, placement=creation_request.target.site
         )
         filled_database: NewDatabase = self._database_defaults.fill_in(
-            cluster=cluster, requested=requested_database
+            cluster=cluster, requested=requested_database, kind=DatabaseKind.SINGLE_SITE
         )
         logger.info(msg=f"creating {filled_database.name} on {cluster.fqdn} is prepared")
         return PreparedCreation(

@@ -17,6 +17,7 @@ from redis_enterprise_services.config.field_types import Port
 from redis_enterprise_services.consts.cluster_api import CLUSTER_API_SCHEME
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.models.database_values import DatabaseValues
 from redis_enterprise_services.models.non_empty import NonEmptyMap, NonEmptySecret, NonEmptyStr
 from redis_enterprise_services.sequences.repeated_values import reject_repeated
@@ -40,6 +41,17 @@ class LevelValues(BaseModel):
     database: DatabaseValues = DatabaseValues()
 
 
+class ActiveActiveValues(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    database: DatabaseValues = DatabaseValues()
+    crdb: CrdbValues = CrdbValues()
+
+
+class EnvironmentOrNetworkValues(LevelValues):
+    active_active: ActiveActiveValues = ActiveActiveValues()
+
+
 class ClusterEntry(LevelValues):
     type: ClusterType = ClusterType.GENERIC
 
@@ -48,11 +60,11 @@ class SiteEntry(LevelValues):
     clusters: NonEmptyMap[ClusterFqdn, ClusterEntry]
 
 
-class NetworkEntry(LevelValues):
+class NetworkEntry(EnvironmentOrNetworkValues):
     sites: NonEmptyMap[str, SiteEntry]
 
 
-class EnvironmentEntry(LevelValues):
+class EnvironmentEntry(EnvironmentOrNetworkValues):
     networks: NonEmptyMap[str, NetworkEntry]
 
 
@@ -81,9 +93,19 @@ class TreePath(BaseModel):
     network: str = ""
     site: str = ""
     levels: list[LevelValues]
+    active_active_levels: list[ActiveActiveValues] = []
 
     def down(self, *, level: LevelValues, **place: str) -> TreePath:
         return self.model_copy(update={**place, "levels": [*self.levels, level]})
+
+    def down_to_network(self, *, level: EnvironmentOrNetworkValues, network: str) -> TreePath:
+        return self.model_copy(
+            update={
+                "network": network,
+                "levels": [*self.levels, level],
+                "active_active_levels": [*self.active_active_levels, level.active_active],
+            }
+        )
 
 
 def configured_clusters(*, tree: ClusterTree) -> list[ConfiguredCluster]:
@@ -98,13 +120,16 @@ def configured_clusters(*, tree: ClusterTree) -> list[ConfiguredCluster]:
 def walk(*, tree: ClusterTree) -> Iterator[ConfiguredCluster]:
     for environment, entry in tree.items():
         yield from clusters_of_environment(
-            entry=entry, path=TreePath(environment=environment, levels=[entry])
+            entry=entry,
+            path=TreePath(
+                environment=environment, levels=[entry], active_active_levels=[entry.active_active]
+            ),
         )
 
 
 def clusters_of_environment(*, entry: EnvironmentEntry, path: TreePath) -> Iterator[ConfiguredCluster]:
     for name, network in entry.networks.items():
-        yield from clusters_of_network(entry=network, path=path.down(level=network, network=name))
+        yield from clusters_of_network(entry=network, path=path.down_to_network(level=network, network=name))
 
 
 def clusters_of_network(*, entry: NetworkEntry, path: TreePath) -> Iterator[ConfiguredCluster]:
@@ -129,6 +154,18 @@ def configured_cluster(*, fqdn: str, entry: ClusterEntry, path: TreePath) -> Con
         credentials=ClusterCredentials(username=access.username, password=access.password),
         default_user_password=access.default_user_password,
         database_override_levels=[level.database for level in path.levels],
+        active_active_database_override_levels=[level.database for level in path.active_active_levels],
+        crdb_overrides=merged_crdb_values(levels=path.active_active_levels),
+    )
+
+
+def merged_crdb_values(*, levels: list[ActiveActiveValues]) -> CrdbValues:
+    return CrdbValues(
+        **{
+            name: value
+            for level in levels
+            for name, value in level.crdb.model_dump(exclude_none=True).items()
+        }
     )
 
 

@@ -14,3 +14,5 @@ ACL_SELECTOR_WORDS: tuple[str, ...] = (
     "resetchannels",
 )
 ACL_USER_FLAGS: tuple[str, ...] = ("on", "off")
+CRDB_COMPRESSION_MIN: int = 0
+CRDB_COMPRESSION_MAX: int = 6
