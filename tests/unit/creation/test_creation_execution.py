@@ -4,9 +4,10 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.creation.creation_execution import CreationExecution
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
-from redis_enterprise_services.creation.preparation.creation_preparation import PreparedCreation
+from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -26,7 +27,9 @@ from redis_enterprise_services.operations.results.database_result import (
 )
 from redis_enterprise_services.planning.name_availability import NameAvailability
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.request_rules import SpecRules
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
+from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
@@ -115,14 +118,21 @@ class ExecutionHarness:
         self.saga_executor: MagicMock = create_autospec(spec=SagaExecutor, instance=True)
         self.operation_store: MagicMock = create_autospec(spec=OperationStore, instance=True)
         self.planner: MagicMock = create_autospec(spec=SingleSiteCreationPlanner, instance=True)
-        self.execution: CreationExecution = CreationExecution(
-            name_availability=self.name_availability,
-            resource_naming=UserResourceNaming(settings=USER_RESOURCES),
-            planner=self.planner,
-            saga_executor=self.saga_executor,
-            outcome_translator=CreationOutcomeTranslator(
+        kind: SingleSiteCreation = SingleSiteCreation(
+            spec_rules=SpecRules(
+                database_name_limit=DATABASE_NAME_LIMIT,
                 resource_naming=UserResourceNaming(settings=USER_RESOURCES),
             ),
+            resource_naming=UserResourceNaming(settings=USER_RESOURCES),
+            clusters=[],
+            database_defaults=create_autospec(spec=DatabaseDefaults, instance=True),
+            name_availability=self.name_availability,
+            planner=self.planner,
+        )
+        self.execution: CreationExecution[PreparedCreation] = CreationExecution(
+            kind=kind,
+            saga_executor=self.saga_executor,
+            outcome_translator=CreationOutcomeTranslator(kind=kind),
             operation_store=self.operation_store,
         )
 

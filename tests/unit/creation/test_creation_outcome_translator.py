@@ -1,9 +1,12 @@
+from unittest.mock import create_autospec
+
 import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
-from redis_enterprise_services.creation.preparation.creation_preparation import PreparedCreation
+from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import (
     ClusterResourceKind,
@@ -18,7 +21,11 @@ from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.operations.errors.public_errors import internal_error
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
+from redis_enterprise_services.planning.name_availability import NameAvailability
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.request_rules import SpecRules
+from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
+from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
@@ -30,9 +37,19 @@ USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
 
 
 @pytest.fixture
-def translator() -> CreationOutcomeTranslator:
+def translator() -> CreationOutcomeTranslator[PreparedCreation]:
     return CreationOutcomeTranslator(
-        resource_naming=UserResourceNaming(settings=USER_RESOURCES),
+        kind=SingleSiteCreation(
+            spec_rules=SpecRules(
+                database_name_limit=DATABASE_NAME_LIMIT,
+                resource_naming=UserResourceNaming(settings=USER_RESOURCES),
+            ),
+            resource_naming=UserResourceNaming(settings=USER_RESOURCES),
+            clusters=[],
+            database_defaults=create_autospec(spec=DatabaseDefaults, instance=True),
+            name_availability=create_autospec(spec=NameAvailability, instance=True),
+            planner=create_autospec(spec=SingleSiteCreationPlanner, instance=True),
+        ),
     )
 
 
@@ -85,7 +102,11 @@ def step_record(
 
 
 def translated_operation(
-    *, translator: CreationOutcomeTranslator, status: SagaStatus, steps: list[StepRecord], stopped_at: str
+    *,
+    translator: CreationOutcomeTranslator[PreparedCreation],
+    status: SagaStatus,
+    steps: list[StepRecord],
+    stopped_at: str,
 ) -> Operation:
     return translator.operation_from_ended_record(
         trace_id="trace-1",
@@ -95,7 +116,7 @@ def translated_operation(
 
 
 def test_a_rolled_back_creation_reports_the_cluster_error_of_the_step_that_stopped_it(
-    translator: CreationOutcomeTranslator,
+    translator: CreationOutcomeTranslator[PreparedCreation],
 ) -> None:
     operation: Operation = translated_operation(
         translator=translator,
@@ -120,7 +141,7 @@ def test_a_rolled_back_creation_reports_the_cluster_error_of_the_step_that_stopp
 
 
 def test_a_creation_that_needs_intervention_lists_what_was_not_rolled_back(
-    translator: CreationOutcomeTranslator,
+    translator: CreationOutcomeTranslator[PreparedCreation],
 ) -> None:
     operation: Operation = translated_operation(
         translator=translator,
@@ -158,7 +179,9 @@ def test_a_creation_that_needs_intervention_lists_what_was_not_rolled_back(
     ]
 
 
-def test_the_permissions_left_behind_report_the_database_uid(translator: CreationOutcomeTranslator) -> None:
+def test_the_permissions_left_behind_report_the_database_uid(
+    translator: CreationOutcomeTranslator[PreparedCreation],
+) -> None:
     operation: Operation = translated_operation(
         translator=translator,
         status=SagaStatus.REQUIRES_MANUAL_INTERVENTION,
@@ -175,7 +198,9 @@ def test_the_permissions_left_behind_report_the_database_uid(translator: Creatio
     assert operation.not_rolled_back is not None and operation.not_rolled_back[-1].uid == 7
 
 
-def test_an_interrupted_creation_reports_an_internal_error(translator: CreationOutcomeTranslator) -> None:
+def test_an_interrupted_creation_reports_an_internal_error(
+    translator: CreationOutcomeTranslator[PreparedCreation],
+) -> None:
     operation: Operation = translated_operation(
         translator=translator,
         status=SagaStatus.REQUIRES_MANUAL_INTERVENTION,
