@@ -3,12 +3,12 @@ import pytest
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.recovery.abandoned_store import StoredSaga
 from redis_enterprise_services.recovery.abandoned_sweep import (
     interrupted_running_saga,
     locks_are_free_after_crash,
     operation_after_crash,
 )
+from redis_enterprise_services.recovery.stored_saga import StoredSaga
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 
 

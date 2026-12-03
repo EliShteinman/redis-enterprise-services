@@ -2,7 +2,7 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from pydantic import JsonValue
-from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning, opened_clusters
+from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import undo_task_id
@@ -52,7 +52,6 @@ def step_reading(
     step: UpdateCrdbInstancesStep = UpdateCrdbInstancesStep(
         crdbs=crdbs_returning(repository),
         crdb_tasks=crdb_tasks_over(task_reads),
-        clusters=opened_clusters(),
     )
     return step, repository, task_reads
 
