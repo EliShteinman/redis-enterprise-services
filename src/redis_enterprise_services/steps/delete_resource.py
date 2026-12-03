@@ -3,6 +3,7 @@ import logging
 from redis_enterprise_services.cluster.rejection_kind import is_gone, none_if_not_found
 from redis_enterprise_services.dtos.cluster.cluster_objects import DeletionStarted
 from redis_enterprise_services.enums.saga import StepKind
+from redis_enterprise_services.resources.deleted_resource import deleted
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput, NamedSpec
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
@@ -58,7 +59,3 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
 
     def compensate(self, *, step_input: DeleteResourceInput, result: DeletedResource) -> None:
         logger.info(msg=f"a deletion is not undone: {step_input.name} (uid {step_input.uid}) stays deleted")
-
-
-def deleted(*, step_input: DeleteResourceInput, already_gone: bool) -> DeletedResource:
-    return DeletedResource(uid=step_input.uid, name=step_input.name, already_gone=already_gone)

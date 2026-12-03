@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
 
+from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.consts.databases import DATABASE_ENDPOINTS_FIELD
 from redis_enterprise_services.databases.new_database import NewDatabase
@@ -12,7 +13,6 @@ from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.operations.errors.public_errors import public_code_of
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
@@ -45,7 +45,7 @@ from redis_enterprise_services.planning.spec.database_spec import (
     DatabaseUserSpec,
 )
 from redis_enterprise_services.resources.models import NewAcl
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.urls.url_format import is_same_url
@@ -275,9 +275,3 @@ def remaining_resource(
         crdb_guid=created_crdb_guid_or_none(record=record, planned=planned),
         last_error=public_code_and_message(error=step.last_error()),
     )
-
-
-def public_code_and_message(*, error: StepError | None) -> str | None:
-    if error is None:
-        return None
-    return f"{public_code_of(internal_code=error.code)}: {error.message}"
