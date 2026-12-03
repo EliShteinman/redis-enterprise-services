@@ -18,6 +18,7 @@ from redis_enterprise_services.exceptions.planning import (
     ForeignResourcesError,
     LocalDatabaseMissingError,
     ResourceMismatchError,
+    ResourceMissingError,
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
@@ -62,6 +63,10 @@ ROLE: CreatedResource = created(
 )
 ACL: CreatedResource = created(uid=9, name="orders-app-acl")
 USER: ClusterObject = created(uid=12, name="app", fields={"role_uids": [4]})
+
+LEFT_ROLE: CreatedResource = created(
+    uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": []}]}
+)
 
 type CheckOf = Callable[..., DatabaseTreeCheck]
 
@@ -109,11 +114,7 @@ def test_the_tree_the_creation_made_passes(check_of: CheckOf) -> None:
 
 
 def test_a_database_and_a_role_left_by_a_stopped_delete_pass(check_of: CheckOf) -> None:
-    left_role: CreatedResource = created(
-        uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": []}]}
-    )
-
-    check_of(database=NOT_FOUND, role=left_role, acl=NOT_FOUND).ensure_only_the_tree(
+    check_of(database=NOT_FOUND, role=LEFT_ROLE, acl=NOT_FOUND).ensure_only_the_tree(
         address=ADDRESS, tree=TREE
     )
 
@@ -278,3 +279,43 @@ def test_an_object_found_twice_is_listed_once_with_the_name_that_was_read() -> N
         findings.raise_if_any()
 
     assert [(item.uid, item.name) for item in refusal.value.resources or []] == [(4, "x-role")]
+
+
+@pytest.mark.parametrize(
+    argnames=("changes", "error"),
+    argvalues=[
+        pytest.param({"database": NOT_FOUND}, ResourceMissingError, id="database-gone"),
+        pytest.param({"role": NOT_FOUND}, ResourceMissingError, id="role-gone"),
+        pytest.param({"acl": NOT_FOUND}, ResourceMissingError, id="acl-gone"),
+        pytest.param({"users": []}, ResourceMissingError, id="user-gone"),
+        pytest.param(
+            {"database": created(uid=7, name="orders", fields={"roles_permissions": []})},
+            ResourceMismatchError,
+            id="pair-gone",
+        ),
+        pytest.param({"role": LEFT_ROLE}, ForeignResourcesError, id="role-scope-emptied"),
+    ],
+)
+def test_an_update_refuses_a_tree_the_cluster_no_longer_holds_whole(
+    check_of: CheckOf, changes: dict[str, object], error: type[RedisEnterpriseServicesError]
+) -> None:
+    with pytest.raises(expected_exception=error):
+        check_of(**changes).ensure_the_whole_tree(address=ADDRESS, tree=TREE, kept_user_names={"app"})
+
+
+def test_an_update_lists_exactly_what_is_missing(check_of: CheckOf) -> None:
+    with pytest.raises(expected_exception=ResourceMissingError) as refusal:
+        check_of(acl=NOT_FOUND).ensure_the_whole_tree(address=ADDRESS, tree=TREE, kept_user_names={"app"})
+
+    assert [
+        (item.cluster_url, item.resource_type, item.uid, item.name) for item in refusal.value.resources or []
+    ] == [(ADDRESS.api_url, ClusterResourceKind.ACL, 9, "orders-app-acl")]
+
+
+def test_an_update_skips_the_objects_already_gone_of_a_user_it_removes(check_of: CheckOf) -> None:
+    check_of(
+        database=created(uid=7, name="orders", fields={"roles_permissions": []}),
+        role=NOT_FOUND,
+        acl=NOT_FOUND,
+        users=[],
+    ).ensure_the_whole_tree(address=ADDRESS, tree=TREE, kept_user_names=set())
