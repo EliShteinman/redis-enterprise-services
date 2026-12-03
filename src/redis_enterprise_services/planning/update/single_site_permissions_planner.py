@@ -38,10 +38,10 @@ from redis_enterprise_services.planning.update.permissions_steps import (
     update_role_permissions_input,
 )
 from redis_enterprise_services.planning.update.users_diff import KeptUser, UsersDiff, as_new_user, users_diff
+from redis_enterprise_services.resources.held_permission import WantedPermission
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
-from redis_enterprise_services.steps.permissions.read_permissions import WantedPermission
 from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordInput
 from redis_enterprise_services.steps.permissions.update_acl import UpdateAclInput
 

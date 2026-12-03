@@ -7,13 +7,13 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.planning.role_permissions import RolePermission, roles_permissions_values
 from redis_enterprise_services.planning.step_inputs import fixed_input, uid_created_by_step
+from redis_enterprise_services.resources.held_permission import WantedPermission
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.permissions.read_permissions import (
     PermissionsSnapshot,
     ReadPermissionsInput,
-    WantedPermission,
 )
 from redis_enterprise_services.steps.permissions.set_user_password import PasswordSet, SetUserPasswordInput
 from redis_enterprise_services.steps.permissions.update_acl import AclRuleSnapshot, UpdateAclInput
