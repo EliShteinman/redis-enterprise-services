@@ -3,7 +3,7 @@ from redis_enterprise_services.composition.cluster_access_wiring import ClusterA
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings, DatabaseSettings
-from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.crdbs.crdb_repositories import CrdbRepositories
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
@@ -47,7 +47,7 @@ class CommandParts:
         self.crdbs: CrdbRepositories = CrdbRepositories(
             database_body_builder=self.resource_kinds.database.build_body, task_settings=crdb_task_settings
         )
-        self.crdb_deleter: CrdbDeletion = CrdbDeletion(crdbs=self.crdbs, crdb_tasks=access.crdb_tasks)
+        self.crdb_deleter: CrdbDeleter = CrdbDeleter(crdbs=self.crdbs, crdb_tasks=access.crdb_tasks)
         self.name_availability: NameAvailability = NameAvailability(
             list_names_by_kind=name_listers_counting_crdb_names(
                 resource_kinds=self.resource_kinds.by_cluster_resource_kind(), crdbs=self.crdbs
@@ -94,7 +94,7 @@ class CommandParts:
             create_crdb=CreateCrdbStep(
                 crdbs=self.crdbs,
                 crdb_tasks=self._access.crdb_tasks,
-                crdb_deletion=self.crdb_deleter,
+                crdb_deleter=self.crdb_deleter,
                 clusters=self.cluster_resources,
             ),
             find_local_instance=FindLocalCrdbInstanceStep(

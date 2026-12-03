@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import is_gone
-from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
@@ -47,11 +47,11 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
     def __init__(
         self,
         *,
-        crdb_deletion: CrdbDeletion,
+        crdb_deleter: CrdbDeleter,
         databases: ResourceKind[DatabaseToCreate],
         clusters: ClusterResourcesOpener,
     ) -> None:
-        self._crdb_deletion: CrdbDeletion = crdb_deletion
+        self._crdb_deleter: CrdbDeleter = crdb_deleter
         self._databases: ResourceKind[DatabaseToCreate] = databases
         self._clusters: ClusterResourcesOpener = clusters
 
@@ -61,7 +61,7 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
 
     def execute(self, *, step_input: DeleteCrdbInput, keep_result: KeepResult[DeletedCrdb]) -> None:
         try:
-            already_gone: bool = self._crdb_deletion.delete(
+            already_gone: bool = self._crdb_deleter.delete(
                 coordinator=self._coordinator(step_input=step_input),
                 guid=step_input.guid,
                 task_id=step_input.task_id,
@@ -80,7 +80,7 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
     ) -> DeletedCrdb | None:
         if kept_result is not None:
             return kept_result
-        if not self._crdb_deletion.crdb_is_gone(
+        if not self._crdb_deleter.crdb_is_gone(
             coordinator=self._coordinator(step_input=step_input), guid=step_input.guid
         ):
             return None

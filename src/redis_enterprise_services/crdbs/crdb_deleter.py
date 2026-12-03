@@ -10,7 +10,7 @@ from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
-class CrdbDeletion:
+class CrdbDeleter:
     def __init__(self, *, crdbs: CrdbRepositories, crdb_tasks: CrdbTasks) -> None:
         self._crdbs: CrdbRepositories = crdbs
         self._crdb_tasks: CrdbTasks = crdb_tasks

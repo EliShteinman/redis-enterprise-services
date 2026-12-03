@@ -68,9 +68,7 @@ from redis_enterprise_services.update.single_site_permissions_update import (
 )
 
 
-def start_command[TRequest](
-    *, starter: CommandStarter[TRequest, Any], request: TRequest
-) -> AcceptedOperation:
+def start_once[TRequest](*, starter: CommandStarter[TRequest, Any], request: TRequest) -> AcceptedOperation:
     trace_id: str = current_trace_id()
     starter.start_once(trace_id=trace_id, request=request)
     return AcceptedOperation(trace_id=trace_id)
@@ -80,28 +78,28 @@ def start_database_creation_once(
     request: Annotated[CreateDatabaseRequest, Body(openapi_examples=CREATE_DATABASE_REQUEST_EXAMPLES)],
     starter: Annotated[SingleSiteDatabaseCreation, Depends(dependency=database_creation_from_app_state)],
 ) -> AcceptedOperation:
-    return start_command(starter=starter, request=request)
+    return start_once(starter=starter, request=request)
 
 
 def start_crdb_creation_once(
     request: Annotated[CreateCrdbRequest, Body(openapi_examples=CREATE_CRDB_REQUEST_EXAMPLES)],
     starter: Annotated[ActiveActiveDatabaseCreation, Depends(dependency=crdb_creation_from_app_state)],
 ) -> AcceptedOperation:
-    return start_command(starter=starter, request=request)
+    return start_once(starter=starter, request=request)
 
 
 def start_database_deletion_once(
     request: Annotated[DeleteDatabaseRequest, Body(openapi_examples=DELETE_DATABASE_REQUEST_EXAMPLES)],
     starter: Annotated[SingleSiteDatabaseDeletion, Depends(dependency=database_deletion_from_app_state)],
 ) -> AcceptedOperation:
-    return start_command(starter=starter, request=request)
+    return start_once(starter=starter, request=request)
 
 
 def start_crdb_deletion_once(
     request: Annotated[DeleteCrdbRequest, Body(openapi_examples=DELETE_CRDB_REQUEST_EXAMPLES)],
     starter: Annotated[ActiveActiveDatabaseDeletion, Depends(dependency=crdb_deletion_from_app_state)],
 ) -> AcceptedOperation:
-    return start_command(starter=starter, request=request)
+    return start_once(starter=starter, request=request)
 
 
 def start_database_permissions_update_once(
@@ -112,7 +110,7 @@ def start_database_permissions_update_once(
         SingleSiteDatabasePermissionsUpdate, Depends(dependency=database_permissions_update_from_app_state)
     ],
 ) -> AcceptedOperation:
-    return start_command(starter=starter, request=request)
+    return start_once(starter=starter, request=request)
 
 
 def start_crdb_permissions_update_once(
@@ -123,7 +121,7 @@ def start_crdb_permissions_update_once(
         ActiveActiveDatabasePermissionsUpdate, Depends(dependency=crdb_permissions_update_from_app_state)
     ],
 ) -> AcceptedOperation:
-    return start_command(starter=starter, request=request)
+    return start_once(starter=starter, request=request)
 
 
 def command_router(

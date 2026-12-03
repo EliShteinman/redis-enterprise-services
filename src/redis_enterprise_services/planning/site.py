@@ -18,7 +18,7 @@ class SiteKeys(BaseModel):
     def of(self, *, step_key: str) -> str:
         return f"{self.prefix}{step_key}"
 
-    def hold(self, *, step_key: str) -> bool:
+    def owns(self, *, step_key: str) -> bool:
         return bool(self.prefix) and step_key.startswith(self.prefix)
 
 
@@ -73,6 +73,6 @@ class Sites(BaseModel):
 
     def cluster_of_step(self, *, step_key: str) -> ConfiguredCluster:
         for site in self.members:
-            if site.keys.hold(step_key=step_key):
+            if site.keys.owns(step_key=step_key):
                 return site.cluster
         return self.coordinator.cluster

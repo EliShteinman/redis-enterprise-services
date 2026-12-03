@@ -32,7 +32,7 @@ from redis_enterprise_services.planning.planned import (
     UserResources,
     user_resources,
 )
-from redis_enterprise_services.planning.site import SiteKeys, Sites
+from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS, SiteKeys, Sites
 from redis_enterprise_services.planning.spec.database_spec import (
     ActiveActiveSpec,
     DatabaseSpec,
@@ -78,7 +78,10 @@ def created_permissions(
             record=record,
             user=user,
             resources=user_resources(
-                naming=resource_naming, database_name=spec.database.name, user_name=user.name
+                naming=resource_naming,
+                database_name=spec.database.name,
+                user_name=user.name,
+                keys=SINGLE_SITE_KEYS,
             ),
         )
         for user in spec.users

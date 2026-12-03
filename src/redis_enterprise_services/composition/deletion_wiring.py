@@ -29,7 +29,7 @@ class DeletionWiring:
                 tree_check=parts.crdb_tree_check,
                 planner=ActiveActiveDeletionPlanner(
                     delete_crdb=DeleteCrdbStep(
-                        crdb_deletion=parts.crdb_deleter,
+                        crdb_deleter=parts.crdb_deleter,
                         databases=parts.resource_kinds.database,
                         clusters=parts.cluster_resources,
                     ),

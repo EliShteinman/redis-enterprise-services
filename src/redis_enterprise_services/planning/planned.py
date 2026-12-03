@@ -9,7 +9,7 @@ from redis_enterprise_services.planning.keys import (
     role_step_key,
     user_step_key,
 )
-from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS, SiteKeys
+from redis_enterprise_services.planning.site import SiteKeys
 
 
 class UserResourceNaming:
@@ -43,7 +43,7 @@ class UserResources(BaseModel):
 
 
 def user_resources(
-    *, naming: UserResourceNaming, database_name: str, user_name: str, keys: SiteKeys = SINGLE_SITE_KEYS
+    *, naming: UserResourceNaming, database_name: str, user_name: str, keys: SiteKeys
 ) -> UserResources:
     return UserResources(
         acl=UserResource(

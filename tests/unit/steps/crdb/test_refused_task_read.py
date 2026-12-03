@@ -16,7 +16,7 @@ from tests.unit.steps.crdb.test_create_crdb import STEP_INPUT
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
-from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
@@ -50,7 +50,7 @@ def run_creation_with_refused_task_read(
     step: CreateCrdbStep = CreateCrdbStep(
         crdbs=crdbs,
         crdb_tasks=crdb_tasks,
-        crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=crdb_tasks),
+        crdb_deleter=CrdbDeleter(crdbs=crdbs, crdb_tasks=crdb_tasks),
         clusters=clusters,
     )
     return run_saga(step=step, step_input=STEP_INPUT, lock=lock)
@@ -105,7 +105,7 @@ def test_a_crdb_delete_whose_task_read_is_refused_does_not_end_rolled_back() -> 
     )
     crdbs: MagicMock = crdbs_returning(create_autospec(spec=RestCrdbRepository, instance=True))
     step: DeleteCrdbStep = DeleteCrdbStep(
-        crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=tasks()),
+        crdb_deleter=CrdbDeleter(crdbs=crdbs, crdb_tasks=tasks()),
         databases=ResourceKinds(default_tags=[]).database,
         clusters=clusters,
     )

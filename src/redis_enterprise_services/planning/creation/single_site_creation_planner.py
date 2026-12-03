@@ -8,8 +8,8 @@ from redis_enterprise_services.planning.creation.creation_steps import (
 )
 from redis_enterprise_services.planning.creation.database_to_create_on import database_to_create_on
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys
-from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, user_resources
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 
@@ -39,10 +39,14 @@ class SingleSiteCreationPlanner:
         )
 
     def _planned_steps(self, *, cluster: ConfiguredCluster, spec: DatabaseSpec) -> list[AnyPlannedStep]:
-        address: ClusterAddress = address_of(cluster=cluster)
+        site: Site = Site.alone(cluster=cluster)
+        address: ClusterAddress = site.address
         resources_of_users: list[UserResources] = [
             user_resources(
-                naming=self._resource_naming, database_name=spec.database.name, user_name=user.name
+                naming=self._resource_naming,
+                database_name=spec.database.name,
+                user_name=user.name,
+                keys=site.keys,
             )
             for user in spec.users
         ]

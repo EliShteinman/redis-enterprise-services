@@ -5,7 +5,7 @@ from tests.unit.steps.crdb.conftest import opened_clusters
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
-from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
 from redis_enterprise_services.exceptions.edge import EdgeUnreachableError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
@@ -32,7 +32,7 @@ NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
 
 @pytest.fixture
 def deletion() -> MagicMock:
-    return create_autospec(spec=CrdbDeletion, instance=True)
+    return create_autospec(spec=CrdbDeleter, instance=True)
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def step(deletion: MagicMock, databases: MagicMock) -> DeleteCrdbStep:
     clusters: MagicMock = opened_clusters()
     clusters.open.return_value.of_kind.return_value = databases
     return DeleteCrdbStep(
-        crdb_deletion=deletion, databases=ResourceKinds(default_tags=[]).database, clusters=clusters
+        crdb_deleter=deletion, databases=ResourceKinds(default_tags=[]).database, clusters=clusters
     )
 
 

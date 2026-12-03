@@ -196,7 +196,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
   שני.
 - **task id של ביטול:** הביטול (מחיקת ה-CRDB, או שחזור ההרשאות) שולח task id שני, שנגזר מה-id של הצעד
   (`undo_task_id`), כך שב-record יש עד שני task ids לכל צעד. מחיקת ה-CRDB בביטול משתמשת באותו חלק של
-  `POST /v1/crdbs/delete` שמוחק את ה-CRDB באתר המתאם (`CrdbDeletion`, `deletion.md`), בלי בדיקת ה-DBs המקומיים: CRDB שכבר
+  `POST /v1/crdbs/delete` שמוחק את ה-CRDB באתר המתאם (`CrdbDeleter`, `deletion.md`), בלי בדיקת ה-DBs המקומיים: CRDB שכבר
   לא קיים (`404`, או task שנכשל על CRDB שנמחק בינתיים) = הביטול הצליח. ביטול שנכשל לא נשלח שוב עם id חדש: הוא מצטרף ל-task
   שנכשל עד שהתוצאה פגה, ונגמר בהתערבות ידנית.
 - **קריאת task שנדחית אחרי השליחה:** קלאסטר או relay שדוחים את קריאת ה-task (למשל `401`, `403`, `404`) ⇐ תוצאה
