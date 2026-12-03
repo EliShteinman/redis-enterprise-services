@@ -16,6 +16,7 @@ from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSp
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
+from redis_enterprise_services.resources.held_permission import WantedPermission
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.add_crdb_instance import AddCrdbInstanceStep
@@ -33,7 +34,6 @@ from redis_enterprise_services.steps.create_resource import CreateResourceStep
 from redis_enterprise_services.steps.permissions.read_permissions import (
     ReadPermissionsInput,
     ReadPermissionsStep,
-    WantedPermission,
 )
 from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordStep
 from redis_enterprise_services.steps.permissions.update_acl import UpdateAclStep

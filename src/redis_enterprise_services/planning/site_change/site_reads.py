@@ -9,9 +9,9 @@ from redis_enterprise_services.planning.update.permissions_steps import (
     PermissionsSteps,
     read_database_input,
 )
+from redis_enterprise_services.resources.held_permission import WantedPermission
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
-from redis_enterprise_services.steps.permissions.read_permissions import WantedPermission
 
 
 def unchanged_site_reads(

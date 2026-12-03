@@ -3,19 +3,17 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
-from redis_enterprise_services.crdbs.crdb_repositories import CrdbRepositories
+from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.databases.database_presence import database_gone_or_unknown
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
-from redis_enterprise_services.resources.resource_kind import ResourceKind
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -40,15 +38,13 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
     def __init__(
         self,
         *,
-        crdbs: CrdbRepositories,
+        crdbs: CrdbRepositoryOpener,
         crdb_tasks: CrdbTasks,
-        databases: ResourceKind[DatabaseToCreate],
-        clusters: ClusterResourcesOpener,
+        databases: ResourceRepositoryOpener[DatabaseToCreate],
     ) -> None:
-        self._crdbs: CrdbRepositories = crdbs
+        self._crdbs: CrdbRepositoryOpener = crdbs
         self._crdb_tasks: CrdbTasks = crdb_tasks
-        self._databases: ResourceKind[DatabaseToCreate] = databases
-        self._clusters: ClusterResourcesOpener = clusters
+        self._databases: ResourceRepositoryOpener[DatabaseToCreate] = databases
 
     @property
     def kind(self) -> StepKind:
@@ -78,13 +74,14 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
         if kept_result is not None:
             self._reject_a_local_database_left_behind(step_input=step_input)
             return kept_result
-        coordinator: ClusterConnection = self._coordinator(step_input=step_input)
         task: JsonValue | None = self._crdb_tasks.task_or_none(
-            connection=coordinator, task_id=step_input.task_id
+            cluster=step_input.coordinator, task_id=step_input.task_id
         )
         if task is not None:
             try:
-                self._crdb_tasks.finished_task(connection=coordinator, task=task, task_id=step_input.task_id)
+                self._crdb_tasks.finished_task(
+                    cluster=step_input.coordinator, task=task, task_id=step_input.task_id
+                )
             except CrdbTaskFailedError:
                 self._reject_a_partial_removal(step_input=step_input, keep=keep_result_if_none_kept)
                 raise
@@ -100,14 +97,14 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
         )
 
     def _remove(self, *, step_input: RemoveCrdbInstanceInput) -> None:
-        coordinator: ClusterConnection = self._coordinator(step_input=step_input)
+        coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
         self._crdb_tasks.send_or_join(
-            send=lambda: self._crdbs.on(connection=coordinator).start_instance_removal(
+            send=lambda: coordinator.start_instance_removal(
                 guid=step_input.guid, instance_id=step_input.instance_id, task_id=step_input.task_id
             ),
             task_id=step_input.task_id,
         )
-        self._crdb_tasks.wait_after_send(connection=coordinator, task_id=step_input.task_id)
+        self._crdb_tasks.wait_after_send(cluster=step_input.coordinator, task_id=step_input.task_id)
 
     def _reject_a_partial_removal(
         self, *, step_input: RemoveCrdbInstanceInput, keep: KeepResult[RemovedInstance]
@@ -146,7 +143,7 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
     def _is_member(self, *, step_input: RemoveCrdbInstanceInput) -> bool:
         instance_ids: set[int] = {
             instance.id
-            for instance in self._crdbs.on(connection=self._coordinator(step_input=step_input))
+            for instance in self._crdbs.open(address=step_input.coordinator)
             .read(guid=step_input.guid)
             .instances
         }
@@ -154,19 +151,4 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
 
     def _local_database_state(self, *, step_input: RemoveCrdbInstanceInput) -> bool | None:
         local: LocalDatabase = step_input.local_database
-        try:
-            return is_gone(
-                call=lambda: (
-                    self._clusters.open(address=local.cluster)
-                    .of_kind(kind=self._databases)
-                    .read_created(uid=local.db_uid)
-                )
-            )
-        except RedisEnterpriseServicesError as error:
-            logger.warning(
-                msg=f"local database {local.db_uid} on {local.cluster.api_url} cannot be read: {error}"
-            )
-            return None
-
-    def _coordinator(self, *, step_input: RemoveCrdbInstanceInput) -> ClusterConnection:
-        return self._clusters.open(address=step_input.coordinator).connection
+        return database_gone_or_unknown(databases=self._databases, cluster=local.cluster, uid=local.db_uid)
