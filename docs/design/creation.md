@@ -33,7 +33,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 
 `SingleSiteCreation.prepare` באתר אחד, `ActiveActiveCreation.prepare` ב-Active-Active (שלב 4).
 
-1. **שם ה-DB** לפי `helm/files/defaults.yaml` (אחרת `invalid_name`), והכללים של Redis ב-`consts/redis_rules.py` (אורך
+1. **שם ה-DB** לפי `DATABASE_NAME_LIMIT` ב-`consts/redis_names.py`, ועד `naming.database.max_length` ב-`helm/files/defaults.yaml` (אחרת `invalid_name`), והכללים של Redis ב-`consts/redis_rules.py` (אורך
    הסיסמה, המילים של כלל ה-ACL, `SHARDS_COUNT_MAX`; אחרת `422 validation_error`).
 2. **הקלאסטר** (`resolve_cluster`) מתוך `helm/files/clusters.yaml`, שבו המפתח של קלאסטר הוא ה-FQDN שלו, וכתובת ה-API
    נבנית ממנו. FQDN או כתובת API שחוזרים בקובץ עוצרים את השירות בעלייה. לפי `target.site`:
@@ -262,7 +262,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 | role | `management` | קונפיג, ברירת מחדל `db_viewer` | |
 | role | `resources` | נגזר: `[{type: db, uids: [ה-DB]}]` | מגביל את ה-role ל-DB של היוזר בלבד |
 | user | `name` | ה-UI, חובה | המפתח של היוזר. בלי `-`, וכל שם פעם אחת בבקשה. הקלאסטר אוכף ייחודיות, תלוית רישיות |
-| user | `password` | ה-UI, חובה, לפחות `PASSWORD_MIN_LENGTH` תווים (8, ב-`consts/redis_rules.py`) | |
+| user | `password` | ה-UI, חובה, לפחות `PASSWORD_MIN_LENGTH` (8) ולכל היותר `PASSWORD_MAX_LENGTH` (100) תווים, ב-`consts/redis_rules.py` | |
 | user | `role_uids` | ה-Saga | |
 
 - **`email_alerts` של יוזר חדש דלוק כברירת מחדל**. מה לעשות איתו פתוח: `planned.md`.

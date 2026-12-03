@@ -35,9 +35,10 @@ class Operation(BaseModel):
 
     database: DatabaseResult | ActiveActiveDatabaseResult | None = Field(default=None, discriminator="kind")
     """The database as the cluster reported it when the operation ended, when it succeeded. Also after a
-    permissions update that stopped at or after its first password or user removal
+    permissions update that stopped at or after its first password or user removal with nothing undone
     (requires_manual_intervention): the database as read just before those steps, with user_password only
-    for the passwords that were set; store it and send it as the tree of the next update. Otherwise null."""
+    for the passwords that were set; store it and send it as the tree of the next update. Otherwise null,
+    also when the update undid its changes and an undo failed."""
 
     deleted: list[DeletedObject] | None = Field(default=None, exclude_if=lambda value: value is None)
     """Only for a delete that succeeded: every object the delete removed, or found already gone."""
@@ -49,10 +50,13 @@ class Operation(BaseModel):
         default=None, exclude_if=lambda value: value is None
     )
     """What stayed on the clusters when the operation did not succeed: for a creation what it created and
-    did not undo, for a delete what it did not delete. For a permissions update that stopped before its
-    first password or user removal: what it created or changed and did not undo; at or after it: each user
-    whose password it did not set, and each user, role and ACL it did not remove. Empty when everything was
-    undone or nothing changed."""
+    did not undo, for a delete what it did not delete. For a permissions update that undid its changes
+    (it stopped before its first password or user removal, or at the first one, and an undo failed): what
+    it created or changed and did not undo; when it stopped before that step on an outcome it could not
+    find, with nothing undone because the first request may still reach the cluster: what it created or
+    changed, and the object of that step (such as an ACL whose rule may have changed) with the step's error;
+    when it stopped at or after that step with nothing undone: each user whose password it did not set, and
+    each user, role and ACL it did not remove. Empty when everything was undone or nothing changed."""
 
     def has_ended_cleanly(self) -> bool:
         return self.status in CLEANLY_ENDED_STATUSES
