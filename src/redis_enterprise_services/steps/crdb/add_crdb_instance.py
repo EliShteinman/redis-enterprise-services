@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
+from redis_enterprise_services.crdbs.crdb_compression import compression_on
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import CrdbInstance
@@ -40,7 +41,9 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
 
     def execute(self, *, step_input: AddCrdbInstanceInput, keep_result: KeepResult[AddedInstance]) -> None:
         coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
-        compression: int = self._compression_of_the_coordinator(step_input=step_input)
+        compression: int = compression_on(
+            crdb=coordinator.read(guid=step_input.guid), api_url=step_input.coordinator.api_url
+        )
         self._crdb_tasks.send_or_join(
             send=lambda: coordinator.start_instance_addition(
                 guid=step_input.guid,
@@ -133,19 +136,6 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
                 "without an instance for it"
             )
         return AddedInstance(instance_id=instance.id)
-
-    def _compression_of_the_coordinator(self, *, step_input: AddCrdbInstanceInput) -> int:
-        coordinator: CrdbInstance | None = (
-            self._crdbs.open(address=step_input.coordinator)
-            .read(guid=step_input.guid)
-            .instance_on(api_url=step_input.coordinator.api_url)
-        )
-        if coordinator is None or coordinator.compression is None:
-            raise IncompleteClusterObjectError(
-                message=f"CRDB {step_input.guid} lists no compression for its instance on "
-                f"{step_input.coordinator.api_url}, so the new site cannot match it"
-            )
-        return coordinator.compression
 
     def _member_instance(self, *, step_input: AddCrdbInstanceInput) -> CrdbInstance | None:
         return (
