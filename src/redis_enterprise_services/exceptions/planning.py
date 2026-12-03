@@ -33,3 +33,11 @@ class ResourceMismatchError(RedisEnterpriseServicesError):
 
 class ForeignResourcesError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "foreign_resources"
+
+
+class CrdbMembersMismatchError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "crdb_members_mismatch"
+
+
+class LocalDatabaseMissingError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "local_database_missing"

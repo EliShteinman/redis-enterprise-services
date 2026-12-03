@@ -27,6 +27,13 @@ class ErrorResource(BaseModel):
     name: str | None = Field(default=None, examples=["orders-app-role"])
     """The object's name on the cluster, when it was read."""
 
+    crdb_guid: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        examples=["d71cefce-4e31-41fd-b654-37cbb2f39a01"],
+    )
+    """Only for a crdb: its guid, since a crdb has no uid."""
+
 
 class RedisEnterpriseServicesError(Exception):
     code: ClassVar[str] = "internal_error"
