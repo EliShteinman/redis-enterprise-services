@@ -88,7 +88,8 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | בסיס | `dtos`, `consts`, `inventory`, `urls`, `sequences`, `models`, `enums` | הגופים מול הקלאסטר וה-relay (`dtos`), עובדות שמנוהלות במקום אחד (`consts`), הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`), המודלים הנמוכים וה-enums |
 
 - המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או שירות קצה.
-- המשאבים והתעבורה לא מכירים את ה-Saga.
+- המשאבים והתעבורה לא מכירים את ה-Saga. היוצא היחיד הוא `ClusterFailureClassifier` (`cluster/`), שמממש את
+  `FailureClassifier` ומייבא רק את `saga/contract/`.
 - טסטים: `tests/unit/`, על הלוגיקה המרכזית. `tests/integration/` מריץ את סקריפטי ה-Lua מול ה-Redis של ה-saga-state
   בקלאסטרים המקומיים, ומדלג כשהוא לא זמין. הזרימה המלאה נבדקה ידנית מול הקלאסטרים המקומיים (סעיף 2).
 
