@@ -5,6 +5,9 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
+from redis_enterprise_services.databases.database_fields_repository_opener import (
+    DatabaseFieldsRepositoryOpener,
+)
 from redis_enterprise_services.databases.database_value_checks import (
     raise_if_values_are_missing,
     raise_if_values_differ,
@@ -13,7 +16,6 @@ from redis_enterprise_services.databases.snapshot_fields import snapshot_without
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -27,8 +29,8 @@ class ReadDatabaseInput(BaseModel):
 
 
 class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
-    def __init__(self, *, clusters: ClusterResourcesOpener) -> None:
-        self._clusters: ClusterResourcesOpener = clusters
+    def __init__(self, *, repositories: DatabaseFieldsRepositoryOpener) -> None:
+        self._repositories: DatabaseFieldsRepositoryOpener = repositories
 
     @property
     def kind(self) -> StepKind:
@@ -52,14 +54,11 @@ class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
         logger.info(msg=f"nothing to undo for the read of database {step_input.uid}")
 
     def _complete_snapshot(self, *, step_input: ReadDatabaseInput) -> DatabaseFieldsSnapshot:
-        snapshot: DatabaseFieldsSnapshot = self._read_database(step_input=step_input)
+        snapshot: DatabaseFieldsSnapshot = self._repositories.open(address=step_input.cluster).read(
+            uid=step_input.uid
+        )
         raise_if_values_are_missing(uid=step_input.uid, values=snapshot.values)
         raise_if_values_differ(
-            uid=step_input.uid,
-            values=snapshot.values,
-            expected_values=step_input.expected_values,
+            uid=step_input.uid, values=snapshot.values, expected_values=step_input.expected_values
         )
         return snapshot_without_fields(snapshot=snapshot, names=DATABASE_API.secret_fields)
-
-    def _read_database(self, *, step_input: ReadDatabaseInput) -> DatabaseFieldsSnapshot:
-        return self._clusters.open(address=step_input.cluster).database_fields().read(uid=step_input.uid)

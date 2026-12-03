@@ -3,18 +3,18 @@ from unittest.mock import MagicMock, call, create_autospec
 import pytest
 from pydantic import JsonValue
 
-from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.databases.database_activation_waiter import DatabaseActivationWaiter
+from redis_enterprise_services.databases.database_fields_repository_opener import (
+    DatabaseFieldsRepositoryOpener,
+)
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import UnrestorableFieldsError, UpdateOutcomeUnclearError
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput, UpdateDatabaseStep
 
 UID: int = 1
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
-CONNECTION: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
 NEW_VALUES: dict[str, JsonValue] = {"memory_size": 200, "eviction_policy": "noeviction"}
 OLD_VALUES: dict[str, JsonValue] = {"memory_size": 100, "eviction_policy": "volatile-lru"}
 SNAPSHOT: DatabaseFieldsSnapshot = DatabaseFieldsSnapshot(values=OLD_VALUES, cluster_state_id=7)
@@ -35,15 +35,14 @@ def repository() -> MagicMock:
 
 @pytest.fixture
 def activation_waiter() -> MagicMock:
-    return create_autospec(spec=PollingDatabaseWaiter, instance=True)
+    return create_autospec(spec=DatabaseActivationWaiter, instance=True)
 
 
 @pytest.fixture
 def step(repository: MagicMock, activation_waiter: MagicMock) -> UpdateDatabaseStep:
-    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-    clusters.open.return_value.connection = CONNECTION
-    clusters.open.return_value.database_fields.return_value = repository
-    return UpdateDatabaseStep(clusters=clusters, activation_waiter=activation_waiter)
+    repositories: MagicMock = create_autospec(spec=DatabaseFieldsRepositoryOpener, instance=True)
+    repositories.open.return_value = repository
+    return UpdateDatabaseStep(repositories=repositories, activation_waiter=activation_waiter)
 
 
 def execute_and_collect_kept(*, step: UpdateDatabaseStep) -> list[DatabaseFieldsSnapshot]:
@@ -87,7 +86,7 @@ def test_execute_waits_for_active_after_the_put(
         call.update_fields_if_state_unchanged(
             uid=UID, values=NEW_VALUES, cluster_state_id=SNAPSHOT.cluster_state_id
         ),
-        call.wait_until_active(connection=CONNECTION, uid=UID),
+        call.wait_until_active(cluster=ADDRESS, uid=UID),
     ]
 
 
@@ -169,7 +168,7 @@ def test_find_outcome_waits_for_active_before_reporting_the_update_done(
 
     step.find_outcome(step_input=STEP_INPUT, kept_result=SNAPSHOT, keep_result_if_none_kept=ignore_found)
 
-    activation_waiter.wait_until_active.assert_called_once_with(connection=CONNECTION, uid=UID)
+    activation_waiter.wait_until_active.assert_called_once_with(cluster=ADDRESS, uid=UID)
 
 
 def test_compensate_does_not_restore_over_a_change_made_after_the_update(
