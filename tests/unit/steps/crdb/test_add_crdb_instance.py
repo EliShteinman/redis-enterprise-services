@@ -7,6 +7,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.steps.crdb.add_crdb_instance import (
     AddCrdbInstanceInput,
     AddCrdbInstanceStep,
@@ -92,3 +93,35 @@ def test_the_undo_sends_nothing_when_the_cluster_already_left(crdb_tasks_over: C
     step.compensate(step_input=STEP_INPUT, result=AddedInstance(instance_id=2))
 
     repository.start_instance_removal.assert_not_called()
+
+
+def test_the_undo_removes_the_instance_the_crdb_lists_now_for_the_new_cluster(
+    crdb_tasks_over: CrdbTasksOver,
+) -> None:
+    step, repository = step_over(
+        crdb_tasks_over=crdb_tasks_over, urls=[COORDINATOR_URL, "https://b:9443", MEMBER_URL]
+    )
+
+    step.compensate(step_input=STEP_INPUT, result=AddedInstance(instance_id=2))
+
+    assert repository.start_instance_removal.call_args.kwargs["instance_id"] == 3
+
+
+def test_a_failed_add_that_still_joined_keeps_the_instance_for_the_undo(
+    crdb_tasks_over: CrdbTasksOver,
+) -> None:
+    repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
+    repository.read.return_value = crdb_with(urls=[COORDINATOR_URL, MEMBER_URL])
+    task_reads: MagicMock = MagicMock()
+    task_reads.wait_until_finished.side_effect = CrdbTaskFailedError(
+        message="failed", cluster_error_code="db_create_failed"
+    )
+    step: AddCrdbInstanceStep = AddCrdbInstanceStep(
+        crdbs=crdbs_returning(repository), crdb_tasks=crdb_tasks_over(task_reads), clusters=opened_clusters()
+    )
+    kept: list[AddedInstance] = []
+
+    with pytest.raises(CrdbTaskFailedError):
+        step.execute(step_input=STEP_INPUT, keep_result=lambda result: kept.append(result))
+
+    assert kept == [AddedInstance(instance_id=2)]
