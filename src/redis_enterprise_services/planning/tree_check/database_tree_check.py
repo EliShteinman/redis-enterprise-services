@@ -250,7 +250,7 @@ def check_database(
             )
     for user in tree.permissions:
         if (user.role_uid, user.acl_uid) not in held:
-            findings.missing_pair(
+            findings.missing_role_permission(
                 cluster_url=cluster_url, uid=tree.db_uid, name=database.name, user_name=user.user_name
             )
 
@@ -324,12 +324,16 @@ def database_scopes(*, uids: list[str]) -> JsonValue:
 
 
 def permissions_of(*, database: ClusterObject) -> list[RolePermission]:
-    if ROLES_PERMISSIONS_FIELD not in database.fields:
+    return permissions_in(fields=database.fields, subject=f"database {database.uid}")
+
+
+def permissions_in(*, fields: dict[str, JsonValue], subject: str) -> list[RolePermission]:
+    if ROLES_PERMISSIONS_FIELD not in fields:
         return []
     return parse_cluster_body(
-        body=database.fields.get(ROLES_PERMISSIONS_FIELD),
+        body=fields.get(ROLES_PERMISSIONS_FIELD),
         adapter=ROLE_PERMISSIONS_ADAPTER,
-        message_prefix=f"database {database.uid}, unreadable {ROLES_PERMISSIONS_FIELD}",
+        message_prefix=f"{subject}, unreadable {ROLES_PERMISSIONS_FIELD}",
     )
 
 

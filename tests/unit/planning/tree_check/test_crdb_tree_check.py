@@ -12,8 +12,13 @@ from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     UnreadableClusterResponseError,
 )
-from redis_enterprise_services.exceptions.planning import CrdbMembersMismatchError, ResourceMismatchError
-from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
+from redis_enterprise_services.exceptions.planning import (
+    CrdbMembersMismatchError,
+    ResourceMismatchError,
+    ResourceMissingError,
+)
+from redis_enterprise_services.planning.role_permissions import RolePermission
+from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck, same_members
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 
@@ -34,7 +39,12 @@ NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
 )
 
 
-def crdb(*, name: str = "orders", instances: list[tuple[int, str, str]] | None = None) -> Crdb:
+def crdb(
+    *,
+    name: str = "orders",
+    instances: list[tuple[int, str, str]] | None = None,
+    stored_role_permissions: list[RolePermission] | None = None,
+) -> Crdb:
     listed: list[tuple[int, str, str]] = instances or [(1, "a", "3"), (2, "b", "5")]
     return Crdb(
         guid=GUID,
@@ -45,6 +55,11 @@ def crdb(*, name: str = "orders", instances: list[tuple[int, str, str]] | None =
                 id=instance_id,
                 cluster=CrdbInstanceCluster(url=f"https://cluster-{site}.net-a:9443"),
                 db_uid=uid,
+                db_config={
+                    "roles_permissions": [
+                        permission.model_dump() for permission in stored_role_permissions or []
+                    ]
+                },
             )
             for instance_id, site, uid in listed
         ],
@@ -121,3 +136,54 @@ def test_a_site_named_twice_does_not_stand_for_two_members() -> None:
     member_a: tuple[int, str] = (site_a.instance_id, ADDRESSES[0].api_url)
 
     assert not same_members(instances=crdb().instances, members=[member_a, member_a])
+
+
+def checked_whole(
+    *reads: Crdb | Exception, tree: CrdbTree = TREE, kept_user_names: set[str] | None = None
+) -> None:
+    repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
+    repository.read.side_effect = list(reads)
+    CrdbTreeCheck(
+        crdbs=crdbs_returning(repository),
+        database_tree_check=create_autospec(spec=DatabaseTreeCheck, instance=True),
+    ).ensure_the_whole_tree(tree=tree, addresses=ADDRESSES, kept_user_names=kept_user_names or set())
+
+
+USERS: list[UserTree] = [
+    UserTree(user_uid=uid, user_name=name, role_uid=uid + 10, role_name=f"{name}-role", acl_uid=uid + 20)
+    for uid, name in ((1, "app"), (2, "old"))
+]
+TREE_WITH_USERS: CrdbTree = TREE.model_copy(
+    update={"sites": [site.model_copy(update={"permissions": USERS}) for site in TREE.sites]}
+)
+ONLY_APP_STORED: list[RolePermission] = [RolePermission(role_uid=11, redis_acl_uid=21)]
+
+
+def test_an_update_refuses_a_crdb_gone_on_every_site() -> None:
+    with pytest.raises(expected_exception=ResourceMissingError):
+        checked_whole(NOT_FOUND, NOT_FOUND)
+
+
+def test_an_update_refuses_role_permissions_the_crdb_stores_that_the_site_tree_does_not_hold() -> None:
+    stored: list[RolePermission] = [RolePermission(role_uid=4, redis_acl_uid=9)]
+    with pytest.raises(expected_exception=ResourceMismatchError):
+        checked_whole(crdb(stored_role_permissions=stored), crdb(stored_role_permissions=stored))
+
+
+def test_an_update_passes_when_the_crdb_no_longer_stores_the_role_permission_of_a_user_it_removes() -> None:
+    checked_whole(
+        crdb(stored_role_permissions=ONLY_APP_STORED),
+        crdb(stored_role_permissions=ONLY_APP_STORED),
+        tree=TREE_WITH_USERS,
+        kept_user_names={"app"},
+    )
+
+
+def test_an_update_refuses_a_crdb_that_no_longer_stores_the_role_permission_of_a_user_it_keeps() -> None:
+    with pytest.raises(expected_exception=ResourceMismatchError):
+        checked_whole(
+            crdb(stored_role_permissions=ONLY_APP_STORED),
+            crdb(stored_role_permissions=ONLY_APP_STORED),
+            tree=TREE_WITH_USERS,
+            kept_user_names={"app", "old"},
+        )

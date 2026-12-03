@@ -21,7 +21,7 @@ class WholeTreeFindings(TreeFindings):
         *,
         cluster_url: str,
         resource_type: ClusterResourceKind,
-        uid: int,
+        uid: int | None,
         name: str,
         user_name: str | None,
     ) -> None:
@@ -32,12 +32,31 @@ class WholeTreeFindings(TreeFindings):
             return
         add_once(
             found=self._missing_objects,
-            resource=ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name),
+            resource=ErrorResource(
+                cluster_url=cluster_url,
+                resource_type=resource_type,
+                uid=uid,
+                name=name,
+                crdb_guid=self._crdb_guid if resource_type is ClusterResourceKind.CRDB else None,
+            ),
         )
 
-    def missing_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
+    def stored_role_permissions_differ(self, *, cluster_url: str, uid: int, name: str) -> None:
+        self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
+
+    def missing_role_permission(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
         if self._is_removed(user_name=user_name):
-            super().missing_pair(cluster_url=cluster_url, uid=uid, name=name, user_name=user_name)
+            super().missing_role_permission(cluster_url=cluster_url, uid=uid, name=name, user_name=user_name)
+            return
+        self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
+
+    def missing_stored_role_permission(
+        self, *, cluster_url: str, uid: int, name: str, user_name: str
+    ) -> None:
+        if self._is_removed(user_name=user_name):
+            super().missing_stored_role_permission(
+                cluster_url=cluster_url, uid=uid, name=name, user_name=user_name
+            )
             return
         self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
 
