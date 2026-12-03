@@ -6,7 +6,6 @@ from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.consts.resource_apis import ACL_API, DATABASE_API, ROLE_API, USER_API
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject
 from redis_enterprise_services.enums.cluster import (
@@ -17,7 +16,6 @@ from redis_enterprise_services.enums.cluster import (
 )
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
-from redis_enterprise_services.models.resource_api import ResourceApi
 from redis_enterprise_services.planning.name_availability import (
     NameAvailability,
     RequestedName,
@@ -25,9 +23,7 @@ from redis_enterprise_services.planning.name_availability import (
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
-from redis_enterprise_services.resources.creation_body_builder import spec_creation_body
-from redis_enterprise_services.resources.resource_kind import ResourceKind
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 
 
 class CountingLister:
@@ -69,43 +65,28 @@ NAMES: list[RequestedName] = [
 ]
 
 
-RESOURCE_KINDS: dict[ClusterResourceKind, ResourceKind[Any]] = {
-    ClusterResourceKind.DATABASE: ResourceKind(api=DATABASE_API, build_body=spec_creation_body),
-    ClusterResourceKind.ACL: ResourceKind(api=ACL_API, build_body=spec_creation_body),
-    ClusterResourceKind.ROLE: ResourceKind(api=ROLE_API, build_body=spec_creation_body),
-    ClusterResourceKind.USER: ResourceKind(api=USER_API, build_body=spec_creation_body),
-}
+def repositories_listing(
+    *, lister_by_kind: dict[ClusterResourceKind, CountingLister]
+) -> dict[ClusterResourceKind, ResourceRepositoryOpener[Any]]:
+    return {kind: opener_listing(lister=lister) for kind, lister in lister_by_kind.items()}
 
 
-def clusters_listing(*, lister_by_kind: dict[ClusterResourceKind, CountingLister]) -> MagicMock:
-    lister_by_api: dict[ResourceApi, CountingLister] = {
-        RESOURCE_KINDS[kind].api: lister for kind, lister in lister_by_kind.items()
-    }
-
+def opener_listing(*, lister: CountingLister) -> MagicMock:
     def opened(*, address: ClusterAddress) -> MagicMock:
-        resources: MagicMock = MagicMock()
+        repository: MagicMock = MagicMock()
+        repository.list_objects.side_effect = lambda: lister.list_objects_on(address=address)
+        return repository
 
-        def of_kind(*, kind: ResourceKind[Any]) -> MagicMock:
-            repository: MagicMock = MagicMock()
-            repository.list_objects.side_effect = lambda: lister_by_api[kind.api].list_objects_on(
-                address=address
-            )
-            return repository
-
-        resources.of_kind.side_effect = of_kind
-        return resources
-
-    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-    clusters.open.side_effect = opened
-    return clusters
+    opener: MagicMock = create_autospec(spec=ResourceRepositoryOpener, instance=True)
+    opener.open.side_effect = opened
+    return opener
 
 
 def availability(
     *, database_url_name_pairs: set[tuple[str, str]], user_lister: CountingLister
 ) -> NameAvailability:
     return NameAvailability(
-        resource_kinds=RESOURCE_KINDS,
-        cluster_resources=clusters_listing(
+        repositories=repositories_listing(
             lister_by_kind={
                 ClusterResourceKind.DATABASE: CountingLister(url_name_pairs=database_url_name_pairs),
                 ClusterResourceKind.ACL: CountingLister(url_name_pairs=set()),
