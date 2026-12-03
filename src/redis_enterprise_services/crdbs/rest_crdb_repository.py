@@ -107,14 +107,14 @@ class RestCrdbRepository:
         )
 
     def start_instance_addition(
-        self, *, guid: str, member: ClusterConnection, compression: int, task_id: str
+        self, *, guid: str, member: ClusterAddress, compression: int, task_id: str
     ) -> None:
         self._send_task(
             method=HTTPMethod.POST,
             path=CRDB_MEMBERSHIP_PATH.format(uid=guid),
-            body=instance_addition_body(member=member.target, compression=compression).model_dump(
-                mode="json"
-            ),
+            body=instance_addition_body(
+                member=self._connections.open(address=member).target, compression=compression
+            ).model_dump(mode="json"),
             task_id=task_id,
         )
 
