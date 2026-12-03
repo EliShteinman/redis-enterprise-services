@@ -15,7 +15,6 @@ from redis_enterprise_services.creation.requests.create_crdb_request import Crea
 from redis_enterprise_services.databases.new_database import PERSISTENCE_MODE_BY_FIELD, NewDatabase
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
-from redis_enterprise_services.exceptions.planning import DuplicateSitesError, MixedNetworksError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -28,7 +27,10 @@ from redis_enterprise_services.planning.creation.active_active_creation_planner 
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability, requested_names
 from redis_enterprise_services.planning.creation.planned_creation import planned_active_active_creation
 from redis_enterprise_services.planning.creation.request_rules import SpecRules, ensure_valid_crdb
-from redis_enterprise_services.planning.placement import repeated_api_urls, resolve_cluster
+from redis_enterprise_services.planning.placement import (
+    reject_clusters_that_cannot_share_a_crdb,
+    resolve_cluster,
+)
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
@@ -167,22 +169,6 @@ class ActiveActiveCreation:
                 message=f"the CRDB defaults give {differing} different values on "
                 f"{[cluster.fqdn for cluster in clusters]}"
             )
-
-
-def reject_clusters_that_cannot_share_a_crdb(*, clusters: list[ConfiguredCluster]) -> None:
-    networks: set[str] = {cluster.network for cluster in clusters}
-    if len(networks) > 1:
-        raise MixedNetworksError(message=f"the sites are on more than one network: {sorted(networks)}")
-    repeated: set[str] = repeated_api_urls(clusters=clusters)
-    if repeated:
-        raise DuplicateSitesError(
-            message=f"more than one site resolves to the same cluster: {sorted(repeated)}"
-        )
-    if len({cluster.default_user_password.get_secret_value() for cluster in clusters}) > 1:
-        raise ConfigurationError(
-            message="the clusters of one Active-Active database must have the same default_user_password, "
-            f"and {[cluster.fqdn for cluster in clusters]} do not"
-        )
 
 
 def differing_fields(*, values: Sequence[BaseModel]) -> list[str]:

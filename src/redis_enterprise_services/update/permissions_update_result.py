@@ -1,56 +1,16 @@
-from pydantic import JsonValue, ValidationError
+from pydantic import ValidationError
 
-from redis_enterprise_services.commands.database_results import database_cluster_result
 from redis_enterprise_services.commands.remaining_resources import remaining_of, steps_still_applied
-from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.saga import StepKind, StepStatus
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
-from redis_enterprise_services.operations.results.database_result import (
-    DatabaseClusterResult,
-    DatabasePermissionResult,
-)
-from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, READ_PERMISSIONS_STEP_KEY
 from redis_enterprise_services.planning.planned_resource import PlannedResource
-from redis_enterprise_services.planning.site import SiteKeys
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
-from redis_enterprise_services.steps.permissions.read_permissions import PermissionsSnapshot
 from redis_enterprise_services.steps.permissions.update_acl import AclRuleSnapshot
 
 ROLLBACK_STEP_STATUSES: frozenset[StepStatus] = frozenset(
     {StepStatus.COMPENSATING, StepStatus.COMPENSATED, StepStatus.COMPENSATION_FAILED}
 )
-
-
-def updated_cluster_result(
-    *,
-    cluster: ConfiguredCluster,
-    record: SagaRecord,
-    users: list[DesiredUser],
-    passwords_set: dict[str, str],
-    keys: SiteKeys,
-) -> DatabaseClusterResult:
-    return database_cluster_result(
-        cluster=cluster,
-        database=database_read(record=record, keys=keys),
-        permissions=[
-            DatabasePermissionResult(**read.model_dump(), user_password=passwords_set.get(user.name))
-            for read, user in zip(
-                PermissionsSnapshot.model_validate(
-                    obj=record.step(key=keys.of(step_key=READ_PERMISSIONS_STEP_KEY)).result
-                ).permissions,
-                users,
-                strict=True,
-            )
-        ],
-    )
-
-
-def database_read(*, record: SagaRecord, keys: SiteKeys) -> dict[str, JsonValue]:
-    return DatabaseFieldsSnapshot.model_validate(
-        obj=record.step(key=keys.of(step_key=READ_DATABASE_STEP_KEY)).result
-    ).values
 
 
 def passwords_set_by_the_update(

@@ -1,14 +1,12 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.database_results import active_active_cluster_result, crdb_result
+from redis_enterprise_services.commands.read_results import active_active_read_result
 from redis_enterprise_services.commands.remaining_resources import remaining_not_done
-from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
@@ -30,7 +28,6 @@ from redis_enterprise_services.planning.deletion.single_site_deletion_planner im
 )
 from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
-    READ_CRDB_STEP_KEY,
 )
 from redis_enterprise_services.planning.placement import cluster_named, reject_a_cluster_named_by_two_sites
 from redis_enterprise_services.planning.planned_resource import PlannedResource
@@ -50,13 +47,10 @@ from redis_enterprise_services.planning.update.users_diff import reject_added_us
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
-from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot
 from redis_enterprise_services.update.permissions_update_result import (
-    database_read,
     passwords_set_by_the_update,
     remaining_not_undone,
     stopped_in_the_irreversible_part,
-    updated_cluster_result,
 )
 from redis_enterprise_services.update.requests.update_crdb_permissions_request import (
     UpdateCrdbPermissionsRequest,
@@ -217,37 +211,20 @@ class ActiveActivePermissionsUpdate:
     def _database_result(
         self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
     ) -> ActiveActiveDatabaseResult:
-        crdb: CrdbConfigSnapshot = CrdbConfigSnapshot.model_validate(
-            obj=record.step(key=READ_CRDB_STEP_KEY).result
-        )
         updates: list[SiteUpdate] = prepared.site_updates()
-        first: dict[str, JsonValue] = database_read(record=record, keys=updates[0].site.keys)
-        return ActiveActiveDatabaseResult.model_validate(
-            obj={
-                "kind": DatabaseKind.ACTIVE_ACTIVE,
-                "name": first[NAME_FIELD],
-                "memory_size": first[MEMORY_SIZE_FIELD],
-                "crdb": crdb_result(guid=str(prepared.tree.crdb_guid), crdb=crdb),
-                "clusters": [
-                    active_active_cluster_result(
-                        cluster=update.site.cluster,
-                        instances=crdb.instances,
-                        cluster_result=updated_cluster_result(
-                            cluster=update.site.cluster,
-                            record=record,
-                            users=prepared.users,
-                            passwords_set=passwords_set_by_the_update(
-                                users=prepared.users,
-                                added_names={user.name for user in update.diff.added},
-                                password_changes=self._site_planner.password_changes(update=update),
-                                record=record,
-                            ),
-                            keys=update.site.keys,
-                        ),
-                    )
-                    for update in updates
-                ],
-            }
+        return active_active_read_result(
+            guid=str(prepared.tree.crdb_guid),
+            sites=[update.site for update in updates],
+            record=record,
+            passwords_by_fqdn={
+                update.site.cluster.fqdn: passwords_set_by_the_update(
+                    users=prepared.users,
+                    added_names={user.name for user in update.diff.added},
+                    password_changes=self._site_planner.password_changes(update=update),
+                    record=record,
+                )
+                for update in updates
+            },
         )
 
 

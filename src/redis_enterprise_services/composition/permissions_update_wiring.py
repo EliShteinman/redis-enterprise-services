@@ -4,14 +4,9 @@ from redis_enterprise_services.planning.creation.request_rules import DesiredUse
 from redis_enterprise_services.planning.update.active_active_permissions_planner import (
     ActiveActivePermissionsPlanner,
 )
-from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
 )
-from redis_enterprise_services.resources.permission_reader import PermissionReader
-from redis_enterprise_services.steps.permissions.read_permissions import ReadPermissionsStep
-from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordStep
-from redis_enterprise_services.steps.permissions.update_acl import UpdateAclStep
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
     ActiveActivePermissionsUpdate,
@@ -28,7 +23,7 @@ class PermissionsUpdateWiring:
         site_planner: SingleSitePermissionsPlanner = SingleSitePermissionsPlanner(
             resource_naming=parts.resource_naming,
             creation_steps=parts.creation_steps,
-            permissions_steps=self._permissions_steps(parts=parts),
+            permissions_steps=parts.permissions_steps,
             deletion_planner=parts.single_site_deletion_planner,
         )
         self.database_permissions_update: SingleSiteDatabasePermissionsUpdate = starters.of(
@@ -53,18 +48,4 @@ class PermissionsUpdateWiring:
                     site_planner=site_planner, active_active_steps=parts.active_active_steps
                 ),
             )
-        )
-
-    @staticmethod
-    def _permissions_steps(*, parts: CommandParts) -> PermissionsSteps:
-        return PermissionsSteps(
-            update_acl=UpdateAclStep(repositories=parts.repositories.acl, update_waiter=parts.action_waiter),
-            read_permissions=ReadPermissionsStep(
-                reader=PermissionReader(
-                    users=parts.repositories.user, roles=parts.repositories.role, acls=parts.repositories.acl
-                )
-            ),
-            set_password=SetUserPasswordStep(
-                repositories=parts.repositories.user, update_waiter=parts.action_waiter
-            ),
         )
