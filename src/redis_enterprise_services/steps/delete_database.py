@@ -1,12 +1,10 @@
 import logging
 
 from redis_enterprise_services.cluster.rejection_kind import is_gone, none_if_not_found
-from redis_enterprise_services.consts.cluster_api import STATUS_FIELD
-from redis_enterprise_services.consts.databases import DATABASE_BUSY_ERROR_CODE, DATABASE_DELETING_STATUS
+from redis_enterprise_services.databases.database_deletion import start_or_join_deletion
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
-from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject, DeletionStarted
+from redis_enterprise_services.dtos.cluster.cluster_objects import DeletionStarted
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
@@ -70,22 +68,3 @@ class DeleteDatabaseStep(SagaStep[DeleteResourceInput, DeletedResource]):
 
     def compensate(self, *, step_input: DeleteResourceInput, result: DeletedResource) -> None:
         logger.info(msg=f"a deletion is not undone: database {step_input.name} stays deleted")
-
-
-def start_or_join_deletion(
-    *, repository: RestResourceRepository[DatabaseToCreate], uid: int
-) -> DeletionStarted:
-    try:
-        return repository.start_deletion(uid=uid)
-    except ClusterRejectedRequestError as error:
-        if error.cluster_error_code != DATABASE_BUSY_ERROR_CODE or not is_deleting(
-            repository=repository, uid=uid
-        ):
-            raise
-        logger.info(msg=f"database {uid} is already being deleted, waiting for it")
-        return DeletionStarted(action_uid=None)
-
-
-def is_deleting(*, repository: RestResourceRepository[DatabaseToCreate], uid: int) -> bool:
-    database: ClusterObject = repository.read(uid=uid)
-    return database.fields.get(STATUS_FIELD) == DATABASE_DELETING_STATUS
