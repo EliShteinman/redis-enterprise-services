@@ -19,8 +19,7 @@ from redis_enterprise_services.planning.creation.name_availability import (
 )
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import planned_resources_of
-from redis_enterprise_services.planning.placement import address_of, cluster_named
-from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.placement import cluster_named
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
@@ -35,12 +34,13 @@ from redis_enterprise_services.planning.update.users_diff import (
     reject_added_users_without_a_password,
     users_diff,
 )
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.update.permissions_update_result import (
-    changes_not_undone,
     database_read,
     passwords_set_by_the_update,
+    remaining_not_undone,
     stopped_in_the_irreversible_part,
     updated_cluster_result,
 )
@@ -54,12 +54,12 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 class PreparedPermissionsUpdate(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    cluster: ConfiguredCluster
+    site: Site
     tree: DatabaseTree
     users: list[DesiredUser]
 
     def site_update(self) -> SiteUpdate:
-        return site_update(site=Site.alone(cluster=self.cluster), tree=self.tree, users=self.users)
+        return site_update(site=self.site, tree=self.tree, users=self.users)
 
 
 class SingleSitePermissionsUpdate:
@@ -90,24 +90,26 @@ class SingleSitePermissionsUpdate:
         )
         reject_added_users_without_a_password(diff=diff)
         logger.info(msg=f"updating the permissions of {request.database.name} on {cluster.fqdn} is prepared")
-        return PreparedPermissionsUpdate(cluster=cluster, tree=request.database, users=request.users)
+        return PreparedPermissionsUpdate(
+            site=Site.alone(cluster=cluster), tree=request.database, users=request.users
+        )
 
     def task_name(self, *, prepared: PreparedPermissionsUpdate) -> str:
         return f"updating the permissions of {prepared.tree.name}"
 
     def plan(self, *, trace_id: str, prepared: PreparedPermissionsUpdate) -> SagaPlan:
-        return self._planner.plan(cluster=prepared.cluster, tree=prepared.tree, users=prepared.users)
+        return self._planner.plan(site=prepared.site, tree=prepared.tree, users=prepared.users)
 
     def check_before_start(self, *, prepared: PreparedPermissionsUpdate) -> None:
         update: SiteUpdate = prepared.site_update()
         self._tree_check.ensure_the_whole_tree(
-            address=address_of(cluster=prepared.cluster),
+            address=prepared.site.address,
             tree=prepared.tree,
             kept_user_names=update.diff.kept_user_names(),
         )
         if update.diff.added:
             self._name_availability.ensure_free(
-                clusters=[prepared.cluster],
+                clusters=[prepared.site.cluster],
                 requested_names=requested_user_names(
                     database_name=prepared.tree.name,
                     user_names=[user.name for user in update.diff.added],
@@ -116,7 +118,7 @@ class SingleSitePermissionsUpdate:
             )
 
     def fallback_cluster_url(self, *, prepared: PreparedPermissionsUpdate) -> str:
-        return prepared.cluster.api_url
+        return prepared.site.cluster.api_url
 
     def succeeded_operation(
         self, *, trace_id: str, prepared: PreparedPermissionsUpdate, record: SagaRecord
@@ -148,7 +150,7 @@ class SingleSitePermissionsUpdate:
                 ],
                 record=record,
             )
-        return changes_not_undone(
+        return remaining_not_undone(
             changes=[
                 *self._planner.reversible_changes(update=update),
                 *self._planner.role_permissions_change(update=update),
@@ -158,7 +160,7 @@ class SingleSitePermissionsUpdate:
         )
 
     def cluster_of_step(self, *, prepared: PreparedPermissionsUpdate, step_key: str) -> ConfiguredCluster:
-        return prepared.cluster
+        return prepared.site.cluster
 
     def _database_result(self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord) -> DatabaseResult:
         update: SiteUpdate = prepared.site_update()
@@ -169,7 +171,7 @@ class SingleSitePermissionsUpdate:
                 "name": database[NAME_FIELD],
                 "memory_size": database[MEMORY_SIZE_FIELD],
                 "cluster": updated_cluster_result(
-                    cluster=prepared.cluster,
+                    cluster=prepared.site.cluster,
                     record=record,
                     users=prepared.users,
                     passwords_set=passwords_set_by_the_update(

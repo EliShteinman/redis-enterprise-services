@@ -24,9 +24,10 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability
 from redis_enterprise_services.planning.creation.request_rules import SpecRules
 from redis_enterprise_services.planning.creation.single_site_creation_planner import SingleSiteCreationPlanner
-from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
 USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
@@ -52,16 +53,18 @@ def kind() -> SingleSiteCreation:
 
 
 PREPARED_CREATION: PreparedCreation = PreparedCreation(
-    cluster=ConfiguredCluster(
-        fqdn="c1",
-        network="net-a",
-        environment=Environment.DEV,
-        site="ny",
-        type=ClusterType.GENERIC,
-        api_url="https://c1:9443",
-        credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
-        default_user_password=SecretStr("default-user-secret"),
-        database_override_levels=[],
+    site=Site.alone(
+        cluster=ConfiguredCluster(
+            fqdn="c1",
+            network="net-a",
+            environment=Environment.DEV,
+            site="ny",
+            type=ClusterType.GENERIC,
+            api_url="https://c1:9443",
+            credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
+            default_user_password=SecretStr("default-user-secret"),
+            database_override_levels=[],
+        )
     ),
     spec=DatabaseSpec(
         database=NewDatabase(name="orders", memory_size=104857600),

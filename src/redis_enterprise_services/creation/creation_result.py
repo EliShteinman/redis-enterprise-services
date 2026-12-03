@@ -14,7 +14,6 @@ from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResour
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
@@ -28,16 +27,16 @@ from redis_enterprise_services.planning.keys import (
     READ_CRDB_STEP_KEY,
     READ_DATABASE_STEP_KEY,
 )
-from redis_enterprise_services.planning.planned import (
-    UserResourceNaming,
-    UserResources,
-    user_resources,
-)
-from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS, SiteKeys, Sites
+from redis_enterprise_services.planning.site import Site, SiteKeys, Sites
 from redis_enterprise_services.planning.spec.database_spec import (
     ActiveActiveSpec,
     DatabaseSpec,
     DatabaseUserSpec,
+)
+from redis_enterprise_services.planning.user_resources import (
+    UserResourceNaming,
+    UserResources,
+    resources_of_users,
 )
 from redis_enterprise_services.resources.models import NewAcl
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
@@ -49,7 +48,7 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 def created_database_result(
     *,
-    cluster: ConfiguredCluster,
+    site: Site,
     spec: DatabaseSpec,
     record: SagaRecord,
     resource_naming: UserResourceNaming,
@@ -63,29 +62,24 @@ def created_database_result(
             "name": database[NAME_FIELD],
             "memory_size": database[MEMORY_SIZE_FIELD],
             "cluster": database_cluster_result(
-                cluster=cluster,
+                cluster=site.cluster,
                 database=database,
-                permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
+                permissions=created_permissions(
+                    record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
+                ),
             ),
         }
     )
 
 
 def created_permissions(
-    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming
+    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming, keys: SiteKeys
 ) -> list[DatabasePermissionResult]:
     return [
-        created_permission(
-            record=record,
-            user=user,
-            resources=user_resources(
-                naming=resource_naming,
-                database_name=spec.database.name,
-                user_name=user.name,
-                keys=SINGLE_SITE_KEYS,
-            ),
+        created_permission(record=record, user=user, resources=resources)
+        for user, resources in zip(
+            spec.users, resources_of_users(naming=resource_naming, spec=spec, keys=keys), strict=True
         )
-        for user in spec.users
     ]
 
 
@@ -132,7 +126,7 @@ def created_active_active_result(
                     cluster_result=database_cluster_result(
                         cluster=site.cluster,
                         database=database,
-                        permissions=created_site_permissions(
+                        permissions=created_permissions(
                             record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
                         ),
                     ),
@@ -141,25 +135,6 @@ def created_active_active_result(
             ],
         }
     )
-
-
-def created_site_permissions(
-    *,
-    record: SagaRecord,
-    spec: ActiveActiveSpec,
-    resource_naming: UserResourceNaming,
-    keys: SiteKeys,
-) -> list[DatabasePermissionResult]:
-    return [
-        created_permission(
-            record=record,
-            user=user,
-            resources=user_resources(
-                naming=resource_naming, database_name=spec.database.name, user_name=user.name, keys=keys
-            ),
-        )
-        for user in spec.users
-    ]
 
 
 def database_read_on(*, keys: SiteKeys, record: SagaRecord) -> dict[str, JsonValue]:
@@ -172,7 +147,7 @@ def created_crdb_guid(*, record: SagaRecord) -> str:
 
 
 def created_crdb_guid_or_none(*, record: SagaRecord) -> UUID | None:
-    crdb_step: StepRecord | None = next((step for step in record.steps if step.key == CRDB_STEP_KEY), None)
+    crdb_step: StepRecord | None = record.find_step(key=CRDB_STEP_KEY)
     if crdb_step is None:
         return None
     try:

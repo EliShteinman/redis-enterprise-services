@@ -4,9 +4,9 @@ from typing import ClassVar, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.planning.role_permissions import RolePermission, roles_permissions_values
 from redis_enterprise_services.planning.step_inputs import fixed_input, uid_created_by_step
+from redis_enterprise_services.planning.user_resources import UserResources
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep

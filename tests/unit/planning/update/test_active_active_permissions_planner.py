@@ -11,7 +11,6 @@ from redis_enterprise_services.inventory.configured_cluster import ClusterCreden
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
@@ -22,6 +21,7 @@ from redis_enterprise_services.planning.update.permissions_steps import Permissi
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
 )
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep

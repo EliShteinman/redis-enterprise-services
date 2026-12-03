@@ -29,10 +29,10 @@ from redis_enterprise_services.planning.creation.active_active_creation_planner 
 )
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability
 from redis_enterprise_services.planning.creation.request_rules import SpecRules
-from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
 RESOLVE_CLUSTER: str = "redis_enterprise_services.creation.active_active_creation.resolve_cluster"

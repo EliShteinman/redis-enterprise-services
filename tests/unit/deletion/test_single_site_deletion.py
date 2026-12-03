@@ -16,9 +16,10 @@ from redis_enterprise_services.inventory.configured_cluster import ClusterCreden
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
@@ -40,7 +41,7 @@ TREE: DatabaseTree = DatabaseTree(
     name="orders",
     permissions=[UserTree(user_uid=12, user_name="app", role_uid=4, role_name="orders-app-role", acl_uid=9)],
 )
-PREPARED: PreparedDeletion = PreparedDeletion(cluster=CLUSTER, tree=TREE)
+PREPARED: PreparedDeletion = PreparedDeletion(site=Site.alone(cluster=CLUSTER), tree=TREE)
 
 
 @pytest.fixture

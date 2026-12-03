@@ -9,13 +9,14 @@ from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
 )
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
@@ -94,7 +95,9 @@ ADD_CHANGE_PASSWORD_REMOVE: list[DesiredUser] = [
 def test_the_steps_create_then_change_rules_then_role_permissions_then_read_then_set_passwords_then_remove(
     planner: SingleSitePermissionsPlanner,
 ) -> None:
-    plan: SagaPlan = planner.plan(cluster=CLUSTER, tree=TREE, users=ADD_CHANGE_PASSWORD_REMOVE)
+    plan: SagaPlan = planner.plan(
+        site=Site.alone(cluster=CLUSTER), tree=TREE, users=ADD_CHANGE_PASSWORD_REMOVE
+    )
 
     assert [(step.key, step.kind) for step in plan.steps] == [
         ("acl/new", StepKind.COMPENSATABLE),
@@ -115,7 +118,7 @@ def test_the_role_permissions_are_not_sent_when_no_user_is_added_or_removed(
     planner: SingleSitePermissionsPlanner,
 ) -> None:
     plan: SagaPlan = planner.plan(
-        cluster=CLUSTER,
+        site=Site.alone(cluster=CLUSTER),
         tree=TREE,
         users=[
             DesiredUser(name="app", acl_rule="+@read ~orders:*"),
@@ -127,7 +130,7 @@ def test_the_role_permissions_are_not_sent_when_no_user_is_added_or_removed(
 
 
 def test_removing_every_user_reads_back_empty_role_permissions(planner: SingleSitePermissionsPlanner) -> None:
-    plan: SagaPlan = planner.plan(cluster=CLUSTER, tree=TREE, users=[])
+    plan: SagaPlan = planner.plan(site=Site.alone(cluster=CLUSTER), tree=TREE, users=[])
     read_database: AnyPlannedStep = next(step for step in plan.steps if step.key == "read-database")
 
     assert read_database.build_input(step_results=StepResults()).expected_values == {"roles_permissions": []}
@@ -136,7 +139,9 @@ def test_removing_every_user_reads_back_empty_role_permissions(planner: SingleSi
 def test_the_lock_holds_the_database_and_every_user_name_held_or_added(
     planner: SingleSitePermissionsPlanner,
 ) -> None:
-    assert planner.plan(cluster=CLUSTER, tree=TREE, users=ADD_CHANGE_PASSWORD_REMOVE).lock_keys == [
+    assert planner.plan(
+        site=Site.alone(cluster=CLUSTER), tree=TREE, users=ADD_CHANGE_PASSWORD_REMOVE
+    ).lock_keys == [
         "https://cluster-a.net-a:9443/database/orders",
         "https://cluster-a.net-a:9443/user/app",
         "https://cluster-a.net-a:9443/user/old",

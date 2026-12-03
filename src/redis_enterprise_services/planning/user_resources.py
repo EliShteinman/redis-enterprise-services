@@ -10,6 +10,7 @@ from redis_enterprise_services.planning.keys import (
     user_step_key,
 )
 from redis_enterprise_services.planning.site import SiteKeys
+from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 
 
 class UserResourceNaming:
@@ -40,6 +41,25 @@ class UserResources(BaseModel):
 
     def in_creation_order(self) -> list[UserResource]:
         return [self.acl, self.role, self.user]
+
+
+def user_resource_names(
+    *, naming: UserResourceNaming, database_name: str, user_name: str
+) -> list[tuple[ClusterResourceKind, str]]:
+    return [
+        (ClusterResourceKind.ACL, naming.acl_name(database_name=database_name, user_name=user_name)),
+        (ClusterResourceKind.ROLE, naming.role_name(database_name=database_name, user_name=user_name)),
+        (ClusterResourceKind.USER, user_name),
+    ]
+
+
+def resources_of_users(
+    *, naming: UserResourceNaming, spec: DatabaseSpec, keys: SiteKeys
+) -> list[UserResources]:
+    return [
+        user_resources(naming=naming, database_name=spec.database.name, user_name=user.name, keys=keys)
+        for user in spec.users
+    ]
 
 
 def user_resources(

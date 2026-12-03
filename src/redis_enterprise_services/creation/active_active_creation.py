@@ -29,12 +29,12 @@ from redis_enterprise_services.planning.creation.name_availability import NameAv
 from redis_enterprise_services.planning.creation.planned_creation import planned_active_active_creation
 from redis_enterprise_services.planning.creation.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.placement import repeated_api_urls, resolve_cluster
-from redis_enterprise_services.planning.planned import (
-    UserResourceNaming,
-)
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
+from redis_enterprise_services.planning.user_resources import (
+    UserResourceNaming,
+)
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 

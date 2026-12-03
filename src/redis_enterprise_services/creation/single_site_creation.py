@@ -21,11 +21,12 @@ from redis_enterprise_services.planning.creation.planned_creation import planned
 from redis_enterprise_services.planning.creation.request_rules import SpecRules
 from redis_enterprise_services.planning.creation.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.placement import resolve_cluster
-from redis_enterprise_services.planning.planned import (
-    UserResourceNaming,
-)
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
+from redis_enterprise_services.planning.user_resources import (
+    UserResourceNaming,
+)
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 
@@ -35,7 +36,7 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 class PreparedCreation(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    cluster: ConfiguredCluster
+    site: Site
     spec: DatabaseSpec
 
 
@@ -65,22 +66,24 @@ class SingleSiteCreation:
             cluster=cluster, requested=requested_database, kind=DatabaseKind.SINGLE_SITE
         )
         logger.info(msg=f"creating {filled_database.name} on {cluster.fqdn} is prepared")
-        return PreparedCreation(cluster=cluster, spec=request.spec.with_database(database=filled_database))
+        return PreparedCreation(
+            site=Site.alone(cluster=cluster), spec=request.spec.with_database(database=filled_database)
+        )
 
     def task_name(self, *, prepared: PreparedCreation) -> str:
         return f"creating {prepared.spec.database.name}"
 
     def plan(self, *, trace_id: str, prepared: PreparedCreation) -> SagaPlan:
-        return self._planner.plan(cluster=prepared.cluster, spec=prepared.spec)
+        return self._planner.plan(site=prepared.site, spec=prepared.spec)
 
     def check_before_start(self, *, prepared: PreparedCreation) -> None:
         self._name_availability.ensure_free(
-            clusters=[prepared.cluster],
+            clusters=[prepared.site.cluster],
             requested_names=requested_names(spec=prepared.spec, resource_naming=self._resource_naming),
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedCreation) -> str:
-        return prepared.cluster.api_url
+        return prepared.site.cluster.api_url
 
     def succeeded_operation(
         self, *, trace_id: str, prepared: PreparedCreation, record: SagaRecord
@@ -91,7 +94,7 @@ class SingleSiteCreation:
 
     def _database_result(self, *, prepared: PreparedCreation, record: SagaRecord) -> DatabaseResult:
         return created_database_result(
-            cluster=prepared.cluster,
+            site=prepared.site,
             spec=prepared.spec,
             record=record,
             resource_naming=self._resource_naming,
@@ -102,7 +105,7 @@ class SingleSiteCreation:
     ) -> list[RemainingResource]:
         return remaining_not_rolled_back(
             planned=planned_single_site_creation(
-                spec=prepared.spec, resource_naming=self._resource_naming, cluster=prepared.cluster
+                spec=prepared.spec, resource_naming=self._resource_naming, site=prepared.site
             ),
             record=record,
         )
@@ -111,7 +114,7 @@ class SingleSiteCreation:
         return None
 
     def cluster_of_step(self, *, prepared: PreparedCreation, step_key: str) -> ConfiguredCluster:
-        return prepared.cluster
+        return prepared.site.cluster
 
 
 type SingleSiteDatabaseCreation = CommandStarter[CreateDatabaseRequest, PreparedCreation]

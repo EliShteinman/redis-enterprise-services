@@ -27,23 +27,26 @@ from redis_enterprise_services.operations.results.database_result import (
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability
 from redis_enterprise_services.planning.creation.request_rules import SpecRules
 from redis_enterprise_services.planning.creation.single_site_creation_planner import SingleSiteCreationPlanner
-from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
 
 PREPARED_CREATION: PreparedCreation = PreparedCreation(
-    cluster=ConfiguredCluster(
-        fqdn="c1",
-        network="net-a",
-        environment=Environment.DEV,
-        site="ny",
-        type=ClusterType.GENERIC,
-        api_url="https://c1:9443",
-        credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
-        default_user_password=SecretStr("default-user-secret"),
-        database_override_levels=[],
+    site=Site.alone(
+        cluster=ConfiguredCluster(
+            fqdn="c1",
+            network="net-a",
+            environment=Environment.DEV,
+            site="ny",
+            type=ClusterType.GENERIC,
+            api_url="https://c1:9443",
+            credentials=ClusterCredentials(username="admin", password=SecretStr("secret")),
+            default_user_password=SecretStr("default-user-secret"),
+            database_override_levels=[],
+        )
     ),
     spec=DatabaseSpec(
         database=NewDatabase(name="orders", memory_size=104857600),
@@ -160,7 +163,7 @@ def test_a_created_database_is_reported_as_single_site(created: DatabaseResult) 
 
 
 def test_a_created_database_names_its_cluster_by_its_fqdn(created: DatabaseResult) -> None:
-    assert created.cluster.cluster == PREPARED_CREATION.cluster.fqdn
+    assert created.cluster.cluster == PREPARED_CREATION.site.cluster.fqdn
 
 
 def test_a_created_database_returns_the_endpoints_the_cluster_reported(created: DatabaseResult) -> None:
@@ -306,5 +309,5 @@ def test_the_check_before_start_looks_for_taken_names(harness: ExecutionHarness)
     harness.saga_executor.run.call_args.kwargs["check_before_start"]()
 
     harness.name_availability.ensure_free.assert_called_once_with(
-        clusters=[PREPARED_CREATION.cluster], requested_names=ANY
+        clusters=[PREPARED_CREATION.site.cluster], requested_names=ANY
     )

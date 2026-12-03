@@ -33,7 +33,6 @@ from redis_enterprise_services.planning.keys import (
     READ_CRDB_STEP_KEY,
 )
 from redis_enterprise_services.planning.placement import cluster_named, reject_a_cluster_named_by_two_sites
-from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
@@ -48,13 +47,14 @@ from redis_enterprise_services.planning.update.single_site_permissions_planner i
     SiteUpdate,
 )
 from redis_enterprise_services.planning.update.users_diff import reject_added_users_without_a_password
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot
 from redis_enterprise_services.update.permissions_update_result import (
-    changes_not_undone,
     database_read,
     passwords_set_by_the_update,
+    remaining_not_undone,
     stopped_in_the_irreversible_part,
     updated_cluster_result,
 )
@@ -184,7 +184,7 @@ class ActiveActivePermissionsUpdate:
                 ],
                 record=record,
             )
-        return changes_not_undone(
+        return remaining_not_undone(
             changes=[
                 *self._reversible_changes(updates=updates),
                 *crdb_role_permissions_change(prepared=prepared, updates=updates),
@@ -262,7 +262,6 @@ def crdb_role_permissions_change(
             cluster_url=prepared.sites.coordinator.cluster.api_url,
             resource_type=ClusterResourceKind.PERMISSIONS,
             name=prepared.tree.name,
-            uid_step_key=PERMISSIONS_STEP_KEY,
             crdb_guid=prepared.tree.crdb_guid,
         )
     ]

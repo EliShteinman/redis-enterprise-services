@@ -45,7 +45,9 @@ class ActiveActiveDeletionPlanner:
                 clusters=sites.clusters,
                 database_name=tree.name,
                 user_names=list(
-                    dict.fromkeys(user.user_name for site in tree.sites for user in site.permissions)
+                    dict.fromkeys(
+                        user.user_name for site_tree in tree.sites for user in site_tree.permissions
+                    )
                 ),
             ),
         )

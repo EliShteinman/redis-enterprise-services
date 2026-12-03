@@ -13,9 +13,9 @@ from redis_enterprise_services.planning.creation.name_availability import (
     name_listers_counting_crdb_names,
 )
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.resources.models import NamedSpec
 from redis_enterprise_services.resources.resource_kind import ResourceKind
 from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener

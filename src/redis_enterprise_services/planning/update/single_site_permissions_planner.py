@@ -5,7 +5,6 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
     PlannedDeletion,
@@ -18,11 +17,6 @@ from redis_enterprise_services.planning.keys import (
     lock_keys,
     password_step_key,
     update_acl_step_key,
-)
-from redis_enterprise_services.planning.planned import (
-    UserResourceNaming,
-    UserResources,
-    user_resources,
 )
 from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import Site
@@ -37,6 +31,11 @@ from redis_enterprise_services.planning.update.permissions_steps import (
     update_role_permissions_input,
 )
 from redis_enterprise_services.planning.update.users_diff import KeptUser, UsersDiff, as_new_user, users_diff
+from redis_enterprise_services.planning.user_resources import (
+    UserResourceNaming,
+    UserResources,
+    user_resources,
+)
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
@@ -87,22 +86,24 @@ class SingleSitePermissionsPlanner:
         self._permissions_steps: PermissionsSteps = permissions_steps
         self._deletion_planner: SingleSiteDeletionPlanner = deletion_planner
 
-    def plan(self, *, cluster: ConfiguredCluster, tree: DatabaseTree, users: list[DesiredUser]) -> SagaPlan:
-        update: SiteUpdate = site_update(site=Site.alone(cluster=cluster), tree=tree, users=users)
-        site: SitePermissions = self.site_permissions(update=update)
+    def plan(self, *, site: Site, tree: DatabaseTree, users: list[DesiredUser]) -> SagaPlan:
+        update: SiteUpdate = site_update(site=site, tree=tree, users=users)
+        planned: SitePermissions = self.site_permissions(update=update)
         steps: list[AnyPlannedStep] = [
-            *site.creations,
-            *site.acl_updates,
-            *self._role_permissions_steps(update=update, sources=site.sources),
-            *site.reads,
-            *site.passwords,
-            *site.removals,
+            *planned.creations,
+            *planned.acl_updates,
+            *self._role_permissions_steps(update=update, sources=planned.sources),
+            *planned.reads,
+            *planned.passwords,
+            *planned.removals,
         ]
-        logger.info(msg=f"updating the permissions of {tree.name} on {cluster.fqdn} plans {len(steps)} steps")
+        logger.info(
+            msg=f"updating the permissions of {tree.name} on {site.cluster.fqdn} plans {len(steps)} steps"
+        )
         return SagaPlan(
             steps=steps,
             lock_keys=lock_keys(
-                clusters=[cluster],
+                clusters=[site.cluster],
                 database_name=tree.name,
                 user_names=locked_user_names(trees=[tree], users=users),
             ),
@@ -137,7 +138,7 @@ class SingleSitePermissionsPlanner:
             ),
             *(
                 PlannedResource(
-                    step_key=update.site.keys.of(step_key=update_acl_step_key(user_name=user.held.user_name)),
+                    step_key=update_acl_key(update=update, user_name=user.held.user_name),
                     cluster_url=update.site.cluster.api_url,
                     resource_type=ClusterResourceKind.ACL,
                     name=self._resource_naming.acl_name(
@@ -151,9 +152,7 @@ class SingleSitePermissionsPlanner:
 
     def new_acl_rules(self, *, update: SiteUpdate) -> dict[str, str]:
         return {
-            update.site.keys.of(
-                step_key=update_acl_step_key(user_name=user.held.user_name)
-            ): user.desired.acl_rule
+            update_acl_key(update=update, user_name=user.held.user_name): user.desired.acl_rule
             for user in update.diff.kept
         }
 
@@ -224,7 +223,7 @@ class SingleSitePermissionsPlanner:
 
     def _acl_update(self, *, update: SiteUpdate, user: KeptUser) -> AnyPlannedStep:
         return self._permissions_steps.update_acl_step(
-            key=update.site.keys.of(step_key=update_acl_step_key(user_name=user.held.user_name)),
+            key=update_acl_key(update=update, user_name=user.held.user_name),
             step_input=UpdateAclInput(
                 cluster=update.site.address,
                 uid=user.held.acl_uid,
@@ -323,3 +322,7 @@ def locked_user_names(*, trees: list[DatabaseTree], users: list[DesiredUser]) ->
             [*(user.user_name for tree in trees for user in tree.permissions), *(user.name for user in users)]
         )
     )
+
+
+def update_acl_key(*, update: SiteUpdate, user_name: str) -> str:
+    return update.site.keys.of(step_key=update_acl_step_key(user_name=user_name))

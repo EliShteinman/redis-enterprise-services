@@ -6,13 +6,12 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.keys import DELETE_DATABASE_STEP_KEY, delete_step_key, lock_keys
-from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
@@ -58,13 +57,13 @@ class SingleSiteDeletionPlanner:
         }
         self._resource_naming: UserResourceNaming = resource_naming
 
-    def plan(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> SagaPlan:
-        deletions: list[PlannedDeletion] = self.planned_deletions(cluster=cluster, tree=tree)
-        logger.info(msg=f"deleting {tree.name} on {cluster.fqdn} plans {len(deletions)} steps")
+    def plan(self, *, site: Site, tree: DatabaseTree) -> SagaPlan:
+        deletions: list[PlannedDeletion] = self.planned_deletions(site=site, tree=tree)
+        logger.info(msg=f"deleting {tree.name} on {site.cluster.fqdn} plans {len(deletions)} steps")
         return SagaPlan(
             steps=[self.planned_step(planned=planned) for planned in deletions],
             lock_keys=lock_keys(
-                clusters=[cluster],
+                clusters=[site.cluster],
                 database_name=tree.name,
                 user_names=[user.user_name for user in tree.permissions],
             ),
@@ -77,8 +76,7 @@ class SingleSiteDeletionPlanner:
             build_input=partial(fixed_input, step_input=planned.deletion),
         )
 
-    def planned_deletions(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> list[PlannedDeletion]:
-        site: Site = Site.alone(cluster=cluster)
+    def planned_deletions(self, *, site: Site, tree: DatabaseTree) -> list[PlannedDeletion]:
         database: PlannedDeletion = planned(
             step_key=DELETE_DATABASE_STEP_KEY,
             resource_type=ClusterResourceKind.DATABASE,

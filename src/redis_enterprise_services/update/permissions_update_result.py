@@ -81,14 +81,14 @@ def a_rollback_ran(*, record: SagaRecord) -> bool:
     return any(step.status in ROLLBACK_STEP_STATUSES for step in record.steps)
 
 
-def changes_not_undone(
+def remaining_not_undone(
     *, changes: list[PlannedResource], new_acl_rules: dict[str, str], record: SagaRecord
 ) -> list[RemainingResource]:
     return remaining_of(
-        unfinished=[
-            unfinished
-            for unfinished in steps_still_applied(planned=changes, record=record)
-            if has_changed(step=unfinished.step, new_acl_rule=new_acl_rules.get(unfinished.step.key))
+        step_records=[
+            step_record
+            for step_record in steps_still_applied(planned=changes, record=record)
+            if has_changed(step=step_record.step, new_acl_rule=new_acl_rules.get(step_record.step.key))
         ],
         record=record,
     )
