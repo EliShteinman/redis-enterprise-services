@@ -91,6 +91,15 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "the planning of creation, deletion and the tree checks do not import each other; what they share lives in planning itself"
+type = "independence"
+modules = [
+    "redis_enterprise_services.planning.creation",
+    "redis_enterprise_services.planning.deletion",
+    "redis_enterprise_services.planning.tree_check",
+]
+
+[[tool.importlinter.contracts]]
 name = "saga subpackages import only downward: engine, then plan, then contract"
 type = "layers"
 layers = [

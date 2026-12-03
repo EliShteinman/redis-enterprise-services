@@ -25,7 +25,7 @@ from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, PublicErrorCode
 from redis_enterprise_services.exceptions.contract import OpenApiContractMismatchError
 from redis_enterprise_services.operations.errors.public_error import PublicError
-from redis_enterprise_services.planning.request_rules import ACL_RULE_REGEX
+from redis_enterprise_services.planning.creation.request_rules import ACL_RULE_REGEX
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
 
 type OpenApiSchema = dict[str, Any]

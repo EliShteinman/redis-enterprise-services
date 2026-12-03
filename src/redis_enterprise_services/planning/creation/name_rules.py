@@ -26,10 +26,18 @@ def ensure_valid_name(*, name: str, limit: NameLimit) -> None:
         raise InvalidNameError(message=message)
 
 
-def ensure_valid_user_names(*, spec: DatabaseSpec, naming: UserResourceNaming) -> None:
-    for user in spec.users:
+def ensure_valid_spec_user_names(*, spec: DatabaseSpec, naming: UserResourceNaming) -> None:
+    ensure_valid_database_user_names(
+        database_name=spec.database.name, user_names=[user.name for user in spec.users], naming=naming
+    )
+
+
+def ensure_valid_database_user_names(
+    *, database_name: str, user_names: list[str], naming: UserResourceNaming
+) -> None:
+    for user_name in user_names:
         resources: UserResources = user_resources(
-            naming=naming, database_name=spec.database.name, user_name=user.name
+            naming=naming, database_name=database_name, user_name=user_name
         )
         ensure_valid_name(name=resources.user.name, limit=USER_NAME_LIMIT)
         for derived in (resources.acl, resources.role):

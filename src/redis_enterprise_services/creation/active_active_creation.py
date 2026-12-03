@@ -21,21 +21,22 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
-from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
+from redis_enterprise_services.planning.creation.active_active_creation_planner import (
+    ActiveActiveCreationPlanner,
+)
+from redis_enterprise_services.planning.creation.name_availability import NameAvailability, requested_names
+from redis_enterprise_services.planning.creation.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.keys import LOCAL_DATABASE_STEP_KEY, READ_DATABASE_STEP_KEY, on_site
-from redis_enterprise_services.planning.name_availability import NameAvailability, requested_names
-from redis_enterprise_services.planning.placement import coordinator_of, resolve_cluster
+from redis_enterprise_services.planning.placement import coordinator_of, repeated_api_urls, resolve_cluster
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
     active_active_planned_resources,
 )
-from redis_enterprise_services.planning.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
-from redis_enterprise_services.sequences.repeated_values import repeated_values
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -183,7 +184,7 @@ def reject_clusters_that_cannot_share_a_crdb(*, clusters: list[ConfiguredCluster
     networks: set[str] = {cluster.network for cluster in clusters}
     if len(networks) > 1:
         raise MixedNetworksError(message=f"the sites are on more than one network: {sorted(networks)}")
-    repeated: set[str] = repeated_values(values=[cluster.api_url for cluster in clusters])
+    repeated: set[str] = repeated_api_urls(clusters=clusters)
     if repeated:
         raise DuplicateSitesError(
             message=f"more than one site resolves to the same cluster: {sorted(repeated)}"

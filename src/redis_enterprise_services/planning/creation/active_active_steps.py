@@ -8,7 +8,6 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.creation_steps import fixed_input, roles_permissions_values
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     LOCAL_DATABASE_STEP_KEY,
@@ -19,6 +18,11 @@ from redis_enterprise_services.planning.keys import (
 )
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResources
+from redis_enterprise_services.planning.role_permissions import (
+    created_role_permissions,
+    roles_permissions_values,
+)
+from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
@@ -156,7 +160,9 @@ def crdb_permissions_input(
         local_instance_of(
             step_results=step_results, cluster_fqdn=cluster_fqdn
         ).instance_id: roles_permissions_values(
-            step_results=step_results, resources_of_users=resources_of_users
+            role_permissions=created_role_permissions(
+                step_results=step_results, resources_of_users=resources_of_users
+            )
         )
         for cluster_fqdn, resources_of_users in resources_of_users_by_fqdn.items()
     }

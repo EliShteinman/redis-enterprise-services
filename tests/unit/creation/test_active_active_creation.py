@@ -24,10 +24,12 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
-from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
-from redis_enterprise_services.planning.name_availability import NameAvailability
+from redis_enterprise_services.planning.creation.active_active_creation_planner import (
+    ActiveActiveCreationPlanner,
+)
+from redis_enterprise_services.planning.creation.name_availability import NameAvailability
+from redis_enterprise_services.planning.creation.request_rules import SpecRules
 from redis_enterprise_services.planning.planned import UserResourceNaming
-from redis_enterprise_services.planning.request_rules import SpecRules
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, DatabaseUserSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord

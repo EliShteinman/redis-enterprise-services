@@ -3,11 +3,10 @@ from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
 
+from redis_enterprise_services.commands.database_results import database_cluster_result
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
-from redis_enterprise_services.consts.databases import DATABASE_ENDPOINTS_FIELD
-from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -20,9 +19,6 @@ from redis_enterprise_services.operations.results.active_active_database_result 
     ActiveActiveDatabaseResult,
 )
 from redis_enterprise_services.operations.results.database_result import (
-    ClusterDatabaseResult,
-    DatabaseAccessResult,
-    DatabaseClusterResult,
     DatabasePermissionResult,
     DatabaseResult,
 )
@@ -90,27 +86,6 @@ def created_permissions(
         )
         for user in spec.users
     ]
-
-
-def database_cluster_result(
-    *,
-    cluster: ConfiguredCluster,
-    database: dict[str, JsonValue],
-    permissions: list[DatabasePermissionResult],
-) -> DatabaseClusterResult:
-    return DatabaseClusterResult(
-        cluster=cluster.fqdn,
-        cluster_url=cluster.api_url,
-        network=cluster.network,
-        site=cluster.site,
-        environment=cluster.environment,
-        access=DatabaseAccessResult.model_validate(obj={"endpoints": database[DATABASE_ENDPOINTS_FIELD]}),
-        db=ClusterDatabaseResult(
-            db_uid=NamedResource.model_validate(obj=database).uid,
-            settings={name: database[name] for name in NewDatabase.model_fields},
-            permissions=permissions,
-        ),
-    )
 
 
 def created_permission(

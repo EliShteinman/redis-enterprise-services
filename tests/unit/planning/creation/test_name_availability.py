@@ -14,7 +14,7 @@ from redis_enterprise_services.exceptions.base import ClusterErrorDetails
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
-from redis_enterprise_services.planning.name_availability import (
+from redis_enterprise_services.planning.creation.name_availability import (
     NameAvailability,
     RequestedName,
     requested_names,

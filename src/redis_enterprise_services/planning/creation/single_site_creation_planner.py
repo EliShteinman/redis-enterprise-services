@@ -2,12 +2,12 @@ import logging
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.creation_steps import (
+from redis_enterprise_services.planning.creation.creation_steps import (
     AnyPlannedStep,
     CreationSteps,
     created_database_uid,
 )
-from redis_enterprise_services.planning.database_to_create_on import database_to_create
+from redis_enterprise_services.planning.creation.database_to_create_on import database_to_create_on
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, user_resources
@@ -49,7 +49,7 @@ class SingleSiteCreationPlanner:
         ]
         return [
             self._steps.database_step(
-                address=address, database=database_to_create(cluster=cluster, database=spec.database)
+                address=address, database=database_to_create_on(cluster=cluster, database=spec.database)
             ),
             *(
                 step
