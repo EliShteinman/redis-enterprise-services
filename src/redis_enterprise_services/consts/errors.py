@@ -100,3 +100,5 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     "edge_outcome_unknown": PublicErrorCode.CLUSTER_UNAVAILABLE,
     "edge_rejected_response": PublicErrorCode.CLUSTER_UNAVAILABLE,
 }
+INTERNAL_ERROR_MESSAGE: str = "internal error"
+UNEXPECTED_ERROR_MESSAGE: str = "internal error: unexpected {error_type}"

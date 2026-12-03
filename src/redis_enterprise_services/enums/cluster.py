@@ -20,3 +20,11 @@ class RoleManagement(StrEnum):
     CLUSTER_MEMBER = "cluster_member"
     USER_MANAGER = "user_manager"
     ADMIN = "admin"
+
+
+class ClusterResourceKind(StrEnum):
+    DATABASE = "database"
+    ACL = "acl"
+    ROLE = "role"
+    USER = "user"
+    PERMISSIONS = "permissions"

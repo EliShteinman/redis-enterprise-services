@@ -1,0 +1,58 @@
+from redis_enterprise_services.consts.errors import (
+    ERROR_CODE_RULES,
+    INTERNAL_ERROR_MESSAGE,
+    PUBLIC_CODE_BY_INTERNAL_CODE,
+    UNEXPECTED_ERROR_MESSAGE,
+)
+from redis_enterprise_services.enums.errors import ErrorCode, PublicErrorCode, operation_error_code
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
+from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
+from redis_enterprise_services.operations.errors.public_error import PublicError
+
+
+def public_error(
+    *,
+    code: PublicErrorCode,
+    message: str,
+    cluster_url: str | None = None,
+    cluster_error_code: str | None = None,
+) -> PublicError:
+    rule: ErrorCodeRule = ERROR_CODE_RULES[code]
+    if not rule.shows_cluster_details:
+        return PublicError(code=code, kind=rule.kind, message=message)
+    return PublicError(
+        code=code,
+        kind=rule.kind,
+        message=message,
+        cluster_url=cluster_url,
+        cluster_error_code=cluster_error_code,
+    )
+
+
+def public_code_of(*, internal_code: str) -> ErrorCode:
+    return PUBLIC_CODE_BY_INTERNAL_CODE.get(internal_code, PublicErrorCode.INTERNAL_ERROR)
+
+
+def public_error_of(*, error: RedisEnterpriseServicesError, cluster_url: str | None = None) -> PublicError:
+    return public_error(
+        code=operation_error_code(public_code_of(internal_code=error.code)),
+        message=error.message,
+        cluster_url=cluster_url,
+        cluster_error_code=error.cluster.error_code if error.cluster else None,
+    )
+
+
+def rejection_error_of(*, error: RedisEnterpriseServicesError, cluster_url: str | None = None) -> PublicError:
+    published: PublicError = public_error_of(error=error, cluster_url=cluster_url)
+    return internal_error() if published.code is PublicErrorCode.INTERNAL_ERROR else published
+
+
+def internal_error() -> PublicError:
+    return public_error(code=PublicErrorCode.INTERNAL_ERROR, message=INTERNAL_ERROR_MESSAGE)
+
+
+def unexpected_error(*, error: BaseException) -> PublicError:
+    return public_error(
+        code=PublicErrorCode.INTERNAL_ERROR,
+        message=UNEXPECTED_ERROR_MESSAGE.format(error_type=type(error).__name__),
+    )

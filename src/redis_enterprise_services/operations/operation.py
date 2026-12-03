@@ -1,0 +1,69 @@
+# The field docstrings below are the field descriptions in the OpenAPI contract.
+from typing import ClassVar, Self
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from redis_enterprise_services.enums.operation import OperationStatus
+from redis_enterprise_services.operations.errors.public_error import PublicError
+from redis_enterprise_services.operations.remaining_resource import RemainingResource
+from redis_enterprise_services.operations.results.database_result import DatabaseResult
+
+CLEANLY_ENDED_STATUSES: frozenset[OperationStatus] = frozenset(
+    {OperationStatus.SUCCEEDED, OperationStatus.REJECTED, OperationStatus.ROLLED_BACK}
+)
+
+
+class Operation(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        json_schema_serialization_defaults_required=True, use_attribute_docstrings=True
+    )
+
+    trace_id: str = Field(examples=["4bf92f3577b34da6a3ce929d0e0e4736"])
+    """The trace ID of the request that started the operation."""
+
+    status: OperationStatus = Field(default=OperationStatus.RUNNING, examples=["succeeded"])
+    """running: still running. succeeded: done. rejected: refused before anything changed. rolled_back:
+    failed, and everything was undone. requires_manual_intervention: failed, and not everything was undone
+    (see not_rolled_back, which is missing when the service stopped mid-run: then an operator checks what
+    was left), or the pod stopped after the run succeeded and before it saved the operation (the database
+    exists, but database is null)."""
+
+    database: DatabaseResult | None = None
+    """The database as the cluster reported it when the operation ended, when it succeeded. Otherwise null."""
+
+    error: PublicError | None = Field(default=None, exclude_if=lambda value: value is None)
+    """Why the operation did not succeed. Present for every status except running and succeeded."""
+
+    not_rolled_back: list[RemainingResource] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    """What stayed on the clusters when the operation did not succeed. Empty when everything was undone."""
+
+    def has_ended_cleanly(self) -> bool:
+        return self.status in CLEANLY_ENDED_STATUSES
+
+    @classmethod
+    def rejected(cls, *, trace_id: str, error: PublicError) -> Self:
+        return cls(trace_id=trace_id, status=OperationStatus.REJECTED, error=error)
+
+    @classmethod
+    def failed(
+        cls,
+        *,
+        trace_id: str,
+        status: OperationStatus,
+        error: PublicError,
+        not_rolled_back: list[RemainingResource] | None = None,
+    ) -> Self:
+        return cls(
+            trace_id=trace_id,
+            status=status,
+            error=error_fitting_status(error=error, status=status),
+            not_rolled_back=not_rolled_back,
+        )
+
+
+def error_fitting_status(*, error: PublicError, status: OperationStatus) -> PublicError:
+    if status is OperationStatus.REQUIRES_MANUAL_INTERVENTION:
+        return error.needing_investigation()
+    return error
