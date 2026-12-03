@@ -3,12 +3,18 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.creation.creation_result import created_database_result
-from redis_enterprise_services.creation.database_creation import DatabaseCreation
+from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.creation.creation_result import (
+    created_database_result,
+    remaining_resources,
+    succeeded_creation,
+)
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.operations.operation import Operation
+from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.database_result import DatabaseResult
 from redis_enterprise_services.planning.name_availability import NameAvailability, requested_names
 from redis_enterprise_services.planning.placement import resolve_cluster
@@ -52,54 +58,62 @@ class SingleSiteCreation:
         self._name_availability: NameAvailability = name_availability
         self._planner: SingleSiteCreationPlanner = planner
 
-    def prepare(self, *, creation_request: CreateDatabaseRequest) -> PreparedCreation:
-        requested_database: NewDatabase = creation_request.spec.database
-        self._spec_rules.ensure_valid(spec=creation_request.spec)
-        cluster: ConfiguredCluster = resolve_cluster(
-            clusters=self._clusters, placement=creation_request.target.site
-        )
+    def prepare(self, *, request: CreateDatabaseRequest) -> PreparedCreation:
+        requested_database: NewDatabase = request.spec.database
+        self._spec_rules.ensure_valid(spec=request.spec)
+        cluster: ConfiguredCluster = resolve_cluster(clusters=self._clusters, placement=request.target.site)
         filled_database: NewDatabase = self._database_defaults.fill_in(
             cluster=cluster, requested=requested_database, kind=DatabaseKind.SINGLE_SITE
         )
         logger.info(msg=f"creating {filled_database.name} on {cluster.fqdn} is prepared")
-        return PreparedCreation(
-            cluster=cluster, spec=creation_request.spec.with_database(database=filled_database)
-        )
+        return PreparedCreation(cluster=cluster, spec=request.spec.with_database(database=filled_database))
 
-    def task_name(self, *, prepared_creation: PreparedCreation) -> str:
-        return f"creating {prepared_creation.spec.database.name}"
+    def task_name(self, *, prepared: PreparedCreation) -> str:
+        return f"creating {prepared.spec.database.name}"
 
-    def plan(self, *, trace_id: str, prepared_creation: PreparedCreation) -> SagaPlan:
-        return self._planner.plan(cluster=prepared_creation.cluster, spec=prepared_creation.spec)
+    def plan(self, *, trace_id: str, prepared: PreparedCreation) -> SagaPlan:
+        return self._planner.plan(cluster=prepared.cluster, spec=prepared.spec)
 
-    def ensure_names_free(self, *, prepared_creation: PreparedCreation) -> None:
+    def check_before_start(self, *, prepared: PreparedCreation) -> None:
         self._name_availability.ensure_free(
-            clusters=[prepared_creation.cluster],
-            requested_names=requested_names(
-                spec=prepared_creation.spec, resource_naming=self._resource_naming
-            ),
+            clusters=[prepared.cluster],
+            requested_names=requested_names(spec=prepared.spec, resource_naming=self._resource_naming),
         )
 
-    def fallback_cluster_url(self, *, prepared_creation: PreparedCreation) -> str:
-        return prepared_creation.cluster.api_url
+    def fallback_cluster_url(self, *, prepared: PreparedCreation) -> str:
+        return prepared.cluster.api_url
 
-    def database_result(self, *, prepared_creation: PreparedCreation, record: SagaRecord) -> DatabaseResult:
+    def succeeded_operation(
+        self, *, trace_id: str, prepared: PreparedCreation, record: SagaRecord
+    ) -> Operation:
+        return succeeded_creation(
+            trace_id=trace_id, database=self._database_result(prepared=prepared, record=record)
+        )
+
+    def _database_result(self, *, prepared: PreparedCreation, record: SagaRecord) -> DatabaseResult:
         return created_database_result(
-            cluster=prepared_creation.cluster,
-            spec=prepared_creation.spec,
+            cluster=prepared.cluster,
+            spec=prepared.spec,
             record=record,
             resource_naming=self._resource_naming,
         )
 
-    def planned_resources(self, *, prepared_creation: PreparedCreation) -> dict[str, PlannedResource]:
-        return planned_resources_by_step_key(
-            spec=prepared_creation.spec,
-            resource_naming=self._resource_naming,
-            cluster=prepared_creation.cluster,
+    def remaining_resources(
+        self, *, prepared: PreparedCreation, record: SagaRecord
+    ) -> list[RemainingResource]:
+        return remaining_resources(
+            planned_by_step_key=self._planned_resources(prepared=prepared), record=record
         )
 
-    def cluster_of_step(self, *, prepared_creation: PreparedCreation, step_key: str) -> ConfiguredCluster:
-        return prepared_creation.cluster
+    def _planned_resources(self, *, prepared: PreparedCreation) -> dict[str, PlannedResource]:
+        return planned_resources_by_step_key(
+            spec=prepared.spec,
+            resource_naming=self._resource_naming,
+            cluster=prepared.cluster,
+        )
+
+    def cluster_of_step(self, *, prepared: PreparedCreation, step_key: str) -> ConfiguredCluster:
+        return prepared.cluster
 
 
-type SingleSiteDatabaseCreation = DatabaseCreation[CreateDatabaseRequest, PreparedCreation]
+type SingleSiteDatabaseCreation = CommandStarter[CreateDatabaseRequest, PreparedCreation]

@@ -12,19 +12,19 @@
 ```
 POST /v1/databases/create                              (Active-Active: POST /v1/crdbs/create)
  ├─ ולידציה של הגוף (Pydantic) ו-traceparent           ⇐ 422 מיד
- ├─ DatabaseCreation.start_once ⇐ OperationStarter.start_once
+ ├─ CommandStarter.start_once ⇐ OperationStarter.start_once
  │   ├─ יש פעולה לאותו trace?                           ⇐ 202, שום דבר לא מתחיל
  │   ├─ kind.prepare: שם, קלאסטר, ברירות מחדל            ⇐ 422 / 500 מיד, אחרת הבקשה המוכנה
  │   ├─ התחלה אטומית: running + heartbeat
  │   └─ העברה ל-ThreadPoolTaskRunner                    ⇐ 202
- └─ ברקע: CreationExecution.run_and_save
+ └─ ברקע: CommandExecution.run_and_save
      ├─ kind.plan: תוכנית צעדים
-     ├─ SagaExecutor: נעילה ⇐ בדיקת שמות פנויים (kind.ensure_names_free) ⇐ צעדים
-     └─ CreationOutcomeTranslator: התוצאה ⇐ OperationStore
+     ├─ SagaExecutor: נעילה ⇐ בדיקת שמות פנויים (kind.check_before_start) ⇐ צעדים
+     └─ OutcomeTranslator: התוצאה ⇐ OperationStore
 ```
 
 **סוג אחד לכל סוג DB.** המסלול משותף, ומה שתלוי בסוג (הכנה, תוכנית, בדיקת שמות, עץ התוצאה) במחלקה אחת לכל סוג
-שמממשת את `CreationKind`. `OperationStarter` (`operations/`) מחזיק את הסדר המשותף לכל פקודה (`saga-engine-and-state.md`
+שמממשת את `CommandKind` (`commands/`). המסלול עצמו (`CommandStarter`, `CommandExecution`, `OutcomeTranslator`) משותף לכל פקודה, גם למחיקה ולעריכה. `OperationStarter` (`operations/`) מחזיק את הסדר המשותף לכל פקודה (`saga-engine-and-state.md`
 סעיף 8), והמחלקות הקונקרטיות נבנות ב-`composition/service_wiring.py`.
 
 ---
@@ -130,19 +130,19 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 
 ## 4. התוצאה
 
-`CreationExecution` מתרגם כל סוף לרשומת פעולה, ושומר אותה:
+`CommandExecution` מתרגם כל סוף לרשומת פעולה, ושומר אותה:
 
 | מה קרה | הפעולה |
 |---|---|
-| ה-Saga הצליח | `succeeded` עם עץ ה-DB, שה-`database_result` של הסוג בונה (`creation/creation_result.py`). באתר אחד (`created_database_result`): `DatabaseResult` עם `kind: "single_site"` ואובייקט `cluster` אחד: ה-DB מהקריאה האחרונה, היוזר, ה-ACL וה-role מתשובות היצירה שלהם. ב-Active-Active (`created_active_active_result`): `ActiveActiveDatabaseResult`, סעיף 5 |
+| ה-Saga הצליח | `succeeded` עם עץ ה-DB, שה-`succeeded_operation` של הסוג בונה (`creation/creation_result.py`). באתר אחד (`created_database_result`): `DatabaseResult` עם `kind: "single_site"` ואובייקט `cluster` אחד: ה-DB מהקריאה האחרונה, היוזר, ה-ACL וה-role מתשובות היצירה שלהם. ב-Active-Active (`created_active_active_result`): `ActiveActiveDatabaseResult`, סעיף 5 |
 | ה-Saga `rolled_back` או `requires_manual_intervention` | אותו סטטוס, עם `error` של הצעד שעצר (`stopped_at`), ו-`not_rolled_back` |
 | שגיאה של הפרויקט לפני שה-Saga התחיל (נעילה, שם תפוס, שגיאת קלאסטר בבדיקת השמות, שגיאה בבניית התוכנית) | `rejected` עם הקוד הציבורי שלה |
 | שגיאה (של הפרויקט או לא צפויה) אחרי שה-Saga התחיל | יש record ⇐ כמו בסוף רגיל, מתוך ה-record (record שנשמר כ-`running` ⇐ `requires_manual_intervention`). צעד שנעצר בלי שגיאה משלו מקבל את השגיאה שקטעה את הריצה: שגיאה של הפרויקט עם הקוד וההודעה שלה, או שגיאה לא צפויה כ-`internal_error` עם `internal error: unexpected <type>`. record שלא נקרא ⇐ `requires_manual_intervention` עם אותה שגיאה |
 | שגיאה לא צפויה לפני שה-Saga התחיל | אין saga record ⇐ `rejected` עם `internal_error`, וה-`message` הוא `internal error: unexpected <type>` |
 | record שאי אפשר לבנות ממנו את התוצאה (למשל uid חסר) | `requires_manual_intervention` עם `internal_error`, וה-`message` הוא `internal error: unexpected <type>`. `not_rolled_back` מופיע כשאפשר לבנות אותו מה-record |
 
-- **`not_rolled_back`** (`CreationOutcomeTranslator`): כל צעד שנשאר `done`, `unresolved`, `compensating` או
-  `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית (`CreationKind.planned_resources`), וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB (ב-Active-Active ה-uid הוא `null`, ו-`crdb_guid` מזהה את הפריט).
+- **`not_rolled_back`** (`OutcomeTranslator`): כל צעד שנשאר `done`, `unresolved`, `compensating` או
+  `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית (`CommandKind.remaining_resources`), וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB (ב-Active-Active ה-uid הוא `null`, ו-`crdb_guid` מזהה את הפריט).
   `last_error` הוא `"<code>: <message>"` של השגיאה האחרונה: של הביטול אם נכשל, אחרת של הצעד, עם הקוד הציבורי.
 - **קודים ציבוריים** (`consts/errors.py`): `PUBLIC_CODE_BY_INTERNAL_CODE` ממפה את הקוד הפנימי של כל חריגה לקוד
   ציבורי, וקוד שלא מופיע שם הוא `internal_error`. `ERROR_CODE_RULES` נותן לכל קוד ציבורי את ה-`kind`, את סטטוס ה-HTTP, את המשמעות ואת

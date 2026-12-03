@@ -9,8 +9,12 @@ from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.database import DatabaseKind
+from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.operations.errors.public_errors import public_code_of
+from redis_enterprise_services.operations.operation import Operation
+from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveClusterResult,
     ActiveActiveDatabaseResult,
@@ -41,7 +45,7 @@ from redis_enterprise_services.planning.spec.database_spec import (
     DatabaseUserSpec,
 )
 from redis_enterprise_services.resources.models import NewAcl
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
 from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.urls.url_format import is_same_url
@@ -244,3 +248,36 @@ def created_crdb_guid_or_none(*, record: SagaRecord, planned: PlannedResource) -
     except ValueError:
         logger.warning(msg=f"step {CRDB_STEP_KEY} holds {guid!r}, which is not a CRDB guid")
         return None
+
+
+def succeeded_creation(*, trace_id: str, database: DatabaseResult | ActiveActiveDatabaseResult) -> Operation:
+    return Operation(trace_id=trace_id, status=OperationStatus.SUCCEEDED, database=database)
+
+
+def remaining_resources(
+    *, planned_by_step_key: dict[str, PlannedResource], record: SagaRecord
+) -> list[RemainingResource]:
+    return [
+        remaining_resource(planned=planned_by_step_key[step.key], record=record, step=step)
+        for step in record.not_rolled_back_steps()
+        if step.key in planned_by_step_key
+    ]
+
+
+def remaining_resource(
+    *, planned: PlannedResource, record: SagaRecord, step: StepRecord
+) -> RemainingResource:
+    return RemainingResource(
+        cluster_url=planned.cluster.api_url,
+        resource_type=planned.resource_type,
+        name=planned.name,
+        uid=created_uid_or_none(record=record, step_key=planned.uid_step_key),
+        crdb_guid=created_crdb_guid_or_none(record=record, planned=planned),
+        last_error=public_code_and_message(error=step.last_error()),
+    )
+
+
+def public_code_and_message(*, error: StepError | None) -> str | None:
+    if error is None:
+        return None
+    return f"{public_code_of(internal_code=error.code)}: {error.message}"

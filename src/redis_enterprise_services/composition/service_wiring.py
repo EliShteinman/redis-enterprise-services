@@ -12,6 +12,9 @@ from redis_enterprise_services.cluster.waiting.polling_action_waiter import Poll
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.cluster_failures.cluster_failure_classifier import ClusterFailureClassifier
+from redis_enterprise_services.commands.command_execution import CommandExecution
+from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.composition.config_checks import reject_inconsistent_config
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.composition.resource_repository_openers import ResourceRepositoryOpeners
@@ -39,9 +42,6 @@ from redis_enterprise_services.creation.active_active_creation import (
     ActiveActiveCreation,
     ActiveActiveDatabaseCreation,
 )
-from redis_enterprise_services.creation.creation_execution import CreationExecution
-from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
-from redis_enterprise_services.creation.database_creation import DatabaseCreation
 from redis_enterprise_services.creation.single_site_creation import (
     SingleSiteCreation,
     SingleSiteDatabaseCreation,
@@ -286,22 +286,22 @@ class ServiceWiring:
                 active_active_steps=active_active_steps,
             ),
         )
-        self.database_creation: SingleSiteDatabaseCreation = DatabaseCreation(
+        self.database_creation: SingleSiteDatabaseCreation = CommandStarter(
             kind=single_site,
-            execution=CreationExecution(
+            execution=CommandExecution(
                 kind=single_site,
                 saga_executor=self._saga_executor,
-                outcome_translator=CreationOutcomeTranslator(kind=single_site),
+                outcome_translator=OutcomeTranslator(kind=single_site),
                 operation_store=self.operation_store,
             ),
             operation_starter=operation_starter,
         )
-        self.crdb_creation: ActiveActiveDatabaseCreation = DatabaseCreation(
+        self.crdb_creation: ActiveActiveDatabaseCreation = CommandStarter(
             kind=active_active,
-            execution=CreationExecution(
+            execution=CommandExecution(
                 kind=active_active,
                 saga_executor=self._saga_executor,
-                outcome_translator=CreationOutcomeTranslator(kind=active_active),
+                outcome_translator=OutcomeTranslator(kind=active_active),
                 operation_store=self.operation_store,
             ),
             operation_starter=operation_starter,
