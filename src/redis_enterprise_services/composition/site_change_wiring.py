@@ -17,7 +17,6 @@ class SiteChangeWiring:
                 resource_naming=parts.resource_naming,
                 planner=SiteAdditionPlanner(
                     resource_naming=parts.resource_naming,
-                    database_defaults=parts.database_defaults,
                     add_instance=AddCrdbInstanceStep(
                         crdbs=parts.crdbs, crdb_tasks=parts.crdb_tasks, clusters=parts.cluster_resources
                     ),
