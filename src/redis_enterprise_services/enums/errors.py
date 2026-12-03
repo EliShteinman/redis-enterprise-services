@@ -8,6 +8,8 @@ class PublicErrorCode(StrEnum):
     NO_MATCHING_CLUSTER = "no_matching_cluster"
     MIXED_NETWORKS = "mixed_networks"
     DUPLICATE_SITES = "duplicate_sites"
+    RESOURCE_MISMATCH = "resource_mismatch"
+    FOREIGN_RESOURCES = "foreign_resources"
     CLUSTER_UNAVAILABLE = "cluster_unavailable"
     CLUSTER_REQUEST_FAILED = "cluster_request_failed"
     CLUSTER_TIMEOUT = "cluster_timeout"

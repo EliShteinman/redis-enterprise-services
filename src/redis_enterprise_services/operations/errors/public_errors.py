@@ -5,7 +5,7 @@ from redis_enterprise_services.consts.errors import (
     UNEXPECTED_ERROR_MESSAGE,
 )
 from redis_enterprise_services.enums.errors import ErrorCode, PublicErrorCode, operation_error_code
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
+from redis_enterprise_services.exceptions.base import ErrorResource, RedisEnterpriseServicesError
 from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
 from redis_enterprise_services.operations.errors.public_error import PublicError
 
@@ -16,16 +16,18 @@ def public_error(
     message: str,
     cluster_url: str | None = None,
     cluster_error_code: str | None = None,
+    resources: list[ErrorResource] | None = None,
 ) -> PublicError:
     rule: ErrorCodeRule = ERROR_CODE_RULES[code]
     if not rule.shows_cluster_details:
-        return PublicError(code=code, kind=rule.kind, message=message)
+        return PublicError(code=code, kind=rule.kind, message=message, resources=resources)
     return PublicError(
         code=code,
         kind=rule.kind,
         message=message,
         cluster_url=cluster_url,
         cluster_error_code=cluster_error_code,
+        resources=resources,
     )
 
 
@@ -41,6 +43,7 @@ def public_error_of(
         message=error.message,
         cluster_url=(error.cluster.url if error.cluster else None) or fallback_cluster_url,
         cluster_error_code=error.cluster.error_code if error.cluster else None,
+        resources=error.resources,
     )
 
 

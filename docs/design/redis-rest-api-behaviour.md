@@ -16,7 +16,7 @@ cluster-relay. מה בנוי ומה מתוכנן: `creation.md`, `planned.md`.
 | ACL | כן. שם קיים ⇐ `409 name_already_exists`, תלוי רישיות | `GET /v1/redis_acls` |
 | role | כן, כמו ACL | `GET /v1/roles` |
 | user | כן, כמו ACL. גם בלי `email` | `GET /v1/users`. `fields` לא מצמצם, וחוזר הכל |
-| DB | **לא.** ה-API מקבל שני DBs עם אותו שם (ה-UI לא) | `GET /v1/bdbs` (ה-API תומך ב-`?fields=uid,name`, אבל השירות קורא את הרשימה המלאה) |
+| DB | **לא.** ה-API מקבל שני DBs עם אותו שם (ה-UI לא) | `GET /v1/bdbs?fields=uid,name,roles_permissions` (`DATABASE_API.list_fields` ב-`consts/resource_apis.py`) |
 | CRDB | לפי `X-Task-ID` שאנחנו קובעים | `GET /v1/crdb_tasks/{id}` מחזיר את `crdb_guid` |
 
 ## 2. פעולות אסינכרוניות
