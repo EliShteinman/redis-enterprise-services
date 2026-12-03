@@ -20,7 +20,6 @@ STEP_INPUT: AddCrdbInstanceInput = AddCrdbInstanceInput(
     coordinator=ClusterAddress(network="net-a", api_url=COORDINATOR_URL),
     member=ClusterAddress(network="net-a", api_url=MEMBER_URL),
     guid="g",
-    compression=3,
     task_id="t",
 )
 
@@ -32,7 +31,8 @@ def crdb_with(*, urls: list[str]) -> Crdb:
             "name": "orders",
             "default_db_config": {},
             "instances": [
-                {"id": number, "cluster": {"url": url}} for number, url in enumerate(urls, start=1)
+                {"id": number, "cluster": {"url": url}, "compression": 5}
+                for number, url in enumerate(urls, start=1)
             ],
         }
     )
@@ -125,3 +125,11 @@ def test_a_failed_add_that_still_joined_keeps_the_instance_for_the_undo(
         step.execute(step_input=STEP_INPUT, keep_result=lambda result: kept.append(result))
 
     assert kept == [AddedInstance(instance_id=2)]
+
+
+def test_the_new_site_gets_the_compression_of_the_coordinator(crdb_tasks_over: CrdbTasksOver) -> None:
+    step, repository = step_over(crdb_tasks_over=crdb_tasks_over, urls=[COORDINATOR_URL, MEMBER_URL])
+
+    step.execute(step_input=STEP_INPUT, keep_result=lambda result: None)
+
+    assert repository.start_instance_addition.call_args.kwargs["compression"] == 5
