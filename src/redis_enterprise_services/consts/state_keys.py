@@ -1,0 +1,6 @@
+SAGA_RECORD_KEY: str = "saga:{saga_id}"
+OPERATION_KEY: str = "operation:{trace_id}"
+HEARTBEAT_KEY: str = "heartbeat:{trace_id}"
+OPEN_TRACE_IDS_KEY: str = "operations:open"
+LOCK_KEY: str = "lock:{lock_key}"
+HELD_LOCKS_KEY: str = "locks:{owner}"
