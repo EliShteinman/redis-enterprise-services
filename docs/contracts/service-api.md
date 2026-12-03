@@ -84,7 +84,7 @@
 **כללים:** כל שדה עומד קודם בכללים של Redis עצמו (מהסכמה של הקלאסטר, `/v1/jsonschema`, ומבדיקה מול קלאסטר אמיתי), ועליהם
 הכללים של Redis ב-`consts/`: `redis_names.py` לשמות, ו-`redis_rules.py` לאורך הסיסמה, למילים של כלל ה-ACL
 ול-`SHARDS_COUNT_MAX` (וב-Active-Active גם לטווח של `compression`). השירות יכול להחמיר את אורך שם ה-DB בקונפיג, ולא מעבר לכלל של Redis. ערך שלא עומד בהם נדחה
-מיד, לפני שמתחילה ריצה: שם ⇐ `422 invalid_name`; הכללים של `redis_rules.py` נבדקים בהכנה ⇐ `422 validation_error`.
+מיד, לפני שמתחילה ריצה: שם ⇐ `422 invalid_name`; `SHARDS_COUNT_MAX` נבדק כבר בקריאת הבקשה (התשובה מפרטת את השדה ב-`details`), ושאר הכללים של `redis_rules.py` נבדקים בהכנה; שניהם ⇐ `422 validation_error`.
 
 **שם ה-DB:** הכלל של Redis: אותיות באנגלית, ספרות ו-`-`, לא מתחיל ולא נגמר ב-`-`, עד 64 תווים
 השירות מחמיר לעד 20 תווים (`naming.database.max_length`). אחרת ⇐ `422 invalid_name`, והכללים שהופרו
@@ -396,8 +396,9 @@ instance שייך לאחד הענפים.
 אלה הקודים היחידים שחוזרים. בסכמה הם רשימות סגורות (`enum`): ב-`error` של הסטטוס `PublicErrorCode`, כלומר כל
 הקודים חוץ מחמשת הקודים של ה-API (`validation_error`, `not_found`, `operation_not_found`, `method_not_allowed`,
 `http_error`; `invalid_name`, `no_matching_cluster`, `mixed_networks` ו-`duplicate_sites` חוזרים בפועל רק מיד); בתשובה
-המיידית כל הקודים. המיפוי מקוד פנימי לקוד ציבורי, הקודים והטקסטים של הדחיות המיידיות לכל route ב-OpenAPI
-(`descriptions.route_rejections`) ב-`errors` של `service.yaml`.
+המיידית כל הקודים. המיפוי מקוד פנימי לקוד ציבורי והקודים ב-`consts/errors.py`
+(`PUBLIC_CODE_BY_INTERNAL_CODE`, `ERROR_CODE_RULES`), והטקסטים של הדחיות המיידיות לכל route ב-OpenAPI ב-
+`consts/error_descriptions.py` (`ROUTE_REJECTION_DESCRIPTIONS`).
 
 ---
 
