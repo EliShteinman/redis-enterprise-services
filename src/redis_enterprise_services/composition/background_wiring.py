@@ -5,7 +5,6 @@ from redis_enterprise_services.config.service.background_settings import Backgro
 from redis_enterprise_services.config.service.liveness_settings import LivenessSettings
 from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
 from redis_enterprise_services.operations.operation_starter import OperationStarter
-from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
 
 OPERATION_HEARTBEAT_THREAD_NAME: str = "operation heartbeat"
 ABANDONED_SWEEP_THREAD_NAME: str = "abandoned operations sweep"
@@ -30,7 +29,7 @@ class BackgroundWiring:
         self._abandoned_sweep_thread: PeriodicThread = PeriodicThread(
             name=ABANDONED_SWEEP_THREAD_NAME,
             interval=liveness.abandoned_sweep_interval,
-            task=AbandonedSweep(store=state.abandoned_store).sweep,
+            task=state.abandoned_sweep.sweep,
         )
 
     def start(self) -> None:

@@ -10,9 +10,10 @@ from redis_enterprise_services.enums.operation import FinalizeAbandonedResult, O
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.recovery.abandoned_store import StoredSaga
+from redis_enterprise_services.recovery.abandoned_finalization import AbandonedFinalization
+from redis_enterprise_services.recovery.stored_saga import StoredSaga
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
-from redis_enterprise_services.state.redis_abandoned_store import RedisAbandonedStore
+from redis_enterprise_services.state.abandoned.redis_abandoned_finalizer import RedisAbandonedFinalizer
 from redis_enterprise_services.state.redis_keys import RedisKeys
 
 ERROR: PublicError = PublicError(
@@ -60,8 +61,8 @@ class AbandonedTrace:
 
 
 @pytest.fixture
-def store(client: Redis, keys: RedisKeys, state_settings: StateSettings) -> RedisAbandonedStore:
-    return RedisAbandonedStore(client=client, keys=keys, finished_ttl=state_settings.finished_ttl)
+def finalizer(client: Redis, keys: RedisKeys, state_settings: StateSettings) -> RedisAbandonedFinalizer:
+    return RedisAbandonedFinalizer(client=client, keys=keys, finished_ttl=state_settings.finished_ttl)
 
 
 @pytest.fixture
@@ -74,29 +75,31 @@ def abandoned(
 
 
 def finalize(
-    store: RedisAbandonedStore,
+    finalizer: RedisAbandonedFinalizer,
     trace: AbandonedTrace,
     *,
     status: OperationStatus,
-    release_locks: bool,
+    releases_locks: bool,
     interrupted_saga: SagaRecord | None = None,
 ) -> FinalizeAbandonedResult:
-    return store.finalize_if_still_abandoned(
-        operation=trace.operation(status=status),
-        expected_saga=trace.saga,
-        interrupted_saga=interrupted_saga,
-        release_locks=release_locks,
+    return finalizer.finalize_if_still_abandoned(
+        finalization=AbandonedFinalization(
+            operation=trace.operation(status=status),
+            expected_saga=trace.saga,
+            interrupted_saga=interrupted_saga,
+            releases_locks=releases_locks,
+        )
     )
 
 
 def test_a_cleanly_ended_saga_frees_its_locks(
     client: Redis,
-    store: RedisAbandonedStore,
+    finalizer: RedisAbandonedFinalizer,
     abandoned: Callable[[SagaStatus | None], AbandonedTrace],
 ) -> None:
     trace: AbandonedTrace = abandoned(SagaStatus.SUCCEEDED)
 
-    finalize(store, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, release_locks=True)
+    finalize(finalizer, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, releases_locks=True)
 
     assert not client.exists(trace.lock_key)
 
@@ -104,12 +107,12 @@ def test_a_cleanly_ended_saga_frees_its_locks(
 def test_a_saga_that_needs_manual_intervention_keeps_its_locks(
     client: Redis,
     trace_id: str,
-    store: RedisAbandonedStore,
+    finalizer: RedisAbandonedFinalizer,
     abandoned: Callable[[SagaStatus | None], AbandonedTrace],
 ) -> None:
     trace: AbandonedTrace = abandoned(SagaStatus.RUNNING)
 
-    finalize(store, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, release_locks=False)
+    finalize(finalizer, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, releases_locks=False)
 
     assert client.get(trace.lock_key) == trace_id
 
@@ -118,12 +121,12 @@ def test_a_manual_operation_leaves_the_open_set_and_stays_without_expiry(
     client: Redis,
     keys: RedisKeys,
     trace_id: str,
-    store: RedisAbandonedStore,
+    finalizer: RedisAbandonedFinalizer,
     abandoned: Callable[[SagaStatus | None], AbandonedTrace],
 ) -> None:
     trace: AbandonedTrace = abandoned(SagaStatus.RUNNING)
 
-    finalize(store, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, release_locks=False)
+    finalize(finalizer, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, releases_locks=False)
 
     assert (trace.is_open(), client.ttl(keys.operation(trace_id=trace_id))) == (False, -1)
 
@@ -132,12 +135,12 @@ def test_a_rolled_back_operation_expires_and_leaves_the_open_set(
     client: Redis,
     keys: RedisKeys,
     trace_id: str,
-    store: RedisAbandonedStore,
+    finalizer: RedisAbandonedFinalizer,
     abandoned: Callable[[SagaStatus | None], AbandonedTrace],
 ) -> None:
     trace: AbandonedTrace = abandoned(SagaStatus.ROLLED_BACK)
 
-    finalize(store, trace, status=OperationStatus.ROLLED_BACK, release_locks=True)
+    finalize(finalizer, trace, status=OperationStatus.ROLLED_BACK, releases_locks=True)
 
     assert (trace.is_open(), client.ttl(keys.operation(trace_id=trace_id)) > 0) == (False, True)
 
@@ -146,13 +149,13 @@ def test_an_operation_with_a_heartbeat_is_not_finalized(
     client: Redis,
     keys: RedisKeys,
     trace_id: str,
-    store: RedisAbandonedStore,
+    finalizer: RedisAbandonedFinalizer,
     abandoned: Callable[[SagaStatus | None], AbandonedTrace],
 ) -> None:
     trace: AbandonedTrace = abandoned(SagaStatus.RUNNING)
     client.set(keys.heartbeat(trace_id=trace_id), "alive")
 
-    finalize(store, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, release_locks=False)
+    finalize(finalizer, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, releases_locks=False)
 
     assert trace.stored_operation().status is OperationStatus.RUNNING
 
@@ -161,7 +164,7 @@ def test_a_saga_record_that_changed_since_it_was_read_is_not_overwritten(
     client: Redis,
     keys: RedisKeys,
     trace_id: str,
-    store: RedisAbandonedStore,
+    finalizer: RedisAbandonedFinalizer,
     abandoned: Callable[[SagaStatus | None], AbandonedTrace],
 ) -> None:
     trace: AbandonedTrace = abandoned(SagaStatus.RUNNING)
@@ -171,7 +174,7 @@ def test_a_saga_record_that_changed_since_it_was_read_is_not_overwritten(
     client.set(keys.saga_record(saga_id=trace_id), changed.model_dump_json())
 
     result: FinalizeAbandonedResult = finalize(
-        store, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, release_locks=False
+        finalizer, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, releases_locks=False
     )
 
     assert result is FinalizeAbandonedResult.SAGA_CHANGED
@@ -181,13 +184,13 @@ def test_an_open_trace_without_an_operation_record_leaves_the_open_set(
     client: Redis,
     keys: RedisKeys,
     trace_id: str,
-    store: RedisAbandonedStore,
+    finalizer: RedisAbandonedFinalizer,
     abandoned: Callable[[SagaStatus | None], AbandonedTrace],
 ) -> None:
     trace: AbandonedTrace = abandoned(SagaStatus.RUNNING)
     client.delete(keys.operation(trace_id=trace_id))
 
-    finalize(store, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, release_locks=False)
+    finalize(finalizer, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, releases_locks=False)
 
     assert not trace.is_open()
 
@@ -196,7 +199,7 @@ def test_an_interrupted_saga_is_stored_as_its_interrupted_copy(
     client: Redis,
     keys: RedisKeys,
     trace_id: str,
-    store: RedisAbandonedStore,
+    finalizer: RedisAbandonedFinalizer,
     abandoned: Callable[[SagaStatus | None], AbandonedTrace],
 ) -> None:
     trace: AbandonedTrace = abandoned(SagaStatus.RUNNING)
@@ -205,10 +208,10 @@ def test_an_interrupted_saga_is_stored_as_its_interrupted_copy(
     ).interrupted_copy()
 
     finalize(
-        store,
+        finalizer,
         trace,
         status=OperationStatus.REQUIRES_MANUAL_INTERVENTION,
-        release_locks=False,
+        releases_locks=False,
         interrupted_saga=interrupted,
     )
 
@@ -217,24 +220,24 @@ def test_an_interrupted_saga_is_stored_as_its_interrupted_copy(
 
 def test_releasing_leaves_a_lock_that_another_owner_took(
     client: Redis,
-    store: RedisAbandonedStore,
+    finalizer: RedisAbandonedFinalizer,
     abandoned: Callable[[SagaStatus | None], AbandonedTrace],
 ) -> None:
     trace: AbandonedTrace = abandoned(SagaStatus.SUCCEEDED)
     client.set(trace.lock_key, "itest-other-owner")
 
-    finalize(store, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, release_locks=True)
+    finalize(finalizer, trace, status=OperationStatus.REQUIRES_MANUAL_INTERVENTION, releases_locks=True)
 
     assert client.get(trace.lock_key) == "itest-other-owner"
 
 
 def test_an_operation_whose_saga_never_started_frees_its_locks(
     client: Redis,
-    store: RedisAbandonedStore,
+    finalizer: RedisAbandonedFinalizer,
     abandoned: Callable[[SagaStatus | None], AbandonedTrace],
 ) -> None:
     trace: AbandonedTrace = abandoned(None)
 
-    finalize(store, trace, status=OperationStatus.REJECTED, release_locks=True)
+    finalize(finalizer, trace, status=OperationStatus.REJECTED, releases_locks=True)
 
     assert not client.exists(trace.lock_key)

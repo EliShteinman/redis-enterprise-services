@@ -454,7 +454,8 @@ instance שייך לאחד הענפים.
 פעם לא מחזיר קבועים בקוד (`unreturned_fields` ב-`consts/resource_apis.py`, היום רק סיסמת היוזר). אחרי עדכון ההרשאות, צעד אחרון קורא את ה-DB
 המלא, ובודק שיש ערך לכל שדות מודל היצירה, ל-`uid`, ל-`status` ול-`endpoints`, שכל endpoint מלא, ושההרשאות שנקבעו
 נמצאות ב-`roles_permissions`. אובייקט לא מלא, שדה בלי ערך, DB בלי endpoint עם `dns_name`,
-`port` ו-`addr`, או הרשאות שלא נמצאות ב-DB, הם כישלון ודאי (`incomplete_cluster_object`, בציבורי `cluster_request_failed`): הכל מתבטל.
+`port` ו-`addr` הם כישלון ודאי (`incomplete_cluster_object`), וגם הרשאות שלא נמצאות ב-DB (`values_not_held`). בציבורי
+שתיהן `cluster_request_failed`: הכל מתבטל.
 
 ### כישלון
 
@@ -589,7 +590,7 @@ instance שייך לאחד הענפים.
 | `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו. בעדכון גם: role עם `resources` ריק |
 | `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר ב-AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
 | `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ה-DB המקומי של אתר חסר, ומחיקת ה-CRDB הייתה נתקעת |
-| `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`) |
+| `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`) |
 | `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או שירות הקצה לא זמינים, או שהתשובה לא קריאה |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active`, או task של CRDB שעוד רץ (הוא עוד עלול להסתיים) |
 

@@ -4,6 +4,7 @@ import pytest
 from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
 from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
@@ -20,6 +21,7 @@ def repository_answering(*, body: JsonValue) -> RestCrdbRepository:
     connection.send.return_value = SuccessfulClusterResponse(body=body, cluster_state_id=None)
     return RestCrdbRepository(
         connection=connection,
+        connections=create_autospec(spec=ClusterConnections, instance=True),
         database_body_builder=DatabaseCreationBodyBuilder(default_tags=[]),
         task_settings=CrdbTaskSettings(),
     )

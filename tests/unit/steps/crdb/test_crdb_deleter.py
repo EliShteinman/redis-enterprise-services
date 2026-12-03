@@ -3,14 +3,14 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 
-from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
 TASK_ID: str = "16a0c036-6d3a-4ad0-9352-a56108ea8138"
-COORDINATOR: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
+COORDINATOR: ClusterAddress = ClusterAddress(network="net-a", api_url="https://cluster-a:9443")
 NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
     message="m", cluster_status_code=404, cluster_error_code="crdb_not_found"
 )

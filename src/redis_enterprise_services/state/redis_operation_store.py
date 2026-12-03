@@ -2,45 +2,22 @@ import logging
 from datetime import timedelta
 from typing import cast
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter
 from redis import Redis
-from redis.commands.core import Script
 
-from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.exceptions.operation import UnreadableOperationRecordError
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
-from redis_enterprise_services.state.record_expiry import NO_EXPIRY_ARGUMENT, finished_ttl, ttl_argument
+from redis_enterprise_services.state.open_operations import open_set_command
+from redis_enterprise_services.state.readable_operation import readable_operation
+from redis_enterprise_services.state.record_expiry import finished_ttl, set_expiry_options
 from redis_enterprise_services.state.redis_keys import RedisKeys
+from redis_enterprise_services.state.script_calls.create_operation_if_absent_call import (
+    CreateOperationIfAbsentCall,
+)
+from redis_enterprise_services.state.script_calls.save_operation_call import SaveOperationCall
+from redis_enterprise_services.state.script_runner.lua_script_runner import LuaScriptRunner
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-CREATE_IF_ABSENT: str = """
-local existing = redis.call('GET', KEYS[1])
-if existing then
-    return existing
-end
-redis.call('SET', KEYS[1], ARGV[1])
-redis.call('SADD', KEYS[2], ARGV[2])
-redis.call('SET', KEYS[3], 'alive', 'EX', ARGV[3])
-return false
-"""
-
-SAVE_TRACKED_OPERATION: str = f"""
-local record_key, tracking_set_key = KEYS[1], KEYS[2]
-local record_json, member, ttl_seconds, tracked = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
-if ttl_seconds == '{NO_EXPIRY_ARGUMENT}' then
-    redis.call('SET', record_key, record_json)
-else
-    redis.call('SET', record_key, record_json, 'EX', ttl_seconds)
-end
-if tracked == '1' then
-    redis.call('SADD', tracking_set_key, member)
-else
-    redis.call('SREM', tracking_set_key, member)
-end
-return true
-"""
 
 
 class RedisOperationStore(OperationStore):
@@ -55,19 +32,16 @@ class RedisOperationStore(OperationStore):
         self._client: Redis = client
         self._keys: RedisKeys = keys
         self._finished_ttl: timedelta = finished_ttl
-        self._heartbeat_ttl: timedelta = heartbeat_ttl
-        self._create_if_absent_script: Script = client.register_script(script=CREATE_IF_ABSENT)
-        self._save_tracked_operation: Script = client.register_script(script=SAVE_TRACKED_OPERATION)
+        self._heartbeat_expiry: str = set_expiry_options(ttl=heartbeat_ttl)
+        self._create_if_absent: LuaScriptRunner[CreateOperationIfAbsentCall, str | None] = LuaScriptRunner(
+            client=client, call_type=CreateOperationIfAbsentCall, result=TypeAdapter[str | None](str | None)
+        )
+        self._save: LuaScriptRunner[SaveOperationCall, bool] = LuaScriptRunner(
+            client=client, call_type=SaveOperationCall, result=TypeAdapter(bool)
+        )
 
     def create_if_absent(self, *, operation: Operation) -> Operation | None:
-        existing: str | None = self._create_if_absent_script(
-            keys=[
-                self._keys.operation(trace_id=operation.trace_id),
-                self._keys.open_trace_ids(),
-                self._keys.heartbeat(trace_id=operation.trace_id),
-            ],
-            args=[operation.model_dump_json(), operation.trace_id, ttl_argument(ttl=self._heartbeat_ttl)],
-        )
+        existing: str | None = self._create_if_absent.run(call=self._create_call(operation=operation))
         if existing is None:
             logger.info(msg=f"operation {operation.trace_id} started")
             return None
@@ -75,18 +49,7 @@ class RedisOperationStore(OperationStore):
         return readable_operation(trace_id=operation.trace_id, stored_json=existing)
 
     def save(self, *, operation: Operation) -> None:
-        ttl: timedelta | None = finished_ttl(
-            has_ended_cleanly=operation.has_ended_cleanly(), ttl=self._finished_ttl
-        )
-        self._save_tracked_operation(
-            keys=[self._keys.operation(trace_id=operation.trace_id), self._keys.open_trace_ids()],
-            args=[
-                operation.model_dump_json(),
-                operation.trace_id,
-                ttl_argument(ttl=ttl),
-                "1" if operation.status is OperationStatus.RUNNING else "0",
-            ],
-        )
+        self._save.run(call=self._save_call(operation=operation))
         logger.info(msg=f"operation {operation.trace_id} stored as {operation.status.value}")
 
     def find(self, *, trace_id: str) -> Operation | None:
@@ -96,11 +59,25 @@ class RedisOperationStore(OperationStore):
             return None
         return readable_operation(trace_id=trace_id, stored_json=stored)
 
+    def _create_call(self, *, operation: Operation) -> CreateOperationIfAbsentCall:
+        return CreateOperationIfAbsentCall(
+            operation_key=self._keys.operation(trace_id=operation.trace_id),
+            open_set_key=self._keys.open_trace_ids(),
+            heartbeat_key=self._keys.heartbeat(trace_id=operation.trace_id),
+            operation_json=operation.model_dump_json(),
+            trace_id=operation.trace_id,
+            open_set_command=open_set_command(status=operation.status),
+            heartbeat_expiry=self._heartbeat_expiry,
+        )
 
-def readable_operation(*, trace_id: str, stored_json: str) -> Operation:
-    try:
-        return Operation.model_validate_json(json_data=stored_json)
-    except ValidationError as error:
-        raise UnreadableOperationRecordError(
-            message=f"the record of operation {trace_id} cannot be read"
-        ) from error
+    def _save_call(self, *, operation: Operation) -> SaveOperationCall:
+        return SaveOperationCall(
+            operation_key=self._keys.operation(trace_id=operation.trace_id),
+            open_set_key=self._keys.open_trace_ids(),
+            operation_json=operation.model_dump_json(),
+            trace_id=operation.trace_id,
+            operation_expiry=set_expiry_options(
+                ttl=finished_ttl(has_ended_cleanly=operation.has_ended_cleanly(), ttl=self._finished_ttl)
+            ),
+            open_set_command=open_set_command(status=operation.status),
+        )
