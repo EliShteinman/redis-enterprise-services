@@ -57,7 +57,7 @@ default. `run_local.py` passes `helm/files`.
 |---|---|---|
 | `helm/files/clusters.yaml` | the clusters, as a tree of environment, network, site and cluster, with their admin users and the settings of each level | a cluster, site or network is added, or a value differs for one place |
 | `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the service's own database name length limit | the defaults change |
-| `helm/files/service.yaml` | how the service runs: server, logs, telemetry, the relay timeouts, saga state, retries, background work, liveness | the service is tuned |
+| `helm/files/service.yaml` | how the service runs: the liveness path, server, logs, telemetry, the relay timeouts, saga state, retries, background work, liveness | the service is tuned |
 | `helm/files/redis_api.yaml` | the waits on the Redis REST API and the default database tags | the waits or the tags are tuned |
 
 The service reads the files from the folder named by `RES_CONFIG_DIR`. Each top-level key in a file is one settings
@@ -143,6 +143,8 @@ that Redis or those settings, the tests are skipped.
 ```bash
 uv run ruff check . && uv run ruff format .
 uv run basedpyright
+uv run lint-imports
 ```
 
-The lint commands run in pre-commit; the tests do not.
+`lint-imports` checks the import direction between layers; the contracts are in `pyproject.toml`. The lint commands
+run in pre-commit; the tests do not.

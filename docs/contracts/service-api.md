@@ -16,7 +16,7 @@
 | אסינכרוני | פקודה מחזירה מיד `202` עם `trace_id` בלבד. המצב והתוצאה רק בשאילתת הסטטוס (סעיף 5) |
 | IDs | ביצירה לא שולחים IDs. הם חוזרים בתוצאה |
 | סיסמאות | סיסמה של יוזר נשלחת בבקשה וחוזרת בתוצאה (הקלאסטר לא מחזיר סיסמאות, ולכן חוזרת זו שהוא קיבל). סיסמאות פנימיות של ה-DB ושל הקלאסטר לא חוזרות ולא נשמרות |
-| הזדהות | אין עדיין (סעיף 7) |
+| הזדהות | אין עדיין (`design/planned.md`) |
 
 | route | |
 |---|---|
@@ -64,64 +64,32 @@
 }
 ```
 
-### `target`
+שדות הבקשה והתשובה, עם הטיפוסים, החובה והתיאורים: ב-`/docs` וב-`/openapi.json`, שהם מקור האמת של החוזה. כאן רק מה
+שהסכמה לא אומרת.
 
-| שדה | סוג | חובה | הערה |
-|---|---|---|---|
-| `site` | object | ✅ | אובייקט אחד: האתר שבו ה-DB נוצר |
-| `site.environment` | `DEV` / `PROD` / `TEST` | ✅ | |
-| `site.network` | str | ✅ | שם הרשת, כמו בקונפיג של השירות |
-| `site.site` | str | ✅ | שם האתר, כמו בקונפיג של השירות |
-| `site.cluster` | str | ✅ | `generic`, או ה-FQDN של קלאסטר ייעודי, כפי שהוא כתוב בקונפיג של השירות |
+### `target`
 
 **איך נמצא הקלאסטר:** הבקשה מתארת את הקלאסטר ולא יודעת את הכתובת שלו. השירות מתרגם אותו לכתובת לפי
 `helm/files/clusters.yaml`, באותם `environment`, `network` ו-`site`: ב-`generic` קלאסטר מסוג `generic`, וב-FQDN
 הקלאסטר מסוג `dedicated` עם ה-FQDN הזה. מכאן כל השלבים עובדים עם כתובת הקלאסטר.
 - אין קלאסטר מתאים ⇐ `422 no_matching_cluster`.
 - ב-`generic` צריך להיות בדיוק קלאסטר אחד מתאים. יותר מאחד ⇐ `500 configuration_error`. בחירה בין כמה קלאסטרים
-  מתוכננת (סעיף 7).
+  מתוכננת (`design/planned.md`).
 
 ### `spec.database`
 
-| שדה | סוג | חובה |
-|---|---|---|
-| `name` | str | ✅ |
-| `memory_size` | int חיובי (bytes) | ✅ |
-| `version` | str | |
-| `replication` | bool | |
-| `data_persistence` | `disabled` / `aof` / `snapshot` | |
-| `aof_policy` | `appendfsync-every-sec` / `appendfsync-always` | רק יחד עם `data_persistence: aof` |
-| `snapshot_policy` | list של `{secs, writes}`, שניהם int חיובי | רק יחד עם `data_persistence: snapshot` |
-| `sharding` | bool | בלי ערך: `shards_count` מעל 1 או `shard_key_regex` מפעילים אותו. `false` לא יחד עם אף אחד מהם |
-| `shards_count` | int, 1–512 (התיעוד של Redis) | מעל 1 מפעיל Sharding. `1` לא מדליק ולא מכבה Sharding. בלי ערך: עם Sharding נשלח המספר של השירות, בלי Sharding נשלח `1` |
-| `shard_key_regex` | list של `{regex}`, לפחות אחד | מפעיל Sharding. DB עם Sharding בלי השדה מקבל את הכללים של השירות |
-| `eviction_policy` | אחד מעשרת הערכים של Redis (`noeviction`, `allkeys-lru`, …) | |
-| `shards_placement` | `dense` / `sparse` | |
-| `proxy_policy` | `single` / `all-master-shards` / `all-nodes` | |
-| `slave_ha` | bool | |
-
 **כללים:** כל שדה עומד קודם בכללים של Redis עצמו (מהסכמה של הקלאסטר, `/v1/jsonschema`, ומבדיקה מול קלאסטר אמיתי), ועליהם
-הכללים של Redis כתובים בקוד (`consts/redis_names.py`). השירות יכול להחמיר את אורך שם ה-DB בקונפיג, ולא מעבר לכלל של Redis. ערך שלא עומד בהם נדחה מיד עם `422`, לפני שמתחילה ריצה.
+הכללים של Redis ב-`consts/`: `redis_names.py` לשמות, ו-`redis_rules.py` לאורך הסיסמה, למילים של כלל ה-ACL
+ול-`SHARDS_COUNT_MAX`. השירות יכול להחמיר את אורך שם ה-DB בקונפיג, ולא מעבר לכלל של Redis. ערך שלא עומד בהם נדחה
+מיד, לפני שמתחילה ריצה: שם ⇐ `422 invalid_name`; הכללים של `redis_rules.py` נבדקים בהכנה ⇐ `422 validation_error`.
 
 **שם ה-DB:** הכלל של Redis: אותיות באנגלית, ספרות ו-`-`, לא מתחיל ולא נגמר ב-`-`, עד 64 תווים
 השירות מחמיר לעד 20 תווים (`naming.database.max_length`). אחרת ⇐ `422 invalid_name`, והכללים שהופרו
 ב-`error.message`.
 
-**ברירות מחדל:** שדה שלא נשלח, או נשלח כ-`null`, מקבל את ברירת המחדל של השירות ליעד (`helm/files/defaults.yaml`).
-סביבה, רשת, אתר או קלאסטר ב-`helm/files/clusters.yaml` יכולים לדרוס כל ערך.
-אם אין לשירות ברירת מחדל לשדה, ה-DB נוצר עם ברירת המחדל של Redis. היום:
-
-| שדה | ברירת מחדל |
-|---|---|
-| `version` | `8.4` |
-| `replication` | `true`, וב-`DEV` `false` |
-| `data_persistence` | `aof` |
-| `aof_policy` | `appendfsync-every-sec`, רק כש-`data_persistence` הוא `aof` |
-| `snapshot_policy` | `[{"secs": 3600, "writes": 1}]`, רק כש-`data_persistence` הוא `snapshot` |
-| `shards_placement` | `dense` |
-| `proxy_policy` | `all-master-shards` |
-| `shards_count` | `2`, כמו ברירת המחדל של הקלאסטר, רק כשה-DB עם Sharding. בלי Sharding `1` |
-| `shard_key_regex` | `[{"regex": ".*\\{(?<tag>.*)\\}.*"}, {"regex": "(?<tag>.*)"}]`, רק כשה-DB עם Sharding |
+**ברירות מחדל:** שדה שלא נשלח, או נשלח כ-`null`, מקבל את ברירת המחדל של השירות ליעד: `helm/files/defaults.yaml`,
+עם הדריסות של הסביבה, הרשת, האתר והקלאסטר ב-`helm/files/clusters.yaml` (`design/creation.md` סעיף 2). שדה שאין לו
+ברירת מחדל של השירות מקבל את של Redis.
 
 `aof_policy` או `snapshot_policy` שנשלחים בבקשה בלי `data_persistence` של אותו מצב ⇐ `422` מיד, לפני שמתחילה ריצה.
 כך גם `sharding: false` יחד עם `shard_key_regex` או `shards_count` מעל 1. `sharding: false` מכל רמה (ברירות המחדל,
@@ -131,12 +99,8 @@
 
 ### `spec.users[]`
 
-| שדה | סוג | חובה | הערה |
-|---|---|---|---|
-| `users` | list | | ברירת מחדל `[]`. כל שם פעם אחת |
-| `users[].name` | str | ✅ | בלי `-` (המפריד בשמות ה-ACL וה-role). הכלל של Redis: ASCII בלי `" & < >`, עד 255 תווים. ושמות ה-ACL וה-role שנגזרים ממנו (`{db}-{user}-acl`, `{db}-{user}-role`) חייבים את הכלל של Redis לשמות אלה: אותיות, ספרות, רווח ו-`_ . @ # ; , ( ) [ ] -`, עד 255 תווים. אחרת ⇐ `422 invalid_name` |
-| `users[].password` | str | ✅ | לפחות 8 תווים: ה-`password_min_length` הנמוך ביותר של Redis. קלאסטר שמוגדר עם מינימום גבוה יותר דוחה סיסמה קצרה ממנו |
-| `users[].acl_rule` | str | ✅ | כלל ACL של Redis, למשל `+@all ~orders:*`. התחביר נבדק מיד: מילים מופרדות ברווח, `+@category`, `-@category`, `+command`, `-command\|sub`, `~keys`, `%R~keys`, `%W~keys`, `%RW~keys` (כל סדר וכל רישיות, עם תבנית אחרי `~`), `&channels`, `allkeys`, `allcommands`, `nocommands`, `resetkeys`, `allchannels`, `resetchannels`, `on`, `off`, ו-selectors בסוגריים, בלי `on` ו-`off` בתוכם (נבדק מול קלאסטר אמיתי). הגדרות סיסמה (`>`, `<`, `#`, `nopass`, `resetpass`, `reset`) נדחות: הסיסמה מגיעה מ-`password`. שהפקודות והקטגוריות קיימות בודק הקלאסטר |
+`password` ו-`acl_rule` נבדקים בהכנה מול `consts/redis_rules.py` (אורך הסיסמה, המילים של כלל ה-ACL), ואחרת ⇐ `422 validation_error`.
+בתוך selector בסוגריים אין `on` ו-`off` (נבדק מול קלאסטר אמיתי). שהפקודות והקטגוריות קיימות בודק הקלאסטר.
 
 ### מה נוצר בקלאסטר
 
@@ -197,17 +161,6 @@
 ולכן חוזרת הסיסמה שהקלאסטר קיבל כשיצר את היוזר. `cluster` (ה-FQDN של הקלאסטר), `cluster_url`, `environment`, `network` ו-`site` מגיעים
 מהקונפיג. `kind` הוא תמיד `single_site`.
 
-| שדה | הערה |
-|---|---|
-| `database.kind` | סוג ה-DB. ב-route הזה תמיד `single_site` |
-| `database.name`, `database.memory_size` | כפי שה-DB שמר אותם |
-| `database.cluster` | אובייקט אחד: הקלאסטר שעליו ה-DB נוצר |
-| `cluster.cluster` | ה-FQDN של הקלאסטר, כפי שהוא כתוב בקונפיג |
-| `cluster.access.endpoints[]` | איך מתחברים: `dns_name`, `port`, `addr`. לפחות אחד, וכל אחד מלא |
-| `cluster.db.db_uid` | ה-uid של ה-DB בקלאסטר |
-| `cluster.db.settings` | כל שדות מודל היצירה (`spec.database`), כפי שה-DB שמר אותם אחרי שהפך ל-active |
-| `cluster.db.permissions[]` | לכל יוזר: היוזר, ה-ACL וה-role שלו, שנוצרים ונמחקים יחד, כל אחד עם ה-uid שלו. הקישור role ↔ ACL שלהם נבדק ב-DB שנקרא בסוף |
-
 **מאיפה הערכים:** כל אובייקט חייב לחזור מלא כבר בתשובה ליצירה שלו: כל שדה שנשלח חוזר עם ערך. השדות שהקלאסטר אף
 פעם לא מחזיר קבועים בקוד (`unreturned_fields` ב-`consts/resource_apis.py`, היום רק סיסמת היוזר). אחרי עדכון ההרשאות, צעד אחרון קורא את ה-DB
 המלא, ובודק שיש ערך לכל שדות מודל היצירה, ל-`uid`, ל-`status` ול-`endpoints`, שכל endpoint מלא, ושההרשאות שנקבעו
@@ -258,14 +211,9 @@
 `requires_manual_intervention` הוא תמיד `needs_investigation`, בלי קשר לקוד. קורא שמקבל סוג שהוא לא מכיר (סוג שיתווסף בעתיד) צריך לקרוא אותו כ-`needs_investigation`. הסוג
 של כל קוד בטבלה שבסעיף 6.
 
-**`error.message`:** טקסט של השירות, לא גוף גולמי ממי שמתחת. השגיאות שהשירות מכיר מקבלות הודעה קבועה שאומרת מה נכשל
-ואיפה, למשל `POST <url> was refused with status 409 (name_already_exists)`. הגוף המלא של הריליי, של הקלאסטר ושל
-action שנכשל נרשם בלוג של השירות תחת ה-trace. שגיאה לא צפויה, שאף טיפול לא תפס, מתפרסמת עם ההודעה הקבועה ועם סוג
-השגיאה בלבד: `internal error: unexpected <type>` (`UNEXPECTED_ERROR_MESSAGE` ב-`consts/errors.py`). הטקסט של השגיאה עצמה לא מתפרסם,
-כי הוא יכול להכיל ערכים. הוא נרשם בלוג עם ה-traceback תחת ה-trace. גם צעד שהקלט שלו לא נבנה מפרסם רק את מיקומי
-השדות השגויים, בלי הערכים שלהם.
-שגיאה בתוך פעולה (ב-`error.message` וב-`last_error` של שאילתת הסטטוס) שומרת על ההודעה המפורטת שלה, גם כשהקוד
-הציבורי שלה הוא `internal_error`. רק דחייה מיידית עם `internal_error` מקבלת את ההודעה הקבועה (`internal error`).
+**`error.message`:** טקסט של השירות, לא גוף גולמי ממי שמתחת, ובלי ערכים: הודעה שאומרת מה נכשל ואיפה, למשל
+`POST <url> was refused with status 409 (name_already_exists)`, או רק מיקומי השדות השגויים. הגופים המלאים, והטקסט
+וה-traceback של שגיאה לא צפויה, בלוג של השירות תחת ה-trace. ההודעות של `internal_error` בסעיף 6.
 
 **`not_rolled_back[]`:** מה שנשאר בקלאסטר.
 - ב-`rolled_back`: רשימה ריקה.
@@ -274,14 +222,6 @@ action שנכשל נרשם בלוג של השירות תחת ה-trace. שגיא�
   אפשר לבנות ממנו את התוצאה, השדה מופיע עם כל מה שה-record מראה שנוצר (גם אחרי ריצה שהצליחה). הקוד הוא `internal_error`, חוץ ממקרה
   שבו ה-record לא נקרא: אז הקוד הוא של השגיאה שקטעה את הריצה.
 - ב-`rejected`: לא מופיע.
-
-| שדה | הערה |
-|---|---|
-| `cluster_url` | כתובת ה-API של הקלאסטר |
-| `resource_type` | `database`, `acl`, `role`, `user` או `permissions` (הקישור של roles ל-ACLs על ה-DB) |
-| `name` | שם המשאב. ב-`permissions`: שם ה-DB |
-| `uid` | ה-uid בקלאסטר, או `null` כשלא ידוע אם המשאב נוצר. ב-`permissions`: ה-uid של ה-DB |
-| `last_error` | `"<code>: <message>"` של השגיאה האחרונה (של הביטול אם נכשל, אחרת של הצעד), או `null` |
 
 ---
 
@@ -324,7 +264,7 @@ action שנכשל נרשם בלוג של השירות תחת ה-trace. שגיא�
 
 | `code` | `kind` | איפה | מתי |
 |---|---|---|---|
-| `validation_error` | `customer_fixable` | מיד, `422` | הבקשה לא עומדת בחוזה |
+| `validation_error` | `customer_fixable` | מיד, `422` | הבקשה לא עומדת בחוזה, או בכללים של Redis (`consts/redis_rules.py`) |
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB לא עומד בכללי השמות |
 | `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד |
 | `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת |
@@ -332,33 +272,28 @@ action שנכשל נרשם בלוג של השירות תחת ה-trace. שגיא�
 | `method_not_allowed` | `needs_investigation` | מיד, `405` | method שהכתובת לא מקבלת |
 | `http_error` | `needs_investigation` | מיד, עם ה-status של ה-HTTP | שגיאת HTTP אחרת של ה-framework, שאין לה קוד משלה |
 | `configuration_error` | `known_failure` | מיד `500`, או בסטטוס | בעיה בקונפיג של השירות, למשל כמה קלאסטרים `generic` לאותו יעד. בסטטוס רק כרשת ביטחון: רשת בלי ריליי נדחית כבר בעלייה |
-| `internal_error` | `needs_investigation` | מיד `500`, או בסטטוס | שגיאה לא צפויה, או שגיאה פנימית בלי קוד ציבורי משלה. שגיאה לא צפויה (שאף טיפול לא תפס): `message` הוא `internal error: unexpected <type>`, גם מיד וגם בסטטוס (חוץ מכשל בהעברה לרקע, שנשמר עם ה-`message` הקבוע). שגיאה פנימית מוכרת: מיד `message` קבוע (`internal error`); בסטטוס, ה-`message` של השגיאה שעצרה (של הצעד, או של השגיאה שקטעה את הריצה כשלצעד אין שגיאה משלו, גם כשה-record לא נקרא); אחרי קריסה, ה-`message` הקבוע. הפרטים בלוג לפי `trace_id` |
+| `internal_error` | `needs_investigation` | מיד `500`, או בסטטוס | שגיאה לא צפויה, או שגיאה פנימית בלי קוד ציבורי משלה (ההודעות מתחת לטבלה). הפרטים בלוג לפי `trace_id` |
 | `name_taken` | `customer_fixable` | בסטטוס, `rejected` | שם של DB, יוזר, ACL או role תפוס בקלאסטר |
 | `resources_locked` | `known_failure` | בסטטוס, `rejected` | פעולה אחרת על אותו DB או אותם יוזרים, באותו קלאסטר, לא הסתיימה תוך 30 שניות |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`) |
 | `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או שירות הקצה לא זמינים, או שהתשובה לא קריאה |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active` |
 
+ה-`message` של `internal_error`:
+- שגיאה לא צפויה (שאף טיפול לא תפס): `internal error: unexpected <type>` (`UNEXPECTED_ERROR_MESSAGE` ב-`consts/errors.py`), מיד ובסטטוס.
+  הטקסט של השגיאה עצמה לא מתפרסם, כי הוא יכול להכיל ערכים.
+- שגיאה פנימית מוכרת: מיד, ההודעה הקבועה `internal error`. בסטטוס (וב-`last_error`), ההודעה המפורטת של השגיאה שעצרה:
+  של הצעד, או של השגיאה שקטעה את הריצה כשלצעד אין שגיאה משלו, גם כשה-record לא נקרא.
+- בסטטוס, אחרי כשל בהעברה לרקע או אחרי קריסה: ההודעה הקבועה `internal error`.
+
 אלה הקודים היחידים שחוזרים. בסכמה הם רשימות סגורות (`enum`): ב-`error` של הסטטוס `PublicErrorCode`, כלומר כל
 הקודים חוץ מחמשת הקודים של ה-API (`validation_error`, `not_found`, `operation_not_found`, `method_not_allowed`,
-`http_error`); בפועל `invalid_name` ו-`no_matching_cluster` חוזרים רק מיד. ב-`error` של התשובה המיידית הרשימה כוללת
-את כל הקודים. שגיאה פנימית אחרת חוזרת כ-`internal_error`. המיפוי מהקודים הפנימיים ב-`consts/errors.py`.
+`http_error`; `invalid_name` ו-`no_matching_cluster` חוזרים בפועל רק מיד); בתשובה המיידית כל הקודים. המיפוי מקוד פנימי לקוד ציבורי והקודים ב-`consts/errors.py`
+(`PUBLIC_CODE_BY_INTERNAL_CODE`, `ERROR_CODE_RULES`), והטקסטים של הדחיות המיידיות לכל route ב-OpenAPI ב-
+`consts/error_descriptions.py` (`ROUTE_REJECTION_DESCRIPTIONS`).
 
 ---
 
 ## 7. מתוכנן
 
-לא בנוי עדיין. העיצוב ב-`docs/design/planned.md`.
-
-| נושא | מה ישתנה בחוזה |
-|---|---|
-| בחירת קלאסטר | ב-`generic` השירות יבחר קלאסטר שיש בו מקום מבין כמה. קוד חדש `insufficient_resources` |
-| הזדהות | `Authorization` בכל route, אחרת `401 unauthenticated` |
-| Active-Active | route נפרד, `POST /v1/crdbs/create`, עם `target: {sites: [...]}`. היצירה באתר אחד לא משתנה. בתוצאה `kind: "active_active"`, אובייקט `crdb` ו-`clusters[]` עם ענף לכל קלאסטר. סטטוס חדש, `pending_cleanup`, כשהיצירה נקטעה וניקוי האתרים עוד רץ. הוא לא סופי |
-| `Location` בתשובת `202` | כותרת לראוט הסטטוס: בסיס הכתובת מהקונפיג, והנתיב מהשירות |
-| עריכה ומחיקה: היעד | יעד לכל סוג, מהתוצאה של היצירה, שונה מה-`target` של יצירה. באתר אחד: `target: {cluster_url, db_uid}`. ב-Active-Active: `target: {crdb_guid, clusters}` |
-| עריכה ומחיקה: קודים | `database_not_found` בסטטוס (`rejected`). ב-Active-Active גם `clusters_mismatch` ו-`sites_diverged` |
-| עריכת DB | `POST /v1/databases/update` |
-| עריכת יוזרים | `POST /v1/databases/users`, עם רשימת היוזרים המלאה. סיסמה חסרה או מיותרת ⇐ `422 password_rules` |
-| מחיקה | `POST /v1/databases/delete` |
-| קריאה ישירה לקלאסטר | `POST /v1/cluster-requests`, בלי rollback |
+מה שלא בנוי, ומה שהוא ישנה בחוזה (routes, יעדים וקודים חדשים): `docs/design/planned.md`.

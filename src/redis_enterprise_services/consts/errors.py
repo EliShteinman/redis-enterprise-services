@@ -104,3 +104,6 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
 }
 INTERNAL_ERROR_MESSAGE: str = "internal error"
 UNEXPECTED_ERROR_MESSAGE: str = "internal error: unexpected {error_type}"
+VALIDATION_ERROR_MESSAGE: str = "the request does not match the contract"
+TRACEPARENT_ERROR_MESSAGE: str = "the traceparent header is not in the W3C format"
+TRACE_ID_ERROR_MESSAGE: str = "the trace_id is not 32 lowercase hex characters, or it is all zeros"

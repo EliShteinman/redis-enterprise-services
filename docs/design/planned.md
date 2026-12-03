@@ -18,8 +18,8 @@
 
 ## 1. בחירת קלאסטר
 
-היום `SingleCandidateChooser` דורש מועמד `generic` אחד לכל יעד. המימוש הבא מחליף אותו מאחורי אותו ממשק
-(`ClusterChooser`):
+היום `resolve_cluster` (`planning/placement.py`) דורש מועמד `generic` אחד לכל יעד. הבחירה הבאה תחליף את הבדיקה הזו באותה
+פונקציה:
 
 - **מתאים:** `POST /v1/bdbs?dry_run=1` עם ה-DB המבוקש, על כל מועמד, עם ברירות המחדל שחושבו עבורו. לא יוצר כלום.
   יש מקום ⇐ `200`. אין זיכרון ⇐ `406 insufficient_resources`. חריגה מה-shards של הרישיון ⇐ `400 invalid_license`.
@@ -28,7 +28,7 @@
 - **אין מתאים** ⇐ `rejected` עם קוד חדש, `insufficient_resources`.
 - **מרוץ:** בקשה אחרת יכולה לתפוס את המקום בין הבדיקה ליצירה. צעד היצירה ייכשל ב-`insufficient_resources`, וה-Saga
   יבוטל כרגיל.
-- `ClusterChooser.choose` יקבל גם את ה-DB המבוקש, כדי להריץ את ה-dry_run.
+- `resolve_cluster` יקבל גם את ה-DB המבוקש, כדי להריץ את ה-dry_run.
 
 ## 2. הזדהות
 
@@ -119,6 +119,8 @@
 | 2 | עדכון שדות שאי אפשר להחזיר | pivot |
 
 - רשימת השדות שאי אפשר להחזיר תהיה ב-`consts/`. ידוע היום: הגדלת `shards_count`.
+- **הסיסמה של `default_user`:** `/v1/bdbs/{uid}/passwords` מוסיף, מחליף או מוחק סיסמה, ואפשר להחזיק שתיים במקביל בזמן
+  ההחלפה.
 - הקלאסטר דוחה שינויים שהוא לא תומך בהם (למשל הקטנת `shards_count`), והשגיאה שלו חוזרת.
 - `UpdateDatabaseStep` משווה את הערכים בקלאסטר לערכים שנשלחו בשוויון מלא (רק סדר ברשימות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS`
   לא משנה). שדה שהקלאסטר מנרמל, למשל `tags` שמקבל `isSystem: false`, לא ייראה כמו הערך החדש, ו-`find_outcome` יחזיר

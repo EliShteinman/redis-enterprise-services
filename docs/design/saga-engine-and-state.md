@@ -20,36 +20,15 @@
 
 ## 2. החוזה של צעד
 
-```python
-class StepKind(StrEnum):
-    COMPENSATABLE = "compensatable"
-    PIVOT = "pivot"
-    RETRIABLE = "retriable"
-
-
-class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
-    @property
-    def kind(self) -> StepKind: ...
-
-    def execute(self, *, step_input: TInput, keep_result: KeepResult[TResult]) -> None: ...
-
-    def find_outcome(
-        self,
-        *,
-        step_input: TInput,
-        kept_result: TResult | None,
-        keep_result_if_none_kept: KeepResult[TResult],
-    ) -> TResult | None: ...
-
-    def compensate(self, *, step_input: TInput, result: TResult) -> None: ...
-```
+צעד (`SagaStep`) הוא `COMPENSATABLE`, `PIVOT` או `RETRIABLE` (`StepKind`), עם `execute`, `find_outcome` ו-`compensate`:
 
 - **תלויות בקונסטרקטור, נתונים ב-`step_input`.** הצעד בלי מצב.
 - **`step_input` ו-`result` הם מודלי Pydantic,** ועותק שלהם נשמר ב-record. המנוע מחזיק את האובייקטים בזיכרון; ה-record
   לא נקרא בחזרה כדי להמשיך ריצה.
 - **`step_input` מחזיק רק כתובת קלאסטר** (רשת ו-URL), בלי פרטי הגישה של המנהל. הצעד מקבל בזמן הריצה חיבור
-  לקלאסטר (`ClusterConnections.open`: הכתובת ופרטי הגישה, בלי חיבור רשת פתוח), שלוקח את המשתמש המנהל מ-`helm/files/clusters.yaml`, ולכן פרטי הגישה לא מגיעים
-  ל-record. ה-repositories נבנים על החיבור, כך שאף קריאה לא מקבלת את הקלאסטר שוב.
+  לקלאסטר (`ClusterConnections.open`: הכתובת ופרטי הגישה, בלי חיבור רשת פתוח), שלוקח את המשתמש המנהל מ-
+  `helm/files/clusters.yaml`, ולכן פרטי הגישה לא מגיעים ל-record. ה-repositories נבנים על החיבור, כך שאף קריאה לא מקבלת
+  את הקלאסטר שוב.
 - **`keep_result`** נקרא ברגע שהתוצאה ידועה, לפני ההמתנה לסיום הפעולה בקלאסטר. צעד שיש לו תוצאה מבוטל גם אם לא הגיע
   ל-`done`. בתוך ניסיון נשמרת רק התוצאה הראשונה, כך ש-`find_outcome` לא מחליף את מה ש-`execute` שמר. ניסיון חוזר
   אחרי שגיאה זמנית, ש-`find_outcome` קבע שלא בוצעה, מתחיל בלי התוצאה הקודמת (`forget_result`, WARNING בלוג) ושומר
@@ -67,27 +46,20 @@ class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
 
 | צעד | `result` | `find_outcome` | `compensate` |
 |---|---|---|---|
-| `CreateResourceStep` (DB, ACL, role, user) | `CreatedResource`: `uid`, `name`, `action_uid`, ו-`fields`: כל התשובה בלי `secret_fields`. שדה שנשלח וחזר בלי ערך ⇐ `IncompleteClusterObjectError` (כישלון ודאי) אחרי שהתוצאה נשמרה, כך שהביטול מוחק גם אותו | יש תוצאה שמורה ⇐ קריאה מלאה מחדש לפי ה-uid ובדיקת שלמות, והמתנה לסיום עם ה-`action_uid` השמור. אחרת חיפוש לפי שם וקריאה מלאה לפי uid; יותר ממשאב אחד ⇐ `DuplicateResourceNameError`. ACL, role או user שנמצאו לפי שם אין להם `action_uid`, ולכן לא ממתינים להם | `DELETE`, והמתנה ל-`action_uid` אם יש. ב-DB המתנה ל-404 |
-| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד (ה-DB נקרא מלא). שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`, כי אין מה להחזיר. ה-`PUT` נשלח עם `cluster-state-id`, ואחריו המתנה ל-`active` | הערכים בקלאסטר שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד מהשניים ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית), כדי שניסיון חוזר לא ידרוס את ה-snapshot. סדר ברשימה נבדק, חוץ משדות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS` (`consts/databases.py`) | `PUT` של ה-snapshot. אם ה-DB כבר בערכים הישנים, לא עושה כלום. אם הוא לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, והצעד `compensation_failed` (התערבות ידנית) |
-| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`. כל שדה של מודל היצירה ו-`DATABASE_REQUIRED_FIELDS` חייב ערך; כל endpoint חייב `dns_name`, `port` ו-`addr` לא ריקים; `expected_values` (ההרשאות שנקבעו) חייבים להיות ב-DB, בלי חשיבות לסדר. ערך חסר ⇐ `IncompleteClusterObjectError`, הרשאות שלא ב-DB ⇐ `ValuesNotHeldError` (שתיהן כישלון ודאי) | יש תוצאה שמורה ⇐ היא. אחרת קריאה ובדיקה כמו ב-execute, ושמירה | אין מה לבטל |
+| `CreateResourceStep` (DB, ACL, role, user) | `CreatedResource`: `uid`, `name`, `action_uid`, ו-`fields` (התשובה בלי `secret_fields`). שדה שנשלח וחזר בלי ערך ⇐ `IncompleteClusterObjectError` אחרי שהתוצאה נשמרה, כך שהביטול מוחק גם אותו | יש תוצאה ⇐ קריאה מחדש לפי ה-uid והמתנה ל-`action_uid` השמור. אחרת חיפוש לפי שם (יותר מאחד ⇐ `DuplicateResourceNameError`), בלי `action_uid` להמתין לו | `DELETE`, והמתנה ל-`action_uid` אם יש. ב-DB המתנה ל-404 |
+| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד. שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`. ה-`PUT` עם `cluster-state-id`, ואחריו המתנה ל-`active` | שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית). סדר ברשימה נבדק, חוץ משדות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS` (`consts/databases.py`) | `PUT` של ה-snapshot, אם ה-DB לא כבר בערכים הישנים. לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, `compensation_failed` |
+| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`, אחרי בדיקת השלמות (`creation.md` סעיף 3). ערך חסר ⇐ `IncompleteClusterObjectError`, הרשאות שלא ב-DB ⇐ `ValuesNotHeldError` | יש תוצאה ⇐ היא. אחרת קריאה ובדיקה כמו ב-`execute` | אין מה לבטל |
 
 ---
 
 ## 3. התוכנית
 
-```python
-PlannedStep(
-    key="role/app",
-    step=create_role,
-    build_input=lambda step_results: CreateResourceInput(cluster=address, spec=role),
-)
-```
+כל צעד בתוכנית הוא `PlannedStep`: `key`, הצעד, ו-`build_input`.
 
 - **`build_input`** בונה את הקלט של צעד כשמגיע תורו, מתוך ה-`StepResults`: מיפוי מ-`key` לתוצאה של כל צעד שכבר רץ.
   כך ה-role מקבל את ה-uid של ה-DB, והיוזר את ה-uid של ה-role. הצעד עצמו לא קורא מה-`StepResults`.
 - **אי אפשר לבנות את הקלט** (למשל תוצאה חסרה) ⇐ הצעד `failed`, ומה שלפניו מבוטל.
-- **`SagaPlan` נבדק כשהוא נבנה:** לפחות צעד אחד, מפתחות ייחודיים, כלל הסדר, לכל היותר pivot אחד, ולפחות מפתח נעילה
-  אחד. תוכנית שלא עומדת בזה נדחית.
+- **`SagaPlan` נבדק כשהוא נבנה:** כלל הסדר ומפתחות ייחודיים. תוכנית שלא עומדת בזה נדחית.
 
 ---
 
@@ -125,16 +97,14 @@ PlannedStep(
 | קטגוריה | שגיאות | המנוע |
 |---|---|---|
 | **זמנית** | שגיאת קלאסטר עם קוד שגיאה זמני של Redis (`busy`, `db_busy`, `wrong_cluster_state_id`); NGINX שהשירות לא הצליח להתחבר אליו (`EdgeUnreachableError`), כי הבקשה לא יצאה מהשירות | ניסיון חוזר. אם יש תוצאה שמורה, קודם `find_outcome`: נמצא ⇐ `done`. לא נמצא ⇐ צעד הפיך רץ שוב בלי התוצאה (בניסיון האחרון התוצאה נשארת ומבוטלת), וצעד שאינו הפיך ⇐ התערבות ידנית |
-| **נכשלה** | כל שגיאת 4xx אחרת של הקלאסטר; `invalid_request` של שירות הקצה; DB ב-`creation-failed`; action שהסתיים ב-`failed`, `cancelled` או `aborted`; כל שגיאה אחרת של הפרויקט | הצעד `failed` ⇐ ביטול. אם הצעד כבר שמר תוצאה: `find_outcome` קודם. נמצא ⇐ `done`. לא נמצא ⇐ `failed` |
+| **נכשלה** | כל שגיאת 4xx אחרת של הקלאסטר, גם ב-`response_rejected` של שירות הקצה עם 4xx ב-`x-edge-target-status`; `invalid_request` של שירות הקצה; DB ב-`creation-failed`; action שהסתיים ב-`failed`, `cancelled` או `aborted`; כל שגיאה אחרת של הפרויקט | הצעד `failed` ⇐ ביטול. אם הצעד כבר שמר תוצאה: `find_outcome` קודם. נמצא ⇐ `done`. לא נמצא ⇐ `failed` |
 | **לא ידועה** | שגיאת 5xx של הקלאסטר, כי ייתכן שהפעולה בוצעה; כל שגיאה אחרת של שירות הקצה או של התקשורת אליו; timeout של המתנה; תשובה שלא נקראת | `find_outcome` (שגיאה זמנית שלו ⇐ רץ שוב, ראו למטה). נמצא ⇐ `done`. לא נמצא, אין תוצאה שמורה ונשארו ניסיונות ⇐ ניסיון חוזר אחד, וכל כישלון אחריו ⇐ התערבות ידנית. לא נמצא ויש תוצאה שמורה, או שזה היה הניסיון האחרון ⇐ התערבות ידנית |
 | **ידנית** | `DuplicateResourceNameError`: כמה משאבים באותו שם; `UpdateOutcomeUnclearError`: ה-DB לא בערכים הישנים ולא בחדשים | התערבות ידנית מיד, בלי ביטול |
 
 - **שגיאה מתוך `find_outcome`** ממוינת אחרת (`classify_find_outcome_error`): רק action שנכשל, DB ב-`creation-failed`, אובייקט שחזר בלי ערך (`incomplete_cluster_object`) ו-DB שלא מחזיק את מה שנקבע (`values_not_held`) הם "נכשלה", ו-`DuplicateResourceNameError` ו-`UpdateOutcomeUnclearError` ידניות. שגיאה זמנית של הבדיקה עצמה (קוד שגיאה זמני של Redis, 5xx של הקלאסטר, שירות קצה שלא התחבר או לא ענה) ⇐ הבדיקה רצה שוב, עם הניסיונות וההמתנה של `step_retry`, כי היא רק קוראת. כל השאר, וגם בדיקה שנכשלה בכל הניסיונות, ⇐ התערבות ידנית, כי ייתכן שהפעולה בוצעה.
 - **אחרי תוצאה לא ידועה, כל מה שאינו הצלחה ⇐ התערבות ידנית.** הבקשה הראשונה אולי עוד תגיע לקלאסטר.
-- **רק "השירות לא התחבר ל-NGINX" הוא שגיאה זמנית.** `EdgeUnreachableError` עולה רק כשהחיבור של השירות ל-NGINX לא
-  נפתח (חיבור שנדחה, DNS, timeout בהתחברות): הבקשה לא יצאה מהשירות, ולכן הצעד מנסה שוב בלי לבדוק בקלאסטר. שגיאת TLS,
-  timeout בקריאה או חיבור שנסגר הם תוצאה לא ידועה, כי הבקשה אולי נשלחה. גם `connection_failed` שהריליי מדווח
-  (`EdgeConnectionFailedError`) הוא תוצאה לא ידועה: לא סומכים על "לא נשלח" של הריליי, ולכן קודם בודקים בקלאסטר.
+- **רק "השירות לא התחבר ל-NGINX" (`EdgeUnreachableError`) הוא שגיאה זמנית;** כל שאר כישלונות התקשורת, וגם
+  `connection_failed` של הריליי, הם תוצאה לא ידועה (`contracts/edge-service.md` סעיף 1 וסעיף 4).
 - **pivot או retriable ששמר תוצאה ונכשל ⇐ `unresolved`,** כי אין לו ביטול וההשפעה שלו אולי קיימת.
 - **שגיאות של ה-Redis של המצב הן לא שגיאות של הפרויקט.** הן לא נעטפות, כדי שהמנוע לא יבטל וישחרר נעילה כשהוא לא
   יכול לכתוב record. הן עולות, וה-Saga נעצר.
@@ -147,11 +117,6 @@ PlannedStep(
 **זמן מרבי של צעד:** כל ניסיון יכול לחכות ל-action, ואחריו `find_outcome` שגם הוא מחכה ועשוי לרוץ עד 3 פעמים על שגיאה
 זמנית. עם 3 ניסיונות: עד 12 המתנות.
 
-### מחזור החיים של צעד
-
-צעד שנשאר `compensating` כשה-Saga נעצר: ייתכן שהביטול שלו בוצע בחלקו. זה שונה מ-`unresolved`, שבו ייתכן שהצעד
-עצמו לא רץ.
-
 ---
 
 ## 6. ה-saga record
@@ -161,7 +126,7 @@ PlannedStep(
 | `saga_id` | ה-trace id של הבקשה |
 | `status` | `running`, `succeeded`, `rolled_back`, `requires_manual_intervention` |
 | `stopped_at` | המפתח של הצעד שעצר את ה-Saga, או `null` |
-| `steps[]` | `key`, `kind`, `status`, `step_input`, `result`, `obtained_by`, `error`, `compensation_error` |
+| `steps[]` | `key`, `kind`, `status`, `step_input`, `result`, `obtained_by`, `error`, `compensation_error`. צעד שנשאר `compensating` כשה-Saga נעצר: ייתכן שהביטול שלו בוצע בחלקו; ב-`unresolved` ייתכן שהצעד עצמו לא רץ |
 | `steps[].obtained_by` | `kept` (מ-`execute`) או `found` (מ-`find_outcome`). ביטול של תוצאה `found` נרשם כ-WARNING |
 | `steps[].error` | `code` (הקוד שלנו), `message`, `remote_code` (הקוד של הקלאסטר, אם יש) |
 | `steps[].compensation_error` | השגיאה האחרונה של הביטול, בנפרד מ-`error` |
@@ -177,7 +142,7 @@ PlannedStep(
 
 ה-Redis של המצב הוא Redis Enterprise של צוות אחר, ונחשב זמין. אין טיפול בנפילה שלו.
 
-**מפתחות.** כולם נבנים במקום אחד (`RedisKeys`) עם prefix ממשתנה הסביבה `RES_STATE__KEY_PREFIX` (כאן `res:`). ה-prefix נדרש כי ה-ACL של המשתמש מתיר
+**מפתחות.** כולם נבנים במקום אחד (`RedisKeys`) מהתבניות ב-`consts/state_keys.py`, עם prefix ממשתנה הסביבה `RES_STATE__KEY_PREFIX` (כאן `res:`). ה-prefix נדרש כי ה-ACL של המשתמש מתיר
 רק אותו. אין hash tag: ה-DB של המצב הוא shard אחד בלי sharding, ולכן סקריפט Lua יכול לגעת בכל מפתח. hash tag אחד היה
 שם את כל המפתחות ב-slot אחד, בלי שום פיזור.
 
@@ -203,8 +168,8 @@ PlannedStep(
 | סימון נטושה | סעיף 9 |
 
 **חיבור:** `redis-py` סינכרוני, מ-connection string אחד (`redis://` או `rediss://`, עם המשתמש והסיסמה) שמגיע רק
-מ-`RES_STATE__URL`, כי יש בו סיסמה. ה-prefix מגיע בנפרד מ-`RES_STATE__KEY_PREFIX`, בלי ערך ב-YAML, והוא חייב להתאים ל-ACL שצוות ה-Redis נותן:
-המשתמש צריך `+@all -@dangerous +info ~res:*`.
+מ-`RES_STATE__URL`, כי יש בו סיסמה. ה-prefix מגיע בנפרד מ-`RES_STATE__KEY_PREFIX`, בלי ערך ב-YAML, והוא חייב להתאים ל-ACL שצוות ה-Redis נותן
+(`README.md`).
 
 ---
 
@@ -223,20 +188,16 @@ PlannedStep(
 1. חיפוש לפי trace. קיימת ⇐ שום דבר לא מתחיל, והפקודה עונה `202` כמו בפעם הראשונה.
 2. ההכנה של הפקודה, בלי שינוי בקלאסטר. נכשלה ⇐ תשובה מיידית, ושום דבר לא נשמר.
 3. התחלה אטומית (Lua). רשומה שנוצרה בינתיים ⇐ שום דבר לא נשלח לרקע.
-4. העברה ל-`BackgroundTaskRunner`. נכשלה ⇐ הפעולה נשמרת `rejected` עם `internal_error`.
+4. העברה ל-`ThreadPoolTaskRunner`. נכשלה ⇐ הפעולה נשמרת `rejected` עם `internal_error`.
 
 הפעולה נשמרת כ-`running` לפני ההעברה לרקע, כך ששאילתת הסטטוס מוצאת אותה מיד, וריצה מהירה לא נדרסת.
 
-**שגיאה לא צפויה (באג) גם מסיימת את הפעולה,** והפרטים בלוג:
-- לפני שה-Saga התחיל (אין record) ⇐ `rejected` עם `internal_error`.
-- אחרי שהתחיל ⇐ הפעולה נבנית מה-saga record שנשמר, כמו בסוף רגיל: הסטטוס שלו, ה-`error` של הצעד שעצר (למשל
-  `cluster_request_failed`, אם הבאג קרה באמצע ביטול), ו-`not_rolled_back`. אם אין לצעד שעצר שגיאה ⇐ `internal_error`.
-- record שלא נקרא ⇐ `requires_manual_intervention` עם `internal_error`.
+**שגיאה לא צפויה (באג) גם מסיימת את הפעולה,** והפרטים בלוג. איך היא מתורגמת לפעולה: `creation.md` סעיף 4.
 
 **הרצה ברקע:** `ThreadPoolTaskRunner`, בגודל `background.max_workers`. מעביר את ה-context (ה-trace ממשיך בלוגים ובקריאות
 לשירות הקצה), ורושם `CRITICAL` על כל שגיאה שיצאה ממשימה. בכיבוי מחכה לריצות שהתחילו ומבטל את אלה שבתור. משימה
 שבוטלה לפני שהתחילה מפעילה את ה-`on_cancelled` ש-`OperationStarter` מסר איתה: הפעולה נשמרת מיד `rejected` עם
-`internal_error`, וה-heartbeat שלה נעצר. את סדר הכיבוי מחזיקים `AppWiring.stop` ו-`BackgroundWiring.stop`: הסריקה נעצרת, ההרצה ברקע מחכה לריצות שהתחילו,
+`internal_error`, וה-heartbeat שלה נעצר. את סדר הכיבוי מחזיק `ServiceWiring.stop`: הסריקה נעצרת, ההרצה ברקע מחכה לריצות שהתחילו,
 ורק אז ה-heartbeat נעצר והחיבור ל-Redis נסגר, כדי שריצה שעוד רצה לא תיראה כמו pod שמת.
 
 ---
@@ -244,7 +205,7 @@ PlannedStep(
 ## 9. heartbeat וזיהוי קריסה
 
 **heartbeat.** סקריפט ההתחלה של פעולה כותב גם `heartbeat:{trace_id}`, כך שאין רגע שבו פעולה פתוחה בלי heartbeat, גם
-כשהיא מחכה בתור. `InProcessOperationHeartbeats` (`liveness/`, מממש את הממשק `OperationHeartbeats` ש-`OperationStarter` תלוי בו) רושם את הפעולה של ה-pod, ו-thread אחד (`PeriodicThread`) מחדש את המפתחות של
+כשהיא מחכה בתור. `InProcessOperationHeartbeats` (`liveness/`, ש-`OperationStarter` תלוי בו) רושם את הפעולה של ה-pod, ו-thread אחד (`PeriodicThread`) מחדש את המפתחות של
 כל הפעולות שלו בסקריפט אחד. כשהמשימה מסתיימת, גם בשגיאה, המפתח נמחק. החידוש והמחיקה רצים תחת אותה נעילה, כך שחידוש
 לא מחזיר מפתח שנמחק.
 
@@ -291,20 +252,3 @@ record שהשתנה בינתיים ⇐ WARNING, והסריקה הבאה תבדו
 4. מעדכנים את `operation:{trace_id}` לתוצאה.
 
 אין עדיין כלי לזה. זה נעשה ב-`redis-cli` של מי שמורשה.
-
----
-
-## 11. מבנה הקוד
-
-| תיקייה | מה יש בה | מייבאת |
-|---|---|---|
-| `saga/contract/` | `SagaStep`, `StepKind`, `KeepResult`, `FailureCategory`, `FailureClassifier`, `SagaLock`, `SagaRecordWriter`, `SagaRecordReader`, ה-record | כלום מתוך `plan` או `engine` |
-| `saga/plan/` | `SagaPlan`, `PlannedStep`, `PreparableStep`/`PreparedStep`, `StepResults` | `contract` |
-| `saga/engine/` | `SagaExecutor`, `StepRunner`, `Compensator`, `StepRecorder` | `contract`, `plan` |
-| `operations/` | `Operation`, `OperationStore`, `OperationStarter`, `PublicErrors` | |
-| `liveness/` | `OperationHeartbeats`, `InProcessOperationHeartbeats`, `HeartbeatStore` | |
-| `recovery/` | `AbandonedSweep`, `AbandonedCandidates`, `StoredSagaReader`, `AbandonedFinalizer`, `AbandonedFinalization`, `StoredSaga` | |
-| `state/` | המימושים ב-Redis של כל הממשקים | |
-
-`saga/` לא מייבאת שום שגיאה של הקלאסטר או של שירות הקצה. כיווני הייבוא בין כל השכבות נאכפים ב-`import-linter`
-(`pyproject.toml`), שרץ ב-pre-commit.

@@ -3,43 +3,15 @@ from pathlib import Path
 
 import pytest
 
+from redis_enterprise_services.composition.config_checks import CONFIG_TOPICS
 from redis_enterprise_services.config.clusters.cluster_tree import (
     cluster_tree_from_files,
     configured_clusters,
 )
 from redis_enterprise_services.config.config_files import CONFIG_DIR_VARIABLE, reject_unknown_sections
-from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
-from redis_enterprise_services.config.defaults.naming_settings import NamingSettings
-from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.config.redis_api.redis_api_settings import (
-    ActionSettings,
-    DatabaseSettings,
-)
-from redis_enterprise_services.config.service.background_settings import BackgroundSettings
-from redis_enterprise_services.config.service.edge_settings import EdgeSettings
-from redis_enterprise_services.config.service.liveness_settings import LivenessSettings
-from redis_enterprise_services.config.service.log_settings import LogSettings
-from redis_enterprise_services.config.service.saga_settings import SagaSettings
-from redis_enterprise_services.config.service.server_settings import ServerSettings
-from redis_enterprise_services.config.service.state_settings import StateSettings
-from redis_enterprise_services.config.service.telemetry_settings import TelemetrySettings
 from redis_enterprise_services.config.topic_settings import TopicSettings
 
-TOPICS: list[type[TopicSettings]] = [
-    LogSettings,
-    ServerSettings,
-    TelemetrySettings,
-    EdgeSettings,
-    StateSettings,
-    SagaSettings,
-    BackgroundSettings,
-    LivenessSettings,
-    ActionSettings,
-    DatabaseSettings,
-    DatabaseDefaultsSettings,
-    NamingSettings,
-    UserResourcesSettings,
-]
+TOPICS: list[type[TopicSettings]] = list(CONFIG_TOPICS)
 KNOWN_SECTIONS: set[str] = {topic.section for topic in TOPICS} | {"clusters"}
 ADMIN_LOGIN_LINE: str = "    password: FILL-IN-CLUSTER-ADMIN-PASSWORD\n"
 
