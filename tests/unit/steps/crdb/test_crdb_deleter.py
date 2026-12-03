@@ -4,7 +4,7 @@ import pytest
 from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
 
@@ -21,7 +21,7 @@ class DeletionHarness:
     def __init__(self, *, crdb_tasks_over: CrdbTasksOver) -> None:
         self.repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
         self.task_reads: MagicMock = MagicMock()
-        self.deletion: CrdbDeletion = CrdbDeletion(
+        self.deletion: CrdbDeleter = CrdbDeleter(
             crdbs=crdbs_returning(self.repository), crdb_tasks=crdb_tasks_over(self.task_reads)
         )
 

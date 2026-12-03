@@ -20,12 +20,13 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
  └─ ברקע: CommandExecution.run_and_save
      ├─ kind.plan: תוכנית צעדים
      ├─ SagaExecutor: נעילה ⇐ בדיקת שמות פנויים (kind.check_before_start) ⇐ צעדים
-     └─ OutcomeTranslator: התוצאה ⇐ OperationStore
+     └─ operation_from_ended_record: התוצאה ⇐ OperationStore
 ```
 
 **סוג אחד לכל סוג DB.** המסלול משותף, ומה שתלוי בסוג (הכנה, תוכנית, בדיקת שמות, עץ התוצאה) במחלקה אחת לכל סוג
-שמממשת את `CommandKind` (`commands/`). המסלול עצמו (`CommandStarter`, `CommandExecution`, `OutcomeTranslator`) משותף לכל פקודה, גם למחיקה ולעריכה. `OperationStarter` (`operations/`) מחזיק את הסדר המשותף לכל פקודה (`saga-engine-and-state.md`
-סעיף 8), והמחלקות הקונקרטיות נבנות ב-`composition/service_wiring.py`.
+שמממשת את `CommandKind` (`commands/`). המסלול עצמו (`CommandStarter`, `CommandExecution`) משותף לכל פקודה, גם למחיקה ולעריכה. `OperationStarter` (`operations/`) מחזיק את הסדר המשותף לכל פקודה (`saga-engine-and-state.md`
+סעיף 8), והמחלקות הקונקרטיות נבנות ב-`composition/`: לכל פקודה קובץ חיווט משלה (`creation_wiring.py`,
+`deletion_wiring.py`, `permissions_update_wiring.py`), והחלקים שכמה פקודות חולקות נבנים פעם אחת ב-`command_parts.py`.
 
 ---
 
@@ -142,8 +143,8 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 | שגיאה לא צפויה לפני שה-Saga התחיל | אין saga record ⇐ `rejected` עם `internal_error`, וה-`message` הוא `internal error: unexpected <type>` |
 | record שאי אפשר לבנות ממנו את התוצאה (למשל uid חסר) | `requires_manual_intervention` עם `internal_error`, וה-`message` הוא `internal error: unexpected <type>`. `not_rolled_back` מופיע כשאפשר לבנות אותו מה-record |
 
-- **`not_rolled_back`** (`OutcomeTranslator`): כל צעד שנשאר `done`, `unresolved`, `compensating` או
-  `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית (`CommandKind.remaining_resources`), וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB (ב-Active-Active ה-uid הוא `null`, ו-`crdb_guid` מזהה את הפריט).
+- **`not_rolled_back`** (`CommandKind.remaining_resources`): כל צעד שנשאר `done`, `unresolved`, `compensating` או
+  `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית, וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB (ב-Active-Active ה-uid הוא `null`, ו-`crdb_guid` מזהה את הפריט).
   `last_error` הוא `"<code>: <message>"` של השגיאה האחרונה: של הביטול אם נכשל, אחרת של הצעד, עם הקוד הציבורי.
 - **קודים ציבוריים** (`consts/errors.py`): `PUBLIC_CODE_BY_INTERNAL_CODE` ממפה את הקוד הפנימי של כל חריגה לקוד
   ציבורי, וקוד שלא מופיע שם הוא `internal_error`. `ERROR_CODE_RULES` נותן לכל קוד ציבורי את ה-`kind`, את סטטוס ה-HTTP, את המשמעות ואת
@@ -197,7 +198,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
   שני.
 - **task id של ביטול:** הביטול (מחיקת ה-CRDB, או שחזור ההרשאות) שולח task id שני, שנגזר מה-id של הצעד
   (`undo_task_id`), כך שב-record יש עד שני task ids לכל צעד. מחיקת ה-CRDB בביטול משתמשת באותו חלק של
-  `POST /v1/crdbs/delete` שמוחק את ה-CRDB באתר המתאם (`CrdbDeletion`, `deletion.md`), בלי בדיקת ה-DBs המקומיים: CRDB שכבר
+  `POST /v1/crdbs/delete` שמוחק את ה-CRDB באתר המתאם (`CrdbDeleter`, `deletion.md`), בלי בדיקת ה-DBs המקומיים: CRDB שכבר
   לא קיים (`404`, או task שנכשל על CRDB שנמחק בינתיים) = הביטול הצליח. ביטול שנכשל לא נשלח שוב עם id חדש: הוא מצטרף ל-task
   שנכשל עד שהתוצאה פגה, ונגמר בהתערבות ידנית.
 - **קריאת task שנדחית אחרי השליחה:** קלאסטר או relay שדוחים את קריאת ה-task (למשל `401`, `403`, `404`) ⇐ תוצאה

@@ -4,7 +4,7 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
+from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -15,8 +15,10 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
     PlannedDeletion,
     SingleSiteDeletionPlanner,
+    planned_resources_of,
 )
-from redis_enterprise_services.planning.placement import address_of, cluster_named
+from redis_enterprise_services.planning.placement import cluster_named
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
@@ -28,7 +30,7 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 class PreparedDeletion(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    cluster: ConfiguredCluster
+    site: Site
     tree: DatabaseTree
 
 
@@ -47,21 +49,19 @@ class SingleSiteDeletion:
     def prepare(self, *, request: DeleteDatabaseRequest) -> PreparedDeletion:
         cluster: ConfiguredCluster = cluster_named(clusters=self._clusters, fqdn=request.target.cluster)
         logger.info(msg=f"deleting {request.database.name} on {cluster.fqdn} is prepared")
-        return PreparedDeletion(cluster=cluster, tree=request.database)
+        return PreparedDeletion(site=Site.alone(cluster=cluster), tree=request.database)
 
     def task_name(self, *, prepared: PreparedDeletion) -> str:
         return f"deleting {prepared.tree.name}"
 
     def plan(self, *, trace_id: str, prepared: PreparedDeletion) -> SagaPlan:
-        return self._planner.plan(cluster=prepared.cluster, tree=prepared.tree)
+        return self._planner.plan(site=prepared.site, tree=prepared.tree)
 
     def check_before_start(self, *, prepared: PreparedDeletion) -> None:
-        self._tree_check.ensure_only_the_tree(
-            address=address_of(cluster=prepared.cluster), tree=prepared.tree
-        )
+        self._tree_check.ensure_only_the_tree(address=prepared.site.address, tree=prepared.tree)
 
     def fallback_cluster_url(self, *, prepared: PreparedDeletion) -> str:
-        return prepared.cluster.api_url
+        return prepared.site.cluster.api_url
 
     def succeeded_operation(
         self, *, trace_id: str, prepared: PreparedDeletion, record: SagaRecord
@@ -77,16 +77,18 @@ class SingleSiteDeletion:
     ) -> list[RemainingResource]:
         if record.status is SagaStatus.ROLLED_BACK:
             return []
-        return remaining_deletions(planned_deletions=self._planned(prepared=prepared), record=record)
+        return remaining_not_done(
+            planned=planned_resources_of(deletions=self._planned(prepared=prepared)), record=record
+        )
 
     def database_after_failure(self, *, prepared: PreparedDeletion, record: SagaRecord) -> None:
         return None
 
     def cluster_of_step(self, *, prepared: PreparedDeletion, step_key: str) -> ConfiguredCluster:
-        return prepared.cluster
+        return prepared.site.cluster
 
     def _planned(self, *, prepared: PreparedDeletion) -> list[PlannedDeletion]:
-        return self._planner.planned_deletions(cluster=prepared.cluster, tree=prepared.tree)
+        return self._planner.planned_deletions(site=prepared.site, tree=prepared.tree)
 
 
 type SingleSiteDatabaseDeletion = CommandStarter[DeleteDatabaseRequest, PreparedDeletion]

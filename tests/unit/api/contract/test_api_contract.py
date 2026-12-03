@@ -14,7 +14,7 @@ from schemathesis.schemas import BaseSchema
 
 from redis_enterprise_services.api.app_state_dependencies import operation_store_from_app_state
 from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
-from redis_enterprise_services.composition import service_wiring
+from redis_enterprise_services.composition import background_wiring, state_wiring
 from redis_enterprise_services.composition.app import create_app
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
@@ -48,8 +48,8 @@ def app_without_backends(monkeypatch: pytest.MonkeyPatch, empty_state_redis: Moc
     def state_redis(**_settings: object) -> Mock:
         return empty_state_redis
 
-    monkeypatch.setattr(service_wiring, "build_redis_client", state_redis)
-    monkeypatch.setattr(service_wiring, "ThreadPoolTaskRunner", idle_task_runner)
+    monkeypatch.setattr(state_wiring, "build_redis_client", state_redis)
+    monkeypatch.setattr(background_wiring, "ThreadPoolTaskRunner", idle_task_runner)
     app: FastAPI = create_app()
     app.router.lifespan_context = without_background_work
     operation_store: Mock = Mock(spec=OperationStore)

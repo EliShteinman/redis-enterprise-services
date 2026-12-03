@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from redis_enterprise_services.api.rejections.rejected_operation import RejectedOperation
 from redis_enterprise_services.api.rejections.rejected_request import RejectedRequest
 from redis_enterprise_services.api.rejections.rejection_error import RejectionError
-from redis_enterprise_services.api.routes.command_route import is_command_request
+from redis_enterprise_services.api.routes.command_route_tag import is_command_request
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.telemetry.trace_id import current_trace_id_or_zeros
 

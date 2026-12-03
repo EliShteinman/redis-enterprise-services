@@ -7,18 +7,14 @@ from redis_enterprise_services.commands.database_results import (
     active_active_cluster_result,
     crdb_result,
     created_resource,
-    created_uid_or_none,
     database_cluster_result,
 )
-from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
@@ -30,19 +26,17 @@ from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     READ_CRDB_STEP_KEY,
     READ_DATABASE_STEP_KEY,
-    on_site,
 )
-from redis_enterprise_services.planning.planned import (
-    PlannedResource,
-    UserResourceNaming,
-    UserResources,
-    site_user_resources,
-    user_resources,
-)
+from redis_enterprise_services.planning.site import Site, SiteKeys, Sites
 from redis_enterprise_services.planning.spec.database_spec import (
     ActiveActiveSpec,
     DatabaseSpec,
     DatabaseUserSpec,
+)
+from redis_enterprise_services.planning.user_resources import (
+    UserResourceNaming,
+    UserResources,
+    resources_of_users,
 )
 from redis_enterprise_services.resources.models import NewAcl
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
@@ -54,7 +48,7 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 def created_database_result(
     *,
-    cluster: ConfiguredCluster,
+    site: Site,
     spec: DatabaseSpec,
     record: SagaRecord,
     resource_naming: UserResourceNaming,
@@ -68,26 +62,24 @@ def created_database_result(
             "name": database[NAME_FIELD],
             "memory_size": database[MEMORY_SIZE_FIELD],
             "cluster": database_cluster_result(
-                cluster=cluster,
+                cluster=site.cluster,
                 database=database,
-                permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
+                permissions=created_permissions(
+                    record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
+                ),
             ),
         }
     )
 
 
 def created_permissions(
-    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming
+    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming, keys: SiteKeys
 ) -> list[DatabasePermissionResult]:
     return [
-        created_permission(
-            record=record,
-            user=user,
-            resources=user_resources(
-                naming=resource_naming, database_name=spec.database.name, user_name=user.name
-            ),
+        created_permission(record=record, user=user, resources=resources)
+        for user, resources in zip(
+            spec.users, resources_of_users(naming=resource_naming, spec=spec, keys=keys), strict=True
         )
-        for user in spec.users
     ]
 
 
@@ -110,7 +102,7 @@ def created_permission(
 
 def created_active_active_result(
     *,
-    clusters: list[ConfiguredCluster],
+    sites: Sites,
     spec: ActiveActiveSpec,
     record: SagaRecord,
     resource_naming: UserResourceNaming,
@@ -119,7 +111,7 @@ def created_active_active_result(
         obj=record.step(key=READ_CRDB_STEP_KEY).result
     )
     databases: list[dict[str, JsonValue]] = [
-        database_read_on(cluster=cluster, record=record) for cluster in clusters
+        database_read_on(keys=site.keys, record=record) for site in sites.members
     ]
     return ActiveActiveDatabaseResult.model_validate(
         obj={
@@ -129,46 +121,24 @@ def created_active_active_result(
             "crdb": crdb_result(guid=created_crdb_guid(record=record), crdb=crdb),
             "clusters": [
                 active_active_cluster_result(
-                    cluster=cluster,
+                    cluster=site.cluster,
                     instances=crdb.instances,
                     cluster_result=database_cluster_result(
-                        cluster=cluster,
+                        cluster=site.cluster,
                         database=database,
-                        permissions=created_site_permissions(
-                            record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
+                        permissions=created_permissions(
+                            record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
                         ),
                     ),
                 )
-                for cluster, database in zip(clusters, databases, strict=True)
+                for site, database in zip(sites.members, databases, strict=True)
             ],
         }
     )
 
 
-def created_site_permissions(
-    *,
-    record: SagaRecord,
-    spec: ActiveActiveSpec,
-    resource_naming: UserResourceNaming,
-    cluster: ConfiguredCluster,
-) -> list[DatabasePermissionResult]:
-    return [
-        created_permission(
-            record=record,
-            user=user,
-            resources=site_user_resources(
-                naming=resource_naming,
-                database_name=spec.database.name,
-                user_name=user.name,
-                cluster_fqdn=cluster.fqdn,
-            ),
-        )
-        for user in spec.users
-    ]
-
-
-def database_read_on(*, cluster: ConfiguredCluster, record: SagaRecord) -> dict[str, JsonValue]:
-    read_step_key: str = on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY)
+def database_read_on(*, keys: SiteKeys, record: SagaRecord) -> dict[str, JsonValue]:
+    read_step_key: str = keys.of(step_key=READ_DATABASE_STEP_KEY)
     return DatabaseFieldsSnapshot.model_validate(obj=record.step(key=read_step_key).result).values
 
 
@@ -176,11 +146,12 @@ def created_crdb_guid(*, record: SagaRecord) -> str:
     return CreatedCrdb.model_validate(obj=record.step(key=CRDB_STEP_KEY).result).guid
 
 
-def created_crdb_guid_or_none(*, record: SagaRecord, planned: PlannedResource) -> UUID | None:
-    if planned.uid_step_key != CRDB_STEP_KEY:
+def created_crdb_guid_or_none(*, record: SagaRecord) -> UUID | None:
+    crdb_step: StepRecord | None = record.find_step(key=CRDB_STEP_KEY)
+    if crdb_step is None:
         return None
     try:
-        guid: str = created_crdb_guid(record=record)
+        guid: str = CreatedCrdb.model_validate(obj=crdb_step.result).guid
     except ValidationError:
         return None
     try:
@@ -192,26 +163,3 @@ def created_crdb_guid_or_none(*, record: SagaRecord, planned: PlannedResource) -
 
 def succeeded_creation(*, trace_id: str, database: DatabaseResult | ActiveActiveDatabaseResult) -> Operation:
     return Operation(trace_id=trace_id, status=OperationStatus.SUCCEEDED, database=database)
-
-
-def remaining_resources(
-    *, planned_by_step_key: dict[str, PlannedResource], record: SagaRecord
-) -> list[RemainingResource]:
-    return [
-        remaining_resource(planned=planned_by_step_key[step.key], record=record, step=step)
-        for step in record.not_rolled_back_steps()
-        if step.key in planned_by_step_key
-    ]
-
-
-def remaining_resource(
-    *, planned: PlannedResource, record: SagaRecord, step: StepRecord
-) -> RemainingResource:
-    return RemainingResource(
-        cluster_url=planned.cluster.api_url,
-        resource_type=planned.resource_type,
-        name=planned.name,
-        uid=created_uid_or_none(record=record, step_key=planned.uid_step_key),
-        crdb_guid=created_crdb_guid_or_none(record=record, planned=planned),
-        last_error=public_code_and_message(error=step.last_error()),
-    )

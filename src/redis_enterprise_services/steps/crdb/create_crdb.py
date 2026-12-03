@@ -9,7 +9,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.consts.crdbs import CRDB_GUID_FIELD
-from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
@@ -43,11 +43,11 @@ class CreatedCrdb(BaseModel):
 
 class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
     def __init__(
-        self, *, crdbs: CrdbRepositoryOpener, crdb_tasks: CrdbTasks, crdb_deletion: CrdbDeletion
+        self, *, crdbs: CrdbRepositoryOpener, crdb_tasks: CrdbTasks, crdb_deleter: CrdbDeleter
     ) -> None:
         self._crdbs: CrdbRepositoryOpener = crdbs
         self._crdb_tasks: CrdbTasks = crdb_tasks
-        self._crdb_deletion: CrdbDeletion = crdb_deletion
+        self._crdb_deleter: CrdbDeleter = crdb_deleter
 
     @property
     def kind(self) -> StepKind:
@@ -98,7 +98,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
 
     def compensate(self, *, step_input: CreateCrdbInput, result: CreatedCrdb) -> None:
         logger.info(msg=f"deleting CRDB {result.guid}")
-        self._crdb_deletion.delete(
+        self._crdb_deleter.delete(
             coordinator=step_input.coordinator,
             guid=result.guid,
             task_id=undo_task_id(task_id=step_input.task_id),
@@ -119,7 +119,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
             )
 
     def _exists(self, *, step_input: CreateCrdbInput, guid: str) -> bool:
-        return not self._crdb_deletion.crdb_is_gone(coordinator=step_input.coordinator, guid=guid)
+        return not self._crdb_deleter.crdb_is_gone(coordinator=step_input.coordinator, guid=guid)
 
 
 def guid_of(*, task: JsonValue, task_id: str) -> str:

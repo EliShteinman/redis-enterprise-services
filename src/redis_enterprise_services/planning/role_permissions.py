@@ -3,8 +3,8 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.consts.cluster_api import ROLES_PERMISSIONS_FIELD
-from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.planning.step_inputs import uid_created_by_step
+from redis_enterprise_services.planning.user_resources import UserResources
 from redis_enterprise_services.saga.plan.step_results import StepResults
 
 
