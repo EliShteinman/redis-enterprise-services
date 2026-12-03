@@ -36,6 +36,14 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[int, str]] = {
             "fixed message; the details are in the service log, by trace_id)."
         ),
     },
+    "/v1/databases/delete": {
+        422: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error), or no configured cluster has the FQDN of "
+            "target.cluster (no_matching_cluster)."
+        ),
+        500: "internal_error (a fixed message; the details are in the service log, by trace_id).",
+    },
     "/v1/operations/{trace_id}": {
         404: "The trace_id is not known, or its result has expired (operation_not_found).",
         422: (
