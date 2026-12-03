@@ -5,7 +5,6 @@ from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.commands.database_results import (
     active_active_cluster_result,
-    crdb_instance_of_cluster,
     crdb_result,
     created_resource,
     created_uid_or_none,
@@ -131,11 +130,14 @@ def created_active_active_result(
             "clusters": [
                 active_active_cluster_result(
                     cluster=cluster,
-                    database=database,
-                    permissions=created_site_permissions(
-                        record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
+                    instances=crdb.instances,
+                    cluster_result=database_cluster_result(
+                        cluster=cluster,
+                        database=database,
+                        permissions=created_site_permissions(
+                            record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
+                        ),
                     ),
-                    instance=crdb_instance_of_cluster(cluster=cluster, instances=crdb.instances),
                 )
                 for cluster, database in zip(clusters, databases, strict=True)
             ],

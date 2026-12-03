@@ -124,5 +124,6 @@ def remaining(*, change: PlannedChange, uid: int | None, step: StepRecord) -> Re
         resource_type=change.resource_type,
         name=change.name,
         uid=uid,
+        crdb_guid=change.crdb_guid,
         last_error=public_code_and_message(error=step.last_error()),
     )

@@ -68,14 +68,12 @@ def crdb_result(*, guid: str, crdb: CrdbConfigSnapshot) -> CrdbResult:
 def active_active_cluster_result(
     *,
     cluster: ConfiguredCluster,
-    database: dict[str, JsonValue],
-    permissions: list[DatabasePermissionResult],
-    instance: CrdbInstanceSettings,
+    instances: list[CrdbInstanceSettings],
+    cluster_result: DatabaseClusterResult,
 ) -> ActiveActiveClusterResult:
+    instance: CrdbInstanceSettings = crdb_instance_of_cluster(cluster=cluster, instances=instances)
     return ActiveActiveClusterResult(
-        **database_cluster_result(cluster=cluster, database=database, permissions=permissions).model_dump(),
-        instance_id=instance.id,
-        compression=instance.compression,
+        **cluster_result.model_dump(), instance_id=instance.id, compression=instance.compression
     )
 
 

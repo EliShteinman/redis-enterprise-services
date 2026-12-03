@@ -20,6 +20,7 @@ from redis_enterprise_services.api.rejections.error_handlers import (
 from redis_enterprise_services.api.routes import (
     crdb_creation_route,
     crdb_deletion_route,
+    crdb_permissions_update_route,
     creation_route,
     deletion_route,
     operation_route,
@@ -64,6 +65,7 @@ def create_app() -> FastAPI:
     app.include_router(router=deletion_route.router)
     app.include_router(router=crdb_deletion_route.router)
     app.include_router(router=permissions_update_route.router)
+    app.include_router(router=crdb_permissions_update_route.router)
     app.include_router(router=operation_route.router)
     FastAPIInstrumentor.instrument_app(app=app, excluded_urls=excluded_urls(paths=quiet_paths))
     app.add_middleware(middleware_class=QuietPathsMiddleware, paths=quiet_paths)
