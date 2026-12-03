@@ -77,6 +77,22 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ---
 
+## 3א. איך פקודה רצה
+
+כל פקודה עוברת באותו מסלול, ורק ה-kind שונה. בתרשימים של הפקודות, צבע סגול מסמן אבן בניין שמשמשת כמה פקודות.
+
+![המסלול של כל פקודה](diagrams/03-command-flow.drawio.svg)
+
+![יצירה](diagrams/04-creation-flow.drawio.svg)
+
+![מחיקה](diagrams/05-deletion-flow.drawio.svg)
+
+![עדכון הרשאות](diagrams/06-permissions-update-flow.drawio.svg)
+
+![הוספה והסרה של אתר](diagrams/07-site-change-flow.drawio.svg)
+
+---
+
 ## 4. מבנה הקוד
 
 ![שכבות הקוד](diagrams/01-layers.drawio.svg)
