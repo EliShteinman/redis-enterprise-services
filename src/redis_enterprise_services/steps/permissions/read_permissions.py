@@ -18,7 +18,7 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class WantedPermission(PermissionUids):
-    acl_rule: str
+    acl_rule: str | None
 
 
 class ReadPermissionsInput(BaseModel):
@@ -78,7 +78,7 @@ class ReadPermissionsStep(SagaStep[ReadPermissionsInput, PermissionsSnapshot]):
 
 
 def checked(*, wanted: WantedPermission, read: ClusterPermission) -> ReadPermission:
-    if read.acl_rule != wanted.acl_rule:
+    if wanted.acl_rule is not None and read.acl_rule != wanted.acl_rule:
         raise IncompleteClusterObjectError(message=f"ACL {read.acl_uid} does not hold the rule that was set")
     if wanted.role_uid not in read.user_role_uids:
         raise IncompleteClusterObjectError(
