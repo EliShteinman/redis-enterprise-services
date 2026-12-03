@@ -1,5 +1,6 @@
 import pytest
 
+from redis_enterprise_services.cluster.cluster_failure_classifier import ClusterFailureClassifier
 from redis_enterprise_services.enums.saga import FailureCategory
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
@@ -25,7 +26,6 @@ from redis_enterprise_services.exceptions.edge import (
     EdgeUnreachableError,
 )
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
-from redis_enterprise_services.steps.failure_classifier import ClusterFailureClassifier
 
 TRANSIENT: FailureCategory = FailureCategory.TRANSIENT
 FAILED: FailureCategory = FailureCategory.FAILED
