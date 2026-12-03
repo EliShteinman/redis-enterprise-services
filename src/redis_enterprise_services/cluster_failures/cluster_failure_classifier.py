@@ -1,9 +1,13 @@
-from redis_enterprise_services.cluster.failure_rule import FailureRule, first_matching_category, instance_of
 from redis_enterprise_services.cluster.rejection_kind import (
     has_transient_error_code,
     is_cluster_refusal,
     is_safe_to_read_again,
     is_server_failure,
+)
+from redis_enterprise_services.cluster_failures.failure_rule import (
+    FailureRule,
+    first_matching_category,
+    instance_of,
 )
 from redis_enterprise_services.enums.saga import FailureCategory
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError

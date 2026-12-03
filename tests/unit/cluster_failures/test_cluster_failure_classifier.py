@@ -1,6 +1,6 @@
 import pytest
 
-from redis_enterprise_services.cluster.cluster_failure_classifier import ClusterFailureClassifier
+from redis_enterprise_services.cluster_failures.cluster_failure_classifier import ClusterFailureClassifier
 from redis_enterprise_services.enums.saga import FailureCategory
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
