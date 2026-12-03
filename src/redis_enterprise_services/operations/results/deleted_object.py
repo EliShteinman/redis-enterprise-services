@@ -1,4 +1,5 @@
 from typing import ClassVar
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -14,8 +15,16 @@ class DeletedObject(BaseModel):
     resource_type: ClusterResourceKind = Field(examples=["database"])
     """What kind of object it was."""
 
-    uid: int = Field(examples=[7])
-    """The object's uid on the cluster."""
+    uid: int | None = Field(examples=[7])
+    """The object's uid on the cluster. Null for a crdb, which crdb_guid names instead."""
+
+    crdb_guid: UUID | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        examples=["d71cefce-4e31-41fd-b654-37cbb2f39a01"],
+    )
+    """Only for a crdb: its guid. The crdb item is reported on the site that sent the CRDB delete, and a
+    database item follows for the local database of every site, which the CRDB delete removes."""
 
     name: str = Field(examples=["orders"])
     """The object's name."""

@@ -13,6 +13,7 @@ from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAga
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.cluster_failures.cluster_failure_classifier import ClusterFailureClassifier
 from redis_enterprise_services.commands.command_execution import CommandExecution
+from redis_enterprise_services.commands.command_kind import CommandKind
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.composition.config_checks import reject_inconsistent_config
@@ -51,6 +52,10 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
     DatabaseFieldsRepositoryOpener,
 )
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.deletion.active_active_deletion import (
+    ActiveActiveDatabaseDeletion,
+    ActiveActiveDeletion,
+)
 from redis_enterprise_services.deletion.single_site_deletion import (
     SingleSiteDatabaseDeletion,
     SingleSiteDeletion,
@@ -61,7 +66,9 @@ from redis_enterprise_services.liveness.in_process_operation_heartbeats import I
 from redis_enterprise_services.models.name_limit import NameLimit
 from redis_enterprise_services.operations.operation_starter import OperationStarter
 from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
+from redis_enterprise_services.planning.active_active_deletion_planner import ActiveActiveDeletionPlanner
 from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
+from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.creation_steps import CreationSteps
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.name_availability import (
@@ -88,6 +95,7 @@ from redis_enterprise_services.state.redis_operation_store import RedisOperation
 from redis_enterprise_services.state.redis_saga_lock import RedisSagaLock
 from redis_enterprise_services.state.redis_saga_record_store import RedisSagaRecordStore
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
+from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbStep
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceStep
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbStep
 from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesStep
@@ -299,29 +307,16 @@ class ServiceWiring:
                 active_active_steps=active_active_steps,
             ),
         )
-        self.database_creation: SingleSiteDatabaseCreation = CommandStarter(
-            kind=single_site,
-            execution=CommandExecution(
-                kind=single_site,
-                saga_executor=self._saga_executor,
-                outcome_translator=OutcomeTranslator(kind=single_site),
-                operation_store=self.operation_store,
-            ),
-            operation_starter=operation_starter,
+        self.database_creation: SingleSiteDatabaseCreation = self._command_starter(
+            kind=single_site, operation_starter=operation_starter
         )
-        self.crdb_creation: ActiveActiveDatabaseCreation = CommandStarter(
-            kind=active_active,
-            execution=CommandExecution(
-                kind=active_active,
-                saga_executor=self._saga_executor,
-                outcome_translator=OutcomeTranslator(kind=active_active),
-                operation_store=self.operation_store,
-            ),
-            operation_starter=operation_starter,
+        self.crdb_creation: ActiveActiveDatabaseCreation = self._command_starter(
+            kind=active_active, operation_starter=operation_starter
         )
         self._wire_database_deletion(
             resource_naming=resource_naming,
             repositories=repositories,
+            crdbs=crdbs,
             operation_starter=operation_starter,
         )
 
@@ -330,39 +325,61 @@ class ServiceWiring:
         *,
         resource_naming: UserResourceNaming,
         repositories: ResourceRepositoryOpeners,
+        crdbs: CrdbRepositoryOpener,
         operation_starter: OperationStarter,
     ) -> None:
-        single_site: SingleSiteDeletion = SingleSiteDeletion(
-            clusters=self._clusters,
-            tree_check=DatabaseTreeCheck(
-                databases=repositories.database,
-                acls=repositories.acl,
-                roles=repositories.role,
-                users=repositories.user,
-                resource_naming=resource_naming,
+        tree_check: DatabaseTreeCheck = DatabaseTreeCheck(
+            databases=repositories.database,
+            acls=repositories.acl,
+            roles=repositories.role,
+            users=repositories.user,
+            resource_naming=resource_naming,
+        )
+        site_planner: SingleSiteDeletionPlanner = SingleSiteDeletionPlanner(
+            delete_database=DeleteDatabaseStep(
+                repositories=repositories.database, deletion_waiter=self._database_waiter
             ),
-            planner=SingleSiteDeletionPlanner(
-                delete_database=DeleteDatabaseStep(
-                    repositories=repositories.database, deletion_waiter=self._database_waiter
+            delete_user=DeleteResourceStep(
+                repositories=repositories.user, completion_waiter=self._action_waiter
+            ),
+            delete_role=DeleteResourceStep(
+                repositories=repositories.role, completion_waiter=self._action_waiter
+            ),
+            delete_acl=DeleteResourceStep(
+                repositories=repositories.acl, completion_waiter=self._action_waiter
+            ),
+            resource_naming=resource_naming,
+        )
+        single_site: SingleSiteDeletion = SingleSiteDeletion(
+            clusters=self._clusters, tree_check=tree_check, planner=site_planner
+        )
+        active_active: ActiveActiveDeletion = ActiveActiveDeletion(
+            clusters=self._clusters,
+            tree_check=CrdbTreeCheck(crdbs=crdbs, database_tree_check=tree_check),
+            planner=ActiveActiveDeletionPlanner(
+                delete_crdb=DeleteCrdbStep(
+                    crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=self._crdb_tasks),
+                    databases=repositories.database,
                 ),
-                delete_user=DeleteResourceStep(
-                    repositories=repositories.user, completion_waiter=self._action_waiter
-                ),
-                delete_role=DeleteResourceStep(
-                    repositories=repositories.role, completion_waiter=self._action_waiter
-                ),
-                delete_acl=DeleteResourceStep(
-                    repositories=repositories.acl, completion_waiter=self._action_waiter
-                ),
-                resource_naming=resource_naming,
+                site_planner=site_planner,
             ),
         )
-        self.database_deletion: SingleSiteDatabaseDeletion = CommandStarter(
-            kind=single_site,
+        self.database_deletion: SingleSiteDatabaseDeletion = self._command_starter(
+            kind=single_site, operation_starter=operation_starter
+        )
+        self.crdb_deletion: ActiveActiveDatabaseDeletion = self._command_starter(
+            kind=active_active, operation_starter=operation_starter
+        )
+
+    def _command_starter[TRequest, TPrepared](
+        self, *, kind: CommandKind[TRequest, TPrepared], operation_starter: OperationStarter
+    ) -> CommandStarter[TRequest, TPrepared]:
+        return CommandStarter(
+            kind=kind,
             execution=CommandExecution(
-                kind=single_site,
+                kind=kind,
                 saga_executor=self._saga_executor,
-                outcome_translator=OutcomeTranslator(kind=single_site),
+                outcome_translator=OutcomeTranslator(kind=kind),
                 operation_store=self.operation_store,
             ),
             operation_starter=operation_starter,
