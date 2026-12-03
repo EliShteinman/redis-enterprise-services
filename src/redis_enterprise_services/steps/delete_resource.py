@@ -5,10 +5,9 @@ from redis_enterprise_services.dtos.cluster.cluster_objects import DeletionStart
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput, NamedSpec
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
-from redis_enterprise_services.resources.resource_kind import ResourceKind
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -17,21 +16,18 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
     def __init__(
         self,
         *,
-        resource_kind: ResourceKind[TSpec],
+        repositories: ResourceRepositoryOpener[TSpec],
         completion_waiter: ResourceCompletionWaiter,
-        clusters: ClusterResourcesOpener,
     ) -> None:
-        self._resource_kind: ResourceKind[TSpec] = resource_kind
+        self._repositories: ResourceRepositoryOpener[TSpec] = repositories
         self._completion_waiter: ResourceCompletionWaiter = completion_waiter
-        self._clusters: ClusterResourcesOpener = clusters
 
     @property
     def kind(self) -> StepKind:
         return StepKind.RETRIABLE
 
     def execute(self, *, step_input: DeleteResourceInput, keep_result: KeepResult[DeletedResource]) -> None:
-        cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
-        repository: RestResourceRepository[TSpec] = cluster.of_kind(kind=self._resource_kind)
+        repository: RestResourceRepository[TSpec] = self._repositories.open(address=step_input.cluster)
         deletion: DeletionStarted | None = none_if_not_found(
             call=lambda: repository.start_deletion(uid=step_input.uid)
         )
@@ -40,7 +36,7 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
             keep_result(result=deleted(step_input=step_input, already_gone=True))
             return
         self._completion_waiter.wait_for_pending_deletion(
-            connection=cluster.connection, uid=step_input.uid, action_uid=deletion.action_uid
+            cluster=step_input.cluster, uid=step_input.uid, action_uid=deletion.action_uid
         )
         keep_result(result=deleted(step_input=step_input, already_gone=False))
 
@@ -53,10 +49,8 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
     ) -> DeletedResource | None:
         if kept_result is not None:
             return kept_result
-        repository: RestResourceRepository[TSpec] = self._clusters.open(address=step_input.cluster).of_kind(
-            kind=self._resource_kind
-        )
-        if not is_gone(call=lambda: repository.read_created(uid=step_input.uid)):
+        repository: RestResourceRepository[TSpec] = self._repositories.open(address=step_input.cluster)
+        if not is_gone(call=lambda: repository.read(uid=step_input.uid)):
             return None
         found: DeletedResource = deleted(step_input=step_input, already_gone=False)
         keep_result_if_none_kept(result=found)

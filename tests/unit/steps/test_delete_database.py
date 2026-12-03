@@ -4,16 +4,15 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.composition.resource_kinds import ResourceKinds
-from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, DeletionStarted
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     DatabaseDeletionTimeoutError,
 )
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
+from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
 
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
@@ -32,15 +31,13 @@ def repository() -> MagicMock:
 
 @pytest.fixture
 def waiter() -> MagicMock:
-    return create_autospec(spec=PollingDatabaseWaiter, instance=True)
+    return create_autospec(spec=ResourceCompletionWaiter, instance=True)
 
 
 def kept_by_execute(*, repository: MagicMock, waiter: MagicMock) -> list[DeletedResource]:
-    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-    clusters.open.return_value.of_kind.return_value = repository
-    step: DeleteDatabaseStep = DeleteDatabaseStep(
-        resource_kind=ResourceKinds(default_tags=[]).database, deletion_waiter=waiter, clusters=clusters
-    )
+    repositories: MagicMock = create_autospec(spec=ResourceRepositoryOpener, instance=True)
+    repositories.open.return_value = repository
+    step: DeleteDatabaseStep = DeleteDatabaseStep(repositories=repositories, deletion_waiter=waiter)
     kept: list[DeletedResource] = []
     with contextlib.suppress(ClusterRejectedRequestError, DatabaseDeletionTimeoutError):
         step.execute(step_input=STEP_INPUT, keep_result=lambda result: kept.append(result))
@@ -75,7 +72,7 @@ def test_a_busy_database_is_awaited_only_while_it_is_being_deleted(
     repository: MagicMock, waiter: MagicMock, status: str, kept: list[DeletedResource]
 ) -> None:
     repository.start_deletion.side_effect = rejection(status=409, code="db_busy")
-    repository.read_created.return_value = CreatedResource(
+    repository.read.return_value = CreatedResource(
         uid=7, name="orders", action_uid=None, fields={"status": status}
     )
 

@@ -1,5 +1,3 @@
-from unittest.mock import MagicMock, create_autospec
-
 import pytest
 from pydantic import SecretStr
 
@@ -23,7 +21,6 @@ from redis_enterprise_services.planning.name_availability import (
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
-from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
 
 
 class CountingLister:
@@ -31,16 +28,16 @@ class CountingLister:
         self._url_name_pairs: set[tuple[str, str]] = url_name_pairs
         self.calls: int = 0
 
-    def names(self, *, resources: ClusterResources) -> set[str]:
+    def names(self, *, address: ClusterAddress) -> set[str]:
         self.calls += 1
-        return {name for url, name in self._url_name_pairs if url == resources.connection.api_url}
+        return {name for url, name in self._url_name_pairs if url == address.api_url}
 
 
 class UnreadableOnC2Lister(CountingLister):
-    def names(self, *, resources: ClusterResources) -> set[str]:
-        if resources.connection.api_url == "https://c2":
+    def names(self, *, address: ClusterAddress) -> set[str]:
+        if address.api_url == "https://c2":
             raise UnreadableClusterResponseError(message="the list came back unreadable")
-        return super().names(resources=resources)
+        return super().names(address=address)
 
 
 ADMIN: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
@@ -68,17 +65,9 @@ NAMES: list[RequestedName] = [
 ]
 
 
-def opened_on(*, address: ClusterAddress) -> MagicMock:
-    resources: MagicMock = MagicMock()
-    resources.connection.api_url = address.api_url
-    return resources
-
-
 def availability(
     *, database_url_name_pairs: set[tuple[str, str]], user_lister: CountingLister
 ) -> NameAvailability:
-    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-    clusters.open.side_effect = opened_on
     return NameAvailability(
         list_names_by_kind={
             ClusterResourceKind.DATABASE: CountingLister(url_name_pairs=database_url_name_pairs).names,
@@ -86,7 +75,6 @@ def availability(
             ClusterResourceKind.ROLE: CountingLister(url_name_pairs=set()).names,
             ClusterResourceKind.USER: user_lister.names,
         },
-        cluster_resources=clusters,
     )
 
 
