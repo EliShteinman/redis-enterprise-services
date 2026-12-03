@@ -3,30 +3,23 @@ from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
-from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
-from redis_enterprise_services.consts.databases import (
-    DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST,
-    ORDER_INSENSITIVE_DATABASE_FIELDS,
+from redis_enterprise_services.crdbs.crdb_instance_values import (
+    InstanceValues,
+    held_instance_values,
+    instance_values,
 )
-from redis_enterprise_services.crdbs.crdb_repositories import CrdbRepositories
-from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
+from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.cluster import (
-    IncompleteClusterObjectError,
-    UnrestorableFieldsError,
-    UpdateOutcomeUnclearError,
-)
+from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
 from redis_enterprise_services.models.non_empty import NonEmptyMap
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
-from redis_enterprise_services.steps.held_values import held_values
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-type InstanceValues = dict[int, dict[str, JsonValue]]
 
 
 class UpdateCrdbInstancesInput(BaseModel):
@@ -52,16 +45,9 @@ class CrdbInstancesSnapshot(BaseModel):
 
 
 class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot]):
-    def __init__(
-        self,
-        *,
-        crdbs: CrdbRepositories,
-        crdb_tasks: CrdbTasks,
-        clusters: ClusterResourcesOpener,
-    ) -> None:
-        self._crdbs: CrdbRepositories = crdbs
+    def __init__(self, *, crdbs: CrdbRepositoryOpener, crdb_tasks: CrdbTasks) -> None:
+        self._crdbs: CrdbRepositoryOpener = crdbs
         self._crdb_tasks: CrdbTasks = crdb_tasks
-        self._clusters: ClusterResourcesOpener = clusters
 
     @property
     def kind(self) -> StepKind:
@@ -101,7 +87,7 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
         logger.info(msg=f"restoring the instance values of CRDB {step_input.guid}")
         undo_id: str = undo_task_id(task_id=step_input.task_id)
         for task_id in (step_input.task_id, undo_id):
-            self._crdb_tasks.settle(connection=self._coordinator(step_input=step_input), task_id=task_id)
+            self._crdb_tasks.settle(cluster=step_input.coordinator, task_id=task_id)
         match self._held(step_input=step_input, old=result):
             case HeldValues.OLD | HeldValues.BOTH:
                 logger.info(msg=f"CRDB {step_input.guid} already has its old instance values")
@@ -117,31 +103,24 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
                 )
 
     def _wait_for_its_task(self, *, step_input: UpdateCrdbInstancesInput) -> None:
-        coordinator: ClusterConnection = self._coordinator(step_input=step_input)
         task: JsonValue | None = self._crdb_tasks.task_or_none(
-            connection=coordinator, task_id=step_input.task_id
+            cluster=step_input.coordinator, task_id=step_input.task_id
         )
         if task is not None:
-            self._crdb_tasks.finished_task(connection=coordinator, task=task, task_id=step_input.task_id)
+            self._crdb_tasks.finished_task(
+                cluster=step_input.coordinator, task=task, task_id=step_input.task_id
+            )
 
     def _held(self, *, step_input: UpdateCrdbInstancesInput, old: CrdbInstancesSnapshot) -> HeldValues:
         current: CrdbInstancesSnapshot = self._current(step_input=step_input)
-        return held_values(
-            current=flattened(values_by_instance=current.values_by_instance),
-            new_values=flattened(values_by_instance=step_input.values_by_instance),
-            old_values=flattened(values_by_instance=old.values_by_instance),
-            order_insensitive_fields=frozenset(
-                instance_field(instance_id=instance_id, name=name)
-                for instance_id, values in step_input.values_by_instance.items()
-                for name in values
-                if name in ORDER_INSENSITIVE_DATABASE_FIELDS
-            ),
+        return held_instance_values(
+            current=current.values_by_instance,
+            new_values=step_input.values_by_instance,
+            old_values=old.values_by_instance,
         )
 
     def _current(self, *, step_input: UpdateCrdbInstancesInput) -> CrdbInstancesSnapshot:
-        crdb: Crdb = self._crdbs.on(connection=self._coordinator(step_input=step_input)).read(
-            guid=step_input.guid
-        )
+        crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
         return CrdbInstancesSnapshot(
             values_by_instance={
                 instance_id: instance_values(crdb=crdb, instance_id=instance_id, names=list(values))
@@ -152,45 +131,13 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
     def _apply(
         self, *, step_input: UpdateCrdbInstancesInput, values_by_instance: InstanceValues, task_id: str
     ) -> None:
-        coordinator: ClusterConnection = self._coordinator(step_input=step_input)
+        coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
         self._crdb_tasks.send_or_join(
-            send=lambda: self._crdbs.on(connection=coordinator).start_instances_update(
+            send=lambda: coordinator.start_instances_update(
                 guid=step_input.guid,
                 values_by_instance=values_by_instance,
                 task_id=task_id,
             ),
             task_id=task_id,
         )
-        self._crdb_tasks.wait_after_send(connection=coordinator, task_id=task_id)
-
-    def _coordinator(self, *, step_input: UpdateCrdbInstancesInput) -> ClusterConnection:
-        return self._clusters.open(address=step_input.coordinator).connection
-
-
-def instance_values(*, crdb: Crdb, instance_id: int, names: list[str]) -> dict[str, JsonValue]:
-    instance: CrdbInstance | None = next((i for i in crdb.instances if i.id == instance_id), None)
-    if instance is None:
-        raise IncompleteClusterObjectError(message=f"CRDB {crdb.guid} has no instance {instance_id}")
-    unrestorable: list[str] = [
-        name
-        for name in names
-        if name not in instance.db_config and name not in DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST
-    ]
-    if unrestorable:
-        raise UnrestorableFieldsError(
-            message=f"CRDB {crdb.guid} instance {instance_id} has no {unrestorable}, so an undo could "
-            "not put them back"
-        )
-    return {name: instance.db_config.get(name, []) for name in names}
-
-
-def instance_field(*, instance_id: int, name: str) -> str:
-    return f"{instance_id}.{name}"
-
-
-def flattened(*, values_by_instance: InstanceValues) -> dict[str, JsonValue]:
-    return {
-        instance_field(instance_id=instance_id, name=name): value
-        for instance_id, values in values_by_instance.items()
-        for name, value in values.items()
-    }
+        self._crdb_tasks.wait_after_send(cluster=step_input.coordinator, task_id=task_id)

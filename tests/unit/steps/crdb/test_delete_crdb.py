@@ -1,14 +1,13 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from tests.unit.steps.crdb.conftest import opened_clusters
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
 from redis_enterprise_services.exceptions.edge import EdgeUnreachableError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.steps.crdb.delete_crdb import (
     DeleteCrdbInput,
@@ -42,11 +41,9 @@ def databases() -> MagicMock:
 
 @pytest.fixture
 def step(deletion: MagicMock, databases: MagicMock) -> DeleteCrdbStep:
-    clusters: MagicMock = opened_clusters()
-    clusters.open.return_value.of_kind.return_value = databases
-    return DeleteCrdbStep(
-        crdb_deletion=deletion, databases=ResourceKinds(default_tags=[]).database, clusters=clusters
-    )
+    repositories: MagicMock = create_autospec(spec=ResourceRepositoryOpener, instance=True)
+    repositories.open.return_value = databases
+    return DeleteCrdbStep(crdb_deletion=deletion, databases=repositories)
 
 
 @pytest.mark.parametrize(argnames="already_gone", argvalues=[True, False])
@@ -54,7 +51,7 @@ def test_the_kept_result_says_whether_the_crdb_was_already_gone(
     step: DeleteCrdbStep, deletion: MagicMock, databases: MagicMock, already_gone: bool
 ) -> None:
     deletion.delete.return_value = already_gone
-    databases.read_created.side_effect = NOT_FOUND
+    databases.read.side_effect = NOT_FOUND
     kept: list[DeletedCrdb] = []
 
     step.execute(step_input=STEP_INPUT, keep_result=lambda result: kept.append(result))
@@ -67,7 +64,7 @@ def test_an_unknown_outcome_is_done_only_when_the_crdb_is_gone(
     step: DeleteCrdbStep, deletion: MagicMock, databases: MagicMock, gone: bool, found: bool
 ) -> None:
     deletion.crdb_is_gone.return_value = gone
-    databases.read_created.side_effect = NOT_FOUND
+    databases.read.side_effect = NOT_FOUND
 
     outcome: DeletedCrdb | None = step.find_outcome(
         step_input=STEP_INPUT, kept_result=None, keep_result_if_none_kept=lambda result: None
@@ -92,7 +89,7 @@ def test_a_failed_delete_task_is_a_clean_failure_only_when_every_local_database_
     error: type[Exception],
 ) -> None:
     deletion.delete.side_effect = CrdbTaskFailedError(message="failed", cluster_error_code=None)
-    databases.read_created.side_effect = local_read
+    databases.read.side_effect = local_read
 
     with pytest.raises(expected_exception=error):
         step.execute(step_input=STEP_INPUT, keep_result=lambda result: None)
@@ -118,7 +115,7 @@ def test_a_deleted_crdb_whose_local_database_cannot_be_read_needs_an_operator(
     step: DeleteCrdbStep, deletion: MagicMock, databases: MagicMock, local_read: Exception
 ) -> None:
     deletion.delete.return_value = False
-    databases.read_created.side_effect = local_read
+    databases.read.side_effect = local_read
 
     with pytest.raises(expected_exception=StepNeedsManualInterventionError):
         step.execute(step_input=STEP_INPUT, keep_result=lambda result: None)
