@@ -5,19 +5,15 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
-from redis_enterprise_services.resources.permission_reader import (
-    ClusterPermission,
-    PermissionReader,
-    PermissionUids,
+from redis_enterprise_services.resources.held_permission import (
+    ReadPermission,
+    WantedPermission,
+    held_as_wanted,
 )
+from redis_enterprise_services.resources.permission_reader import PermissionReader
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-
-class WantedPermission(PermissionUids):
-    acl_rule: str
 
 
 class ReadPermissionsInput(BaseModel):
@@ -25,15 +21,6 @@ class ReadPermissionsInput(BaseModel):
 
     cluster: ClusterAddress
     wanted: list[WantedPermission]
-
-
-class ReadPermission(BaseModel):
-    user_uid: int
-    user_name: str
-    role_uid: int
-    role_name: str
-    acl_uid: int
-    acl_rule: str
 
 
 class PermissionsSnapshot(BaseModel):
@@ -68,15 +55,7 @@ class ReadPermissionsStep(SagaStep[ReadPermissionsInput, PermissionsSnapshot]):
     def _checked_permissions(self, *, step_input: ReadPermissionsInput) -> PermissionsSnapshot:
         return PermissionsSnapshot(
             permissions=[
-                checked(wanted=wanted, read=self._reader.read(address=step_input.cluster, uids=wanted))
+                held_as_wanted(wanted=wanted, read=self._reader.read(address=step_input.cluster, uids=wanted))
                 for wanted in step_input.wanted
             ]
         )
-
-
-def checked(*, wanted: WantedPermission, read: ClusterPermission) -> ReadPermission:
-    if read.acl_rule != wanted.acl_rule:
-        raise ValuesNotHeldError(message=f"ACL {read.acl_uid} does not hold the rule that was set")
-    if wanted.role_uid not in read.user_role_uids:
-        raise ValuesNotHeldError(message=f"user {read.user_name} does not hold its role {read.role_uid}")
-    return ReadPermission.model_validate(obj=read.model_dump(exclude={"user_role_uids"}))
