@@ -16,6 +16,7 @@ from redis_enterprise_services.consts.crdbs import (
 )
 from redis_enterprise_services.crdbs.crdb_creation_body import crdb_creation_body
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, NamedCrdb, instances_change
 from redis_enterprise_services.exceptions.cluster import (
     CrdbTaskIdMismatchError,
@@ -64,7 +65,9 @@ class RestCrdbRepository:
         )
 
     def read(self, *, guid: str) -> Crdb:
-        body: JsonValue = self._connection.send(method=HTTPMethod.GET, path=crdb_item_path(guid=guid)).body
+        body: JsonValue = self._connection.send(
+            call=ClusterCall(method=HTTPMethod.GET, path=crdb_item_path(guid=guid))
+        ).body
         return parse_cluster_body(
             body=body, adapter=CRDB, message_prefix=f"CRDB {guid} came back unreadable at"
         )
@@ -95,7 +98,9 @@ class RestCrdbRepository:
         self._send_task(method=HTTPMethod.DELETE, path=crdb_item_path(guid=guid), body=None, task_id=task_id)
 
     def _listed(self) -> JsonValue:
-        body: JsonValue = self._connection.send(method=HTTPMethod.GET, path=CRDB_COLLECTION_PATH).body
+        body: JsonValue = self._connection.send(
+            call=ClusterCall(method=HTTPMethod.GET, path=CRDB_COLLECTION_PATH)
+        ).body
         if not isinstance(body, dict) or CRDB_LIST_FIELD not in body:
             raise UnreadableClusterResponseError(message=f"the CRDB list came back without {CRDB_LIST_FIELD}")
         return body[CRDB_LIST_FIELD]
@@ -103,11 +108,13 @@ class RestCrdbRepository:
     def _send_task(self, *, method: HTTPMethod, path: str, body: JsonValue | None, task_id: str) -> None:
         logger.info(msg=f"{method} {path} on {self._connection.api_url} as CRDB task {task_id}")
         answer: JsonValue = self._connection.send(
-            method=method,
-            path=path,
-            body=body,
-            crdb_task_id=task_id,
-            result_ttl=self._task_settings.result_ttl,
+            call=ClusterCall(
+                method=method,
+                path=path,
+                body=body,
+                crdb_task_id=task_id,
+                result_ttl=self._task_settings.result_ttl,
+            )
         ).body
         self._reject_another_task_id(answer=answer, task_id=task_id)
 
