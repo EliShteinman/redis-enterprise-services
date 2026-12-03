@@ -60,7 +60,7 @@ def test_a_completed_action_ends_the_wait_after_asking_for_that_action() -> None
 
     waiter().wait_until_completed(connection=api, action_uid=ACTION_UID)
 
-    assert api.send.call_args.kwargs["path"].endswith(ACTION_UID)
+    assert api.send.call_args.kwargs["call"].path.endswith(ACTION_UID)
 
 
 def test_an_unknown_relay_outcome_while_reading_the_action_is_read_again() -> None:
