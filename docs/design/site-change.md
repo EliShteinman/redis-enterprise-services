@@ -13,8 +13,9 @@
   ה-CRDB (`CrdbTasks`). זו הדרך היחידה להוסיף או להסיר instance.
 - **הוספה:**
   - הגוף: `{"add_instances": [{"cluster": {"url", "name", "credentials"}, "compression"}]}`. ה-`compression` הוא זה
-    של ה-instance באתר המתאם, כפי שה-CRDB מחזיר אותו, כדי שהערך יהיה זהה בכל האתרים. ההקלטות של המעבדה שלחו בלי
-    `compression`, ולכן הוא יוקלט בהרצה הבאה.
+    של ה-instance באתר המתאם, כפי שה-CRDB מחזיר אותו. הוא נשמר לכל instance, ואין ערך ברמת ה-CRDB. נבדק במעבדה
+    (`route-recordings-site-change/compression/`): CRDB עם compression 6, ואתר שנוסף בלי `compression` קיבל 3,
+    ברירת המחדל של Redis, ולא את ה-6 של האתר הקיים. `compression` מפורש מתקבל, גם ערך ששונה מהאתרים האחרים.
   - ה-CRDB עצמו פותח את ה-DB המקומי בקלאסטר החדש. ה-DB כבר `active` כשה-task מסתיים, אחרי כ-8 שניות.
   - ל-instance החדש אין `roles_permissions`.
   - Redis נותן ל-instance את ה-id הפנוי הראשון, ויכול לתת שוב id שהתפנה.
