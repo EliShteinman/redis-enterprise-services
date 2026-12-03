@@ -8,7 +8,7 @@ from redis_enterprise_services.cluster.cluster_connections import ClusterConnect
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
-from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
+from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
 from redis_enterprise_services.resources.permission_reader import PermissionReader
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.steps.permissions.read_permissions import (
@@ -80,10 +80,10 @@ def test_the_user_its_role_and_its_acl_are_read_for_every_wanted_permission() ->
 
 
 def test_an_acl_holding_another_rule_fails_the_read() -> None:
-    with pytest.raises(expected_exception=IncompleteClusterObjectError):
+    with pytest.raises(expected_exception=ValuesNotHeldError):
         executed(step=step_reading(rule="+@read ~orders:*"))
 
 
 def test_a_user_that_does_not_hold_its_role_fails_the_read() -> None:
-    with pytest.raises(expected_exception=IncompleteClusterObjectError):
+    with pytest.raises(expected_exception=ValuesNotHeldError):
         executed(step=step_reading(user_role_uids=[5]))

@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
+from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
 from redis_enterprise_services.resources.permission_reader import (
     ClusterPermission,
     PermissionReader,
@@ -76,9 +76,7 @@ class ReadPermissionsStep(SagaStep[ReadPermissionsInput, PermissionsSnapshot]):
 
 def checked(*, wanted: WantedPermission, read: ClusterPermission) -> ReadPermission:
     if read.acl_rule != wanted.acl_rule:
-        raise IncompleteClusterObjectError(message=f"ACL {read.acl_uid} does not hold the rule that was set")
+        raise ValuesNotHeldError(message=f"ACL {read.acl_uid} does not hold the rule that was set")
     if wanted.role_uid not in read.user_role_uids:
-        raise IncompleteClusterObjectError(
-            message=f"user {read.user_name} does not hold its role {read.role_uid}"
-        )
+        raise ValuesNotHeldError(message=f"user {read.user_name} does not hold its role {read.role_uid}")
     return ReadPermission.model_validate(obj=read.model_dump(exclude={"user_role_uids"}))
