@@ -1,7 +1,6 @@
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.composition.cluster_access_wiring import ClusterAccessWiring
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
-from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings, DatabaseSettings
 from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
@@ -14,7 +13,6 @@ from redis_enterprise_services.planning.creation.name_availability import (
     name_listers_counting_crdb_names,
 )
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
@@ -71,7 +69,6 @@ class CommandParts:
         )
         self.single_site_deletion_planner: SingleSiteDeletionPlanner = self._single_site_deletion_planner()
         self.permissions_steps: PermissionsSteps = self._permissions_steps()
-        self.database_defaults: DatabaseDefaults = DatabaseDefaults(settings=DatabaseDefaultsSettings.load())
 
     @property
     def cluster_resources(self) -> ClusterResourcesOpener:

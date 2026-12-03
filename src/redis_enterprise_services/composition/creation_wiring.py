@@ -1,5 +1,6 @@
 from redis_enterprise_services.composition.command_parts import CommandParts
 from redis_enterprise_services.composition.command_starters import CommandStarters
+from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
 from redis_enterprise_services.config.defaults.naming_settings import NamingSettings
 from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.creation.active_active_creation import (
@@ -21,7 +22,7 @@ from redis_enterprise_services.planning.spec.database_defaults import DatabaseDe
 
 class CreationWiring:
     def __init__(self, *, parts: CommandParts, starters: CommandStarters) -> None:
-        database_defaults: DatabaseDefaults = parts.database_defaults
+        database_defaults: DatabaseDefaults = DatabaseDefaults(settings=DatabaseDefaultsSettings.load())
         spec_rules: SpecRules = SpecRules(
             database_name_limit=NameLimit(
                 pattern=DATABASE_NAME_LIMIT.pattern, max_length=NamingSettings.load().database.max_length
