@@ -12,7 +12,8 @@ from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
-from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbInput, DeletedCrdb, LocalDatabase
+from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbInput, DeletedCrdb
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
