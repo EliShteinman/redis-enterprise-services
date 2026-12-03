@@ -8,3 +8,7 @@ CRDB_COLLECTION_PATH: str = "/v1/crdbs"
 CRDB_ITEM_PATH: str = "/v1/crdbs/{uid}"
 CRDB_LIST_FIELD: str = "crdbs"
 CRDB_TASK_ID_FIELD: str = "id"
+EXISTING_CRDB_TASK_ERROR_CODE: str = "job_exists"
+CRDB_GUID_FIELD: str = "crdb_guid"
+CRDB_CLUSTER_ADDED_ITEM_FIELDS: frozenset[str] = frozenset({"isSystem"})
+UNDO_TASK_ID_NAMESPACE: str = "redis-enterprise-services/crdb-undo-task"
