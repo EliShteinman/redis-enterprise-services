@@ -1,6 +1,6 @@
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 
 class NamedResource(BaseModel):
@@ -24,3 +24,7 @@ class ActionStarted(BaseModel):
 
 class AclRule(BaseModel):
     acl: str
+
+
+class UserPassword(BaseModel):
+    password: str = Field(repr=False)
