@@ -6,9 +6,7 @@ import pytest
 from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.consts.resource_apis import ACL_API, DATABASE_API, ROLE_API, USER_API
 from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject, CreatedResource
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
@@ -25,9 +23,8 @@ from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
-from redis_enterprise_services.resources.resource_kind import ResourceKind
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
-from redis_enterprise_services.steps.cluster_resources import ClusterResourcesOpener
 
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster-a.net-a:9443")
 TREE: DatabaseTree = DatabaseTree(
@@ -51,9 +48,9 @@ def repository(
 ) -> MagicMock:
     mock: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
     if isinstance(read, Exception):
-        mock.read_created.side_effect = read
+        mock.read.side_effect = read
     else:
-        mock.read_created.return_value = read
+        mock.read.return_value = read
     mock.list_objects.return_value = listed or []
     return mock
 
@@ -69,41 +66,26 @@ USER: ClusterObject = created(uid=12, name="app", fields={"role_uids": [4]})
 type CheckOf = Callable[..., DatabaseTreeCheck]
 
 
-def cluster_with(
+def opener_of(*, repository: MagicMock) -> MagicMock:
+    opener: MagicMock = create_autospec(spec=ResourceRepositoryOpener, instance=True)
+    opener.open.return_value = repository
+    return opener
+
+
+def check_with(
     *,
     database: CreatedResource | Exception = DATABASE,
     other_databases: list[ClusterObject] | None = None,
     role: CreatedResource | Exception = ROLE,
     acl: CreatedResource | Exception = ACL,
     users: list[ClusterObject] | None = None,
-) -> MagicMock:
-    repositories: dict[str, MagicMock] = {
-        DATABASE_API.collection_path: repository(read=database, listed=other_databases),
-        ACL_API.collection_path: repository(read=acl),
-        ROLE_API.collection_path: repository(read=role),
-        USER_API.collection_path: repository(listed=[USER] if users is None else users),
-    }
-    cluster: MagicMock = MagicMock()
-    cluster.connection.api_url = ADDRESS.api_url
-
-    def of_kind(*, kind: ResourceKind[Any]) -> MagicMock:
-        return repositories[kind.api.collection_path]
-
-    cluster.of_kind.side_effect = of_kind
-    return cluster
-
-
-def check_on(cluster: MagicMock) -> DatabaseTreeCheck:
-    clusters: MagicMock = create_autospec(spec=ClusterResourcesOpener, instance=True)
-    clusters.open.return_value = cluster
-    kinds: ResourceKinds = ResourceKinds(default_tags=[])
+) -> DatabaseTreeCheck:
     return DatabaseTreeCheck(
-        databases=kinds.database,
-        acls=kinds.acl,
-        roles=kinds.role,
-        users=kinds.user,
+        databases=opener_of(repository=repository(read=database, listed=other_databases)),
+        acls=opener_of(repository=repository(read=acl)),
+        roles=opener_of(repository=repository(read=role)),
+        users=opener_of(repository=repository(listed=[USER] if users is None else users)),
         resource_naming=UserResourceNaming(settings=UserResourcesSettings.load()),
-        clusters=clusters,
     )
 
 
@@ -117,9 +99,7 @@ def check_of() -> CheckOf:
         acl: CreatedResource | Exception = ACL,
         users: list[ClusterObject] | None = None,
     ) -> DatabaseTreeCheck:
-        return check_on(
-            cluster_with(database=database, other_databases=other_databases, role=role, acl=acl, users=users)
-        )
+        return check_with(database=database, other_databases=other_databases, role=role, acl=acl, users=users)
 
     return check
 
@@ -257,10 +237,9 @@ GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
 
 
 def collected(*, database: CreatedResource | Exception, crdb_is_gone: bool = False) -> None:
-    cluster: MagicMock = cluster_with(database=database)
     findings: TreeFindings = TreeFindings(database_name=TREE.name)
-    check_on(cluster).collect(
-        findings=findings, cluster=cluster, tree=TREE, crdb_guid=GUID, crdb_is_gone=crdb_is_gone
+    check_with(database=database).collect(
+        findings=findings, address=ADDRESS, tree=TREE, crdb_guid=GUID, crdb_is_gone=crdb_is_gone
     )
     findings.raise_if_any()
 
