@@ -4,12 +4,13 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.databases.database_value_checks import raise_if_fields_are_unset
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.databases.value_comparison import held_values
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.cluster import UnrestorableFieldsError, UpdateOutcomeUnclearError
+from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 from redis_enterprise_services.steps.cluster_resources import ClusterResources, ClusterResourcesOpener
 
@@ -37,10 +38,12 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
         self, *, step_input: UpdateDatabaseInput, keep_result: KeepResult[DatabaseFieldsSnapshot]
     ) -> None:
         cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
-        snapshot: DatabaseFieldsSnapshot = read_fields(
-            cluster=cluster, uid=step_input.uid, field_names=list(step_input.values)
+        snapshot: DatabaseFieldsSnapshot = cluster.database_fields().read_fields(
+            uid=step_input.uid, field_names=list(step_input.values)
         )
-        reject_fields_missing_from_snapshot(step_input=step_input, snapshot=snapshot)
+        raise_if_fields_are_unset(
+            uid=step_input.uid, field_names=list(step_input.values), values=snapshot.values
+        )
         keep_result(result=snapshot)
         self._apply_values(
             cluster=cluster,
@@ -59,8 +62,8 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
         if kept_result is None:
             return None
         cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
-        current: DatabaseFieldsSnapshot = read_fields(
-            cluster=cluster, uid=step_input.uid, field_names=list(step_input.values)
+        current: DatabaseFieldsSnapshot = cluster.database_fields().read_fields(
+            uid=step_input.uid, field_names=list(step_input.values)
         )
         match held_values(
             current=current.values, new_values=step_input.values, old_values=kept_result.values
@@ -79,8 +82,8 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
     def compensate(self, *, step_input: UpdateDatabaseInput, result: DatabaseFieldsSnapshot) -> None:
         logger.info(msg=f"restoring {sorted(result.values)} of database {step_input.uid}")
         cluster: ClusterResources = self._clusters.open(address=step_input.cluster)
-        current: DatabaseFieldsSnapshot = read_fields(
-            cluster=cluster, uid=step_input.uid, field_names=list(result.values)
+        current: DatabaseFieldsSnapshot = cluster.database_fields().read_fields(
+            uid=step_input.uid, field_names=list(result.values)
         )
         match held_values(current=current.values, new_values=step_input.values, old_values=result.values):
             case HeldValues.OLD | HeldValues.BOTH:
@@ -105,24 +108,3 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
             uid=uid, values=values, cluster_state_id=cluster_state_id
         )
         self._activation_waiter.wait_until_active(connection=cluster.connection, uid=uid)
-
-
-def read_fields(*, cluster: ClusterResources, uid: int, field_names: list[str]) -> DatabaseFieldsSnapshot:
-    return only_fields(snapshot=cluster.database_fields().read(uid=uid), field_names=field_names)
-
-
-def reject_fields_missing_from_snapshot(
-    *, step_input: UpdateDatabaseInput, snapshot: DatabaseFieldsSnapshot
-) -> None:
-    missing: set[str] = set(step_input.values) - set(snapshot.values)
-    if missing:
-        raise UnrestorableFieldsError(
-            message=f"fields {sorted(missing)} are not set on database {step_input.uid}, cannot restore"
-        )
-
-
-def only_fields(*, snapshot: DatabaseFieldsSnapshot, field_names: list[str]) -> DatabaseFieldsSnapshot:
-    return DatabaseFieldsSnapshot(
-        values={name: snapshot.values[name] for name in field_names if name in snapshot.values},
-        cluster_state_id=snapshot.cluster_state_id,
-    )
