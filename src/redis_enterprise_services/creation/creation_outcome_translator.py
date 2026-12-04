@@ -15,9 +15,8 @@ from redis_enterprise_services.operations.errors.public_errors import (
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
-    ActiveActiveDatabaseResult,
+    AnyDatabaseResult,
 )
-from redis_enterprise_services.operations.results.database_result import DatabaseResult
 from redis_enterprise_services.planning.planned import PlannedResource
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
@@ -102,5 +101,5 @@ def public_code_and_message(*, error: StepError | None) -> str | None:
     return f"{public_code_of(internal_code=error.code)}: {error.message}"
 
 
-def succeeded_operation(*, trace_id: str, database: DatabaseResult | ActiveActiveDatabaseResult) -> Operation:
+def succeeded_operation(*, trace_id: str, database: AnyDatabaseResult) -> Operation:
     return Operation(trace_id=trace_id, status=OperationStatus.SUCCEEDED, database=database)

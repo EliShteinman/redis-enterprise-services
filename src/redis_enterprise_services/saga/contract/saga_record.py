@@ -78,6 +78,9 @@ class SagaRecord(BaseModel):
                 return step
         raise MissingStepRecordError(message=f"saga {self.saga_id} has no step {key}")
 
+    def result_of[Result: BaseModel](self, *, key: str, result_type: type[Result]) -> Result:
+        return result_type.model_validate(obj=self.step(key=key).result)
+
     def stopped_step(self) -> StepRecord | None:
         return next((step for step in self.steps if step.key == self.stopped_at), None)
 
