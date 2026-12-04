@@ -1,13 +1,10 @@
 import logging
 from functools import partial
-from typing import ClassVar
-
-from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.planning.keys import DELETE_DATABASE_STEP_KEY, delete_step_key, lock_keys
-from redis_enterprise_services.planning.planned_resource import PlannedResource
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
@@ -20,23 +17,6 @@ from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPl
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 type DeleteStep = SagaStep[DeleteResourceInput, DeletedResource]
-
-
-class PlannedDeletion(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    step_key: str
-    resource_type: ClusterResourceKind
-    deletion: DeleteResourceInput
-
-    def planned_resource(self) -> PlannedResource:
-        return PlannedResource(
-            step_key=self.step_key,
-            cluster_url=self.deletion.cluster.api_url,
-            resource_type=self.resource_type,
-            name=self.deletion.name,
-            uid=self.deletion.uid,
-        )
 
 
 class SingleSiteDeletionPlanner:
@@ -107,10 +87,6 @@ class SingleSiteDeletionPlanner:
                     )
                 )
         return deletions
-
-
-def planned_resources_of(*, deletions: list[PlannedDeletion]) -> list[PlannedResource]:
-    return [deletion.planned_resource() for deletion in deletions]
 
 
 def planned(

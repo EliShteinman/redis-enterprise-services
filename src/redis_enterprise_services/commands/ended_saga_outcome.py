@@ -12,6 +12,7 @@ from redis_enterprise_services.operations.errors.public_errors import (
     public_error,
 )
 from redis_enterprise_services.operations.operation import Operation
+from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -31,9 +32,17 @@ def operation_from_ended_record[TPrepared](
         trace_id=trace_id,
         status=OPERATION_STATUS_BY_FAILED_SAGA_STATUS[record.status],
         error=stopped_step_error(kind=kind, prepared=prepared, record=record),
-        not_rolled_back=kind.remaining_resources(prepared=prepared, record=record),
+        not_rolled_back=remaining_resources(kind=kind, prepared=prepared, record=record),
         database=kind.database_after_failure(prepared=prepared, record=record),
     )
+
+
+def remaining_resources[TPrepared](
+    *, kind: CommandKind[Any, TPrepared], prepared: TPrepared, record: SagaRecord
+) -> list[RemainingResource]:
+    if record.status is SagaStatus.ROLLED_BACK:
+        return []
+    return kind.remaining_resources(prepared=prepared, record=record)
 
 
 def stopped_step_error[TPrepared](

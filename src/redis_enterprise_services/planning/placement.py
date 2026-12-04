@@ -69,6 +69,14 @@ def address_of(*, cluster: ConfiguredCluster) -> ClusterAddress:
     return ClusterAddress(network=cluster.network, api_url=cluster.api_url)
 
 
+def distinct_clusters_named(
+    *, clusters: list[ConfiguredCluster], fqdns: list[str]
+) -> list[ConfiguredCluster]:
+    named: list[ConfiguredCluster] = [cluster_named(clusters=clusters, fqdn=fqdn) for fqdn in fqdns]
+    reject_a_cluster_named_by_two_sites(clusters=named)
+    return named
+
+
 def cluster_named(*, clusters: list[ConfiguredCluster], fqdn: str) -> ConfiguredCluster:
     for cluster in clusters:
         if cluster.fqdn.lower() == fqdn.lower():
