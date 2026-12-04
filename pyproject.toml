@@ -81,7 +81,7 @@ layers = [
     "resources",
     "cluster_failures",
     "cluster",
-    "edge",
+    "cluster_client",
     "saga | operations",
     "logger | telemetry | timing | background | liveness",
     "config | exceptions | dtos",
@@ -100,10 +100,10 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "edge, the cluster API and the repositories do not import the saga, not even indirectly"
+name = "the cluster client, the cluster API and the repositories do not import the saga, not even indirectly"
 type = "forbidden"
 source_modules = [
-    "redis_enterprise_services.edge",
+    "redis_enterprise_services.cluster_client",
     "redis_enterprise_services.cluster",
     "redis_enterprise_services.resources",
     "redis_enterprise_services.databases",
@@ -118,13 +118,13 @@ source_modules = ["redis_enterprise_services.steps", "redis_enterprise_services.
 forbidden_modules = ["redis_enterprise_services.saga.engine", "redis_enterprise_services.saga.plan"]
 
 [[tool.importlinter.contracts]]
-name = "state does not import the saga engine or plan, or edge, the cluster API or the repositories, not even indirectly"
+name = "state does not import the saga engine or plan, or the cluster client, the cluster API or the repositories, not even indirectly"
 type = "forbidden"
 source_modules = ["redis_enterprise_services.state"]
 forbidden_modules = [
     "redis_enterprise_services.saga.engine",
     "redis_enterprise_services.saga.plan",
-    "redis_enterprise_services.edge",
+    "redis_enterprise_services.cluster_client",
     "redis_enterprise_services.cluster",
     "redis_enterprise_services.resources",
     "redis_enterprise_services.databases",
@@ -132,7 +132,7 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "the listed packages do not import edge directly; of the layers above the cluster API, only app and the composition may"
+name = "the listed packages do not import the cluster client directly; of the layers above the cluster API, only app and the composition may"
 type = "forbidden"
 source_modules = [
     "redis_enterprise_services.crdbs",
@@ -146,7 +146,7 @@ source_modules = [
     "redis_enterprise_services.planning",
     "redis_enterprise_services.recovery",
 ]
-forbidden_modules = ["redis_enterprise_services.edge"]
+forbidden_modules = ["redis_enterprise_services.cluster_client"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
