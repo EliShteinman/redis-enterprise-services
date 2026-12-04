@@ -7,7 +7,7 @@ from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstanc
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
-from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.tree_check.database_tree_check import CrdbPresence, DatabaseTreeCheck
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.urls.url_format import comparable_url
 
@@ -35,6 +35,7 @@ class CrdbTreeCheck:
         if crdb_is_gone:
             logger.info(msg=f"CRDB {guid} is gone on every site; only its users, roles and ACLs are checked")
         findings: TreeFindings = TreeFindings(database_name=tree.name, crdb_guid=guid)
+        crdb_presence: CrdbPresence = CrdbPresence(guid=guid, is_gone=crdb_is_gone)
         members: list[Member] = [(site.instance_id, address.api_url) for site, address in sites]
         for (site, address), crdb in zip(sites, crdbs, strict=True):
             self._check_site(
@@ -44,8 +45,7 @@ class CrdbTreeCheck:
                 address=address,
                 crdb=crdb,
                 members=members,
-                guid=guid,
-                crdb_is_gone=crdb_is_gone,
+                crdb_presence=crdb_presence,
             )
         findings.raise_if_any()
 
@@ -58,11 +58,10 @@ class CrdbTreeCheck:
         address: ClusterAddress,
         crdb: Crdb | None,
         members: list[Member],
-        guid: str,
-        crdb_is_gone: bool,
+        crdb_presence: CrdbPresence,
     ) -> None:
         cluster_url: str = address.api_url
-        if crdb is None and not crdb_is_gone:
+        if crdb is None and not crdb_presence.is_gone:
             findings.members_mismatch(cluster_url=cluster_url, name=None)
         elif crdb is not None:
             check_crdb(
@@ -72,8 +71,7 @@ class CrdbTreeCheck:
             findings=findings,
             address=address,
             tree=site.database_tree(name=tree.name),
-            crdb_guid=guid,
-            crdb_is_gone=crdb_is_gone,
+            crdb_presence=crdb_presence,
         )
 
     def _read(self, *, address: ClusterAddress, guid: str) -> Crdb | None:
