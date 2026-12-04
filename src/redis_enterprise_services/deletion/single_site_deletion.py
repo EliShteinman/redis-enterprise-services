@@ -7,7 +7,7 @@ from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.enums.saga import SagaStatus, StepStatus
+from redis_enterprise_services.enums.saga import StepStatus
 from redis_enterprise_services.exceptions.planning import NoMatchingClusterError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
@@ -15,10 +15,8 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.placement import address_of
-from redis_enterprise_services.planning.single_site_deletion_planner import (
-    PlannedDeletion,
-    SingleSiteDeletionPlanner,
-)
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion
+from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.resources.models import DeletedResource
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
@@ -82,8 +80,6 @@ class SingleSiteDeletion:
     def remaining_resources(
         self, *, prepared: PreparedDeletion, record: SagaRecord
     ) -> list[RemainingResource]:
-        if record.status is SagaStatus.ROLLED_BACK:
-            return []
         remaining: list[RemainingResource] = []
         for planned in self._planned(prepared=prepared):
             step: StepRecord = record.step(key=planned.step_key)
