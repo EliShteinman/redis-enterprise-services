@@ -10,7 +10,6 @@ from redis_enterprise_services.commands.remaining_resources import remaining_not
 from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
@@ -129,8 +128,6 @@ class CrdbSiteRemoval:
     def remaining_resources(
         self, *, prepared: PreparedSiteRemoval, record: SagaRecord
     ) -> list[RemainingResource]:
-        if record.status is SagaStatus.ROLLED_BACK:
-            return []
         return remaining_not_done(planned=self._planned_resources(prepared=prepared), record=record)
 
     def database_after_failure(
