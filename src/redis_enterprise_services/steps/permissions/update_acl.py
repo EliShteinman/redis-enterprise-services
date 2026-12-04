@@ -4,7 +4,10 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.databases.value_comparison import held_values_of
 from redis_enterprise_services.dtos.cluster.cluster_objects import AclRule, ActionStarted
+from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapshot
+from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
 from redis_enterprise_services.resources.acl_rule_body import acl_rule_of
@@ -24,12 +27,6 @@ class UpdateAclInput(BaseModel):
     uid: int
     name: str
     acl_rule: str
-
-
-class AclRuleSnapshot(BaseModel):
-    uid: int
-    name: str
-    old_rule: str
 
 
 class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
@@ -65,30 +62,44 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
         if kept_result is None:
             return None
         repository: RestResourceRepository[NewAcl] = self._repositories.open(address=step_input.cluster)
-        held_rule: str = acl_rule_of(acl=repository.read(uid=step_input.uid))
-        if held_rule == step_input.acl_rule:
-            if held_rule != kept_result.old_rule:
-                self._put_rule(repository=repository, step_input=step_input, rule=step_input.acl_rule)
-            return kept_result
-        if held_rule == kept_result.old_rule:
-            return None
-        raise UpdateOutcomeUnclearError(
-            message=f"ACL {step_input.name} (uid {step_input.uid}) holds neither its old nor its new rule"
-        )
+        match self._held_rule(repository=repository, step_input=step_input, old_rule=kept_result.old_rule):
+            case HeldValues.NEW:
+                self._finish_interrupted_rule_update(repository=repository, step_input=step_input)
+                return kept_result
+            case HeldValues.BOTH:
+                return kept_result
+            case HeldValues.OLD:
+                return None
+            case HeldValues.NEITHER:
+                raise UpdateOutcomeUnclearError(
+                    message=f"ACL {step_input.name} (uid {step_input.uid}) "
+                    "holds neither its old nor its new rule"
+                )
 
     def compensate(self, *, step_input: UpdateAclInput, result: AclRuleSnapshot) -> None:
         repository: RestResourceRepository[NewAcl] = self._repositories.open(address=step_input.cluster)
+        match self._held_rule(repository=repository, step_input=step_input, old_rule=result.old_rule):
+            case HeldValues.OLD | HeldValues.BOTH:
+                logger.info(msg=f"ACL {step_input.name} (uid {step_input.uid}) already holds its old rule")
+            case HeldValues.NEW:
+                logger.info(msg=f"restoring the rule of ACL {step_input.name} (uid {step_input.uid})")
+                self._put_rule(repository=repository, step_input=step_input, rule=result.old_rule)
+            case HeldValues.NEITHER:
+                raise UpdateOutcomeUnclearError(
+                    message=f"ACL {step_input.name} (uid {step_input.uid}) changed after the update, "
+                    "not restored over that change"
+                )
+
+    def _held_rule(
+        self, *, repository: RestResourceRepository[NewAcl], step_input: UpdateAclInput, old_rule: str
+    ) -> HeldValues:
         held_rule: str = acl_rule_of(acl=repository.read(uid=step_input.uid))
-        if held_rule == result.old_rule:
-            logger.info(msg=f"ACL {step_input.name} (uid {step_input.uid}) already holds its old rule")
-            return
-        if held_rule != step_input.acl_rule:
-            raise UpdateOutcomeUnclearError(
-                message=f"ACL {step_input.name} (uid {step_input.uid}) changed after the update, "
-                "not restored over that change"
-            )
-        logger.info(msg=f"restoring the rule of ACL {step_input.name} (uid {step_input.uid})")
-        self._put_rule(repository=repository, step_input=step_input, rule=result.old_rule)
+        return held_values_of(holds_new=held_rule == step_input.acl_rule, holds_old=held_rule == old_rule)
+
+    def _finish_interrupted_rule_update(
+        self, *, repository: RestResourceRepository[NewAcl], step_input: UpdateAclInput
+    ) -> None:
+        self._put_rule(repository=repository, step_input=step_input, rule=step_input.acl_rule)
 
     def _put_rule(
         self, *, repository: RestResourceRepository[NewAcl], step_input: UpdateAclInput, rule: str
