@@ -36,11 +36,13 @@ from redis_enterprise_services.exceptions.configuration import ConfigurationErro
 from redis_enterprise_services.exceptions.operation import OperationNotFoundError
 from redis_enterprise_services.exceptions.planning import (
     DuplicateSitesError,
+    ForeignResourcesError,
     InvalidNameError,
     InvalidRequestValueError,
     MixedNetworksError,
     NameTakenError,
     NoMatchingClusterError,
+    ResourceMismatchError,
 )
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
 from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
@@ -51,8 +53,8 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     NoMatchingClusterError.code: PublicErrorCode.NO_MATCHING_CLUSTER,
     MixedNetworksError.code: PublicErrorCode.MIXED_NETWORKS,
     DuplicateSitesError.code: PublicErrorCode.DUPLICATE_SITES,
-    "resource_mismatch": PublicErrorCode.RESOURCE_MISMATCH,
-    "foreign_resources": PublicErrorCode.FOREIGN_RESOURCES,
+    ResourceMismatchError.code: PublicErrorCode.RESOURCE_MISMATCH,
+    ForeignResourcesError.code: PublicErrorCode.FOREIGN_RESOURCES,
     InvalidNameError.code: PublicErrorCode.INVALID_NAME,
     NameTakenError.code: PublicErrorCode.NAME_TAKEN,
     InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,
