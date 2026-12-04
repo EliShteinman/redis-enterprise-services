@@ -1,3 +1,4 @@
+NAME_SEPARATOR: str = "-"
 SHARDS_COUNT_MAX: int = 512
 PASSWORD_MIN_LENGTH: int = 8
 ACL_SELECTOR_WORDS: tuple[str, ...] = (
