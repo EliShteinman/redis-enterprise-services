@@ -4,7 +4,7 @@ from http import HTTPStatus
 
 from fastapi import Request, Response
 
-from redis_enterprise_services.api.rejections.error_handlers import service_error_handler
+from redis_enterprise_services.api.rejections.error_handlers import handle_service_error
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.planning import InvalidNameError
 from redis_enterprise_services.exceptions.saga import InvalidPlanError
@@ -12,7 +12,7 @@ from redis_enterprise_services.exceptions.saga import InvalidPlanError
 
 def answer_to(*, error: RedisEnterpriseServicesError) -> tuple[int, object]:
     request: Request = Request(scope={"type": "http", "method": "GET", "headers": [], "route": None})
-    response: Response = asyncio.run(service_error_handler()(request, error))
+    response: Response = asyncio.run(handle_service_error(request, error))
     return response.status_code, json.loads(bytes(response.body))["error"]["message"]
 
 
