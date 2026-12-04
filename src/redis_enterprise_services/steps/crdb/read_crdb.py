@@ -1,7 +1,7 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
@@ -9,6 +9,7 @@ from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.crdb_value_checks import raise_if_crdb_differs
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
@@ -23,21 +24,6 @@ class ReadCrdbInput(BaseModel):
     guid: str
     expected_config: dict[str, JsonValue]
     expected_settings: CrdbCreationSettings
-
-
-class CrdbInstanceSettings(BaseModel):
-    cluster_url: str
-    id: int
-    compression: int
-
-
-class CrdbConfigSnapshot(BaseModel):
-    default_db_config: dict[str, JsonValue]
-    causal_consistency: bool
-    encryption: bool
-    featureset_version: int | None = None
-    protocol_version: int | None = None
-    instances: list[CrdbInstanceSettings] = Field(default_factory=list)
 
 
 class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
