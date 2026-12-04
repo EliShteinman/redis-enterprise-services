@@ -39,6 +39,16 @@ def create_app() -> FastAPI:
     app.state.wiring = ServiceWiring()
     app.openapi = openapi_with_contract_details(app=app)
     app.add_middleware(middleware_class=UnexpectedErrorMiddleware)
+    add_error_handlers(app=app)
+    include_routes(app=app, liveness_path=api.liveness_path)
+    quiet_paths: frozenset[str] = frozenset({api.liveness_path})
+    FastAPIInstrumentor.instrument_app(app=app, excluded_urls=excluded_urls(paths=quiet_paths))
+    app.add_middleware(middleware_class=QuietPathsMiddleware, paths=quiet_paths)
+    app.openapi()
+    return app
+
+
+def add_error_handlers(*, app: FastAPI) -> None:
     app.add_exception_handler(
         exc_class_or_status_code=RedisEnterpriseServicesError,
         handler=cast(ExceptionHandler, handle_service_error),
@@ -51,15 +61,13 @@ def create_app() -> FastAPI:
         exc_class_or_status_code=HTTPException,
         handler=cast(ExceptionHandler, handle_http_error),
     )
-    quiet_paths: frozenset[str] = frozenset({api.liveness_path})
-    app.include_router(router=liveness_router(path=api.liveness_path))
+
+
+def include_routes(*, app: FastAPI, liveness_path: str) -> None:
+    app.include_router(router=liveness_router(path=liveness_path))
     for command_router in COMMAND_ROUTERS:
         app.include_router(router=command_router)
     app.include_router(router=operation_route.router)
-    FastAPIInstrumentor.instrument_app(app=app, excluded_urls=excluded_urls(paths=quiet_paths))
-    app.add_middleware(middleware_class=QuietPathsMiddleware, paths=quiet_paths)
-    app.openapi()
-    return app
 
 
 def excluded_urls(*, paths: frozenset[str]) -> str:

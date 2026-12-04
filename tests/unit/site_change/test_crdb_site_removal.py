@@ -10,15 +10,14 @@ from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatu
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
-from redis_enterprise_services.planning.site_change.site_removal_planner import SiteRemovalPlanner
+from redis_enterprise_services.planning.site_change.site_removal_planner import (
+    SiteRemoval,
+    SiteRemovalPlanner,
+)
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
-from redis_enterprise_services.site_change.crdb_site_removal import (
-    CrdbSiteRemoval,
-    PreparedSiteRemoval,
-    deleted_local_database,
-)
+from redis_enterprise_services.site_change.crdb_site_removal import CrdbSiteRemoval, deleted_local_database
 from redis_enterprise_services.site_change.requests.remove_crdb_site_request import RemoveCrdbSiteRequest
 
 CLUSTERS: list[ConfiguredCluster] = [cluster(name="a"), cluster(name="b"), cluster(name="c")]
@@ -50,7 +49,7 @@ def test_the_only_site_is_refused() -> None:
 
 
 def test_a_crdb_step_belongs_to_the_first_remaining_site_when_the_first_site_leaves() -> None:
-    prepared: PreparedSiteRemoval = removal().prepare(
+    prepared: SiteRemoval = removal().prepare(
         request=request_removing(fqdn="cluster-a.net-a", sites=[SITE_A, SITE_B])
     )
 
@@ -72,7 +71,7 @@ def record_with_removal(*, result: RemovedInstance | None, status: StepStatus) -
     )
 
 
-def prepared_removing_b() -> PreparedSiteRemoval:
+def prepared_removing_b() -> SiteRemoval:
     return removal().prepare(request=request_removing(fqdn="cluster-b.net-a", sites=[SITE_A, SITE_B]))
 
 
