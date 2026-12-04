@@ -1,6 +1,7 @@
 import logging
 from functools import partial
 
+from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
@@ -24,7 +25,7 @@ from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
-from redis_enterprise_services.steps.crdb.remove_crdb_instance import RemoveCrdbInstanceInput, RemovedInstance
+from redis_enterprise_services.steps.crdb.remove_crdb_instance import RemoveCrdbInstanceInput
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
