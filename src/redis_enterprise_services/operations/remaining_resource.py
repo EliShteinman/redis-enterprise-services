@@ -22,6 +22,6 @@ class RemainingResource(BaseModel):
     """The resource uid on the cluster, or null when it is unknown whether it was created. For permissions:
     the database uid."""
 
-    last_error: str | None = Field(examples=["cluster_unavailable: relay is down"])
+    last_error: str | None = Field(examples=["cluster_unavailable: cluster client is down"])
     """The last error of the resource, as '<code>: <message>': of its undo when the undo failed, otherwise
     of its step. The code is one of the error.code values. Null when there was none."""
