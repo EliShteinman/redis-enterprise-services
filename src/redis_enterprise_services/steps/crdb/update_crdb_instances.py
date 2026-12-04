@@ -13,6 +13,7 @@ from redis_enterprise_services.crdbs.crdb_instance_values import (
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
@@ -103,7 +104,7 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
                 )
 
     def _wait_for_its_task(self, *, step_input: UpdateCrdbInstancesInput) -> None:
-        task: JsonValue | None = self._crdb_tasks.task_or_none(
+        task: CrdbTask | None = self._crdb_tasks.task_or_none(
             cluster=step_input.coordinator, task_id=step_input.task_id
         )
         if task is not None:

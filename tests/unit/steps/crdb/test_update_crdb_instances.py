@@ -49,6 +49,7 @@ def step_reading(
     repository.read.return_value = crdb_holding(db_config=db_config)
     task_reads: MagicMock = MagicMock()
     task_reads.read_task.return_value = task if task is not None else {"status": "finished"}
+    task_reads.wait_until_finished.return_value = {"status": "finished"}
     step: UpdateCrdbInstancesStep = UpdateCrdbInstancesStep(
         crdbs=crdbs_returning(repository),
         crdb_tasks=crdb_tasks_over(task_reads),
