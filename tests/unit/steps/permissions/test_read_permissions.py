@@ -8,12 +8,12 @@ from redis_enterprise_services.cluster.cluster_connections import ClusterConnect
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
+from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot, ReadPermission
 from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
-from redis_enterprise_services.resources.held_permission import ReadPermission, WantedPermission
+from redis_enterprise_services.resources.held_permission import WantedPermission
 from redis_enterprise_services.resources.permission_reader import PermissionReader
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.steps.permissions.read_permissions import (
-    PermissionsSnapshot,
     ReadPermissionsInput,
     ReadPermissionsStep,
 )
