@@ -69,12 +69,7 @@ class DatabaseTreeCheck:
         )
 
     def _ensure(self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree) -> None:
-        self.collect(
-            findings=findings,
-            address=address,
-            tree=tree,
-            crdb_presence=NOT_IN_A_CRDB,
-        )
+        self.collect(findings=findings, address=address, tree=tree, crdb_presence=NOT_IN_A_CRDB)
         findings.raise_if_any()
 
     def collect(
