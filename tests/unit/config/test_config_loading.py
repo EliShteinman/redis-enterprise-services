@@ -16,7 +16,7 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import (
     DatabaseSettings,
 )
 from redis_enterprise_services.config.service.background_settings import BackgroundSettings
-from redis_enterprise_services.config.service.edge_settings import EdgeSettings
+from redis_enterprise_services.config.service.cluster_client_settings import ClusterClientSettings
 from redis_enterprise_services.config.service.liveness_settings import LivenessSettings
 from redis_enterprise_services.config.service.log_settings import LogSettings
 from redis_enterprise_services.config.service.saga_settings import SagaSettings
@@ -29,7 +29,7 @@ TOPICS: list[type[TopicSettings]] = [
     LogSettings,
     ServerSettings,
     TelemetrySettings,
-    EdgeSettings,
+    ClusterClientSettings,
     StateSettings,
     SagaSettings,
     BackgroundSettings,
