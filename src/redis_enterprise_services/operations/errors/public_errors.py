@@ -14,6 +14,8 @@ from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     ClusterActionTimeoutError,
     ClusterRejectedRequestError,
+    CrdbTaskFailedError,
+    CrdbTaskTimeoutError,
     DatabaseActivationTimeoutError,
     DatabaseCreationFailedError,
     DatabaseDeletionTimeoutError,
@@ -31,8 +33,10 @@ from redis_enterprise_services.exceptions.cluster_client import (
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.operation import OperationNotFoundError
 from redis_enterprise_services.exceptions.planning import (
+    DuplicateSitesError,
     InvalidNameError,
     InvalidRequestValueError,
+    MixedNetworksError,
     NameTakenError,
     NoMatchingClusterError,
 )
@@ -43,8 +47,8 @@ from redis_enterprise_services.operations.errors.public_error import PublicError
 PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     ResourcesLockedError.code: PublicErrorCode.RESOURCES_LOCKED,
     NoMatchingClusterError.code: PublicErrorCode.NO_MATCHING_CLUSTER,
-    "mixed_networks": PublicErrorCode.MIXED_NETWORKS,
-    "duplicate_sites": PublicErrorCode.DUPLICATE_SITES,
+    MixedNetworksError.code: PublicErrorCode.MIXED_NETWORKS,
+    DuplicateSitesError.code: PublicErrorCode.DUPLICATE_SITES,
     InvalidNameError.code: PublicErrorCode.INVALID_NAME,
     NameTakenError.code: PublicErrorCode.NAME_TAKEN,
     InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,
@@ -58,8 +62,8 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     DatabaseActivationTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
     DatabaseDeletionTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
     ClusterActionTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
-    "crdb_task_failed": PublicErrorCode.CLUSTER_REQUEST_FAILED,
-    "crdb_task_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
+    CrdbTaskFailedError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    CrdbTaskTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
     UnreadableClusterResponseError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
     ClusterClientUnansweredError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
     ClusterClientUnreachableError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
