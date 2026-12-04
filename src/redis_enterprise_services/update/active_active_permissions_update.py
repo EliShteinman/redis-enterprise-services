@@ -218,9 +218,7 @@ class ActiveActivePermissionsUpdate:
     def _database_result(
         self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
     ) -> ActiveActiveDatabaseResult:
-        crdb: CrdbConfigSnapshot = CrdbConfigSnapshot.model_validate(
-            obj=record.step(key=READ_CRDB_STEP_KEY).result
-        )
+        crdb: CrdbConfigSnapshot = record.result_of(key=READ_CRDB_STEP_KEY, result_type=CrdbConfigSnapshot)
         updates: list[SiteUpdate] = prepared.site_updates()
         first: dict[str, JsonValue] = database_read(record=record, key_of=updates[0].key_of)
         return ActiveActiveDatabaseResult.model_validate(
