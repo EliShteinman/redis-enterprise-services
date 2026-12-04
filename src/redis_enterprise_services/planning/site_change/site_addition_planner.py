@@ -16,7 +16,6 @@ from redis_enterprise_services.planning.keys import (
     ADD_INSTANCE_STEP_KEY,
     LOCAL_DATABASE_STEP_KEY,
     PERMISSIONS_STEP_KEY,
-    READ_CRDB_STEP_KEY,
     READ_DATABASE_STEP_KEY,
     READ_PERMISSIONS_STEP_KEY,
     crdb_task_id,
@@ -45,7 +44,6 @@ from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPl
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.add_crdb_instance import AddCrdbInstanceInput
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceInput
-from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
 from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -101,7 +99,9 @@ class SiteAdditionPlanner:
                 )
             ),
             *self._new_site_reads(new_site=new_site, users=users, resources=resources),
-            self._read_crdb_step(coordinator=sites.coordinator, tree=tree),
+            self._active_active_steps.existing_crdb_read_step(
+                coordinator=sites.coordinator.address, guid=tree.crdb_guid
+            ),
         ]
         logger.info(
             msg=f"adding {new_site.cluster.fqdn} to Active-Active {tree.name} plans {len(steps)} steps"
@@ -235,16 +235,6 @@ class SiteAdditionPlanner:
                 ],
             ),
         ]
-
-    def _read_crdb_step(self, *, coordinator: Site, tree: CrdbTree) -> AnyPlannedStep:
-        return PlannedStep(
-            key=READ_CRDB_STEP_KEY,
-            step=self._active_active_steps.read_crdb,
-            build_input=partial(
-                fixed_input,
-                step_input=ReadCrdbInput(coordinator=coordinator.address, guid=str(tree.crdb_guid)),
-            ),
-        )
 
 
 def new_instance_permissions_input(
