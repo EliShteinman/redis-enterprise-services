@@ -142,7 +142,7 @@ POST /v1/databases/create
 - שמות ה-ACL וה-role וה-`management` מ-`helm/files/defaults.yaml`.
 - ביצירת ACL, role ו-user, אם התשובה כוללת `action_uid`, הצעד מחכה ל-`/v1/actions/{uid}` עד `completed`.
 - **המתנה בקלאסטר:** כל המתנה קוראת את המצב כל `poll_interval` עד `timeout` (`database.wait`,
-  `action.wait`), ובודקת פעם אחרונה בדיוק בסוף הזמן. קריאה שנכשלה בשגיאה שבטוח לקרוא אחריה שוב (שירות קצה שלא התחבר
+  `action.wait`), ובודקת פעם אחרונה בדיוק בסוף הזמן. קריאה שנכשלה בשגיאה שבטוח לקרוא אחריה שוב (cluster-client שלא התחבר
   או לא ענה, 5xx של הקלאסטר, או קוד שגיאה זמני של Redis (`busy`, `db_busy`, `wrong_cluster_state_id`)) נרשמת כ-WARNING, והקריאה חוזרת. כל שגיאה
   אחרת עוצרת את ההמתנה. אם הזמן נגמר ⇐ `cluster_action_timeout`, `database_activation_timeout` או
   `database_deletion_timeout` (בחוזה: `cluster_timeout`). אם אף קריאה לא הצליחה עד סוף הזמן, מדווחת שגיאת הקריאה
@@ -190,7 +190,7 @@ POST /v1/databases/create
 
 ## 5. בדיקות מול קלאסטר אמיתי
 
-הזרימה נבדקה מקצה לקצה מול השירות, cluster-relay וקלאסטר מקומי:
+הזרימה נבדקה מקצה לקצה מול השירות, cluster-client וקלאסטר מקומי:
 - **הצלחה עם שני יוזרים:** חיבור בלי סיסמה ⇐ `NOAUTH`. `default` עם הסיסמה ⇐ `PONG`. יוזר כותב תחת ה-prefix של
   ה-ACL שלו ומקבל `NOPERM` מחוץ לו. יוזר עם ACL קריאה בלבד מקבל `NOPERM` על כתיבה.
 - **כשל בכל אחד מחמשת הצעדים** (DB גדול מהקלאסטר, ACL לא חוקי, role ויוזר שנוצרו מבחוץ בזמן הריצה, אחרי בדיקת השמות, ACL שנמחק לפני צעד

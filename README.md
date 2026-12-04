@@ -9,8 +9,8 @@ missing: `docs/overview.md`.
 - Python 3.14 and [uv](https://docs.astral.sh/uv/).
 - A Redis for the saga state, on one shard without sharding, with a user that has `+@all -@dangerous +info ~res:*`
   (`res:` is the key prefix, `RES_STATE__KEY_PREFIX`).
-- The proxy that routes every cluster call by the `x-network` header to cluster-relay; its URL is `edge.url`, which
-  has no default (`RES_EDGE__URL`).
+- The proxy that routes every cluster call by the `x-network` header to cluster-client; its URL is `cluster_client.url`, which
+  has no default (`RES_CLUSTER_CLIENT__URL`).
 - Redis Enterprise clusters listed in `helm/files/clusters.yaml`, as a tree of environment (`dev`, `prod`, `test`),
   network, site and cluster. A cluster is named by its FQDN. Each level may set the cluster admin user, the password of
   the database default user and overrides of the database defaults of `helm/files/defaults.yaml`.
@@ -57,17 +57,17 @@ default. `run_local.py` passes `helm/files`.
 |---|---|---|
 | `helm/files/clusters.yaml` | the clusters, as a tree of environment, network, site and cluster, with their admin users and the settings of each level | a cluster, site or network is added, or a value differs for one place |
 | `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the service's own database name length limit | the defaults change |
-| `helm/files/service.yaml` | how the service runs: server, logs, telemetry, the relay timeouts, saga state, retries, background work, liveness | the service is tuned |
+| `helm/files/service.yaml` | how the service runs: server, logs, telemetry, the cluster client timeouts, saga state, retries, background work, liveness | the service is tuned |
 | `helm/files/redis_api.yaml` | the waits on the Redis REST API and the default database tags | the waits or the tags are tuned |
 
 The service reads the files from the folder named by `RES_CONFIG_DIR`. Each top-level key in a file is one settings
 topic, and each topic loads itself: its own key from the files, then its own environment variables. No object holds the
-whole config. An unknown key is refused when the service starts. Facts about Redis, the relay and the contract with the adapter (REST paths, field names, statuses, headers, name rules, the Redis rules a request is checked against, the error catalog, log formats) are not config: they live in `src/redis_enterprise_services/consts/`. Every value has
+whole config. An unknown key is refused when the service starts. Facts about Redis, the cluster client and the contract with the adapter (REST paths, field names, statuses, headers, name rules, the Redis rules a request is checked against, the error catalog, log formats) are not config: they live in `src/redis_enterprise_services/consts/`. Every value has
 a default in its settings model, equal to what the files hold, and a value in a file overrides it. So without
 `defaults.yaml`, `service.yaml` and `redis_api.yaml` the service starts with the same values. Only these have no
 default and must be given: the clusters (`clusters.yaml`: environment, network, site, cluster FQDN, admin username and
-password, and the default user password; `api_port` defaults to `9443`), the relay URL `edge.url` (in no file: set
-`RES_EDGE__URL`), the saga-state Redis below, and `telemetry.otlp_endpoint` when `telemetry.export_enabled` is true.
+password, and the default user password; `api_port` defaults to `9443`), the cluster client URL `cluster_client.url` (in no file: set
+`RES_CLUSTER_CLIENT__URL`), the saga-state Redis below, and `telemetry.otlp_endpoint` when `telemetry.export_enabled` is true.
 Any value can also be overridden by an environment variable with the `RES_` prefix and `__` between levels, for
 example:
 
@@ -75,7 +75,7 @@ example:
 RES_LOG__LEVEL=DEBUG
 ```
 
-The service needs three environment variables: `RES_EDGE__URL`, the URL of the proxy, and the access to the Redis
+The service needs three environment variables: `RES_CLUSTER_CLIENT__URL`, the URL of the proxy, and the access to the Redis
 that keeps the saga state:
 
 - `RES_STATE__URL`: its connection string, with its user and password (`redis://user:password@host:port` or
@@ -84,7 +84,7 @@ that keeps the saga state:
   user is allowed to use.
 
 Locally they can be kept in a `.env` file instead. It is read from the working directory, so run the service from the
-project root: copy `.env.example` to `.env` there, fill it in and add `RES_EDGE__URL`. `.env` is never committed, holds only `RES_`
+project root: copy `.env.example` to `.env` there, fill it in and add `RES_CLUSTER_CLIENT__URL`. `.env` is never committed, holds only `RES_`
 variables, and an environment variable with the same name wins over it.
 
 Every other secret is in `helm/files/clusters.yaml`:
