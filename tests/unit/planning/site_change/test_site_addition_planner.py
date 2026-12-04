@@ -11,7 +11,10 @@ from redis_enterprise_services.inventory.configured_cluster import ClusterCreden
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.site import Site, Sites
-from redis_enterprise_services.planning.site_change.site_addition_planner import SiteAdditionPlanner
+from redis_enterprise_services.planning.site_change.site_addition_planner import (
+    SiteAddition,
+    SiteAdditionPlanner,
+)
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
@@ -113,7 +116,9 @@ def planner() -> SiteAdditionPlanner:
 
 
 def plan() -> SagaPlan:
-    return planner().plan(saga_id="t", sites=SITES, new_site=NEW_SITE, tree=TREE, users=USERS)
+    return planner().plan(
+        saga_id="t", addition=SiteAddition(sites=SITES, new_site=NEW_SITE, tree=TREE, users=USERS)
+    )
 
 
 def input_of[TInput: BaseModel](*, key: str, input_type: type[TInput]) -> TInput:
