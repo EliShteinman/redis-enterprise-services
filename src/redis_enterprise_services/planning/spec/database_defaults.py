@@ -34,18 +34,13 @@ class DatabaseDefaults:
     def fill_in(
         self, *, cluster: ConfiguredCluster, requested: NewDatabase, kind: DatabaseKind
     ) -> NewDatabase:
-        defaults: DatabaseKindDefaults = self._settings.of_kind(kind=kind)
-        values: dict[str, JsonValue] = merged_default_values(defaults=defaults, kind=kind, cluster=cluster)
-        logger.debug(msg=f"database_defaults.{kind} on cluster {cluster.fqdn}: {values}")
-        values = with_sharding_completed(
-            values=layered_database_values(layers=[values, requested.model_dump(exclude_none=True)]),
-            sharding_values=explicit_values(values=defaults.sharding_values),
-        )
         try:
             return NewDatabase.model_validate(
-                obj=with_persistence_settings_of_its_mode(
-                    values=values,
-                    persistence_values=explicit_values_by_mode(values_by_mode=defaults.persistence_values),
+                obj=filled_database_values(
+                    defaults=self._settings.of_kind(kind=kind),
+                    kind=kind,
+                    cluster=cluster,
+                    requested=requested.model_dump(exclude_none=True),
                 )
             )
         except ValidationError as error:
@@ -53,6 +48,27 @@ class DatabaseDefaults:
                 message=f"the request together with the database_defaults.{kind} values of cluster "
                 f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
             ) from error
+
+
+def filled_database_values(
+    *,
+    defaults: DatabaseKindDefaults,
+    kind: DatabaseKind,
+    cluster: ConfiguredCluster,
+    requested: dict[str, JsonValue],
+) -> dict[str, JsonValue]:
+    defaults_on_cluster: dict[str, JsonValue] = merged_default_values(
+        defaults=defaults, kind=kind, cluster=cluster
+    )
+    logger.debug(msg=f"database_defaults.{kind} on cluster {cluster.fqdn}: {defaults_on_cluster}")
+    completed: dict[str, JsonValue] = with_sharding_completed(
+        values=layered_database_values(layers=[defaults_on_cluster, requested]),
+        sharding_values=explicit_values(values=defaults.sharding_values),
+    )
+    return with_persistence_settings_of_its_mode(
+        values=completed,
+        persistence_values=explicit_values_by_mode(values_by_mode=defaults.persistence_values),
+    )
 
 
 def merged_default_values(
