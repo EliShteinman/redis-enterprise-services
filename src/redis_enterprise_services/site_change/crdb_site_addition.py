@@ -1,7 +1,4 @@
 import logging
-from typing import ClassVar
-
-from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.read_results import SitePasswords, active_active_read_result
@@ -22,9 +19,10 @@ from redis_enterprise_services.planning.placement import (
     reject_clusters_that_cannot_share_a_crdb,
 )
 from redis_enterprise_services.planning.site import Site, Sites
-from redis_enterprise_services.planning.site_change.site_addition_planner import SiteAdditionPlanner
-from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
-from redis_enterprise_services.planning.spec.database_tree import CrdbTree
+from redis_enterprise_services.planning.site_change.site_addition_planner import (
+    SiteAddition,
+    SiteAdditionPlanner,
+)
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.update.users_diff import as_new_user
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
@@ -33,18 +31,6 @@ from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.site_change.requests.add_crdb_site_request import AddCrdbSiteRequest
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-
-class PreparedSiteAddition(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    sites: Sites
-    new_site: Site
-    tree: CrdbTree
-    users: list[DatabaseUserSpec]
-
-    def all_sites(self) -> Sites:
-        return Sites(members=[*self.sites.members, self.new_site])
 
 
 class CrdbSiteAddition:
@@ -65,7 +51,7 @@ class CrdbSiteAddition:
         self._resource_naming: UserResourceNaming = resource_naming
         self._planner: SiteAdditionPlanner = planner
 
-    def prepare(self, *, request: AddCrdbSiteRequest) -> PreparedSiteAddition:
+    def prepare(self, *, request: AddCrdbSiteRequest) -> SiteAddition:
         clusters: list[ConfiguredCluster] = [
             cluster_named(clusters=self._clusters, fqdn=site.cluster) for site in request.crdb.sites
         ]
@@ -77,26 +63,20 @@ class CrdbSiteAddition:
             added_names=[user.name for user in request.users],
         )
         logger.info(msg=f"adding {new_cluster.fqdn} to Active-Active {request.crdb.name} is prepared")
-        return PreparedSiteAddition(
+        return SiteAddition(
             sites=Sites.of_crdb(clusters=clusters),
             new_site=Site.of_crdb(cluster=new_cluster),
             tree=request.crdb,
             users=[as_new_user(user=user) for user in request.users],
         )
 
-    def task_name(self, *, prepared: PreparedSiteAddition) -> str:
+    def task_name(self, *, prepared: SiteAddition) -> str:
         return f"adding {prepared.new_site.cluster.fqdn} to Active-Active {prepared.tree.name}"
 
-    def plan(self, *, trace_id: str, prepared: PreparedSiteAddition) -> SagaPlan:
-        return self._planner.plan(
-            saga_id=trace_id,
-            sites=prepared.sites,
-            new_site=prepared.new_site,
-            tree=prepared.tree,
-            users=prepared.users,
-        )
+    def plan(self, *, trace_id: str, prepared: SiteAddition) -> SagaPlan:
+        return self._planner.plan(saga_id=trace_id, addition=prepared)
 
-    def check_before_start(self, *, prepared: PreparedSiteAddition) -> None:
+    def check_before_start(self, *, prepared: SiteAddition) -> None:
         self._tree_check.ensure_the_whole_tree(
             tree=prepared.tree,
             addresses=prepared.sites.addresses,
@@ -114,12 +94,10 @@ class CrdbSiteAddition:
             ],
         )
 
-    def fallback_cluster_url(self, *, prepared: PreparedSiteAddition) -> str:
+    def fallback_cluster_url(self, *, prepared: SiteAddition) -> str:
         return prepared.sites.coordinator.cluster.api_url
 
-    def succeeded_operation(
-        self, *, trace_id: str, prepared: PreparedSiteAddition, record: SagaRecord
-    ) -> Operation:
+    def succeeded_operation(self, *, trace_id: str, prepared: SiteAddition, record: SagaRecord) -> Operation:
         return Operation(
             trace_id=trace_id,
             status=OperationStatus.SUCCEEDED,
@@ -136,21 +114,17 @@ class CrdbSiteAddition:
             ),
         )
 
-    def remaining_resources(
-        self, *, prepared: PreparedSiteAddition, record: SagaRecord
-    ) -> list[RemainingResource]:
+    def remaining_resources(self, *, prepared: SiteAddition, record: SagaRecord) -> list[RemainingResource]:
         return remaining_not_rolled_back(
-            planned=self._planner.planned_resources(
-                sites=prepared.sites, new_site=prepared.new_site, tree=prepared.tree, users=prepared.users
-            ),
+            planned=self._planner.planned_resources(addition=prepared),
             record=record,
         )
 
-    def database_after_failure(self, *, prepared: PreparedSiteAddition, record: SagaRecord) -> None:
+    def database_after_failure(self, *, prepared: SiteAddition, record: SagaRecord) -> None:
         return None
 
-    def cluster_of_step(self, *, prepared: PreparedSiteAddition, step_key: str) -> ConfiguredCluster:
+    def cluster_of_step(self, *, prepared: SiteAddition, step_key: str) -> ConfiguredCluster:
         return prepared.all_sites().cluster_of_step(step_key=step_key)
 
 
-type CrdbSiteAdditionStarter = CommandStarter[AddCrdbSiteRequest, PreparedSiteAddition]
+type CrdbSiteAdditionStarter = CommandStarter[AddCrdbSiteRequest, SiteAddition]

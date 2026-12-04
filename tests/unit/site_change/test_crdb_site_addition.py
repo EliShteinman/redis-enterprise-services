@@ -10,12 +10,15 @@ from redis_enterprise_services.exceptions.planning import DuplicateSitesError, M
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
-from redis_enterprise_services.planning.site_change.site_addition_planner import SiteAdditionPlanner
+from redis_enterprise_services.planning.site_change.site_addition_planner import (
+    SiteAddition,
+    SiteAdditionPlanner,
+)
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
-from redis_enterprise_services.site_change.crdb_site_addition import CrdbSiteAddition, PreparedSiteAddition
+from redis_enterprise_services.site_change.crdb_site_addition import CrdbSiteAddition
 from redis_enterprise_services.site_change.requests.add_crdb_site_request import AddCrdbSiteRequest
 
 NAMING: UserResourceNaming = UserResourceNaming(settings=UserResourcesSettings.load())
@@ -68,7 +71,7 @@ def request_adding(*, fqdn: str) -> AddCrdbSiteRequest:
 
 
 def test_a_cluster_on_the_network_of_the_sites_is_prepared_as_the_new_site() -> None:
-    prepared: PreparedSiteAddition = addition().prepare(request=request_adding(fqdn="cluster-c.net-a"))
+    prepared: SiteAddition = addition().prepare(request=request_adding(fqdn="cluster-c.net-a"))
 
     assert [site.cluster.fqdn for site in prepared.all_sites().members] == [
         "cluster-a.net-a",
@@ -88,7 +91,7 @@ def test_a_cluster_on_another_network_is_refused() -> None:
 
 
 def test_a_step_on_the_new_site_belongs_to_the_new_cluster() -> None:
-    prepared: PreparedSiteAddition = addition().prepare(request=request_adding(fqdn="cluster-c.net-a"))
+    prepared: SiteAddition = addition().prepare(request=request_adding(fqdn="cluster-c.net-a"))
 
     assert addition().cluster_of_step(prepared=prepared, step_key="cluster-c.net-a/acl/app").fqdn == (
         "cluster-c.net-a"
