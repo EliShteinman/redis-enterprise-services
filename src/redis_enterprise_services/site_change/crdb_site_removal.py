@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.deleted_objects import deleted_objects
-from redis_enterprise_services.commands.read_results import active_active_read_result
+from redis_enterprise_services.commands.read_results import SitePasswords, active_active_read_result
 from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -18,14 +18,13 @@ from redis_enterprise_services.operations.results.active_active_database_result 
     ActiveActiveDatabaseResult,
 )
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
-from redis_enterprise_services.planning.deletion.single_site_deletion_planner import planned_resources_of
 from redis_enterprise_services.planning.keys import REMOVE_INSTANCE_STEP_KEY
 from redis_enterprise_services.planning.placement import (
     cluster_named,
     index_of_site,
     reject_a_cluster_named_by_two_sites,
 )
-from redis_enterprise_services.planning.planned_resource import PlannedResource
+from redis_enterprise_services.planning.planned_resource import PlannedResource, planned_resources_of
 from redis_enterprise_services.planning.site import PlacedSite, Site, Sites
 from redis_enterprise_services.planning.site_change.site_removal_planner import SiteRemovalPlanner
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
@@ -150,10 +149,9 @@ class CrdbSiteRemoval:
         self, *, prepared: PreparedSiteRemoval, record: SagaRecord
     ) -> ActiveActiveDatabaseResult:
         return active_active_read_result(
-            guid=str(prepared.tree.crdb_guid),
-            sites=prepared.remaining_sites(),
+            guid=prepared.tree.crdb_guid,
+            sites=[SitePasswords(site=site) for site in prepared.remaining_sites()],
             record=record,
-            passwords_by_fqdn={},
         )
 
     def _planned_resources(self, *, prepared: PreparedSiteRemoval) -> list[PlannedResource]:

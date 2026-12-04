@@ -6,6 +6,7 @@ from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
@@ -14,7 +15,6 @@ from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.steps.crdb.remove_crdb_instance import (
     RemoveCrdbInstanceInput,
     RemoveCrdbInstanceStep,
-    RemovedInstance,
 )
 
 STEP_INPUT: RemoveCrdbInstanceInput = RemoveCrdbInstanceInput(
@@ -55,6 +55,7 @@ class Harness:
         repositories.open.return_value = self.databases
         self.task_reads: MagicMock = MagicMock()
         self.task_reads.read_task.return_value = {"status": "finished"}
+        self.task_reads.wait_until_finished.return_value = {"status": "finished"}
         self.step: RemoveCrdbInstanceStep = RemoveCrdbInstanceStep(
             crdbs=crdbs_returning(self.repository),
             crdb_tasks=crdb_tasks_over(self.task_reads),

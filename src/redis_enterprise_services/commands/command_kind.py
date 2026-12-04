@@ -3,10 +3,7 @@ from typing import Protocol
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
-from redis_enterprise_services.operations.results.active_active_database_result import (
-    ActiveActiveDatabaseResult,
-)
-from redis_enterprise_services.operations.results.database_result import DatabaseResult
+from redis_enterprise_services.operations.results.active_active_database_result import AnyDatabaseResult
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 
@@ -28,6 +25,6 @@ class CommandKind[TRequest, TPrepared](Protocol):
 
     def database_after_failure(
         self, *, prepared: TPrepared, record: SagaRecord
-    ) -> DatabaseResult | ActiveActiveDatabaseResult | None: ...
+    ) -> AnyDatabaseResult | None: ...
 
     def cluster_of_step(self, *, prepared: TPrepared, step_key: str) -> ConfiguredCluster: ...

@@ -2,7 +2,6 @@ import requests
 
 from redis_enterprise_services.cluster.cluster_client_api_caller import ClusterClientApiCaller
 from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
-from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
@@ -13,6 +12,7 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import (
     DatabaseSettings,
 )
 from redis_enterprise_services.config.service.cluster_client_settings import ClusterClientSettings
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
