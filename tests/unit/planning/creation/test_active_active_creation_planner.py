@@ -10,6 +10,7 @@ from redis_enterprise_services.config.defaults.user_resources_settings import Us
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
@@ -26,7 +27,6 @@ from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSp
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
-from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import LocalCrdbInstance
 
 NY: str = "redis.ny.example.com"

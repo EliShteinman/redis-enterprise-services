@@ -5,7 +5,7 @@ from pydantic import JsonValue
 from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.waiting.crdb_tasks import undo_task_id
+from redis_enterprise_services.crdbs.crdb_tasks import undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.exceptions.cluster import (
@@ -49,6 +49,7 @@ def step_reading(
     repository.read.return_value = crdb_holding(db_config=db_config)
     task_reads: MagicMock = MagicMock()
     task_reads.read_task.return_value = task if task is not None else {"status": "finished"}
+    task_reads.wait_until_finished.return_value = {"status": "finished"}
     step: UpdateCrdbInstancesStep = UpdateCrdbInstancesStep(
         crdbs=crdbs_returning(repository),
         crdb_tasks=crdb_tasks_over(task_reads),
