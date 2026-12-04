@@ -9,8 +9,8 @@ delete and permissions update. Planned: settings edit. What exists and what is m
 - Python 3.14 and [uv](https://docs.astral.sh/uv/).
 - A Redis for the saga state, on one shard without sharding, with a user that has `+@all -@dangerous +info ~res:*`
   (`res:` is the key prefix, `RES_STATE__KEY_PREFIX`).
-- The proxy that routes every cluster call by the `x-network` header to cluster-relay; its URL is `edge.url`, which
-  has no default (`RES_EDGE__URL`).
+- The proxy that routes every cluster call by the `x-network` header to cluster-client; its URL is `cluster_client.url`, which
+  has no default (`RES_CLUSTER_CLIENT__URL`).
 - Redis Enterprise clusters listed in `helm/files/clusters.yaml`, as a tree of environment (`dev`, `prod`, `test`),
   network, site and cluster. A cluster is named by its FQDN. Each level may set the cluster admin user, the password of
   the database default user and overrides of the database defaults of `helm/files/defaults.yaml`.
@@ -52,14 +52,14 @@ In a container, from the project root:
 
 ```bash
 docker build -f docker/Dockerfile -t redis-enterprise-services .
-docker run -p 8080:8080 -e RES_EDGE__URL -e RES_STATE__URL -e RES_STATE__KEY_PREFIX \
+docker run -p 8080:8080 -e RES_CLUSTER_CLIENT__URL -e RES_STATE__URL -e RES_STATE__KEY_PREFIX \
   -e RES_CONFIG_DIR=/etc/redis-enterprise-services \
   -v "$PWD/helm/files:/etc/redis-enterprise-services:ro" redis-enterprise-services
 ```
 
 The image runs `docker/entrypoint.py` as user `10001` in group `0`. No configuration file is built into it: it reads
 the four files from the directory in `RES_CONFIG_DIR`, so mount them there. `RES_CONFIG_DIR` has no default; without it
-the container stops at once with an error that names it. The `RES_EDGE__URL` and `RES_STATE__*` variables are taken here from the
+the container stops at once with an error that names it. The `RES_CLUSTER_CLIENT__URL` and `RES_STATE__*` variables are taken here from the
 shell. With `RES_LOG__FILE__ENABLED=true` the service also writes a JSON log to `/app/logs/app.log`, the only
 directory in the image it can write to.
 
@@ -73,16 +73,16 @@ mounts the files into (`mounts.config`).
 |---|---|---|
 | `helm/files/clusters.yaml` | the clusters, as a tree of environment, network, site and cluster, with their admin users and the settings of each level | a cluster, site or network is added, or a value differs for one place |
 | `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the service's own database name length limit | the defaults change |
-| `helm/files/service.yaml` | how the service runs: the liveness path, server, logs, telemetry, the relay timeouts, saga state, retries, background work, liveness | the service is tuned |
+| `helm/files/service.yaml` | how the service runs: the liveness path, server, logs, telemetry, the cluster client timeouts, saga state, retries, background work, liveness | the service is tuned |
 | `helm/files/redis_api.yaml` | the waits on the Redis REST API, how long a CRDB task result is kept, and the default database tags | the waits, the task result time or the tags are tuned |
 
 Each top-level key in a file is one settings topic, and each topic loads itself: its own key from the files, then its own environment variables. No object holds the
-whole config. An unknown key is refused when the service starts. Facts about Redis, the relay and the contract with the adapter (REST paths, field names, statuses, headers, name rules, the Redis rules a request is checked against, the error catalog, log formats) are not config: they live in `src/redis_enterprise_services/consts/`. Every value has
+whole config. An unknown key is refused when the service starts. Facts about Redis, the cluster client and the contract with the adapter (REST paths, field names, statuses, headers, name rules, the Redis rules a request is checked against, the error catalog, log formats) are not config: they live in `src/redis_enterprise_services/consts/`. Every value has
 a default in its settings model, equal to what the files hold, and a value in a file overrides it. So without
 `defaults.yaml`, `service.yaml` and `redis_api.yaml` the service starts with the same values. Only these have no
 default and must be given: the clusters (`clusters.yaml`: environment, network, site, cluster FQDN, admin username and
-password, and the default user password; `api_port` defaults to `9443`), the relay URL `edge.url` (in no file: set
-`RES_EDGE__URL`; the Helm chart sets it), the saga-state Redis below, and `telemetry.otlp_endpoint` when `telemetry.export_enabled` is true.
+password, and the default user password; `api_port` defaults to `9443`), the cluster client URL `cluster_client.url` (in no file: set
+`RES_CLUSTER_CLIENT__URL`; the Helm chart sets it), the saga-state Redis below, and `telemetry.otlp_endpoint` when `telemetry.export_enabled` is true.
 Any value can also be overridden by an environment variable with the `RES_` prefix and `__` between levels, for
 example:
 
@@ -90,7 +90,7 @@ example:
 RES_LOG__LEVEL=DEBUG
 ```
 
-The service needs three environment variables: `RES_EDGE__URL`, the URL of the proxy, and the access to the Redis
+The service needs three environment variables: `RES_CLUSTER_CLIENT__URL`, the URL of the proxy, and the access to the Redis
 that keeps the saga state:
 
 - `RES_STATE__URL`: its connection string, with its user and password (`redis://user:password@host:port` or
@@ -99,7 +99,7 @@ that keeps the saga state:
   user is allowed to use.
 
 Locally they can be kept in a `.env` file instead. It is read from the working directory, so run the service from the
-project root: copy `.env.example` to `.env` there, fill it in and add `RES_EDGE__URL`. `.env` is never committed, holds only `RES_`
+project root: copy `.env.example` to `.env` there, fill it in and add `RES_CLUSTER_CLIENT__URL`. `.env` is never committed, holds only `RES_`
 variables, and an environment variable with the same name wins over it.
 
 Every other secret is in `helm/files/clusters.yaml`:
@@ -168,7 +168,7 @@ What to fill:
 | `imagePullSecrets` | the pull secrets of the namespace that open the registry (`- name: <secret>`); `[]` when none is needed |
 | `route.host` | the full host name the adapter calls the service at |
 | `route.tls.certificate`, `route.tls.key`, `route.tls.caCertificate` | optional: the Route's own certificate (PEM), its private key and its CA chain; without them the router's default certificate is used. `certificate` and `key` come together. Keep the key out of git, like the secrets |
-| `edge.url` | the URL of the proxy; the service gets it as `RES_EDGE__URL` |
+| `clusterClient.url` | the URL of the proxy; the service gets it as `RES_CLUSTER_CLIENT__URL` |
 | `files` | for each of the four files the service reads, the name of the file in `helm/files/` that is mounted under it |
 | `secret.RES_STATE__URL`, `secret.RES_STATE__KEY_PREFIX` | the access to the Redis that keeps the saga state |
 | `secret.ELASTIC_PASSWORD` | the password of the collector's Elasticsearch user, required when `collector.enabled` is true |
@@ -177,7 +177,7 @@ What to fill:
 
 - Every key of `secret` goes into the Secret of the release. Keep the real values out of git: in a second values file
   that is not committed, as above, or with `--set-string`.
-- The routing header names (`x-network` and the others) are fixed in `src/redis_enterprise_services/consts/relay.py`; they are not values.
+- The routing header names (`x-network` and the others) are fixed in `src/redis_enterprise_services/consts/cluster_client.py`; they are not values.
 - The four files are mounted into one directory, `mounts.config` (`/etc/redis-enterprise-services`), and the chart
   sets `RES_CONFIG_DIR` to it. `defaults.yaml`, `service.yaml` and `redis_api.yaml` come from a ConfigMap. The file
   mapped to `clusters.yaml` holds the cluster passwords, so it comes from a Secret (`<release>-clusters`).
