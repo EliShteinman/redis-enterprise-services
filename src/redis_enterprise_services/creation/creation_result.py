@@ -5,18 +5,20 @@ from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.commands.database_results import (
     active_active_cluster_result,
-    crdb_result,
+    active_active_result,
     created_resource,
     database_cluster_result,
+    database_result,
 )
-from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
-from redis_enterprise_services.enums.database import DatabaseKind
+from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
+from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
+    AnyDatabaseResult,
 )
 from redis_enterprise_services.operations.results.database_result import (
     DatabasePermissionResult,
@@ -40,8 +42,6 @@ from redis_enterprise_services.planning.user_resources import (
 )
 from redis_enterprise_services.resources.models import NewAcl
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
-from redis_enterprise_services.steps.crdb.create_crdb import CreatedCrdb
-from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -53,22 +53,18 @@ def created_database_result(
     record: SagaRecord,
     resource_naming: UserResourceNaming,
 ) -> DatabaseResult:
-    database: dict[str, JsonValue] = DatabaseFieldsSnapshot.model_validate(
-        obj=record.step(key=READ_DATABASE_STEP_KEY).result
+    database: dict[str, JsonValue] = record.result_of(
+        key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot
     ).values
-    return DatabaseResult.model_validate(
-        obj={
-            "kind": DatabaseKind.SINGLE_SITE,
-            "name": database[NAME_FIELD],
-            "memory_size": database[MEMORY_SIZE_FIELD],
-            "cluster": database_cluster_result(
-                cluster=site.cluster,
-                database=database,
-                permissions=created_permissions(
-                    record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
-                ),
+    return database_result(
+        database=database,
+        cluster_result=database_cluster_result(
+            cluster=site.cluster,
+            database=database,
+            permissions=created_permissions(
+                record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
             ),
-        }
+        ),
     )
 
 
@@ -94,10 +90,14 @@ def created_permission(
         user_name=created_user.name,
         user_password=user.password,
         acl_uid=created_acl.uid,
-        acl_rule=NewAcl.model_validate(obj=created_acl.fields).acl,
+        acl_rule=acl_rule_of(created_acl=created_acl),
         role_uid=created_role.uid,
         role_name=created_role.name,
     )
+
+
+def acl_rule_of(*, created_acl: CreatedResource) -> str:
+    return NewAcl.model_validate(obj=created_acl.fields).acl
 
 
 def created_active_active_result(
@@ -107,43 +107,38 @@ def created_active_active_result(
     record: SagaRecord,
     resource_naming: UserResourceNaming,
 ) -> ActiveActiveDatabaseResult:
-    crdb: CrdbConfigSnapshot = CrdbConfigSnapshot.model_validate(
-        obj=record.step(key=READ_CRDB_STEP_KEY).result
-    )
+    crdb: CrdbConfigSnapshot = record.result_of(key=READ_CRDB_STEP_KEY, result_type=CrdbConfigSnapshot)
     databases: list[dict[str, JsonValue]] = [
         database_read_on(keys=site.keys, record=record) for site in sites.members
     ]
-    return ActiveActiveDatabaseResult.model_validate(
-        obj={
-            "kind": DatabaseKind.ACTIVE_ACTIVE,
-            "name": databases[0][NAME_FIELD],
-            "memory_size": databases[0][MEMORY_SIZE_FIELD],
-            "crdb": crdb_result(guid=created_crdb_guid(record=record), crdb=crdb),
-            "clusters": [
-                active_active_cluster_result(
+    return active_active_result(
+        guid=UUID(created_crdb_guid(record=record)),
+        crdb=crdb,
+        first_database=databases[0],
+        clusters=[
+            active_active_cluster_result(
+                cluster=site.cluster,
+                instances=crdb.instances,
+                cluster_result=database_cluster_result(
                     cluster=site.cluster,
-                    instances=crdb.instances,
-                    cluster_result=database_cluster_result(
-                        cluster=site.cluster,
-                        database=database,
-                        permissions=created_permissions(
-                            record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
-                        ),
+                    database=database,
+                    permissions=created_permissions(
+                        record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
                     ),
-                )
-                for site, database in zip(sites.members, databases, strict=True)
-            ],
-        }
+                ),
+            )
+            for site, database in zip(sites.members, databases, strict=True)
+        ],
     )
 
 
 def database_read_on(*, keys: SiteKeys, record: SagaRecord) -> dict[str, JsonValue]:
     read_step_key: str = keys.of(step_key=READ_DATABASE_STEP_KEY)
-    return DatabaseFieldsSnapshot.model_validate(obj=record.step(key=read_step_key).result).values
+    return record.result_of(key=read_step_key, result_type=DatabaseFieldsSnapshot).values
 
 
 def created_crdb_guid(*, record: SagaRecord) -> str:
-    return CreatedCrdb.model_validate(obj=record.step(key=CRDB_STEP_KEY).result).guid
+    return record.result_of(key=CRDB_STEP_KEY, result_type=CreatedCrdb).guid
 
 
 def created_crdb_guid_or_none(*, record: SagaRecord) -> UUID | None:
@@ -161,5 +156,5 @@ def created_crdb_guid_or_none(*, record: SagaRecord) -> UUID | None:
         return None
 
 
-def succeeded_creation(*, trace_id: str, database: DatabaseResult | ActiveActiveDatabaseResult) -> Operation:
+def succeeded_creation(*, trace_id: str, database: AnyDatabaseResult) -> Operation:
     return Operation(trace_id=trace_id, status=OperationStatus.SUCCEEDED, database=database)

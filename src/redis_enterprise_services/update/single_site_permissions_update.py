@@ -1,12 +1,11 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.database_results import database_result
 from redis_enterprise_services.commands.remaining_resources import remaining_not_done
-from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
-from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
@@ -18,8 +17,8 @@ from redis_enterprise_services.planning.creation.name_availability import (
     requested_user_names,
 )
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
-from redis_enterprise_services.planning.deletion.single_site_deletion_planner import planned_resources_of
 from redis_enterprise_services.planning.placement import cluster_named
+from redis_enterprise_services.planning.planned_resource import planned_resources_of
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
@@ -139,8 +138,6 @@ class SingleSitePermissionsUpdate:
     def remaining_resources(
         self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord
     ) -> list[RemainingResource]:
-        if record.status is SagaStatus.ROLLED_BACK:
-            return []
         update: SiteUpdate = prepared.site_update()
         if stopped_in_the_irreversible_part(record=record):
             return remaining_not_done(
@@ -164,25 +161,20 @@ class SingleSitePermissionsUpdate:
 
     def _database_result(self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord) -> DatabaseResult:
         update: SiteUpdate = prepared.site_update()
-        database: dict[str, JsonValue] = database_read(record=record, keys=update.site.keys)
-        return DatabaseResult.model_validate(
-            obj={
-                "kind": DatabaseKind.SINGLE_SITE,
-                "name": database[NAME_FIELD],
-                "memory_size": database[MEMORY_SIZE_FIELD],
-                "cluster": updated_cluster_result(
-                    cluster=prepared.site.cluster,
-                    record=record,
+        return database_result(
+            database=database_read(record=record, keys=update.site.keys),
+            cluster_result=updated_cluster_result(
+                cluster=prepared.site.cluster,
+                record=record,
+                users=prepared.users,
+                passwords_set=passwords_set_by_the_update(
                     users=prepared.users,
-                    passwords_set=passwords_set_by_the_update(
-                        users=prepared.users,
-                        added_names={user.name for user in update.diff.added},
-                        password_changes=self._planner.password_changes(update=update),
-                        record=record,
-                    ),
-                    keys=update.site.keys,
+                    added_names={user.name for user in update.diff.added},
+                    password_changes=self._planner.password_changes(update=update),
+                    record=record,
                 ),
-            }
+                keys=update.site.keys,
+            ),
         )
 
 
