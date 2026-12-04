@@ -1,9 +1,6 @@
-import re
-
 from redis_enterprise_services.config.defaults.database_defaults_settings import is_allowed_compression
 from redis_enterprise_services.consts.redis_rules import (
-    ACL_SELECTOR_WORDS,
-    ACL_USER_FLAGS,
+    ACL_RULE_REGEX,
     CRDB_COMPRESSION_MAX,
     CRDB_COMPRESSION_MIN,
     PASSWORD_MAX_LENGTH,
@@ -19,12 +16,6 @@ from redis_enterprise_services.planning.creation.name_rules import (
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseSpec, DatabaseUserSpec
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
-
-SELECTOR_WORD: str = "(?:" + "|".join(ACL_SELECTOR_WORDS) + ")"
-RULE_WORD: str = f"(?:{SELECTOR_WORD}|(?:{'|'.join(ACL_USER_FLAGS)}))"
-SELECTOR: str = rf"\(\s*{SELECTOR_WORD}(?:\s+{SELECTOR_WORD})*\s*\)"
-RULE_ITEM: str = f"(?:{RULE_WORD}|{SELECTOR})"
-ACL_RULE_REGEX: re.Pattern[str] = re.compile(rf"^\s*{RULE_ITEM}(?:\s+{RULE_ITEM})*\s*$")
 
 
 def ensure_valid_users(*, users: list[DatabaseUserSpec]) -> None:
