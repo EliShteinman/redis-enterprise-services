@@ -35,6 +35,6 @@ class RemainingResource(BaseModel):
     whether the CRDB was created. A crdb item and an Active-Active permissions item, which covers every
     site, are reported on the coordinator, the first site."""
 
-    last_error: str | None = Field(examples=["cluster_unavailable: relay is down"])
+    last_error: str | None = Field(examples=["cluster_unavailable: cluster client is down"])
     """The last error of the resource, as '<code>: <message>': of its undo when the undo failed, otherwise
     of its step. The code is one of the error.code values. Null when there was none."""

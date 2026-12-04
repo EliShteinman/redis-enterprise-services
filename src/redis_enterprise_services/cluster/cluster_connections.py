@@ -1,7 +1,7 @@
 import logging
 
+from redis_enterprise_services.cluster.cluster_api_caller import ClusterApiCaller
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
-from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
@@ -14,10 +14,10 @@ class ClusterConnections:
         self,
         *,
         credentials_by_api_url: dict[str, ClusterCredentials],
-        cluster_api_caller: EdgeClusterApiCaller,
+        cluster_api_caller: ClusterApiCaller,
     ) -> None:
         self._credentials_by_api_url: dict[str, ClusterCredentials] = credentials_by_api_url
-        self._cluster_api_caller: EdgeClusterApiCaller = cluster_api_caller
+        self._cluster_api_caller: ClusterApiCaller = cluster_api_caller
 
     def open(self, *, address: ClusterAddress) -> ClusterConnection:
         return ClusterConnection(
