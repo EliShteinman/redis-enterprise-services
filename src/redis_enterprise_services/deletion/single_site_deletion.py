@@ -7,12 +7,11 @@ from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.deletion.deletion_result import deleted_objects, remaining_deletions
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.exceptions.planning import NoMatchingClusterError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
-from redis_enterprise_services.planning.placement import address_of
+from redis_enterprise_services.planning.placement import address_of, cluster_named
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
@@ -79,15 +78,6 @@ class SingleSiteDeletion:
 
     def _planned(self, *, prepared: PreparedDeletion) -> list[PlannedDeletion]:
         return self._planner.planned_deletions(cluster=prepared.cluster, tree=prepared.tree)
-
-
-def cluster_named(*, clusters: list[ConfiguredCluster], fqdn: str) -> ConfiguredCluster:
-    for cluster in clusters:
-        if cluster.fqdn.lower() == fqdn.lower():
-            return cluster
-    message: str = f"no cluster with FQDN {fqdn} is configured"
-    logger.warning(msg=message)
-    raise NoMatchingClusterError(message=message)
 
 
 type SingleSiteDatabaseDeletion = CommandStarter[DeleteDatabaseRequest, PreparedDeletion]

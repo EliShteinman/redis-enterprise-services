@@ -7,11 +7,9 @@ from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.deletion.deletion_result import deleted_objects, remaining_deletions
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
-from redis_enterprise_services.deletion.single_site_deletion import cluster_named
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import StepStatus
-from redis_enterprise_services.exceptions.planning import DuplicateSitesError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -22,12 +20,11 @@ from redis_enterprise_services.planning.active_active_deletion_planner import (
 )
 from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, SITE_KEY_SEPARATOR
-from redis_enterprise_services.planning.placement import address_of
+from redis_enterprise_services.planning.placement import address_of, distinct_clusters_named
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
-from redis_enterprise_services.sequences.repeated_values import repeated_values
 from redis_enterprise_services.steps.crdb.delete_crdb import DeletedCrdb
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -59,10 +56,9 @@ class ActiveActiveDeletion:
         self._planner: ActiveActiveDeletionPlanner = planner
 
     def prepare(self, *, request: DeleteCrdbRequest) -> PreparedCrdbDeletion:
-        clusters: list[ConfiguredCluster] = [
-            cluster_named(clusters=self._clusters, fqdn=site.cluster) for site in request.crdb.sites
-        ]
-        reject_a_cluster_named_by_two_sites(clusters=clusters)
+        clusters: list[ConfiguredCluster] = distinct_clusters_named(
+            clusters=self._clusters, fqdns=[site.cluster for site in request.crdb.sites]
+        )
         logger.info(
             msg=f"deleting Active-Active {request.crdb.name} on {[c.fqdn for c in clusters]} is prepared"
         )
@@ -126,12 +122,6 @@ class ActiveActiveDeletion:
 
     def _children(self, *, prepared: PreparedCrdbDeletion) -> list[PlannedDeletion]:
         return self._planner.child_deletions(sites=prepared.placed_sites(), tree=prepared.tree)
-
-
-def reject_a_cluster_named_by_two_sites(*, clusters: list[ConfiguredCluster]) -> None:
-    repeated: set[str] = repeated_values(values=[cluster.api_url for cluster in clusters])
-    if repeated:
-        raise DuplicateSitesError(message=f"more than one site names the same cluster: {sorted(repeated)}")
 
 
 def deleted_crdb_and_its_databases(
