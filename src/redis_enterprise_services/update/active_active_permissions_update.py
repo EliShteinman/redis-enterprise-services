@@ -1,15 +1,16 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.database_results import active_active_cluster_result, crdb_result
+from redis_enterprise_services.commands.database_results import (
+    active_active_cluster_result,
+    active_active_result,
+)
 from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
-from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
@@ -220,33 +221,29 @@ class ActiveActivePermissionsUpdate:
     ) -> ActiveActiveDatabaseResult:
         crdb: CrdbConfigSnapshot = record.result_of(key=READ_CRDB_STEP_KEY, result_type=CrdbConfigSnapshot)
         updates: list[SiteUpdate] = prepared.site_updates()
-        first: dict[str, JsonValue] = database_read(record=record, key_of=updates[0].key_of)
-        return ActiveActiveDatabaseResult.model_validate(
-            obj={
-                "kind": DatabaseKind.ACTIVE_ACTIVE,
-                "name": first[NAME_FIELD],
-                "memory_size": first[MEMORY_SIZE_FIELD],
-                "crdb": crdb_result(guid=prepared.tree.crdb_guid, crdb=crdb),
-                "clusters": [
-                    active_active_cluster_result(
+        return active_active_result(
+            guid=prepared.tree.crdb_guid,
+            crdb=crdb,
+            first_database=database_read(record=record, key_of=updates[0].key_of),
+            clusters=[
+                active_active_cluster_result(
+                    cluster=update.cluster,
+                    instances=crdb.instances,
+                    cluster_result=updated_cluster_result(
                         cluster=update.cluster,
-                        instances=crdb.instances,
-                        cluster_result=updated_cluster_result(
-                            cluster=update.cluster,
-                            record=record,
+                        record=record,
+                        users=prepared.users,
+                        passwords_set=passwords_set_by_the_update(
                             users=prepared.users,
-                            passwords_set=passwords_set_by_the_update(
-                                users=prepared.users,
-                                added_names={user.name for user in update.diff.added},
-                                password_changes=self._site_planner.password_changes(update=update),
-                                record=record,
-                            ),
-                            key_of=update.key_of,
+                            added_names={user.name for user in update.diff.added},
+                            password_changes=self._site_planner.password_changes(update=update),
+                            record=record,
                         ),
-                    )
-                    for update in updates
-                ],
-            }
+                        key_of=update.key_of,
+                    ),
+                )
+                for update in updates
+            ],
         )
 
 
