@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.dtos.cluster.cluster_objects import AclRule, ActionStarted
+from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapshot
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
 from redis_enterprise_services.resources.acl_rule_body import acl_rule_of
@@ -24,12 +25,6 @@ class UpdateAclInput(BaseModel):
     uid: int
     name: str
     acl_rule: str
-
-
-class AclRuleSnapshot(BaseModel):
-    uid: int
-    name: str
-    old_rule: str
 
 
 class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
