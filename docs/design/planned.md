@@ -1,7 +1,7 @@
 # מתוכנן: מה עוד לא בנוי
 
 כל מה שבמסמך הזה **לא בנוי**. זה העיצוב שהקוד הקיים בנוי לאפשר: המנוע גנרי (pivot וצעדים שניתנים לחזרה כבר נתמכים),
-והמשאבים, הצעדים והחוזה עם שירות הקצה משותפים. מה שבנוי: `creation.md`, `deletion.md` ו-`saga-engine-and-state.md`. העובדות על ה-REST API
+והמשאבים, הצעדים והחוזה עם cluster-client משותפים. מה שבנוי: `creation.md`, `deletion.md` ו-`saga-engine-and-state.md`. העובדות על ה-REST API
 של הקלאסטר שהעיצוב נשען עליהן: `redis-rest-api-behaviour.md`.
 
 | נושא | מה חסר |
@@ -94,7 +94,7 @@ FQDN שלא בקונפיג ⇐ `no_matching_cluster` מיד. בעריכת יוז
 
 ## 6. קריאה ישירה לקלאסטר
 
-`POST /v1/cluster-requests` עם `{cluster, method, path, body}`. מועבר כמו שהוא דרך אותו client לשירות הקצה, והתשובה של
+`POST /v1/cluster-requests` עם `{cluster, method, path, body}`. מועבר כמו שהוא דרך אותו client ל-cluster-client, והתשובה של
 הקלאסטר חוזרת כמו שהיא. בלי Saga, בלי rollback, בלי הגבלה על method או path. הכתובת חייבת להיות בקונפיג.
 
 ---

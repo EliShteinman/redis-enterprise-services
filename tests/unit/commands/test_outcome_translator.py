@@ -78,7 +78,7 @@ REJECTED_BY_CLUSTER: StepError = StepError(
 )
 COMPENSATION_ERROR: StepError = StepError(
     code="unreadable_cluster_response",
-    message="relay is down",
+    message="cluster client is down",
 )
 
 
@@ -174,7 +174,7 @@ def test_a_creation_that_needs_intervention_lists_what_was_not_rolled_back(
             resource_type=ClusterResourceKind.ACL,
             name="orders-app-acl",
             uid=11,
-            last_error="cluster_unavailable: relay is down",
+            last_error="cluster_unavailable: cluster client is down",
         ),
     ]
 
