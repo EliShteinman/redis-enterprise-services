@@ -65,13 +65,16 @@ def checked(*reads: Crdb | Exception) -> MagicMock:
 def test_the_crdb_the_creation_made_passes_and_every_local_tree_is_checked_as_a_crdb_instance() -> None:
     database_tree_check: MagicMock = checked(crdb(), crdb())
 
-    assert [call.kwargs["crdb_guid"] for call in database_tree_check.collect.call_args_list] == [GUID, GUID]
+    assert [call.kwargs["crdb_presence"].guid for call in database_tree_check.collect.call_args_list] == [
+        GUID,
+        GUID,
+    ]
 
 
 def test_a_crdb_gone_on_every_site_passes_and_only_the_children_are_checked() -> None:
     database_tree_check: MagicMock = checked(NOT_FOUND, NOT_FOUND)
 
-    assert [call.kwargs["crdb_is_gone"] for call in database_tree_check.collect.call_args_list] == [
+    assert [call.kwargs["crdb_presence"].is_gone for call in database_tree_check.collect.call_args_list] == [
         True,
         True,
     ]
