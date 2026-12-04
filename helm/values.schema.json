@@ -10,7 +10,7 @@
     "containerPort",
     "service",
     "route",
-    "edge",
+    "clusterClient",
     "files",
     "mounts",
     "logsSizeLimit",
@@ -270,7 +270,7 @@
         }
       }
     },
-    "edge": {
+    "clusterClient": {
       "type": "object",
       "additionalProperties": false,
       "required": [

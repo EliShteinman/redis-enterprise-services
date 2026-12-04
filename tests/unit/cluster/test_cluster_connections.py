@@ -4,8 +4,8 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from pydantic import SecretStr
 
+from redis_enterprise_services.cluster.cluster_api_caller import ClusterApiCaller
 from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
-from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
@@ -19,7 +19,7 @@ CLUSTER_2: ClusterAddress = ClusterAddress(network="net-a", api_url="https://c2:
 
 @pytest.fixture
 def caller() -> MagicMock:
-    return create_autospec(spec=EdgeClusterApiCaller, instance=True)
+    return create_autospec(spec=ClusterApiCaller, instance=True)
 
 
 @pytest.fixture
