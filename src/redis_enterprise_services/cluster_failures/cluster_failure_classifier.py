@@ -29,11 +29,11 @@ from redis_enterprise_services.exceptions.cluster import (
     UpdateOutcomeUnclearError,
     ValuesNotHeldError,
 )
-from redis_enterprise_services.exceptions.edge import (
-    EdgeRejectedRequestError,
-    EdgeRejectedResponseError,
-    EdgeUnansweredError,
-    EdgeUnreachableError,
+from redis_enterprise_services.exceptions.cluster_client import (
+    ClusterClientRejectedRequestError,
+    ClusterClientRejectedResponseError,
+    ClusterClientUnansweredError,
+    ClusterClientUnreachableError,
 )
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.saga.contract.failure import FailureClassifier
@@ -47,8 +47,8 @@ def is_server_rejection(error: RedisEnterpriseServicesError) -> bool:
     return isinstance(error, ClusterRejectedRequestError) and is_server_failure(error=error)
 
 
-def is_refusal_behind_the_edge(error: RedisEnterpriseServicesError) -> bool:
-    return isinstance(error, EdgeRejectedResponseError) and is_cluster_refusal(error=error)
+def is_refusal_behind_the_cluster_client(error: RedisEnterpriseServicesError) -> bool:
+    return isinstance(error, ClusterClientRejectedResponseError) and is_cluster_refusal(error=error)
 
 
 def can_read_again(error: RedisEnterpriseServicesError) -> bool:
@@ -81,13 +81,13 @@ STEP_ERROR_RULES: tuple[FailureRule, ...] = (
     FailureRule(matches=is_transient_rejection, category=FailureCategory.TRANSIENT),
     FailureRule(matches=is_server_rejection, category=FailureCategory.OUTCOME_UNKNOWN),
     FailureRule(matches=instance_of(ClusterRejectedRequestError), category=FailureCategory.FAILED),
-    FailureRule(matches=is_refusal_behind_the_edge, category=FailureCategory.FAILED),
-    FailureRule(matches=instance_of(EdgeRejectedRequestError), category=FailureCategory.FAILED),
+    FailureRule(matches=is_refusal_behind_the_cluster_client, category=FailureCategory.FAILED),
+    FailureRule(matches=instance_of(ClusterClientRejectedRequestError), category=FailureCategory.FAILED),
     REPORTED_BY_THE_CLUSTER,
-    FailureRule(matches=instance_of(EdgeUnreachableError), category=FailureCategory.TRANSIENT),
+    FailureRule(matches=instance_of(ClusterClientUnreachableError), category=FailureCategory.TRANSIENT),
     FailureRule(
         matches=instance_of(
-            EdgeUnansweredError,
+            ClusterClientUnansweredError,
             ClusterActionTimeoutError,
             CrdbTaskTimeoutError,
             CrdbTaskReadRefusedError,
