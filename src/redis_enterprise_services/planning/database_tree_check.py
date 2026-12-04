@@ -141,20 +141,7 @@ class DatabaseTreeCheck:
         )
         if role is None:
             return
-        if role.name != user.role_name:
-            findings.mismatch(
-                cluster_url=address.api_url,
-                resource_type=ClusterResourceKind.ROLE,
-                uid=user.role_uid,
-                name=role.name,
-            )
-        if role.fields.get(RESOURCES_FIELD) not in allowed_role_resources(tree=tree):
-            findings.foreign(
-                cluster_url=address.api_url,
-                resource_type=ClusterResourceKind.ROLE,
-                uid=user.role_uid,
-                name=role.name,
-            )
+        check_role(findings=findings, cluster_url=address.api_url, tree=tree, user=user, role=role)
 
     def _check_acl(
         self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree, user: UserTree
@@ -218,6 +205,25 @@ def check_database(
             findings.foreign(
                 cluster_url=cluster_url, resource_type=ClusterResourceKind.ACL, uid=permission.redis_acl_uid
             )
+
+
+def check_role(
+    *, findings: TreeFindings, cluster_url: str, tree: DatabaseTree, user: UserTree, role: ClusterObject
+) -> None:
+    if role.name != user.role_name:
+        findings.mismatch(
+            cluster_url=cluster_url,
+            resource_type=ClusterResourceKind.ROLE,
+            uid=user.role_uid,
+            name=role.name,
+        )
+    if role.fields.get(RESOURCES_FIELD) not in allowed_role_resources(tree=tree):
+        findings.foreign(
+            cluster_url=cluster_url,
+            resource_type=ClusterResourceKind.ROLE,
+            uid=user.role_uid,
+            name=role.name,
+        )
 
 
 def has_expected_crdb(*, database: ClusterObject, crdb_guid: str | None) -> bool:
