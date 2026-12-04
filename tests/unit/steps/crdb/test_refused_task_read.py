@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from tests.unit.cluster.waiting.test_crdb_tasks import connection_failing_with, tasks
+from tests.unit.crdbs.test_crdb_tasks import connection_failing_with, tasks
 from tests.unit.saga.test_saga_executor import (
     SETTINGS,
     InMemorySagaLock,
