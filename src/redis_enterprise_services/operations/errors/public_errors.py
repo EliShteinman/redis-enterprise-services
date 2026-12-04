@@ -1,13 +1,84 @@
 from redis_enterprise_services.consts.errors import (
     ERROR_CODE_RULES,
     INTERNAL_ERROR_MESSAGE,
-    PUBLIC_CODE_BY_INTERNAL_CODE,
     UNEXPECTED_ERROR_MESSAGE,
 )
-from redis_enterprise_services.enums.errors import ErrorCode, PublicErrorCode, operation_error_code
+from redis_enterprise_services.enums.errors import (
+    ApiErrorCode,
+    ErrorCode,
+    PublicErrorCode,
+    operation_error_code,
+)
 from redis_enterprise_services.exceptions.base import ErrorResource, RedisEnterpriseServicesError
+from redis_enterprise_services.exceptions.cluster import (
+    ClusterActionFailedError,
+    ClusterActionTimeoutError,
+    ClusterRejectedRequestError,
+    CrdbTaskFailedError,
+    CrdbTaskReadRefusedError,
+    CrdbTaskTimeoutError,
+    CrdbTaskUnansweredError,
+    DatabaseActivationTimeoutError,
+    DatabaseCreationFailedError,
+    DatabaseDeletionTimeoutError,
+    IncompleteClusterObjectError,
+    UnreadableClusterResponseError,
+    ValuesNotHeldError,
+)
+from redis_enterprise_services.exceptions.cluster_client import (
+    ClusterClientConnectionFailedError,
+    ClusterClientOutcomeUnknownError,
+    ClusterClientRejectedResponseError,
+    ClusterClientUnansweredError,
+    ClusterClientUnreachableError,
+)
+from redis_enterprise_services.exceptions.configuration import ConfigurationError
+from redis_enterprise_services.exceptions.operation import OperationNotFoundError
+from redis_enterprise_services.exceptions.planning import (
+    DuplicateSitesError,
+    ForeignResourcesError,
+    InvalidNameError,
+    InvalidRequestValueError,
+    MixedNetworksError,
+    NameTakenError,
+    NoMatchingClusterError,
+    ResourceMismatchError,
+)
+from redis_enterprise_services.exceptions.saga import ResourcesLockedError
 from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
 from redis_enterprise_services.operations.errors.public_error import PublicError
+
+PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
+    ResourcesLockedError.code: PublicErrorCode.RESOURCES_LOCKED,
+    NoMatchingClusterError.code: PublicErrorCode.NO_MATCHING_CLUSTER,
+    MixedNetworksError.code: PublicErrorCode.MIXED_NETWORKS,
+    DuplicateSitesError.code: PublicErrorCode.DUPLICATE_SITES,
+    ResourceMismatchError.code: PublicErrorCode.RESOURCE_MISMATCH,
+    ForeignResourcesError.code: PublicErrorCode.FOREIGN_RESOURCES,
+    InvalidNameError.code: PublicErrorCode.INVALID_NAME,
+    NameTakenError.code: PublicErrorCode.NAME_TAKEN,
+    InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,
+    OperationNotFoundError.code: ApiErrorCode.OPERATION_NOT_FOUND,
+    ConfigurationError.code: PublicErrorCode.CONFIGURATION_ERROR,
+    ClusterRejectedRequestError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    DatabaseCreationFailedError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    ClusterActionFailedError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    IncompleteClusterObjectError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    ValuesNotHeldError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    DatabaseActivationTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
+    DatabaseDeletionTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
+    ClusterActionTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
+    CrdbTaskFailedError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    CrdbTaskTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
+    CrdbTaskReadRefusedError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    CrdbTaskUnansweredError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    UnreadableClusterResponseError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ClusterClientUnansweredError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ClusterClientUnreachableError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ClusterClientConnectionFailedError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ClusterClientOutcomeUnknownError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ClusterClientRejectedResponseError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+}
 
 
 def public_error(
