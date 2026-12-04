@@ -12,7 +12,10 @@ from tests.unit.planning.site_change.site_change_fixtures import (
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.planning.site import Site, Sites
-from redis_enterprise_services.planning.site_change.site_addition_planner import SiteAdditionPlanner
+from redis_enterprise_services.planning.site_change.site_addition_planner import (
+    SiteAddition,
+    SiteAdditionPlanner,
+)
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
@@ -68,7 +71,9 @@ def planner() -> SiteAdditionPlanner:
 
 
 def plan() -> SagaPlan:
-    return planner().plan(saga_id="t", sites=SITES, new_site=NEW_SITE, tree=TREE, users=USERS)
+    return planner().plan(
+        saga_id="t", addition=SiteAddition(sites=SITES, new_site=NEW_SITE, tree=TREE, users=USERS)
+    )
 
 
 def input_of[TInput: BaseModel](*, key: str, input_type: type[TInput]) -> TInput:
