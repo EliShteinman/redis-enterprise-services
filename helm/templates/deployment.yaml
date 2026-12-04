@@ -89,8 +89,8 @@ spec:
                   key: {{ $key }}
             {{- end }}
             {{- end }}
-            - name: RES_EDGE__URL
-              value: {{ required "edge.url is required: the URL of the proxy that every call to a cluster goes through" .Values.edge.url | quote }}
+            - name: RES_CLUSTER_CLIENT__URL
+              value: {{ required "clusterClient.url is required: the URL of the proxy that every call to a cluster goes through" .Values.clusterClient.url | quote }}
             - name: RES_CONFIG_DIR
               value: {{ .Values.mounts.config | quote }}
             - name: RES_SERVER__PORT
