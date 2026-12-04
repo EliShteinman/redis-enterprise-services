@@ -37,8 +37,8 @@ def updated_cluster_result(
         permissions=[
             DatabasePermissionResult(**read.model_dump(), user_password=passwords_set.get(user.name))
             for read, user in zip(
-                PermissionsSnapshot.model_validate(
-                    obj=record.step(key=key_of(step_key=READ_PERMISSIONS_STEP_KEY)).result
+                record.result_of(
+                    key=key_of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
                 ).permissions,
                 users,
                 strict=True,
@@ -48,8 +48,8 @@ def updated_cluster_result(
 
 
 def database_read(*, record: SagaRecord, key_of: KeyOf) -> dict[str, JsonValue]:
-    return DatabaseFieldsSnapshot.model_validate(
-        obj=record.step(key=key_of(step_key=READ_DATABASE_STEP_KEY)).result
+    return record.result_of(
+        key=key_of(step_key=READ_DATABASE_STEP_KEY), result_type=DatabaseFieldsSnapshot
     ).values
 
 
