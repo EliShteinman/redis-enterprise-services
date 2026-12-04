@@ -1,19 +1,9 @@
-from pydantic import BaseModel
-
+from redis_enterprise_services.dtos.steps.permissions_snapshot import ReadPermission
 from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
 from redis_enterprise_services.resources.permission_reader import ClusterPermission, PermissionUids
 
 
 class WantedPermission(PermissionUids):
-    acl_rule: str
-
-
-class ReadPermission(BaseModel):
-    user_uid: int
-    user_name: str
-    role_uid: int
-    role_name: str
-    acl_uid: int
     acl_rule: str
 
 
