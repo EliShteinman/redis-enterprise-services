@@ -20,4 +20,4 @@ def isolated_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(name=CONFIG_DIR_VARIABLE, value=config_dir)
     monkeypatch.setenv(name="RES_STATE__URL", value="redis://unused:unused@unused-in-unit-tests:6379")
     monkeypatch.setenv(name="RES_STATE__KEY_PREFIX", value="unused-in-unit-tests:")
-    monkeypatch.setenv(name="RES_EDGE__URL", value="https://relay.example.com/")
+    monkeypatch.setenv(name="RES_CLUSTER_CLIENT__URL", value="https://cluster-client.example.com/")
