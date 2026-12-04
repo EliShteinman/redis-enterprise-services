@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from redis_enterprise_services.enums.saga import SagaStatus, StepOutcome
 from redis_enterprise_services.saga.contract.saga_lock import SagaLock
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
-from redis_enterprise_services.saga.contract.saga_record_store import SagaRecordWriter
+from redis_enterprise_services.saga.contract.saga_record_writer import SagaRecordWriter
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.point_of_no_return import (
     compensation_allowed,
