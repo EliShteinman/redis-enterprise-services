@@ -1,15 +1,26 @@
-from pydantic import JsonValue
+from typing import ClassVar
 
-from redis_enterprise_services.consts.databases import DATABASE_ENDPOINTS_FIELD
+from pydantic import BaseModel, ConfigDict, JsonValue
+
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.dtos.cluster.cluster_objects import NamedResource
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.models.non_empty import NonEmptyList
 from redis_enterprise_services.operations.results.database_result import (
     ClusterDatabaseResult,
     DatabaseAccessResult,
     DatabaseClusterResult,
+    DatabaseEndpointResult,
     DatabasePermissionResult,
 )
+
+
+class ReadDatabase(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(hide_input_in_errors=True)
+
+    uid: int
+    name: str
+    memory_size: int
+    endpoints: NonEmptyList[DatabaseEndpointResult]
 
 
 def database_cluster_result(
@@ -18,15 +29,16 @@ def database_cluster_result(
     database: dict[str, JsonValue],
     permissions: list[DatabasePermissionResult],
 ) -> DatabaseClusterResult:
+    read: ReadDatabase = ReadDatabase.model_validate(obj=database)
     return DatabaseClusterResult(
         cluster=cluster.fqdn,
         cluster_url=cluster.api_url,
         network=cluster.network,
         site=cluster.site,
         environment=cluster.environment,
-        access=DatabaseAccessResult.model_validate(obj={"endpoints": database[DATABASE_ENDPOINTS_FIELD]}),
+        access=DatabaseAccessResult(endpoints=read.endpoints),
         db=ClusterDatabaseResult(
-            db_uid=NamedResource.model_validate(obj=database).uid,
+            db_uid=read.uid,
             settings={name: database[name] for name in NewDatabase.model_fields},
             permissions=permissions,
         ),
