@@ -5,7 +5,7 @@ import pytest
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
-from redis_enterprise_services.exceptions.edge import EdgeUnreachableError
+from redis_enterprise_services.exceptions.cluster_client import ClusterClientUnreachableError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
@@ -77,7 +77,7 @@ def test_an_unknown_outcome_is_done_only_when_the_crdb_is_gone(
     argnames=("local_read", "error"),
     argvalues=[
         (NOT_FOUND, StepNeedsManualInterventionError),
-        (EdgeUnreachableError(message="relay down"), StepNeedsManualInterventionError),
+        (ClusterClientUnreachableError(message="cluster client down"), StepNeedsManualInterventionError),
         (None, CrdbTaskFailedError),
     ],
 )
@@ -107,7 +107,7 @@ def test_a_deleted_crdb_whose_local_database_is_still_there_needs_an_operator(
 @pytest.mark.parametrize(
     argnames="local_read",
     argvalues=[
-        EdgeUnreachableError(message="relay down"),
+        ClusterClientUnreachableError(message="cluster client down"),
         ClusterRejectedRequestError(message="m", cluster_status_code=403, cluster_error_code="forbidden"),
     ],
 )
