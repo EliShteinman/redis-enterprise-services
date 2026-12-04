@@ -24,7 +24,6 @@ from redis_enterprise_services.planning.placement import (
     distinct_clusters_named,
     index_of_site,
 )
-from redis_enterprise_services.planning.planned_resource import PlannedResource, planned_resources_of
 from redis_enterprise_services.planning.site import PlacedSite, Site, Sites
 from redis_enterprise_services.planning.site_change.site_removal_planner import SiteRemovalPlanner
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
@@ -127,7 +126,10 @@ class CrdbSiteRemoval:
     def remaining_resources(
         self, *, prepared: PreparedSiteRemoval, record: SagaRecord
     ) -> list[RemainingResource]:
-        return remaining_not_done(planned=self._planned_resources(prepared=prepared), record=record)
+        return remaining_not_done(
+            planned=self._planner.planned_resources(leaving=prepared.leaving(), tree=prepared.tree),
+            record=record,
+        )
 
     def database_after_failure(
         self, *, prepared: PreparedSiteRemoval, record: SagaRecord
@@ -149,22 +151,6 @@ class CrdbSiteRemoval:
             sites=[SitePasswords(site=site) for site in prepared.remaining_sites()],
             record=record,
         )
-
-    def _planned_resources(self, *, prepared: PreparedSiteRemoval) -> list[PlannedResource]:
-        site, site_tree = prepared.leaving()
-        return [
-            PlannedResource(
-                step_key=REMOVE_INSTANCE_STEP_KEY,
-                cluster_url=site.cluster.api_url,
-                resource_type=ClusterResourceKind.DATABASE,
-                name=prepared.tree.name,
-                uid=site_tree.db_uid,
-                crdb_guid=prepared.tree.crdb_guid,
-            ),
-            *planned_resources_of(
-                deletions=self._planner.user_deletions(leaving=prepared.leaving(), tree=prepared.tree)
-            ),
-        ]
 
 
 def deleted_local_database(*, prepared: PreparedSiteRemoval, record: SagaRecord) -> DeletedObject:
