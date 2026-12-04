@@ -1,8 +1,6 @@
 import logging
 from functools import partial
-from typing import Any, ClassVar
-
-from pydantic import BaseModel, ConfigDict
+from typing import Any
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
@@ -10,6 +8,7 @@ from redis_enterprise_services.inventory.configured_cluster import ConfiguredClu
 from redis_enterprise_services.planning.keys import DELETE_DATABASE_STEP_KEY, delete_step_key, lock_keys
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
@@ -21,14 +20,6 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 type AnyPlannedStep = PlannedStep[Any, Any]
 type DeleteStep = SagaStep[DeleteResourceInput, DeletedResource]
-
-
-class PlannedDeletion(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    step_key: str
-    resource_type: ClusterResourceKind
-    deletion: DeleteResourceInput
 
 
 class SingleSiteDeletionPlanner:
