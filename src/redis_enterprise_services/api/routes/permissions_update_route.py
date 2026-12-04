@@ -5,7 +5,7 @@ from fastapi import APIRouter, Body, Depends
 
 from redis_enterprise_services.api.app_state_dependencies import database_permissions_update_from_app_state
 from redis_enterprise_services.api.rejections.rejection_openapi_responses import (
-    PERMISSIONS_UPDATE_ROUTE_REJECTION_RESPONSES,
+    COMMAND_REJECTION_RESPONSES,
 )
 from redis_enterprise_services.api.request_examples.update_database_permissions_request_examples import (
     UPDATE_DATABASE_PERMISSIONS_REQUEST_EXAMPLES,
@@ -27,7 +27,7 @@ from redis_enterprise_services.update.single_site_permissions_update import (
 router: APIRouter = APIRouter(
     tags=[COMMAND_ROUTE_TAG],
     dependencies=[Depends(dependency=require_traceparent)],
-    responses=PERMISSIONS_UPDATE_ROUTE_REJECTION_RESPONSES,
+    responses=COMMAND_REJECTION_RESPONSES,
 )
 
 
