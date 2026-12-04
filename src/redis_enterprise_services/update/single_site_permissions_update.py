@@ -133,8 +133,6 @@ class SingleSitePermissionsUpdate:
     def remaining_resources(
         self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord
     ) -> list[RemainingResource]:
-        if record.status is SagaStatus.ROLLED_BACK:
-            return []
         update: SiteUpdate = prepared.site_update()
         if stopped_in_the_irreversible_part(record=record):
             return changes_not_done(
