@@ -82,8 +82,14 @@ class TreePath(BaseModel):
     site: str = ""
     levels: list[LevelValues]
 
-    def down(self, *, level: LevelValues, **place: str) -> TreePath:
-        return self.model_copy(update={**place, "levels": [*self.levels, level]})
+    def down_to_network(self, *, level: LevelValues, network: str) -> TreePath:
+        return self.model_copy(update={"network": network, "levels": [*self.levels, level]})
+
+    def down_to_site(self, *, level: LevelValues, site: str) -> TreePath:
+        return self.model_copy(update={"site": site, "levels": [*self.levels, level]})
+
+    def down_to_cluster(self, *, level: LevelValues) -> TreePath:
+        return self.model_copy(update={"levels": [*self.levels, level]})
 
 
 def configured_clusters(*, tree: ClusterTree) -> list[ConfiguredCluster]:
@@ -104,17 +110,17 @@ def walk(*, tree: ClusterTree) -> Iterator[ConfiguredCluster]:
 
 def clusters_of_environment(*, entry: EnvironmentEntry, path: TreePath) -> Iterator[ConfiguredCluster]:
     for name, network in entry.networks.items():
-        yield from clusters_of_network(entry=network, path=path.down(level=network, network=name))
+        yield from clusters_of_network(entry=network, path=path.down_to_network(level=network, network=name))
 
 
 def clusters_of_network(*, entry: NetworkEntry, path: TreePath) -> Iterator[ConfiguredCluster]:
     for name, site in entry.sites.items():
-        yield from clusters_of_site(entry=site, path=path.down(level=site, site=name))
+        yield from clusters_of_site(entry=site, path=path.down_to_site(level=site, site=name))
 
 
 def clusters_of_site(*, entry: SiteEntry, path: TreePath) -> Iterator[ConfiguredCluster]:
     for fqdn, cluster in entry.clusters.items():
-        yield configured_cluster(fqdn=fqdn, entry=cluster, path=path.down(level=cluster))
+        yield configured_cluster(fqdn=fqdn, entry=cluster, path=path.down_to_cluster(level=cluster))
 
 
 def configured_cluster(*, fqdn: str, entry: ClusterEntry, path: TreePath) -> ConfiguredCluster:
