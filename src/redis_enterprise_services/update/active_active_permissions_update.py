@@ -4,7 +4,7 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.read_results import active_active_read_result
+from redis_enterprise_services.commands.read_results import SitePasswords, active_active_read_result
 from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
@@ -209,17 +209,19 @@ class ActiveActivePermissionsUpdate:
         updates: list[SiteUpdate] = prepared.site_updates()
         return active_active_read_result(
             guid=prepared.tree.crdb_guid,
-            sites=[update.site for update in updates],
-            record=record,
-            passwords_by_fqdn={
-                update.site.cluster.fqdn: passwords_set_by_the_update(
-                    users=prepared.users,
-                    added_names={user.name for user in update.diff.added},
-                    password_changes=self._site_planner.password_changes(update=update),
-                    record=record,
+            sites=[
+                SitePasswords(
+                    site=update.site,
+                    passwords=passwords_set_by_the_update(
+                        users=prepared.users,
+                        added_names={user.name for user in update.diff.added},
+                        password_changes=self._site_planner.password_changes(update=update),
+                        record=record,
+                    ),
                 )
                 for update in updates
-            },
+            ],
+            record=record,
         )
 
 

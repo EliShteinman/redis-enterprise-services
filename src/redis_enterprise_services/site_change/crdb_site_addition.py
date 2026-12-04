@@ -4,7 +4,7 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.read_results import active_active_read_result
+from redis_enterprise_services.commands.read_results import SitePasswords, active_active_read_result
 from redis_enterprise_services.commands.remaining_resources import remaining_not_rolled_back
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -126,11 +126,14 @@ class CrdbSiteAddition:
             status=OperationStatus.SUCCEEDED,
             database=active_active_read_result(
                 guid=prepared.tree.crdb_guid,
-                sites=prepared.all_sites().members,
+                sites=[
+                    *(SitePasswords(site=site) for site in prepared.sites.members),
+                    SitePasswords(
+                        site=prepared.new_site,
+                        passwords={user.name: user.password for user in prepared.users},
+                    ),
+                ],
                 record=record,
-                passwords_by_fqdn={
-                    prepared.new_site.cluster.fqdn: {user.name: user.password for user in prepared.users}
-                },
             ),
         )
 
