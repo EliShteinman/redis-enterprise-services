@@ -1,6 +1,6 @@
 import requests
 
-from redis_enterprise_services.cluster.cluster_api_caller import ClusterApiCaller
+from redis_enterprise_services.cluster.cluster_client_api_caller import ClusterClientApiCaller
 from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
@@ -34,7 +34,7 @@ class ClusterAccessWiring:
         self.cluster_client_session: requests.Session = session_without_cookies()
         self.connections: ClusterConnections = ClusterConnections(
             credentials_by_api_url={cluster.api_url: cluster.credentials for cluster in clusters},
-            cluster_api_caller=ClusterApiCaller(
+            cluster_api_caller=ClusterClientApiCaller(
                 cluster_client=ClusterClient(
                     settings=ClusterClientSettings.load(), session=self.cluster_client_session
                 )
