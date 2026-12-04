@@ -21,6 +21,7 @@ class DeletionHarness:
     def __init__(self, *, crdb_tasks_over: CrdbTasksOver) -> None:
         self.repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
         self.task_reads: MagicMock = MagicMock()
+        self.task_reads.wait_until_finished.return_value = {"status": "finished"}
         self.deletion: CrdbDeletion = CrdbDeletion(
             crdbs=crdbs_returning(self.repository), crdb_tasks=crdb_tasks_over(self.task_reads)
         )
