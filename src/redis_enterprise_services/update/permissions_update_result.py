@@ -3,6 +3,8 @@ from pydantic import JsonValue, ValidationError
 from redis_enterprise_services.commands.database_results import created_uid_or_none, database_cluster_result
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
+from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapshot
+from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
 from redis_enterprise_services.enums.saga import StepKind, StepStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -15,8 +17,6 @@ from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.planned_change import PlannedChange
 from redis_enterprise_services.planning.update.single_site_permissions_planner import KeyOf
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
-from redis_enterprise_services.steps.permissions.read_permissions import PermissionsSnapshot
-from redis_enterprise_services.steps.permissions.update_acl import AclRuleSnapshot
 
 ROLLBACK_STEP_STATUSES: frozenset[StepStatus] = frozenset(
     {StepStatus.COMPENSATING, StepStatus.COMPENSATED, StepStatus.COMPENSATION_FAILED}
@@ -37,8 +37,8 @@ def updated_cluster_result(
         permissions=[
             DatabasePermissionResult(**read.model_dump(), user_password=passwords_set.get(user.name))
             for read, user in zip(
-                PermissionsSnapshot.model_validate(
-                    obj=record.step(key=key_of(step_key=READ_PERMISSIONS_STEP_KEY)).result
+                record.result_of(
+                    key=key_of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
                 ).permissions,
                 users,
                 strict=True,
@@ -48,8 +48,8 @@ def updated_cluster_result(
 
 
 def database_read(*, record: SagaRecord, key_of: KeyOf) -> dict[str, JsonValue]:
-    return DatabaseFieldsSnapshot.model_validate(
-        obj=record.step(key=key_of(step_key=READ_DATABASE_STEP_KEY)).result
+    return record.result_of(
+        key=key_of(step_key=READ_DATABASE_STEP_KEY), result_type=DatabaseFieldsSnapshot
     ).values
 
 

@@ -7,9 +7,8 @@ from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
-    ActiveActiveDatabaseResult,
+    AnyDatabaseResult,
 )
-from redis_enterprise_services.operations.results.database_result import DatabaseResult
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
 
 CLEANLY_ENDED_STATUSES: frozenset[OperationStatus] = frozenset(
@@ -33,7 +32,7 @@ class Operation(BaseModel):
     the database exists, but database is null; a delete: the objects are gone, but deleted is missing; a
     permissions update: the permissions are changed, but database is null)."""
 
-    database: DatabaseResult | ActiveActiveDatabaseResult | None = Field(default=None, discriminator="kind")
+    database: AnyDatabaseResult | None = Field(default=None, discriminator="kind")
     """The database as the cluster reported it when the operation ended, when it succeeded. Also after a
     permissions update that stopped at or after its first password or user removal
     (requires_manual_intervention): the database as read just before those steps, with user_password only
@@ -69,7 +68,7 @@ class Operation(BaseModel):
         status: OperationStatus,
         error: PublicError,
         not_rolled_back: list[RemainingResource] | None = None,
-        database: DatabaseResult | ActiveActiveDatabaseResult | None = None,
+        database: AnyDatabaseResult | None = None,
     ) -> Self:
         return cls(
             trace_id=trace_id,

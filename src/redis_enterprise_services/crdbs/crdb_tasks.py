@@ -2,9 +2,6 @@ import logging
 from collections.abc import Callable
 from uuid import NAMESPACE_URL, uuid5
 
-from pydantic import JsonValue
-
-from redis_enterprise_services.cluster.bodies import required_string_field
 from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import (
@@ -13,15 +10,14 @@ from redis_enterprise_services.cluster.rejection_kind import (
     none_if_not_found,
 )
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
-from redis_enterprise_services.cluster.waiting.watched_crdb_task import WatchedCrdbTask, read_crdb_task
-from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
-from redis_enterprise_services.consts.cluster_api import STATUS_FIELD
-from redis_enterprise_services.consts.crdbs import (
-    CRDB_TASK_COMPLETED_STATUS,
-    CRDB_TASK_FAILED_STATUSES,
-    EXISTING_CRDB_TASK_ERROR_CODE,
-    UNDO_TASK_ID_NAMESPACE,
+from redis_enterprise_services.cluster.waiting.watched_crdb_task import (
+    WatchedCrdbTask,
+    crdb_task_of,
+    read_crdb_task,
 )
+from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
+from redis_enterprise_services.consts.crdbs import EXISTING_CRDB_TASK_ERROR_CODE, UNDO_TASK_ID_NAMESPACE
+from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
@@ -41,12 +37,12 @@ class CrdbTasks:
         self._settings: CrdbTaskSettings = settings
         self._connections: ClusterConnections = connections
 
-    def wait_until_finished(self, *, cluster: ClusterAddress, task_id: str) -> JsonValue:
+    def wait_until_finished(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
         watched: WatchedCrdbTask = WatchedCrdbTask(
             connection=self._connections.open(address=cluster), task_id=task_id, wait=self._settings.wait
         )
         try:
-            return self._status_polling.wait_for(watched=watched)
+            return crdb_task_of(body=self._status_polling.wait_for(watched=watched), subject=watched.subject)
         except RedisEnterpriseServicesError as error:
             with_cluster_url(error=error, cluster_url=cluster.api_url)
             if not is_definite_refusal(error=error):
@@ -56,7 +52,7 @@ class CrdbTasks:
                 cluster=error.cluster,
             ) from error
 
-    def wait_after_send(self, *, cluster: ClusterAddress, task_id: str) -> JsonValue:
+    def wait_after_send(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
         try:
             return self.wait_until_finished(cluster=cluster, task_id=task_id)
         except RedisEnterpriseServicesError as error:
@@ -68,8 +64,15 @@ class CrdbTasks:
                 cluster=error.cluster,
             ) from error
 
-    def read_task(self, *, cluster: ClusterAddress, task_id: str) -> JsonValue:
-        return read_crdb_task(connection=self._connections.open(address=cluster), task_id=task_id)
+    def _read_task(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
+        return crdb_task_of(
+            body=read_crdb_task(connection=self._connections.open(address=cluster), task_id=task_id),
+            subject="a CRDB task",
+        )
+
+    def send_and_wait(self, *, send: Callable[[], None], cluster: ClusterAddress, task_id: str) -> CrdbTask:
+        self.send_or_join(send=send, task_id=task_id)
+        return self.wait_after_send(cluster=cluster, task_id=task_id)
 
     def send_or_join(self, *, send: Callable[[], None], task_id: str) -> None:
         try:
@@ -79,44 +82,36 @@ class CrdbTasks:
                 raise
             logger.info(msg=f"CRDB task {task_id} already reached the cluster, waiting for it")
 
-    def task_or_none(self, *, cluster: ClusterAddress, task_id: str) -> JsonValue | None:
-        task: JsonValue | None = none_if_not_found(
-            call=lambda: self.read_task(cluster=cluster, task_id=task_id)
+    def finish_if_sent(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask | None:
+        task: CrdbTask | None = self._task_or_none(cluster=cluster, task_id=task_id)
+        if task is None:
+            return None
+        return self._finished_task(cluster=cluster, task=task, task_id=task_id)
+
+    def _task_or_none(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask | None:
+        task: CrdbTask | None = none_if_not_found(
+            call=lambda: self._read_task(cluster=cluster, task_id=task_id)
         )
         if task is None:
             logger.info(msg=f"CRDB task {task_id} is unknown to the cluster")
         return task
 
-    def finished_task(self, *, cluster: ClusterAddress, task: JsonValue, task_id: str) -> JsonValue:
-        if is_finished(task=task):
+    def _finished_task(self, *, cluster: ClusterAddress, task: CrdbTask, task_id: str) -> CrdbTask:
+        if task.is_finished():
             return task
-        if is_running(task=task):
-            logger.info(msg=f"CRDB task {task_id} is still {status_of(task=task)}, waiting for it")
+        if task.is_running():
+            logger.info(msg=f"CRDB task {task_id} is still {task.status}, waiting for it")
         return self.wait_until_finished(cluster=cluster, task_id=task_id)
 
     def settle(self, *, cluster: ClusterAddress, task_id: str) -> None:
-        task: JsonValue | None = self.task_or_none(cluster=cluster, task_id=task_id)
-        if task is None or not is_running(task=task):
+        task: CrdbTask | None = self._task_or_none(cluster=cluster, task_id=task_id)
+        if task is None or not task.is_running():
             return
         logger.info(msg=f"waiting for CRDB task {task_id} to end before deciding")
         try:
             self.wait_until_finished(cluster=cluster, task_id=task_id)
         except CrdbTaskFailedError:
             logger.info(msg=f"CRDB task {task_id} ended without applying its change")
-
-
-def status_of(*, task: JsonValue) -> str:
-    return required_string_field(
-        body=task, name=STATUS_FIELD, missing_message=f"a CRDB task answered without {STATUS_FIELD}"
-    )
-
-
-def is_finished(*, task: JsonValue) -> bool:
-    return status_of(task=task) == CRDB_TASK_COMPLETED_STATUS
-
-
-def is_running(*, task: JsonValue) -> bool:
-    return not is_finished(task=task) and status_of(task=task) not in CRDB_TASK_FAILED_STATUSES
 
 
 def undo_task_id(*, task_id: str) -> str:
