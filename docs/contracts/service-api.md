@@ -253,13 +253,13 @@
 |---|---|
 | `customer_fixable` | הלקוח מבין ומתקן לבד, למשל שם תפוס או שם לא חוקי |
 | `known_failure` | התמיכה מבינה את הסיבה מהקוד, למשל קלאסטר לא זמין. ב-`cluster_unavailable` וב-`cluster_timeout` אחרי ביטול מלא, אפשר לנסות שוב מאוחר יותר |
-| `needs_investigation` | צריך לעקוב אחרי ה-trace לאורך השרשרת: השירות, הריליי והקלאסטר |
+| `needs_investigation` | צריך לעקוב אחרי ה-trace לאורך השרשרת: השירות, ה-cluster-client והקלאסטר |
 
 `requires_manual_intervention` הוא תמיד `needs_investigation`, בלי קשר לקוד. קורא שמקבל סוג שהוא לא מכיר (סוג שיתווסף בעתיד) צריך לקרוא אותו כ-`needs_investigation`. הסוג
 של כל קוד בטבלה שבסעיף 6.
 
 **`error.message`:** טקסט של השירות, לא גוף גולמי ממי שמתחת. השגיאות שהשירות מכיר מקבלות הודעה קבועה שאומרת מה נכשל
-ואיפה, למשל `POST <url> was refused with status 409 (name_already_exists)`. הגוף המלא של הריליי, של הקלאסטר ושל
+ואיפה, למשל `POST <url> was refused with status 409 (name_already_exists)`. הגוף המלא של ה-cluster-client, של הקלאסטר ושל
 action שנכשל נרשם בלוג של השירות תחת ה-trace. שגיאה לא צפויה, שאף טיפול לא תפס, מתפרסמת עם ההודעה הקבועה ועם סוג
 השגיאה בלבד: `internal error: unexpected <type>` (`UNEXPECTED_ERROR_MESSAGE` ב-`consts/errors.py`). הטקסט של השגיאה עצמה לא מתפרסם,
 כי הוא יכול להכיל ערכים. הוא נרשם בלוג עם ה-traceback תחת ה-trace. גם צעד שהקלט שלו לא נבנה מפרסם רק את מיקומי
@@ -331,12 +331,12 @@ action שנכשל נרשם בלוג של השירות תחת ה-trace. שגיא�
 | `operation_not_found` | `known_failure` | מיד, `404` | `trace_id` לא מוכר, או שהתוצאה שלו כבר פגה |
 | `method_not_allowed` | `needs_investigation` | מיד, `405` | method שהכתובת לא מקבלת |
 | `http_error` | `needs_investigation` | מיד, עם ה-status של ה-HTTP | שגיאת HTTP אחרת של ה-framework, שאין לה קוד משלה |
-| `configuration_error` | `known_failure` | מיד `500`, או בסטטוס | בעיה בקונפיג של השירות, למשל כמה קלאסטרים `generic` לאותו יעד. בסטטוס רק כרשת ביטחון: רשת בלי ריליי נדחית כבר בעלייה |
+| `configuration_error` | `known_failure` | מיד `500`, או בסטטוס | בעיה בקונפיג של השירות, למשל כמה קלאסטרים `generic` לאותו יעד. בסטטוס רק כרשת ביטחון: רשת בלי cluster-client נדחית כבר בעלייה |
 | `internal_error` | `needs_investigation` | מיד `500`, או בסטטוס | שגיאה לא צפויה, או שגיאה פנימית בלי קוד ציבורי משלה. שגיאה לא צפויה (שאף טיפול לא תפס): `message` הוא `internal error: unexpected <type>`, גם מיד וגם בסטטוס (חוץ מכשל בהעברה לרקע, שנשמר עם ה-`message` הקבוע). שגיאה פנימית מוכרת: מיד `message` קבוע (`internal error`); בסטטוס, ה-`message` של השגיאה שעצרה (של הצעד, או של השגיאה שקטעה את הריצה כשלצעד אין שגיאה משלו, גם כשה-record לא נקרא); אחרי קריסה, ה-`message` הקבוע. הפרטים בלוג לפי `trace_id` |
 | `name_taken` | `customer_fixable` | בסטטוס, `rejected` | שם של DB, יוזר, ACL או role תפוס בקלאסטר |
 | `resources_locked` | `known_failure` | בסטטוס, `rejected` | פעולה אחרת על אותו DB או אותם יוזרים, באותו קלאסטר, לא הסתיימה תוך 30 שניות |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`) |
-| `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או שירות הקצה לא זמינים, או שהתשובה לא קריאה |
+| `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או cluster-client לא זמינים, או שהתשובה לא קריאה |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active` |
 
 אלה הקודים היחידים שחוזרים. בסכמה הם רשימות סגורות (`enum`): ב-`error` של הסטטוס `PublicErrorCode`, כלומר כל
