@@ -53,7 +53,7 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         kind=ErrorKind.KNOWN_FAILURE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
         shows_cluster_details=True,
-        meaning="the cluster or the edge service cannot be reached",
+        meaning="the cluster or the cluster client cannot be reached",
     ),
     PublicErrorCode.CLUSTER_REQUEST_FAILED: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
@@ -124,11 +124,11 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     "crdb_task_read_refused": PublicErrorCode.CLUSTER_REQUEST_FAILED,
     "crdb_task_unanswered": PublicErrorCode.CLUSTER_UNAVAILABLE,
     "unreadable_cluster_response": PublicErrorCode.CLUSTER_UNAVAILABLE,
-    "edge_unanswered": PublicErrorCode.CLUSTER_UNAVAILABLE,
-    "edge_unreachable": PublicErrorCode.CLUSTER_UNAVAILABLE,
-    "edge_connection_failed": PublicErrorCode.CLUSTER_UNAVAILABLE,
-    "edge_outcome_unknown": PublicErrorCode.CLUSTER_UNAVAILABLE,
-    "edge_rejected_response": PublicErrorCode.CLUSTER_UNAVAILABLE,
+    "cluster_client_unanswered": PublicErrorCode.CLUSTER_UNAVAILABLE,
+    "cluster_client_unreachable": PublicErrorCode.CLUSTER_UNAVAILABLE,
+    "cluster_client_connection_failed": PublicErrorCode.CLUSTER_UNAVAILABLE,
+    "cluster_client_outcome_unknown": PublicErrorCode.CLUSTER_UNAVAILABLE,
+    "cluster_client_rejected_response": PublicErrorCode.CLUSTER_UNAVAILABLE,
 }
 INTERNAL_ERROR_MESSAGE: str = "internal error"
 UNEXPECTED_ERROR_MESSAGE: str = "internal error: unexpected {error_type}"
