@@ -4,12 +4,9 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.resources.held_permission import (
-    ReadPermission,
-    WantedPermission,
-    held_as_wanted,
-)
+from redis_enterprise_services.resources.held_permission import WantedPermission, held_as_wanted
 from redis_enterprise_services.resources.permission_reader import PermissionReader
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
@@ -21,10 +18,6 @@ class ReadPermissionsInput(BaseModel):
 
     cluster: ClusterAddress
     wanted: list[WantedPermission]
-
-
-class PermissionsSnapshot(BaseModel):
-    permissions: list[ReadPermission]
 
 
 class ReadPermissionsStep(SagaStep[ReadPermissionsInput, PermissionsSnapshot]):

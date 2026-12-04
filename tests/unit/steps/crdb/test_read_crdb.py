@@ -8,8 +8,9 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
-from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, ReadCrdbInput, ReadCrdbStep
+from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput, ReadCrdbStep
 
 SENT: dict[str, JsonValue] = {
     "name": "orders",

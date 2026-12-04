@@ -8,16 +8,12 @@ from redis_enterprise_services.commands.remaining_resources import remaining_not
 from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
-from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
-    PlannedDeletion,
-    SingleSiteDeletionPlanner,
-    planned_resources_of,
-)
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.placement import cluster_named
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion, planned_resources_of
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
@@ -75,8 +71,6 @@ class SingleSiteDeletion:
     def remaining_resources(
         self, *, prepared: PreparedDeletion, record: SagaRecord
     ) -> list[RemainingResource]:
-        if record.status is SagaStatus.ROLLED_BACK:
-            return []
         return remaining_not_done(
             planned=planned_resources_of(deletions=self._planned(prepared=prepared)), record=record
         )
