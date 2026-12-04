@@ -3,17 +3,17 @@ from http import HTTPStatus
 from redis_enterprise_services.consts.cluster_api import TRANSIENT_ERROR_CODES
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
-from redis_enterprise_services.exceptions.edge import (
-    EdgeConnectionFailedError,
-    EdgeOutcomeUnknownError,
-    EdgeRejectedResponseError,
-    EdgeUnreachableError,
+from redis_enterprise_services.exceptions.cluster_client import (
+    ClusterClientConnectionFailedError,
+    ClusterClientOutcomeUnknownError,
+    ClusterClientRejectedResponseError,
+    ClusterClientUnreachableError,
 )
 
-EDGE_ERRORS_SAFE_TO_READ_AGAIN: tuple[type[RedisEnterpriseServicesError], ...] = (
-    EdgeUnreachableError,
-    EdgeConnectionFailedError,
-    EdgeOutcomeUnknownError,
+CLUSTER_CLIENT_ERRORS_SAFE_TO_READ_AGAIN: tuple[type[RedisEnterpriseServicesError], ...] = (
+    ClusterClientUnreachableError,
+    ClusterClientConnectionFailedError,
+    ClusterClientOutcomeUnknownError,
 )
 
 
@@ -29,13 +29,13 @@ def has_transient_error_code(*, error: ClusterRejectedRequestError) -> bool:
     return error.cluster_error_code in TRANSIENT_ERROR_CODES
 
 
-def is_cluster_refusal(*, error: EdgeRejectedResponseError) -> bool:
+def is_cluster_refusal(*, error: ClusterClientRejectedResponseError) -> bool:
     status: int | None = error.cluster_status_code
     return status is not None and HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 def is_safe_to_read_again(*, error: RedisEnterpriseServicesError) -> bool:
-    if isinstance(error, EDGE_ERRORS_SAFE_TO_READ_AGAIN):
+    if isinstance(error, CLUSTER_CLIENT_ERRORS_SAFE_TO_READ_AGAIN):
         return True
     if isinstance(error, ClusterRejectedRequestError):
         return is_server_failure(error=error) or has_transient_error_code(error=error)
