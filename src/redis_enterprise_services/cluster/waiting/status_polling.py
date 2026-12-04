@@ -9,13 +9,14 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class StatusCheck[TRead]:
+    _last_read: TRead
+
     def __init__(self, *, watched: Watched[TRead]) -> None:
         self._watched: Watched[TRead] = watched
-        self._reads: list[TRead] = []
 
     @property
     def last_read(self) -> TRead:
-        return self._reads[-1]
+        return self._last_read
 
     def is_done(self) -> bool:
         status: str = self._read_status()
@@ -25,7 +26,7 @@ class StatusCheck[TRead]:
         return status == self._watched.done_status
 
     def _read_status(self) -> str:
-        self._reads.append(self._watched.read())
+        self._last_read = self._watched.read()
         status: str = required_string_field(
             body=self._watched.fields_of(self.last_read),
             name=STATUS_FIELD,

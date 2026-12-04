@@ -4,7 +4,7 @@ from datetime import timedelta
 from redis import Redis
 
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
-from redis_enterprise_services.saga.contract.saga_record_store import SagaRecordWriter
+from redis_enterprise_services.saga.contract.saga_record_writer import SagaRecordWriter
 from redis_enterprise_services.state.record_expiry import expiry_seconds, finished_ttl
 from redis_enterprise_services.state.redis_keys import RedisKeys
 
