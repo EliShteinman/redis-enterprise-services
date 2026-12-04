@@ -1,4 +1,6 @@
-from pydantic import ConfigDict, JsonValue, TypeAdapter
+from typing import ClassVar
+
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.models import ClusterAddress
@@ -26,6 +28,16 @@ from redis_enterprise_services.resources.resource_repository_opener import Resou
 ROLE_PERMISSIONS_ADAPTER: TypeAdapter[list[RolePermission]] = TypeAdapter(
     type=list[RolePermission], config=ConfigDict(hide_input_in_errors=True)
 )
+
+
+class CrdbPresence(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    guid: str | None
+    is_gone: bool
+
+
+NOT_IN_A_CRDB: CrdbPresence = CrdbPresence(guid=None, is_gone=False)
 
 
 class DatabaseTreeCheck:
@@ -57,13 +69,7 @@ class DatabaseTreeCheck:
         )
 
     def _ensure(self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree) -> None:
-        self.collect(
-            findings=findings,
-            address=address,
-            tree=tree,
-            crdb_guid=None,
-            crdb_is_gone=False,
-        )
+        self.collect(findings=findings, address=address, tree=tree, crdb_presence=NOT_IN_A_CRDB)
         findings.raise_if_any()
 
     def collect(
@@ -72,13 +78,10 @@ class DatabaseTreeCheck:
         findings: TreeFindings,
         address: ClusterAddress,
         tree: DatabaseTree,
-        crdb_guid: str | None,
-        crdb_is_gone: bool,
+        crdb_presence: CrdbPresence,
     ) -> None:
         try:
-            self._collect(
-                findings=findings, address=address, tree=tree, crdb_guid=crdb_guid, crdb_is_gone=crdb_is_gone
-            )
+            self._collect(findings=findings, address=address, tree=tree, crdb_presence=crdb_presence)
         except RedisEnterpriseServicesError as error:
             with_cluster_url(error=error, cluster_url=address.api_url)
             raise
@@ -89,12 +92,9 @@ class DatabaseTreeCheck:
         findings: TreeFindings,
         address: ClusterAddress,
         tree: DatabaseTree,
-        crdb_guid: str | None,
-        crdb_is_gone: bool,
+        crdb_presence: CrdbPresence,
     ) -> None:
-        self._check_database(
-            findings=findings, address=address, tree=tree, crdb_guid=crdb_guid, crdb_is_gone=crdb_is_gone
-        )
+        self._check_database(findings=findings, address=address, tree=tree, crdb_presence=crdb_presence)
         self._check_other_databases(findings=findings, address=address, tree=tree)
         for user in tree.permissions:
             self._check_role(findings=findings, address=address, tree=tree, user=user)
@@ -107,14 +107,13 @@ class DatabaseTreeCheck:
         findings: TreeFindings,
         address: ClusterAddress,
         tree: DatabaseTree,
-        crdb_guid: str | None,
-        crdb_is_gone: bool,
+        crdb_presence: CrdbPresence,
     ) -> None:
         cluster_url: str = address.api_url
         database: ClusterObject | None = none_if_not_found(
             call=lambda: self._databases.open(address=address).read(uid=tree.db_uid)
         )
-        if database is not None and crdb_is_gone:
+        if database is not None and crdb_presence.is_gone:
             findings.mismatch(
                 cluster_url=cluster_url,
                 resource_type=ClusterResourceKind.DATABASE,
@@ -123,15 +122,18 @@ class DatabaseTreeCheck:
             )
         elif database is not None:
             check_database(
-                findings=findings, cluster_url=cluster_url, tree=tree, database=database, crdb_guid=crdb_guid
+                findings=findings,
+                cluster_url=cluster_url,
+                tree=tree,
+                database=database,
+                crdb_guid=crdb_presence.guid,
             )
         else:
             report_missing_database(
                 findings=findings,
                 cluster_url=cluster_url,
                 tree=tree,
-                crdb_guid=crdb_guid,
-                crdb_is_gone=crdb_is_gone,
+                crdb_presence=crdb_presence,
             )
 
     def _check_other_databases(
@@ -166,25 +168,7 @@ class DatabaseTreeCheck:
                 user_name=user.user_name,
             )
             return
-        if role.name != user.role_name:
-            findings.mismatch(
-                cluster_url=address.api_url,
-                resource_type=ClusterResourceKind.ROLE,
-                uid=user.role_uid,
-                name=role.name,
-            )
-        resources: JsonValue = role.fields.get(RESOURCES_FIELD)
-        if resources == database_scopes(uids=[]):
-            findings.role_left_by_its_deleted_database(
-                cluster_url=address.api_url, uid=user.role_uid, name=role.name
-            )
-        elif resources != database_scopes(uids=[str(tree.db_uid)]):
-            findings.foreign(
-                cluster_url=address.api_url,
-                resource_type=ClusterResourceKind.ROLE,
-                uid=user.role_uid,
-                name=role.name,
-            )
+        check_role(findings=findings, cluster_url=address.api_url, tree=tree, user=user, role=role)
 
     def _check_acl(
         self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree, user: UserTree
@@ -255,8 +239,30 @@ def check_database(
             )
 
 
+def check_role(
+    *, findings: TreeFindings, cluster_url: str, tree: DatabaseTree, user: UserTree, role: ClusterObject
+) -> None:
+    if role.name != user.role_name:
+        findings.mismatch(
+            cluster_url=cluster_url,
+            resource_type=ClusterResourceKind.ROLE,
+            uid=user.role_uid,
+            name=role.name,
+        )
+    resources: JsonValue = role.fields.get(RESOURCES_FIELD)
+    if resources == database_scopes(uids=[]):
+        findings.role_left_by_its_deleted_database(cluster_url=cluster_url, uid=user.role_uid, name=role.name)
+    elif resources != database_scopes(uids=[str(tree.db_uid)]):
+        findings.foreign(
+            cluster_url=cluster_url,
+            resource_type=ClusterResourceKind.ROLE,
+            uid=user.role_uid,
+            name=role.name,
+        )
+
+
 def report_missing_database(
-    *, findings: TreeFindings, cluster_url: str, tree: DatabaseTree, crdb_guid: str | None, crdb_is_gone: bool
+    *, findings: TreeFindings, cluster_url: str, tree: DatabaseTree, crdb_presence: CrdbPresence
 ) -> None:
     findings.missing_object(
         cluster_url=cluster_url,
@@ -265,7 +271,7 @@ def report_missing_database(
         name=tree.name,
         user_name=None,
     )
-    if crdb_guid is not None and not crdb_is_gone:
+    if crdb_presence.guid is not None and not crdb_presence.is_gone:
         findings.local_database_missing(cluster_url=cluster_url, uid=tree.db_uid, name=tree.name)
 
 
