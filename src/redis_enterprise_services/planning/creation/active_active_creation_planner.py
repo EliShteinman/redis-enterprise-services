@@ -83,32 +83,50 @@ class ActiveActiveCreationPlanner:
                 settings=settings,
             ),
             *(self._active_active_steps.local_instance_step(cluster=cluster) for cluster in clusters),
-            *(
-                step
-                for cluster in clusters
-                for user, resources in zip(spec.users, resources_of_users_by_fqdn[cluster.fqdn], strict=True)
-                for step in self._steps.user_steps(
-                    address=address_of(cluster=cluster),
-                    user=user,
-                    resources=resources,
-                    database_uid=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
-                )
+            *self._user_steps(
+                clusters=clusters, spec=spec, resources_of_users_by_fqdn=resources_of_users_by_fqdn
             ),
             *self._active_active_steps.permissions_steps(
                 saga_id=saga_id,
                 coordinator=coordinator,
                 resources_of_users_by_fqdn=resources_of_users_by_fqdn,
             ),
-            *(
-                self._steps.read_database_step(
-                    key=on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY),
-                    address=address_of(cluster=cluster),
-                    database_uid=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
-                    resources_of_users=resources_of_users_by_fqdn[cluster.fqdn],
-                )
-                for cluster in clusters
+            *self._read_database_steps(
+                clusters=clusters, resources_of_users_by_fqdn=resources_of_users_by_fqdn
             ),
             self._active_active_steps.read_crdb_step(
                 coordinator=coordinator, database=database, settings=settings
             ),
+        ]
+
+    def _user_steps(
+        self,
+        *,
+        clusters: list[ConfiguredCluster],
+        spec: ActiveActiveSpec,
+        resources_of_users_by_fqdn: dict[str, list[UserResources]],
+    ) -> list[AnyPlannedStep]:
+        return [
+            step
+            for cluster in clusters
+            for user, resources in zip(spec.users, resources_of_users_by_fqdn[cluster.fqdn], strict=True)
+            for step in self._steps.user_steps(
+                address=address_of(cluster=cluster),
+                user=user,
+                resources=resources,
+                database_uid=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
+            )
+        ]
+
+    def _read_database_steps(
+        self, *, clusters: list[ConfiguredCluster], resources_of_users_by_fqdn: dict[str, list[UserResources]]
+    ) -> list[AnyPlannedStep]:
+        return [
+            self._steps.read_database_step(
+                key=on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY),
+                address=address_of(cluster=cluster),
+                database_uid=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
+                resources_of_users=resources_of_users_by_fqdn[cluster.fqdn],
+            )
+            for cluster in clusters
         ]
