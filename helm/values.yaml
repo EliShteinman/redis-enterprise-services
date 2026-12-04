@@ -19,7 +19,7 @@ route:
     termination: edge
     insecureEdgeTerminationPolicy: Redirect
 
-edge:
+clusterClient:
   url: ""
 
 files:
