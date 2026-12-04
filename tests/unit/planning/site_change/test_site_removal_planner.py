@@ -10,8 +10,11 @@ from tests.unit.planning.site_change.site_change_fixtures import (
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.site import PlacedSite, Sites
-from redis_enterprise_services.planning.site_change.site_removal_planner import SiteRemovalPlanner
+from redis_enterprise_services.planning.site import Sites
+from redis_enterprise_services.planning.site_change.site_removal_planner import (
+    SiteRemoval,
+    SiteRemovalPlanner,
+)
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
@@ -38,9 +41,7 @@ TREE: CrdbTree = CrdbTree(
         SiteTree(cluster="cluster-b.net-a", instance_id=2, db_uid=5, permissions=[]),
     ],
 )
-PLACED: list[PlacedSite] = Sites.of_crdb(clusters=[cluster(name="a"), cluster(name="b")]).placed(
-    trees=TREE.sites
-)
+SITES: Sites = Sites.of_crdb(clusters=[cluster(name="a"), cluster(name="b")])
 
 
 def plan_removing_the_first_site() -> SagaPlan:
@@ -58,7 +59,7 @@ def plan_removing_the_first_site() -> SagaPlan:
             resource_naming=naming,
         ),
     )
-    return planner.plan(saga_id="t", remaining=PLACED[1:], leaving=PLACED[0], tree=TREE)
+    return planner.plan(saga_id="t", removal=SiteRemoval(sites=SITES, tree=TREE, leaving_index=0))
 
 
 def test_the_remaining_sites_are_read_before_the_instance_leaves_and_its_users_are_deleted() -> None:
