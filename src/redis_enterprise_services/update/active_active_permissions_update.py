@@ -7,6 +7,7 @@ from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.database_results import (
     active_active_cluster_result,
     active_active_result,
+    database_read,
 )
 from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
@@ -51,7 +52,6 @@ from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.update.permissions_update_result import (
-    database_read,
     passwords_set_by_the_update,
     remaining_not_undone,
     stopped_in_the_irreversible_part,

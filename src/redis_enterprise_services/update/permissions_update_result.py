@@ -1,8 +1,7 @@
-from pydantic import JsonValue, ValidationError
+from pydantic import ValidationError
 
-from redis_enterprise_services.commands.database_results import database_cluster_result
+from redis_enterprise_services.commands.database_results import database_cluster_result, database_read
 from redis_enterprise_services.commands.remaining_resources import remaining_of, steps_still_applied
-from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapshot
 from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
 from redis_enterprise_services.enums.saga import StepKind, StepStatus
@@ -12,7 +11,7 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabaseClusterResult,
     DatabasePermissionResult,
 )
-from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, READ_PERMISSIONS_STEP_KEY
+from redis_enterprise_services.planning.keys import READ_PERMISSIONS_STEP_KEY
 from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import SiteKeys
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
@@ -45,12 +44,6 @@ def updated_cluster_result(
             )
         ],
     )
-
-
-def database_read(*, record: SagaRecord, keys: SiteKeys) -> dict[str, JsonValue]:
-    return record.result_of(
-        key=keys.of(step_key=READ_DATABASE_STEP_KEY), result_type=DatabaseFieldsSnapshot
-    ).values
 
 
 def passwords_set_by_the_update(

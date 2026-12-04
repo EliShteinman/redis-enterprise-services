@@ -8,10 +8,10 @@ from redis_enterprise_services.commands.database_results import (
     active_active_result,
     created_resource,
     database_cluster_result,
+    database_read,
     database_result,
 )
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
-from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -27,7 +27,6 @@ from redis_enterprise_services.operations.results.database_result import (
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     READ_CRDB_STEP_KEY,
-    READ_DATABASE_STEP_KEY,
 )
 from redis_enterprise_services.planning.site import Site, SiteKeys, Sites
 from redis_enterprise_services.planning.spec.database_spec import (
@@ -53,9 +52,7 @@ def created_database_result(
     record: SagaRecord,
     resource_naming: UserResourceNaming,
 ) -> DatabaseResult:
-    database: dict[str, JsonValue] = record.result_of(
-        key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot
-    ).values
+    database: dict[str, JsonValue] = database_read(record=record, keys=site.keys)
     return database_result(
         database=database,
         cluster_result=database_cluster_result(
@@ -109,7 +106,7 @@ def created_active_active_result(
 ) -> ActiveActiveDatabaseResult:
     crdb: CrdbConfigSnapshot = record.result_of(key=READ_CRDB_STEP_KEY, result_type=CrdbConfigSnapshot)
     databases: list[dict[str, JsonValue]] = [
-        database_read_on(keys=site.keys, record=record) for site in sites.members
+        database_read(record=record, keys=site.keys) for site in sites.members
     ]
     return active_active_result(
         guid=UUID(created_crdb_guid(record=record)),
@@ -130,11 +127,6 @@ def created_active_active_result(
             for site, database in zip(sites.members, databases, strict=True)
         ],
     )
-
-
-def database_read_on(*, keys: SiteKeys, record: SagaRecord) -> dict[str, JsonValue]:
-    read_step_key: str = keys.of(step_key=READ_DATABASE_STEP_KEY)
-    return record.result_of(key=read_step_key, result_type=DatabaseFieldsSnapshot).values
 
 
 def created_crdb_guid(*, record: SagaRecord) -> str:
