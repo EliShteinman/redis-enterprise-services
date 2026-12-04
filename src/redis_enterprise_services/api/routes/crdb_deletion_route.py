@@ -5,7 +5,7 @@ from fastapi import APIRouter, Body, Depends
 
 from redis_enterprise_services.api.app_state_dependencies import crdb_deletion_from_app_state
 from redis_enterprise_services.api.rejections.rejection_openapi_responses import (
-    CRDB_DELETION_ROUTE_REJECTION_RESPONSES,
+    COMMAND_REJECTION_RESPONSES,
 )
 from redis_enterprise_services.api.request_examples.delete_crdb_request_examples import (
     DELETE_CRDB_REQUEST_EXAMPLES,
@@ -23,7 +23,7 @@ from redis_enterprise_services.telemetry.trace_id import current_trace_id
 router: APIRouter = APIRouter(
     tags=[COMMAND_ROUTE_TAG],
     dependencies=[Depends(dependency=require_traceparent)],
-    responses=CRDB_DELETION_ROUTE_REJECTION_RESPONSES,
+    responses=COMMAND_REJECTION_RESPONSES,
 )
 
 
