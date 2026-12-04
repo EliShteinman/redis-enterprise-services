@@ -86,7 +86,7 @@ class ActiveActiveDeletion:
     def succeeded_operation(
         self, *, trace_id: str, prepared: PreparedCrdbDeletion, record: SagaRecord
     ) -> Operation:
-        crdb: DeletedCrdb = DeletedCrdb.model_validate(record.step(key=DELETE_CRDB_STEP_KEY).result)
+        crdb: DeletedCrdb = record.result_of(key=DELETE_CRDB_STEP_KEY, result_type=DeletedCrdb)
         return Operation(
             trace_id=trace_id,
             status=OperationStatus.SUCCEEDED,
