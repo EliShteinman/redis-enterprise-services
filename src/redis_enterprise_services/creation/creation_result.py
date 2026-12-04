@@ -9,6 +9,7 @@ from redis_enterprise_services.commands.database_results import (
     created_resource,
     created_uid_or_none,
     database_cluster_result,
+    database_result,
 )
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
@@ -62,25 +63,16 @@ def created_database_result(
     record: SagaRecord,
     resource_naming: UserResourceNaming,
 ) -> DatabaseResult:
+    database: dict[str, JsonValue] = record.result_of(
+        key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot
+    ).values
     return database_result(
-        cluster=cluster,
-        database=record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values,
-        permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
-    )
-
-
-def database_result(
-    *,
-    cluster: ConfiguredCluster,
-    database: dict[str, JsonValue],
-    permissions: list[DatabasePermissionResult],
-) -> DatabaseResult:
-    read: ReadDatabase = ReadDatabase.model_validate(obj=database)
-    return DatabaseResult(
-        kind="single_site",
-        name=read.name,
-        memory_size=read.memory_size,
-        cluster=database_cluster_result(cluster=cluster, database=database, permissions=permissions),
+        database=database,
+        cluster_result=database_cluster_result(
+            cluster=cluster,
+            database=database,
+            permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
+        ),
     )
 
 

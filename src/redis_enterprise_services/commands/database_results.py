@@ -12,6 +12,7 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabaseClusterResult,
     DatabaseEndpointResult,
     DatabasePermissionResult,
+    DatabaseResult,
 )
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 
@@ -23,6 +24,15 @@ class ReadDatabase(BaseModel):
     name: str
     memory_size: int
     endpoints: NonEmptyList[DatabaseEndpointResult]
+
+
+def database_result(
+    *, database: dict[str, JsonValue], cluster_result: DatabaseClusterResult
+) -> DatabaseResult:
+    read: ReadDatabase = ReadDatabase.model_validate(obj=database)
+    return DatabaseResult(
+        kind="single_site", name=read.name, memory_size=read.memory_size, cluster=cluster_result
+    )
 
 
 def database_cluster_result(

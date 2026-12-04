@@ -1,12 +1,11 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.database_results import database_result
 from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
-from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
-from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
@@ -154,25 +153,20 @@ class SingleSitePermissionsUpdate:
 
     def _database_result(self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord) -> DatabaseResult:
         update: SiteUpdate = prepared.site_update()
-        database: dict[str, JsonValue] = database_read(record=record, key_of=update.key_of)
-        return DatabaseResult.model_validate(
-            obj={
-                "kind": DatabaseKind.SINGLE_SITE,
-                "name": database[NAME_FIELD],
-                "memory_size": database[MEMORY_SIZE_FIELD],
-                "cluster": updated_cluster_result(
-                    cluster=prepared.cluster,
-                    record=record,
+        return database_result(
+            database=database_read(record=record, key_of=update.key_of),
+            cluster_result=updated_cluster_result(
+                cluster=prepared.cluster,
+                record=record,
+                users=prepared.users,
+                passwords_set=passwords_set_by_the_update(
                     users=prepared.users,
-                    passwords_set=passwords_set_by_the_update(
-                        users=prepared.users,
-                        added_names={user.name for user in update.diff.added},
-                        password_changes=self._planner.password_changes(update=update),
-                        record=record,
-                    ),
-                    key_of=update.key_of,
+                    added_names={user.name for user in update.diff.added},
+                    password_changes=self._planner.password_changes(update=update),
+                    record=record,
                 ),
-            }
+                key_of=update.key_of,
+            ),
         )
 
 
