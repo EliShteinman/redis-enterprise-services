@@ -4,10 +4,10 @@ from typing import Annotated, ClassVar
 from pydantic import AfterValidator
 
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
+from redis_enterprise_services.consts.redis_rules import NAME_SEPARATOR
 from redis_enterprise_services.enums.cluster import RoleManagement
 
 NAME_PLACEHOLDERS: frozenset[str] = frozenset({"database", "user"})
-NAME_SEPARATOR: str = "-"
 JOINED_PLACEHOLDERS: str = f"{{database}}{NAME_SEPARATOR}{{user}}"
 
 
