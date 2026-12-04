@@ -1,5 +1,6 @@
 from functools import partial
 from typing import Any
+from uuid import UUID
 
 from pydantic import JsonValue
 
@@ -7,6 +8,8 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
+from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
@@ -28,12 +31,12 @@ from redis_enterprise_services.resources.creation_body_builder import CreationBo
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
-from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput, CreatedCrdb
+from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import (
     FindLocalCrdbInstanceInput,
     LocalCrdbInstance,
 )
-from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot, ReadCrdbInput
+from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
 from redis_enterprise_services.steps.crdb.update_crdb_instances import (
     CrdbInstancesSnapshot,
     UpdateCrdbInstancesInput,
@@ -126,6 +129,15 @@ class ActiveActiveSteps:
                     fields=self.database_body_builder(spec=database), names=DATABASE_API.secret_fields
                 ),
                 expected_settings=settings,
+            ),
+        )
+
+    def existing_crdb_read_step(self, *, coordinator: ClusterAddress, guid: UUID) -> AnyPlannedStep:
+        return PlannedStep(
+            key=READ_CRDB_STEP_KEY,
+            step=self.read_crdb,
+            build_input=partial(
+                fixed_input, step_input=ReadCrdbInput(coordinator=coordinator, guid=str(guid))
             ),
         )
 
