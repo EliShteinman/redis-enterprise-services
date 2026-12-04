@@ -6,10 +6,31 @@ from pydantic import BaseModel
 
 from redis_enterprise_services.api.rejections.rejected_operation import RejectedOperation
 from redis_enterprise_services.api.rejections.rejected_request import RejectedRequest
-from redis_enterprise_services.api.rejections.rejection_error import RejectionError
+from redis_enterprise_services.api.rejections.rejection_error import FieldError, RejectionError
 from redis_enterprise_services.api.routes.command_route import is_command_request
+from redis_enterprise_services.consts.errors import ERROR_CODE_RULES
+from redis_enterprise_services.enums.errors import ErrorCode
 from redis_enterprise_services.enums.operation import OperationStatus
+from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
 from redis_enterprise_services.telemetry.trace_id import current_trace_id_or_zeros
+
+
+def rejection_for(
+    *,
+    request: Request,
+    code: ErrorCode,
+    message: str,
+    details: list[FieldError] | None = None,
+    status_code: int | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    rule: ErrorCodeRule = ERROR_CODE_RULES[code]
+    return rejection_response(
+        request=request,
+        status_code=status_code or rule.http_status,
+        error=RejectionError(code=code, kind=rule.kind, message=message, details=details),
+        headers=headers,
+    )
 
 
 def rejection_response(
