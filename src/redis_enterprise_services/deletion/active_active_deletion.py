@@ -10,7 +10,7 @@ from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.enums.saga import SagaStatus, StepStatus
+from redis_enterprise_services.enums.saga import StepStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -18,14 +18,9 @@ from redis_enterprise_services.operations.results.deleted_object import DeletedO
 from redis_enterprise_services.planning.deletion.active_active_deletion_planner import (
     ActiveActiveDeletionPlanner,
 )
-from redis_enterprise_services.planning.deletion.single_site_deletion_planner import PlannedDeletion
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, SITE_KEY_SEPARATOR
-from redis_enterprise_services.planning.placement import (
-    PlacedSite,
-    address_of,
-    cluster_named,
-    reject_a_cluster_named_by_two_sites,
-)
+from redis_enterprise_services.planning.placement import PlacedSite, address_of, distinct_clusters_named
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
@@ -61,10 +56,9 @@ class ActiveActiveDeletion:
         self._planner: ActiveActiveDeletionPlanner = planner
 
     def prepare(self, *, request: DeleteCrdbRequest) -> PreparedCrdbDeletion:
-        clusters: list[ConfiguredCluster] = [
-            cluster_named(clusters=self._clusters, fqdn=site.cluster) for site in request.crdb.sites
-        ]
-        reject_a_cluster_named_by_two_sites(clusters=clusters)
+        clusters: list[ConfiguredCluster] = distinct_clusters_named(
+            clusters=self._clusters, fqdns=[site.cluster for site in request.crdb.sites]
+        )
         logger.info(
             msg=f"deleting Active-Active {request.crdb.name} on {[c.fqdn for c in clusters]} is prepared"
         )
@@ -88,7 +82,7 @@ class ActiveActiveDeletion:
     def succeeded_operation(
         self, *, trace_id: str, prepared: PreparedCrdbDeletion, record: SagaRecord
     ) -> Operation:
-        crdb: DeletedCrdb = DeletedCrdb.model_validate(record.step(key=DELETE_CRDB_STEP_KEY).result)
+        crdb: DeletedCrdb = record.result_of(key=DELETE_CRDB_STEP_KEY, result_type=DeletedCrdb)
         return Operation(
             trace_id=trace_id,
             status=OperationStatus.SUCCEEDED,
@@ -101,8 +95,6 @@ class ActiveActiveDeletion:
     def remaining_resources(
         self, *, prepared: PreparedCrdbDeletion, record: SagaRecord
     ) -> list[RemainingResource]:
-        if record.status is SagaStatus.ROLLED_BACK:
-            return []
         remaining_crdb: list[RemainingResource] = self._remaining_of_the_crdb(
             prepared=prepared, crdb_step=record.step(key=DELETE_CRDB_STEP_KEY)
         )

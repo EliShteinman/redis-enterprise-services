@@ -228,7 +228,7 @@ class ActiveActivePermissionsUpdate:
                 "kind": DatabaseKind.ACTIVE_ACTIVE,
                 "name": first[NAME_FIELD],
                 "memory_size": first[MEMORY_SIZE_FIELD],
-                "crdb": crdb_result(guid=str(prepared.tree.crdb_guid), crdb=crdb),
+                "crdb": crdb_result(guid=prepared.tree.crdb_guid, crdb=crdb),
                 "clusters": [
                     active_active_cluster_result(
                         cluster=update.cluster,
