@@ -13,6 +13,7 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import (
     CrdbTaskSettings,
     CrdbTaskWaitSettings,
 )
+from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 from redis_enterprise_services.exceptions.base import ClusterErrorDetails, RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, CrdbTaskTimeoutError
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
@@ -68,10 +69,9 @@ def waiter() -> CrdbTaskWaiter:
 def test_a_finished_task_is_returned() -> None:
     finished: JsonValue = {"status": "finished", "crdb_guid": "d71cefce-4e31-41fd-b654-37cbb2f39a01"}
 
-    assert (
-        waiter().wait_until_finished(connection=connection_answering(task_body=finished), task_id=TASK_ID)
-        == finished
-    )
+    assert waiter().wait_until_finished(
+        connection=connection_answering(task_body=finished), task_id=TASK_ID
+    ) == CrdbTask(status="finished", errors=[])
 
 
 def test_a_task_failed_on_the_polled_cluster_keeps_its_error_code() -> None:
