@@ -28,7 +28,7 @@ route:
   #   caCertificate: |
   #     -----BEGIN CERTIFICATE-----
 
-edge:
+clusterClient:
   # The URL of the proxy that every call to a cluster goes through.
   url: https://proxy.prep.example.com/
 
