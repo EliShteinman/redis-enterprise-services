@@ -180,8 +180,8 @@ POST /v1/databases/create
 - **`not_rolled_back`** (`CreationOutcomeTranslator`): כל צעד שנשאר `done`, `unresolved`, `compensating` או
   `compensation_failed`, עם הסוג, השם והקלאסטר מהתוכנית, וה-uid מהתוצאה. ב-`permissions` השם וה-uid הם של ה-DB.
   `last_error` הוא `"<code>: <message>"` של השגיאה האחרונה: של הביטול אם נכשל, אחרת של הצעד, עם הקוד הציבורי.
-- **קודים ציבוריים** (`consts/errors.py`): לכל חריגה יש קוד פנימי (`code`), ו-`PUBLIC_CODE_BY_INTERNAL_CODE` ממפה
-  אותו לקוד ציבורי. קוד שאין לו מיפוי הוא `internal_error`. טבלה אחת בקוד, `ERROR_CODE_RULES`, נותנת לכל קוד את ה-`kind`, את סטטוס ה-HTTP ואת
+- **קודים ציבוריים:** לכל חריגה יש קוד פנימי (`code`), ו-`PUBLIC_CODE_BY_INTERNAL_CODE` (`operations/errors/public_errors.py`)
+  ממפה אותו, לפי מחלקת החריגה, לקוד ציבורי. קוד שאין לו מיפוי הוא `internal_error`. טבלה אחת בקוד, `ERROR_CODE_RULES` (`consts/errors.py`), נותנת לכל קוד את ה-`kind`, את סטטוס ה-HTTP ואת
   `shows_cluster_details`: `cluster_url` ו-`cluster_error_code` נוספים רק לקודים שבהם הוא `true`. `Operation.failed`
   נותן ל-`requires_manual_intervention` תמיד `needs_investigation`.
 - **סדר השמירה:** המנוע משחרר את הנעילה, ורק אחר כך הפעולה נשמרת.
