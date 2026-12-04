@@ -23,7 +23,7 @@ from redis_enterprise_services.planning.active_active_deletion_planner import (
 from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, SITE_KEY_SEPARATOR
 from redis_enterprise_services.planning.placement import address_of
-from redis_enterprise_services.planning.single_site_deletion_planner import PlannedDeletion
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
