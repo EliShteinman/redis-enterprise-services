@@ -2,9 +2,8 @@ from typing import Protocol
 
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.results.active_active_database_result import (
-    ActiveActiveDatabaseResult,
+    AnyDatabaseResult,
 )
-from redis_enterprise_services.operations.results.database_result import DatabaseResult
 from redis_enterprise_services.planning.planned import PlannedResource
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
@@ -21,9 +20,7 @@ class CreationKind[TRequest, TPrepared](Protocol):
 
     def fallback_cluster_url(self, *, prepared_creation: TPrepared) -> str: ...
 
-    def database_result(
-        self, *, prepared_creation: TPrepared, record: SagaRecord
-    ) -> DatabaseResult | ActiveActiveDatabaseResult: ...
+    def database_result(self, *, prepared_creation: TPrepared, record: SagaRecord) -> AnyDatabaseResult: ...
 
     def planned_resources(self, *, prepared_creation: TPrepared) -> dict[str, PlannedResource]: ...
 
