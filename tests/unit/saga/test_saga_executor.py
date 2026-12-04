@@ -15,7 +15,7 @@ from redis_enterprise_services.exceptions.saga import InvalidPlanError, Resource
 from redis_enterprise_services.saga.contract.failure import FailureClassifier
 from redis_enterprise_services.saga.contract.saga_lock import SagaLock
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
-from redis_enterprise_services.saga.contract.saga_record_store import SagaRecordWriter
+from redis_enterprise_services.saga.contract.saga_record_writer import SagaRecordWriter
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor

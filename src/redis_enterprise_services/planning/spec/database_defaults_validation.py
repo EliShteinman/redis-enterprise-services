@@ -16,17 +16,13 @@ from redis_enterprise_services.exceptions.configuration import ConfigurationErro
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.spec.database_defaults import (
     DATA_PERSISTENCE_FIELD,
-    merged_default_values,
+    filled_database_values,
     override_values_on_cluster,
-    with_persistence_settings_of_its_mode,
 )
 from redis_enterprise_services.planning.spec.database_level_values import (
     checked_level_values,
     explicit_values,
     explicit_values_by_mode,
-)
-from redis_enterprise_services.planning.spec.sharding_resolution import (
-    with_sharding_completed,
 )
 from redis_enterprise_services.planning.spec.validation_issues import issues_text
 
@@ -52,19 +48,12 @@ def reject_invalid_values_on_cluster(
     *, defaults: DatabaseKindDefaults, kind: DatabaseKind, cluster: ConfiguredCluster
 ) -> None:
     try:
-        merged: dict[str, JsonValue] = merged_default_values(defaults=defaults, kind=kind, cluster=cluster)
         reject_persistence_settings_of_another_mode(
             base=checked_level_values(level=defaults.database),
             override=override_values_on_cluster(cluster=cluster, kind=kind),
         )
-        completed: dict[str, JsonValue] = with_sharding_completed(
-            values=merged, sharding_values=explicit_values(values=defaults.sharding_values)
-        )
         reject_invalid_options(
-            values=with_persistence_settings_of_its_mode(
-                values=completed,
-                persistence_values=explicit_values_by_mode(values_by_mode=defaults.persistence_values),
-            )
+            values=filled_database_values(defaults=defaults, kind=kind, cluster=cluster, requested={})
         )
     except ConfigurationError as error:
         raise ConfigurationError(

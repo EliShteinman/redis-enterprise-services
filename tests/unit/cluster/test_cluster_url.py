@@ -1,6 +1,6 @@
 import pytest
 
-from redis_enterprise_services.cluster.cluster_api_caller import cluster_url
+from redis_enterprise_services.cluster.cluster_client_api_caller import cluster_url
 
 
 @pytest.mark.parametrize(
