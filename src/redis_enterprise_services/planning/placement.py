@@ -7,9 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
-from redis_enterprise_services.exceptions.planning import NoMatchingClusterError
+from redis_enterprise_services.exceptions.planning import DuplicateSitesError, NoMatchingClusterError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.models.non_empty import NonEmptyStr
+from redis_enterprise_services.sequences.repeated_values import repeated_values
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -62,6 +63,25 @@ def fits_placement(*, cluster: ConfiguredCluster, placement: SitePlacement) -> b
     if placement.cluster == ClusterType.GENERIC:
         return at_site and cluster.type is ClusterType.GENERIC
     return at_site and cluster.type is not ClusterType.GENERIC and cluster.fqdn == placement.cluster
+
+
+def distinct_clusters_named(
+    *, clusters: list[ConfiguredCluster], fqdns: list[str]
+) -> list[ConfiguredCluster]:
+    named: list[ConfiguredCluster] = [cluster_named(clusters=clusters, fqdn=fqdn) for fqdn in fqdns]
+    repeated: set[str] = repeated_values(values=[cluster.api_url for cluster in named])
+    if repeated:
+        raise DuplicateSitesError(message=f"more than one site names the same cluster: {sorted(repeated)}")
+    return named
+
+
+def cluster_named(*, clusters: list[ConfiguredCluster], fqdn: str) -> ConfiguredCluster:
+    for cluster in clusters:
+        if cluster.fqdn.lower() == fqdn.lower():
+            return cluster
+    message: str = f"no cluster with FQDN {fqdn} is configured"
+    logger.warning(msg=message)
+    raise NoMatchingClusterError(message=message)
 
 
 def coordinator_of(*, clusters: list[ConfiguredCluster]) -> ConfiguredCluster:
