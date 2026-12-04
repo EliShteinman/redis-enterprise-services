@@ -1,15 +1,17 @@
-from pydantic import JsonValue, ValidationError
+from typing import ClassVar
 
-from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
-from redis_enterprise_services.consts.databases import DATABASE_ENDPOINTS_FIELD
+from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
+
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.models.non_empty import NonEmptyList
 from redis_enterprise_services.operations.results.database_result import (
     ClusterDatabaseResult,
     DatabaseAccessResult,
     DatabaseClusterResult,
+    DatabaseEndpointResult,
     DatabasePermissionResult,
     DatabaseResult,
 )
@@ -20,6 +22,15 @@ from redis_enterprise_services.resources.models import NewAcl
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 
 
+class ReadDatabase(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(hide_input_in_errors=True)
+
+    uid: int
+    name: str
+    memory_size: int
+    endpoints: NonEmptyList[DatabaseEndpointResult]
+
+
 def created_database_result(
     *,
     cluster: ConfiguredCluster,
@@ -27,20 +38,25 @@ def created_database_result(
     record: SagaRecord,
     resource_naming: UserResourceNaming,
 ) -> DatabaseResult:
-    database: dict[str, JsonValue] = DatabaseFieldsSnapshot.model_validate(
-        obj=record.step(key=READ_DATABASE_STEP_KEY).result
-    ).values
-    return DatabaseResult.model_validate(
-        obj={
-            "kind": "single_site",
-            "name": database[NAME_FIELD],
-            "memory_size": database[MEMORY_SIZE_FIELD],
-            "cluster": database_cluster_result(
-                cluster=cluster,
-                database=database,
-                permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
-            ),
-        }
+    return database_result(
+        cluster=cluster,
+        database=record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values,
+        permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
+    )
+
+
+def database_result(
+    *,
+    cluster: ConfiguredCluster,
+    database: dict[str, JsonValue],
+    permissions: list[DatabasePermissionResult],
+) -> DatabaseResult:
+    read: ReadDatabase = ReadDatabase.model_validate(obj=database)
+    return DatabaseResult(
+        kind="single_site",
+        name=read.name,
+        memory_size=read.memory_size,
+        cluster=database_cluster_result(cluster=cluster, database=database, permissions=permissions),
     )
 
 
@@ -65,15 +81,16 @@ def database_cluster_result(
     database: dict[str, JsonValue],
     permissions: list[DatabasePermissionResult],
 ) -> DatabaseClusterResult:
+    read: ReadDatabase = ReadDatabase.model_validate(obj=database)
     return DatabaseClusterResult(
         cluster=cluster.fqdn,
         cluster_url=cluster.api_url,
         network=cluster.network,
         site=cluster.site,
         environment=cluster.environment,
-        access=DatabaseAccessResult.model_validate(obj={"endpoints": database[DATABASE_ENDPOINTS_FIELD]}),
+        access=DatabaseAccessResult(endpoints=read.endpoints),
         db=ClusterDatabaseResult(
-            db_uid=NamedResource.model_validate(obj=database).uid,
+            db_uid=read.uid,
             settings={name: database[name] for name in NewDatabase.model_fields},
             permissions=permissions,
         ),
@@ -91,14 +108,18 @@ def created_permission(
         user_name=created_user.name,
         user_password=user.password,
         acl_uid=created_acl.uid,
-        acl_rule=NewAcl.model_validate(obj=created_acl.fields).acl,
+        acl_rule=acl_rule_of(created_acl=created_acl),
         role_uid=created_role.uid,
         role_name=created_role.name,
     )
 
 
 def created_resource(*, record: SagaRecord, step_key: str) -> CreatedResource:
-    return CreatedResource.model_validate(obj=record.step(key=step_key).result)
+    return record.result_of(key=step_key, result_type=CreatedResource)
+
+
+def acl_rule_of(*, created_acl: CreatedResource) -> str:
+    return NewAcl.model_validate(obj=created_acl.fields).acl
 
 
 def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:
