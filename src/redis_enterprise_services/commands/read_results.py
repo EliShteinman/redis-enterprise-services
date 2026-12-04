@@ -6,9 +6,9 @@ from redis_enterprise_services.commands.database_results import (
     active_active_cluster_result,
     crdb_result,
     database_cluster_result,
+    database_read,
 )
 from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
-from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
 from redis_enterprise_services.enums.database import DatabaseKind
@@ -22,7 +22,6 @@ from redis_enterprise_services.operations.results.database_result import (
 )
 from redis_enterprise_services.planning.keys import (
     READ_CRDB_STEP_KEY,
-    READ_DATABASE_STEP_KEY,
     READ_PERMISSIONS_STEP_KEY,
 )
 from redis_enterprise_services.planning.site import Site, SiteKeys
@@ -42,12 +41,6 @@ def read_cluster_result(
             ).permissions
         ],
     )
-
-
-def database_read(*, record: SagaRecord, keys: SiteKeys) -> dict[str, JsonValue]:
-    return DatabaseFieldsSnapshot.model_validate(
-        obj=record.step(key=keys.of(step_key=READ_DATABASE_STEP_KEY)).result
-    ).values
 
 
 def active_active_read_result(
