@@ -18,21 +18,21 @@ from redis_enterprise_services.consts.cluster_client import (
 from redis_enterprise_services.dtos.cluster.cluster_client_request_headers import ClusterClientRequestHeaders
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterRequest, ClusterResponse
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
-from redis_enterprise_services.exceptions.edge import (
-    EdgeConnectionFailedError,
-    EdgeOutcomeUnknownError,
-    EdgeRejectedRequestError,
-    EdgeRejectedResponseError,
+from redis_enterprise_services.exceptions.cluster_client import (
+    ClusterClientConnectionFailedError,
+    ClusterClientOutcomeUnknownError,
+    ClusterClientRejectedRequestError,
+    ClusterClientRejectedResponseError,
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 TEXT_ENCODING: str = "utf-8"
 EDGE_ERROR_TYPE_BY_CODE: dict[str, type[RedisEnterpriseServicesError]] = {
-    INVALID_REQUEST_CODE: EdgeRejectedRequestError,
-    UNAUTHORIZED_CODE: EdgeRejectedRequestError,
-    CONNECTION_FAILED_CODE: EdgeConnectionFailedError,
-    RESPONSE_REJECTED_CODE: EdgeRejectedResponseError,
+    INVALID_REQUEST_CODE: ClusterClientRejectedRequestError,
+    UNAUTHORIZED_CODE: ClusterClientRejectedRequestError,
+    CONNECTION_FAILED_CODE: ClusterClientConnectionFailedError,
+    RESPONSE_REJECTED_CODE: ClusterClientRejectedResponseError,
 }
 
 
@@ -86,11 +86,11 @@ def unwrap_cluster_response(*, relay_response: requests.Response) -> ClusterResp
 def edge_error(*, edge_error_code: str, relay_response: requests.Response) -> RedisEnterpriseServicesError:
     message: str = f"the relay answered {relay_response.status_code} {edge_error_code}"
     error_type: type[RedisEnterpriseServicesError] = edge_error_type_of(edge_error_code=edge_error_code)
-    if error_type is EdgeRejectedResponseError:
+    if error_type is ClusterClientRejectedResponseError:
         cluster_status_code: int | None = optional_int_header(
             headers=relay_response.headers, name=CLUSTER_STATUS_CODE_HEADER
         )
-        return EdgeRejectedResponseError(
+        return ClusterClientRejectedResponseError(
             message=f"{message} (cluster status {cluster_status_code})",
             cluster_status_code=cluster_status_code,
         )
@@ -98,7 +98,7 @@ def edge_error(*, edge_error_code: str, relay_response: requests.Response) -> Re
 
 
 def edge_error_type_of(*, edge_error_code: str) -> type[RedisEnterpriseServicesError]:
-    return EDGE_ERROR_TYPE_BY_CODE.get(edge_error_code, EdgeOutcomeUnknownError)
+    return EDGE_ERROR_TYPE_BY_CODE.get(edge_error_code, ClusterClientOutcomeUnknownError)
 
 
 def decoded_body(*, relay_response: requests.Response) -> JsonValue | None:
@@ -109,7 +109,7 @@ def decoded_body(*, relay_response: requests.Response) -> JsonValue | None:
             f"answered {relay_response.status_code} with a body that is not JSON and no edge error code"
         )
         logger.warning(msg=f"{message}: {relay_response.text}")
-        raise EdgeOutcomeUnknownError(message=message) from error
+        raise ClusterClientOutcomeUnknownError(message=message) from error
 
 
 def optional_int_header(*, headers: CaseInsensitiveDict[str], name: str) -> int | None:

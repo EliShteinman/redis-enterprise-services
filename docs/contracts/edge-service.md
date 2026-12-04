@@ -22,7 +22,7 @@ header של סיסמת ה-DataPower של אותה רשת, ו-header של Host ע
 | C0f | כש-DataPower או cluster-relay נכשלים או לא עונים בזמן, ה-NGINX עונה בעצמו (`502` או `504`, גוף שאינו JSON, בלי `x-edge-error`). זה צפוי: השירות מתייחס לתשובה כזו כתוצאה לא ידועה, ובודק לפני שהוא ממשיך |
 
 **כישלון תקשורת:** השירות שלנו מבחין בין "לא נשלח" (החיבור ל-NGINX לא נפתח: חיבור שנדחה, DNS, timeout בהתחברות,
-`edge_unreachable`) לבין "נשלח ולא ענה" (שגיאת TLS, timeout בקריאה, חיבור שנסגר, `edge_outcome_unknown`). הקוד נשמר בשגיאה
+`cluster_client_unreachable`) לבין "נשלח ולא ענה" (שגיאת TLS, timeout בקריאה, חיבור שנסגר, `cluster_client_outcome_unknown`). הקוד נשמר בשגיאה
 של הצעד ובלוג. "לא נשלח" הוא שגיאה זמנית: הבקשה לא יצאה מהשירות, ולכן הצעד מנסה שוב בלי לבדוק בקלאסטר. "נשלח ולא ענה"
 הוא תוצאה לא ידועה.
 בקשה שהספרייה דוחה עוד לפני השליחה (כתובת או header לא תקינים) היא באג אצלנו, ומטופלת כמו `invalid_request`: כישלון מיד,
@@ -80,11 +80,11 @@ x-target-cluster-state-id: 155          (אופציונלי)
 
 | `x-edge-error` | מתי | הגיע לקלאסטר? | אצלנו | קוד ציבורי |
 |---|---|---|---|---|
-| `invalid_request` | חסר header או header לא תקין | לא | שגיאה שלנו (`edge_rejected_request`). לא מנסים שוב | `internal_error` |
-| `unauthorized` (`401`) | חסר או שגוי ה-`authorization` של הגישה לריליי, שהפרוקסי מוסיף (C0b) | לא | שגיאה בהגדרות הפרוקסי (`edge_rejected_request`). לא מנסים שוב | `internal_error` |
-| `connection_failed` | לא נפתח חיבור לקלאסטר | לא (לא סומכים על זה) | תוצאה לא ידועה: בדיקה בקלאסטר לפני שממשיכים (`edge_connection_failed`) | `cluster_unavailable` |
-| `response_rejected` | הקלאסטר ענה, והתשובה לא עמדה ב-schema | כן | תוצאה לא ידועה (`edge_rejected_response`) | `cluster_unavailable` |
-| כל קוד אחר (למשל `timeout`, `504`) | | לא ידוע | תוצאה לא ידועה (`edge_outcome_unknown`) | `cluster_unavailable` |
+| `invalid_request` | חסר header או header לא תקין | לא | שגיאה שלנו (`cluster_client_rejected_request`). לא מנסים שוב | `internal_error` |
+| `unauthorized` (`401`) | חסר או שגוי ה-`authorization` של הגישה לריליי, שהפרוקסי מוסיף (C0b) | לא | שגיאה בהגדרות הפרוקסי (`cluster_client_rejected_request`). לא מנסים שוב | `internal_error` |
+| `connection_failed` | לא נפתח חיבור לקלאסטר | לא (לא סומכים על זה) | תוצאה לא ידועה: בדיקה בקלאסטר לפני שממשיכים (`cluster_client_connection_failed`) | `cluster_unavailable` |
+| `response_rejected` | הקלאסטר ענה, והתשובה לא עמדה ב-schema | כן | תוצאה לא ידועה (`cluster_client_rejected_response`) | `cluster_unavailable` |
+| כל קוד אחר (למשל `timeout`, `504`) | | לא ידוע | תוצאה לא ידועה (`cluster_client_outcome_unknown`) | `cluster_unavailable` |
 
 **הגוף של תשובת שגיאה:** השירות לא קורא אותו להחלטה ולא מעתיק אותו להודעה. ההודעה היא ה-status והקוד, למשל
 `the relay answered 502 response_rejected (cluster status 200)`, והגוף המלא נרשם בלוג (WARNING) תחת ה-trace. כך

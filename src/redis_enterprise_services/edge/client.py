@@ -12,10 +12,10 @@ from redis_enterprise_services.edge.relay_messages import (
     unwrap_cluster_response,
 )
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
-from redis_enterprise_services.exceptions.edge import (
-    EdgeOutcomeUnknownError,
-    EdgeRejectedRequestError,
-    EdgeUnreachableError,
+from redis_enterprise_services.exceptions.cluster_client import (
+    ClusterClientOutcomeUnknownError,
+    ClusterClientRejectedRequestError,
+    ClusterClientUnreachableError,
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -63,10 +63,14 @@ def edge_error_for_transport_failure(
     *, network: str, error: requests.RequestException
 ) -> RedisEnterpriseServicesError:
     if isinstance(error, NOT_SENT_REQUEST_ERRORS):
-        return EdgeRejectedRequestError(message=f"the request to the edge proxy for {network} is invalid")
+        return ClusterClientRejectedRequestError(
+            message=f"the request to the edge proxy for {network} is invalid"
+        )
     if failed_to_connect_to_edge_proxy(error=error):
-        return EdgeUnreachableError(message=f"the edge proxy is unreachable, nothing was sent to {network}")
-    return EdgeOutcomeUnknownError(message=f"no answer from the relay of {network}")
+        return ClusterClientUnreachableError(
+            message=f"the edge proxy is unreachable, nothing was sent to {network}"
+        )
+    return ClusterClientOutcomeUnknownError(message=f"no answer from the relay of {network}")
 
 
 def failed_to_connect_to_edge_proxy(*, error: requests.RequestException) -> bool:

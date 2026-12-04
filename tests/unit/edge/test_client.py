@@ -20,12 +20,12 @@ from redis_enterprise_services.consts.cluster_client import (
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterRequest, ClusterResponse
 from redis_enterprise_services.edge.client import EdgeClient
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
-from redis_enterprise_services.exceptions.edge import (
-    EdgeConnectionFailedError,
-    EdgeOutcomeUnknownError,
-    EdgeRejectedRequestError,
-    EdgeRejectedResponseError,
-    EdgeUnreachableError,
+from redis_enterprise_services.exceptions.cluster_client import (
+    ClusterClientConnectionFailedError,
+    ClusterClientOutcomeUnknownError,
+    ClusterClientRejectedRequestError,
+    ClusterClientRejectedResponseError,
+    ClusterClientUnreachableError,
 )
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
@@ -88,12 +88,12 @@ def test_a_relay_response_without_edge_error_unwraps_to_the_cluster_response(
 @pytest.mark.parametrize(
     argnames=("code", "expected"),
     argvalues=[
-        ("invalid_request", EdgeRejectedRequestError),
-        ("unauthorized", EdgeRejectedRequestError),
-        ("connection_failed", EdgeConnectionFailedError),
-        ("timeout", EdgeOutcomeUnknownError),
-        ("response_rejected", EdgeRejectedResponseError),
-        ("internal_error", EdgeOutcomeUnknownError),
+        ("invalid_request", ClusterClientRejectedRequestError),
+        ("unauthorized", ClusterClientRejectedRequestError),
+        ("connection_failed", ClusterClientConnectionFailedError),
+        ("timeout", ClusterClientOutcomeUnknownError),
+        ("response_rejected", ClusterClientRejectedResponseError),
+        ("internal_error", ClusterClientOutcomeUnknownError),
     ],
 )
 def test_an_edge_error_code_maps_to_its_edge_error(
@@ -114,7 +114,7 @@ def test_a_body_that_is_not_json_without_an_edge_error_code_is_an_unknown_outcom
         status_code=504, headers={}, body=b"<html>timeout</html>"
     )
 
-    with pytest.raises(expected_exception=EdgeOutcomeUnknownError):
+    with pytest.raises(expected_exception=ClusterClientOutcomeUnknownError):
         send_through_relay_answering(settings=settings, relay_outcome=gateway_page)
 
 
@@ -134,7 +134,7 @@ def test_a_relay_rejected_response_keeps_the_cluster_status(settings: ClusterCli
         CLUSTER_STATUS_CODE_HEADER: "201",
     }
 
-    with pytest.raises(expected_exception=EdgeRejectedResponseError) as rejected_response:
+    with pytest.raises(expected_exception=ClusterClientRejectedResponseError) as rejected_response:
         send_through_relay_answering(
             settings=settings,
             relay_outcome=relay_response(status_code=502, headers=headers),
@@ -150,23 +150,23 @@ def test_a_relay_rejected_response_keeps_the_cluster_status(settings: ClusterCli
             requests.ConnectionError(
                 MaxRetryError(pool=POOL, url="/", reason=NewConnectionError(CONNECTION, "refused"))
             ),
-            EdgeUnreachableError,
+            ClusterClientUnreachableError,
         ),
         (
             requests.ConnectTimeout(
                 MaxRetryError(pool=POOL, url="/", reason=ConnectTimeoutError("timed out"))
             ),
-            EdgeUnreachableError,
+            ClusterClientUnreachableError,
         ),
         (
             requests.exceptions.SSLError(
                 MaxRetryError(pool=POOL, url="/", reason=SSLError("eof after sending"))
             ),
-            EdgeOutcomeUnknownError,
+            ClusterClientOutcomeUnknownError,
         ),
-        (requests.ConnectionError(ProtocolError("connection aborted")), EdgeOutcomeUnknownError),
-        (requests.ReadTimeout("read timed out"), EdgeOutcomeUnknownError),
-        (requests.exceptions.InvalidHeader("bad header value"), EdgeRejectedRequestError),
+        (requests.ConnectionError(ProtocolError("connection aborted")), ClusterClientOutcomeUnknownError),
+        (requests.ReadTimeout("read timed out"), ClusterClientOutcomeUnknownError),
+        (requests.exceptions.InvalidHeader("bad header value"), ClusterClientRejectedRequestError),
     ],
 )
 def test_a_transport_failure_maps_to_unreachable_rejected_or_outcome_unknown(
@@ -199,7 +199,7 @@ def test_the_relay_body_stays_out_of_the_error_message(settings: ClusterClientSe
         body=b'{"error": "response_rejected", "reason": ["the-relay-explanation"]}',
     )
 
-    with pytest.raises(expected_exception=EdgeRejectedResponseError) as error:
+    with pytest.raises(expected_exception=ClusterClientRejectedResponseError) as error:
         send_through_relay_answering(settings=settings, relay_outcome=rejected)
 
     assert "the-relay-explanation" not in error.value.message
