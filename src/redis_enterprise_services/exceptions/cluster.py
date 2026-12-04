@@ -9,7 +9,10 @@ class ClusterRejectedRequestError(RedisEnterpriseServicesError):
     def __init__(self, *, message: str, cluster_status_code: int, cluster_error_code: str | None) -> None:
         super().__init__(message=message, cluster=ClusterErrorDetails(error_code=cluster_error_code))
         self.cluster_status_code: int = cluster_status_code
-        self.cluster_error_code: str | None = cluster_error_code
+
+    @property
+    def cluster_error_code(self) -> str | None:
+        return self.cluster.error_code if self.cluster else None
 
 
 class DatabaseActivationTimeoutError(RedisEnterpriseServicesError):
