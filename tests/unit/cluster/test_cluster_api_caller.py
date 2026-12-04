@@ -4,10 +4,10 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
+from redis_enterprise_services.cluster.cluster_api_caller import ClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
+from redis_enterprise_services.cluster_client.client import ClusterClient
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall, ClusterResponse
-from redis_enterprise_services.edge.client import EdgeClient
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
@@ -18,13 +18,13 @@ TARGET: ClusterTarget = ClusterTarget(
 
 
 def test_a_cluster_rejection_keeps_the_cluster_status_and_error_code() -> None:
-    transport: MagicMock = create_autospec(spec=EdgeClient, instance=True)
+    transport: MagicMock = create_autospec(spec=ClusterClient, instance=True)
     transport.send.return_value = ClusterResponse(
         status_code=409, body={"error_code": "name_already_exists"}, cluster_state_id=None
     )
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
-        EdgeClusterApiCaller(edge_client=transport).send(
+        ClusterApiCaller(cluster_client=transport).send(
             target=TARGET, call=ClusterCall(method=HTTPMethod.POST, path="/v1/users")
         )
 
@@ -35,17 +35,17 @@ def test_a_cluster_rejection_keeps_the_cluster_status_and_error_code() -> None:
 
 
 def test_a_redirect_answer_is_a_cluster_rejection() -> None:
-    transport: MagicMock = create_autospec(spec=EdgeClient, instance=True)
+    transport: MagicMock = create_autospec(spec=ClusterClient, instance=True)
     transport.send.return_value = ClusterResponse(status_code=302, body=None, cluster_state_id=None)
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError):
-        EdgeClusterApiCaller(edge_client=transport).send(
+        ClusterApiCaller(cluster_client=transport).send(
             target=TARGET, call=ClusterCall(method=HTTPMethod.POST, path="/v1/users")
         )
 
 
 def test_the_cluster_body_stays_out_of_the_rejection_message() -> None:
-    transport: MagicMock = create_autospec(spec=EdgeClient, instance=True)
+    transport: MagicMock = create_autospec(spec=ClusterClient, instance=True)
     transport.send.return_value = ClusterResponse(
         status_code=400,
         body={"error_code": "invalid_schema", "description": "the-echoed-value"},
@@ -53,7 +53,7 @@ def test_the_cluster_body_stays_out_of_the_rejection_message() -> None:
     )
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
-        EdgeClusterApiCaller(edge_client=transport).send(
+        ClusterApiCaller(cluster_client=transport).send(
             target=TARGET, call=ClusterCall(method=HTTPMethod.POST, path="/v1/bdbs")
         )
 
