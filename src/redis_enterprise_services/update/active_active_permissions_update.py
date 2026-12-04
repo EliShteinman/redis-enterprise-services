@@ -32,12 +32,7 @@ from redis_enterprise_services.planning.keys import (
     READ_CRDB_STEP_KEY,
     SITE_KEY_SEPARATOR,
 )
-from redis_enterprise_services.planning.placement import (
-    address_of,
-    cluster_named,
-    coordinator_of,
-    reject_a_cluster_named_by_two_sites,
-)
+from redis_enterprise_services.planning.placement import address_of, coordinator_of, distinct_clusters_named
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
@@ -108,10 +103,9 @@ class ActiveActivePermissionsUpdate:
         self._planner: ActiveActivePermissionsPlanner = planner
 
     def prepare(self, *, request: UpdateCrdbPermissionsRequest) -> PreparedCrdbPermissionsUpdate:
-        clusters: list[ConfiguredCluster] = [
-            cluster_named(clusters=self._clusters, fqdn=site.cluster) for site in request.crdb.sites
-        ]
-        reject_a_cluster_named_by_two_sites(clusters=clusters)
+        clusters: list[ConfiguredCluster] = distinct_clusters_named(
+            clusters=self._clusters, fqdns=[site.cluster for site in request.crdb.sites]
+        )
         prepared: PreparedCrdbPermissionsUpdate = PreparedCrdbPermissionsUpdate(
             clusters=clusters, tree=request.crdb, users=request.users
         )
