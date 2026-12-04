@@ -4,6 +4,7 @@ from functools import partial
 from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.dtos.steps.added_instance import AddedInstance
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.planning.creation.active_active_steps import (
     ActiveActiveSteps,
@@ -42,7 +43,7 @@ from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
-from redis_enterprise_services.steps.crdb.add_crdb_instance import AddCrdbInstanceInput, AddedInstance
+from redis_enterprise_services.steps.crdb.add_crdb_instance import AddCrdbInstanceInput
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceInput
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
 from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
