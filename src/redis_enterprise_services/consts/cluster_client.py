@@ -9,7 +9,7 @@ CLUSTER_STATE_ID_HEADER: str = "x-target-cluster-state-id"
 CRDB_TASK_ID_HEADER: str = "x-target-x-task-id"
 RESULT_TTL_HEADER: str = "x-target-x-result-ttl"
 
-EDGE_ERROR_CODE_HEADER: str = "x-edge-error"
+CLUSTER_CLIENT_ERROR_CODE_HEADER: str = "x-edge-error"
 CLUSTER_STATUS_CODE_HEADER: str = "x-edge-target-status"
 RETURNED_CLUSTER_STATE_ID_HEADER: str = "cluster-state-id"
 
