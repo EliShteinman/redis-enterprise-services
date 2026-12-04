@@ -22,7 +22,7 @@ from redis_enterprise_services.exceptions.planning import (
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
-from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.tree_check.database_tree_check import CrdbPresence, DatabaseTreeCheck
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
@@ -240,7 +240,10 @@ GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
 def collected(*, database: CreatedResource | Exception, crdb_is_gone: bool = False) -> None:
     findings: TreeFindings = TreeFindings(database_name=TREE.name)
     check_with(database=database).collect(
-        findings=findings, address=ADDRESS, tree=TREE, crdb_guid=GUID, crdb_is_gone=crdb_is_gone
+        findings=findings,
+        address=ADDRESS,
+        tree=TREE,
+        crdb_presence=CrdbPresence(guid=GUID, is_gone=crdb_is_gone),
     )
     findings.raise_if_any()
 
