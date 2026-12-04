@@ -4,22 +4,22 @@ from urllib.parse import urlsplit, urlunsplit
 
 from redis_enterprise_services.cluster.bodies import string_field
 from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
+from redis_enterprise_services.cluster_client.client import ClusterClient
 from redis_enterprise_services.consts.cluster_api import ERROR_CODE_FIELD
 from redis_enterprise_services.dtos.cluster.cluster_messages import (
     ClusterCall,
     ClusterRequest,
     ClusterResponse,
 )
-from redis_enterprise_services.edge.client import EdgeClient
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
-class EdgeClusterApiCaller:
-    def __init__(self, *, edge_client: EdgeClient) -> None:
-        self._edge_client: EdgeClient = edge_client
+class ClusterApiCaller:
+    def __init__(self, *, cluster_client: ClusterClient) -> None:
+        self._cluster_client: ClusterClient = cluster_client
 
     def send(self, *, target: ClusterTarget, call: ClusterCall) -> SuccessfulClusterResponse:
         request: ClusterRequest = ClusterRequest(
@@ -43,7 +43,7 @@ class EdgeClusterApiCaller:
         self, *, target: ClusterTarget, request: ClusterRequest
     ) -> ClusterResponse:
         try:
-            return self._edge_client.send(network=target.address.network, request=request)
+            return self._cluster_client.send(network=target.address.network, request=request)
         except RedisEnterpriseServicesError as error:
             with_cluster_url(error=error, cluster_url=target.address.api_url)
             raise
