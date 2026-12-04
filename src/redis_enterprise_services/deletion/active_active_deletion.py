@@ -10,7 +10,7 @@ from redis_enterprise_services.deletion.requests.delete_crdb_request import Dele
 from redis_enterprise_services.deletion.single_site_deletion import cluster_named
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.enums.saga import SagaStatus, StepStatus
+from redis_enterprise_services.enums.saga import StepStatus
 from redis_enterprise_services.exceptions.planning import DuplicateSitesError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
@@ -99,8 +99,6 @@ class ActiveActiveDeletion:
     def remaining_resources(
         self, *, prepared: PreparedCrdbDeletion, record: SagaRecord
     ) -> list[RemainingResource]:
-        if record.status is SagaStatus.ROLLED_BACK:
-            return []
         remaining_crdb: list[RemainingResource] = self._remaining_of_the_crdb(
             prepared=prepared, crdb_step=record.step(key=DELETE_CRDB_STEP_KEY)
         )
