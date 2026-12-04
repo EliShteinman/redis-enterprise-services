@@ -19,7 +19,7 @@ CLUSTERS_FILE_VALUE: str = "files.clusters\\.yaml"
 REQUIRED_VALUES: tuple[str, ...] = (
     "image.registry",
     "route.host",
-    "edge.url",
+    "clusterClient.url",
     CLUSTERS_FILE_VALUE,
     "secret.RES_STATE__URL",
     "secret.RES_STATE__KEY_PREFIX",
@@ -27,7 +27,7 @@ REQUIRED_VALUES: tuple[str, ...] = (
 )
 
 URLS_THE_SERVICE_REFUSES: tuple[str, ...] = (
-    "edge.url=https://proxy.prep.example.com/?via=other",
+    "clusterClient.url=https://proxy.prep.example.com/?via=other",
     "secret.RES_STATE__URL=rediss://user:password@:6379",
 )
 
@@ -114,11 +114,11 @@ def test_a_config_map_file_has_the_content_of_the_file_mapped_to_it(
     assert config_map_files[name].strip() == mapped.read_text(encoding="utf-8").strip()
 
 
-def test_the_edge_url_variable_is_the_proxy_url_of_the_values(
+def test_the_cluster_client_url_variable_is_the_proxy_url_of_the_values(
     service_container: Manifest, example_values: Manifest
 ) -> None:
-    edge_url: str = environment_value(container=service_container, name="RES_EDGE__URL")
-    assert edge_url == example_values["edge"]["url"]
+    cluster_client_url: str = environment_value(container=service_container, name="RES_CLUSTER_CLIENT__URL")
+    assert cluster_client_url == example_values["clusterClient"]["url"]
 
 
 def test_the_config_dir_variable_is_the_mount_path_of_the_config_volume(service_container: Manifest) -> None:

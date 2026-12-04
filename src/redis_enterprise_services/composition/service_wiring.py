@@ -64,5 +64,5 @@ class ServiceWiring:
 
     def stop(self) -> None:
         self._background.stop()
-        self._access.edge_session.close()
+        self._access.cluster_client_session.close()
         self._state.redis_client.close()
