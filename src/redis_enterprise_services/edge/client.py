@@ -4,7 +4,7 @@ from http.cookiejar import DefaultCookiePolicy
 import requests
 from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, NewConnectionError
 
-from redis_enterprise_services.config.service.edge_settings import EdgeSettings
+from redis_enterprise_services.config.service.cluster_client_settings import ClusterClientSettings
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterRequest, ClusterResponse
 from redis_enterprise_services.edge.relay_messages import (
     encoded_json_body,
@@ -29,8 +29,8 @@ NOT_SENT_REQUEST_ERRORS: tuple[type[requests.RequestException], ...] = (
 
 
 class EdgeClient:
-    def __init__(self, *, settings: EdgeSettings, session: requests.Session) -> None:
-        self._settings: EdgeSettings = settings
+    def __init__(self, *, settings: ClusterClientSettings, session: requests.Session) -> None:
+        self._settings: ClusterClientSettings = settings
         self._session: requests.Session = session
 
     def send(self, *, network: str, request: ClusterRequest) -> ClusterResponse:

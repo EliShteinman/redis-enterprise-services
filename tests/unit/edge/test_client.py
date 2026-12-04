@@ -10,7 +10,7 @@ from urllib3.connection import HTTPConnection
 from urllib3.connectionpool import ConnectionPool
 from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, NewConnectionError, ProtocolError, SSLError
 
-from redis_enterprise_services.config.service.edge_settings import EdgeSettings
+from redis_enterprise_services.config.service.cluster_client_settings import ClusterClientSettings
 from redis_enterprise_services.consts.cluster_client import (
     CLUSTER_CLIENT_ERROR_CODE_HEADER,
     CLUSTER_STATUS_CODE_HEADER,
@@ -40,8 +40,8 @@ REQUEST: ClusterRequest = ClusterRequest(
 
 
 @pytest.fixture
-def settings() -> EdgeSettings:
-    return EdgeSettings.load()
+def settings() -> ClusterClientSettings:
+    return ClusterClientSettings.load()
 
 
 def relay_response(*, status_code: int, headers: dict[str, str], body: bytes = b"{}") -> requests.Response:
@@ -61,12 +61,12 @@ def session_answering(*, relay_outcome: requests.Response | requests.RequestExce
     return session
 
 
-def edge_client(*, settings: EdgeSettings, session: requests.Session) -> EdgeClient:
+def edge_client(*, settings: ClusterClientSettings, session: requests.Session) -> EdgeClient:
     return EdgeClient(settings=settings, session=session)
 
 
 def send_through_relay_answering(
-    *, settings: EdgeSettings, relay_outcome: requests.Response | requests.RequestException
+    *, settings: ClusterClientSettings, relay_outcome: requests.Response | requests.RequestException
 ) -> ClusterResponse:
     return edge_client(settings=settings, session=session_answering(relay_outcome=relay_outcome)).send(
         network=NETWORK, request=REQUEST
@@ -75,7 +75,7 @@ def send_through_relay_answering(
 
 @pytest.mark.parametrize(argnames="status_code", argvalues=[200, 404])
 def test_a_relay_response_without_edge_error_unwraps_to_the_cluster_response(
-    settings: EdgeSettings, status_code: int
+    settings: ClusterClientSettings, status_code: int
 ) -> None:
     relay_response_value: requests.Response = relay_response(status_code=status_code, headers={})
 
@@ -97,7 +97,7 @@ def test_a_relay_response_without_edge_error_unwraps_to_the_cluster_response(
     ],
 )
 def test_an_edge_error_code_maps_to_its_edge_error(
-    settings: EdgeSettings, code: str, expected: type[RedisEnterpriseServicesError]
+    settings: ClusterClientSettings, code: str, expected: type[RedisEnterpriseServicesError]
 ) -> None:
     relay_response_value: requests.Response = relay_response(
         status_code=502, headers={CLUSTER_CLIENT_ERROR_CODE_HEADER: code}
@@ -108,7 +108,7 @@ def test_an_edge_error_code_maps_to_its_edge_error(
 
 
 def test_a_body_that_is_not_json_without_an_edge_error_code_is_an_unknown_outcome(
-    settings: EdgeSettings,
+    settings: ClusterClientSettings,
 ) -> None:
     gateway_page: requests.Response = relay_response(
         status_code=504, headers={}, body=b"<html>timeout</html>"
@@ -118,7 +118,7 @@ def test_a_body_that_is_not_json_without_an_edge_error_code_is_an_unknown_outcom
         send_through_relay_answering(settings=settings, relay_outcome=gateway_page)
 
 
-def test_a_cluster_state_id_that_is_not_a_number_is_ignored(settings: EdgeSettings) -> None:
+def test_a_cluster_state_id_that_is_not_a_number_is_ignored(settings: ClusterClientSettings) -> None:
     headers: dict[str, str] = {RETURNED_CLUSTER_STATE_ID_HEADER: "abc"}
     relay_response_value: requests.Response = relay_response(status_code=200, headers=headers)
 
@@ -128,7 +128,7 @@ def test_a_cluster_state_id_that_is_not_a_number_is_ignored(settings: EdgeSettin
     )
 
 
-def test_a_relay_rejected_response_keeps_the_cluster_status(settings: EdgeSettings) -> None:
+def test_a_relay_rejected_response_keeps_the_cluster_status(settings: ClusterClientSettings) -> None:
     headers: dict[str, str] = {
         CLUSTER_CLIENT_ERROR_CODE_HEADER: "response_rejected",
         CLUSTER_STATUS_CODE_HEADER: "201",
@@ -170,7 +170,7 @@ def test_a_relay_rejected_response_keeps_the_cluster_status(settings: EdgeSettin
     ],
 )
 def test_a_transport_failure_maps_to_unreachable_rejected_or_outcome_unknown(
-    settings: EdgeSettings,
+    settings: ClusterClientSettings,
     error: requests.RequestException,
     expected: type[RedisEnterpriseServicesError],
 ) -> None:
@@ -179,7 +179,7 @@ def test_a_transport_failure_maps_to_unreachable_rejected_or_outcome_unknown(
 
 
 def test_every_call_goes_to_the_one_nginx_address_with_the_network_in_a_header(
-    settings: EdgeSettings,
+    settings: ClusterClientSettings,
 ) -> None:
     session: Mock = session_answering(relay_outcome=relay_response(status_code=200, headers={}))
 
@@ -192,7 +192,7 @@ def test_every_call_goes_to_the_one_nginx_address_with_the_network_in_a_header(
     )
 
 
-def test_the_relay_body_stays_out_of_the_error_message(settings: EdgeSettings) -> None:
+def test_the_relay_body_stays_out_of_the_error_message(settings: ClusterClientSettings) -> None:
     rejected: requests.Response = relay_response(
         status_code=502,
         headers={CLUSTER_CLIENT_ERROR_CODE_HEADER: "response_rejected"},
@@ -220,7 +220,9 @@ def test_the_relay_body_stays_out_of_the_error_message(settings: EdgeSettings) -
     ],
 )
 def test_the_relay_gets_every_set_header_and_no_unset_one(
-    settings: EdgeSettings, request_options: dict[str, object], expected_optional_headers: dict[str, str]
+    settings: ClusterClientSettings,
+    request_options: dict[str, object],
+    expected_optional_headers: dict[str, str],
 ) -> None:
     session: Mock = session_answering(relay_outcome=relay_response(status_code=200, headers={}))
 
