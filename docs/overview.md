@@ -11,8 +11,8 @@
 למצב שלפני הבקשה. כשאי אפשר לדעת מה קרה, השירות לא מנחש: הוא עוצר ומסמן את הפעולה לטיפול ידני.
 
 ```
-UI + company service -> adapter service -> redis-enterprise-services -> NGINX -> cluster-relay -> clusters   (main network A)
-                                                       |                    NGINX -> DataPower -> cluster-relay -> clusters  (networks B, C)
+UI + company service -> adapter service -> redis-enterprise-services -> NGINX -> cluster-client -> clusters   (main network A)
+                                                       |                    NGINX -> DataPower -> cluster-client -> clusters  (networks B, C)
                                                        +-> Redis (state, locks, results)
 ```
 
@@ -23,18 +23,18 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | **redis-enterprise-services** | פירוק לצעדים, Saga, ביטול, נעילה, מציאת הקלאסטר | הפרויקט הזה |
 | NGINX | ניתוב לפי `x-network` לריילי של הרשת, והוספת ה-authorization לריילי. הלוגים שלו ב-Filebeat | החברה |
 | DataPower | בדיקת הבקשות והתשובות מול סכמה, ברשתות B ו-C בלבד. ברשת הראשית A אין DataPower | החברה |
-| cluster-relay | העברת כל קריאה לקלאסטר בתוך רשת היעד, ובדיקת התשובה מול סכמה | פרויקט נפרד |
+| cluster-client | העברת כל קריאה לקלאסטר בתוך רשת היעד, ובדיקת התשובה מול סכמה | פרויקט נפרד |
 | Redis של המצב | saga records, נעילות, תוצאות, heartbeats | Redis Enterprise של צוות אחר |
 | Elastic | לוגים ו-traces מה-OpenTelemetry Collector של השירות ושל כל ריילי. כל השרשרת של הרשת הראשית A (המתאם, השירות, NGINX והריילי של A) שולחת לאותו Elastic. כל רשת מאחורי DataPower (B, C, וכל רשת שתתווסף) נפרדת לגמרי, ולכל אחת Elastic משלה, שהריילי שלה שולח אליו. המתאם ישלח את הלוגים שלו ב-Filebeat בהמשך | החברה |
 
 ![הקשר](diagrams/02-context.drawio.svg)
 
-- **השירות לעולם לא פונה ישירות לקלאסטר.** כל קריאה עוברת דרך NGINX ו-cluster-relay של הרשת, וברשתות B ו-C
-  גם דרך DataPower (`contracts/edge-service.md`). מזהה ה-trace (`traceparent`) עובר לאורך כל השרשרת.
+- **השירות לעולם לא פונה ישירות לקלאסטר.** כל קריאה עוברת דרך NGINX ו-cluster-client של הרשת, וברשתות B ו-C
+  גם דרך DataPower (`contracts/cluster-client.md`). מזהה ה-trace (`traceparent`) עובר לאורך כל השרשרת.
 - **השירות לא בודק הרשאות עסקיות.** הבקשה כבר אושרה ב-UI.
-- **בקונפיג רק מה שמשתנה בין סביבות או שמכוונים אותו.** עובדות על Redis, על ה-relay ועל החוזה (נתיבי REST, שמות
+- **בקונפיג רק מה שמשתנה בין סביבות או שמכוונים אותו.** עובדות על Redis, על ה-cluster-client ועל החוזה (נתיבי REST, שמות
   שדות, headers, קודי שגיאה, הכללים של Redis, קטלוג השגיאות, תבניות המפתחות, פורמטי הלוג) כתובות ב-`consts/`, במקום
-  אחד. `enums/` מחזיקה קבוצות ערכים סגורות, `dtos/` את הגופים שיוצאים לקלאסטר ול-relay וחוזרים מהם (`dtos/cluster/`),
+  אחד. `enums/` מחזיקה קבוצות ערכים סגורות, `dtos/` את הגופים שיוצאים לקלאסטר ול-cluster-client וחוזרים מהם (`dtos/cluster/`),
   ו-`models/` את המודלים הנמוכים שהקונפיג והקוד שמעליו חולקים (ערכי DB, טיפוסי "לא ריק", המודלים של העובדות ב-`consts`).
   מה בכל קובץ קונפיג, ומה בלי ברירת מחדל: `README.md`.
 - **כל נושא בקונפיג נטען בעצמו** (`config/topic_settings.py`): הקטע שלו ב-YAML ומשתני הסביבה שלו. אין אובייקט אחד
@@ -82,12 +82,12 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
 | צעדים, מצב וזיהוי קריסה | `steps`, `state`, `recovery` | צעדי ה-Saga מול הקלאסטר; המימושים ב-Redis; זיהוי קריסה |
 | משאבים | `databases`, `resources` | ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי ה-`ResourceApi` של המשאב ב-`consts/resource_apis.py` |
-| תעבורה | `cluster_failures`, `cluster`, `edge` | קריאה ל-REST של הקלאסטר דרך cluster-relay; מיון שגיאות הקלאסטר ל-Saga |
+| תעבורה | `cluster_failures`, `cluster`, `cluster_client` | קריאה ל-REST של הקלאסטר דרך cluster-client; מיון שגיאות הקלאסטר ל-Saga |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
 | תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
-| בסיס | `dtos`, `consts`, `inventory`, `urls`, `sequences`, `models`, `enums` | הגופים מול הקלאסטר וה-relay (`dtos`), עובדות שמנוהלות במקום אחד (`consts`), הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`), המודלים הנמוכים וה-enums |
+| בסיס | `dtos`, `consts`, `inventory`, `urls`, `sequences`, `models`, `enums` | הגופים מול הקלאסטר וה-cluster-client (`dtos`), עובדות שמנוהלות במקום אחד (`consts`), הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`), המודלים הנמוכים וה-enums |
 
-- המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או שירות קצה.
+- המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או cluster-client.
 - המשאבים והתעבורה לא מכירים את ה-Saga. את שגיאות הקלאסטר ממיין ל-Saga `ClusterFailureClassifier`
   (`cluster_failures/`), שמממש את `FailureClassifier` ומייבא רק את `saga/contract/`.
 - טסטים: `tests/unit/`, על הלוגיקה המרכזית. `tests/integration/` מריץ את סקריפטי ה-Lua מול ה-Redis של ה-saga-state
@@ -101,7 +101,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 |---|---|
 | `README.md` | התקנה, הרצה, קונפיג |
 | `contracts/service-api.md` | ה-API: שדות, תשובות, קודי שגיאה |
-| `contracts/edge-service.md` | מה השירות דורש מ-cluster-relay |
+| `contracts/cluster-client.md` | מה השירות דורש מ-cluster-client |
 | `design/creation.md` | איך בקשת יצירה רצה |
 | `design/saga-engine-and-state.md` | המנוע, Redis, heartbeat וזיהוי קריסה, טיפול ידני |
 | `design/redis-rest-api-behaviour.md` | התנהגויות של ה-REST API של הקלאסטר שהעיצוב נשען עליהן |
