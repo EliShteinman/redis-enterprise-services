@@ -12,6 +12,7 @@ from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
+from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
@@ -38,10 +39,6 @@ class CreateCrdbInput(BaseModel):
         if self.coordinator not in self.members:
             raise ValueError(f"the coordinator {self.coordinator.api_url} is not one of the CRDB members")
         return self
-
-
-class CreatedCrdb(BaseModel):
-    guid: str
 
 
 class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
