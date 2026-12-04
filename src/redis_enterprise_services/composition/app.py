@@ -13,9 +13,9 @@ from starlette.types import ExceptionHandler
 from redis_enterprise_services.api.middleware.unexpected_error_middleware import UnexpectedErrorMiddleware
 from redis_enterprise_services.api.openapi_contract_details import openapi_with_contract_details
 from redis_enterprise_services.api.rejections.error_handlers import (
-    http_error_handler,
-    service_error_handler,
-    validation_error_handler,
+    handle_http_error,
+    handle_service_error,
+    handle_validation_error,
 )
 from redis_enterprise_services.api.routes import (
     crdb_creation_route,
@@ -46,15 +46,15 @@ def create_app() -> FastAPI:
     app.add_middleware(middleware_class=UnexpectedErrorMiddleware)
     app.add_exception_handler(
         exc_class_or_status_code=RedisEnterpriseServicesError,
-        handler=cast(ExceptionHandler, service_error_handler()),
+        handler=cast(ExceptionHandler, handle_service_error),
     )
     app.add_exception_handler(
         exc_class_or_status_code=RequestValidationError,
-        handler=cast(ExceptionHandler, validation_error_handler()),
+        handler=cast(ExceptionHandler, handle_validation_error),
     )
     app.add_exception_handler(
         exc_class_or_status_code=HTTPException,
-        handler=cast(ExceptionHandler, http_error_handler()),
+        handler=cast(ExceptionHandler, handle_http_error),
     )
     quiet_paths: frozenset[str] = frozenset({api.liveness_path})
     app.include_router(router=liveness_router(path=api.liveness_path))
