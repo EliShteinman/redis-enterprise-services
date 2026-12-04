@@ -7,7 +7,7 @@ from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.enums.saga import SagaStatus, StepStatus
+from redis_enterprise_services.enums.saga import StepStatus
 from redis_enterprise_services.exceptions.planning import NoMatchingClusterError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
@@ -80,8 +80,6 @@ class SingleSiteDeletion:
     def remaining_resources(
         self, *, prepared: PreparedDeletion, record: SagaRecord
     ) -> list[RemainingResource]:
-        if record.status is SagaStatus.ROLLED_BACK:
-            return []
         remaining: list[RemainingResource] = []
         for planned in self._planned(prepared=prepared):
             step: StepRecord = record.step(key=planned.step_key)
