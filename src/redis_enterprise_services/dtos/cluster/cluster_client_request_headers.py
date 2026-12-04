@@ -3,7 +3,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.consts.relay import (
+from redis_enterprise_services.consts.cluster_client import (
     CLUSTER_AUTHORIZATION_HEADER,
     CLUSTER_METHOD_HEADER,
     CLUSTER_STATE_ID_HEADER,
@@ -16,7 +16,7 @@ from redis_enterprise_services.consts.relay import (
 )
 
 
-class RelayRequestHeaders(BaseModel):
+class ClusterClientRequestHeaders(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     network: str = Field(serialization_alias=NETWORK_HEADER)
