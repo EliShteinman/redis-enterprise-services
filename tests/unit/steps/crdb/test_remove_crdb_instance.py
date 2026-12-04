@@ -55,6 +55,7 @@ class Harness:
         repositories.open.return_value = self.databases
         self.task_reads: MagicMock = MagicMock()
         self.task_reads.read_task.return_value = {"status": "finished"}
+        self.task_reads.wait_until_finished.return_value = {"status": "finished"}
         self.step: RemoveCrdbInstanceStep = RemoveCrdbInstanceStep(
             crdbs=crdbs_returning(self.repository),
             crdb_tasks=crdb_tasks_over(self.task_reads),
