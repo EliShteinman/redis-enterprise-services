@@ -33,9 +33,7 @@ class SagaExecutor:
         self._runner: StepRunner = runner
         self._compensator: Compensator = compensator
 
-    def run(
-        self, *, saga_id: str, plan: SagaPlan, check_before_start: Callable[[], None] = lambda: None
-    ) -> SagaRecord:
+    def run(self, *, saga_id: str, plan: SagaPlan, check_before_start: Callable[[], None]) -> SagaRecord:
         record: SagaRecord = self._start(saga_id=saga_id, plan=plan, check_before_start=check_before_start)
         self._run_to_end(record=record, plan=plan)
         return record
