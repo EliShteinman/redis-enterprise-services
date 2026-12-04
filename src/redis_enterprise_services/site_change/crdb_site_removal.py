@@ -173,9 +173,7 @@ class CrdbSiteRemoval:
 
 def deleted_local_database(*, prepared: PreparedSiteRemoval, record: SagaRecord) -> DeletedObject:
     site, site_tree = prepared.leaving()
-    removed: RemovedInstance = RemovedInstance.model_validate(
-        obj=record.step(key=REMOVE_INSTANCE_STEP_KEY).result
-    )
+    removed: RemovedInstance = record.result_of(key=REMOVE_INSTANCE_STEP_KEY, result_type=RemovedInstance)
     return DeletedObject(
         cluster_url=site.cluster.api_url,
         resource_type=ClusterResourceKind.DATABASE,
