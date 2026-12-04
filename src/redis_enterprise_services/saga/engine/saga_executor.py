@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from redis_enterprise_services.enums.saga import SagaStatus, StepOutcome
 from redis_enterprise_services.saga.contract.saga_lock import SagaLock
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
-from redis_enterprise_services.saga.contract.saga_record_store import SagaRecordWriter
+from redis_enterprise_services.saga.contract.saga_record_writer import SagaRecordWriter
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.point_of_no_return import (
     compensation_allowed,
@@ -33,9 +33,7 @@ class SagaExecutor:
         self._runner: StepRunner = runner
         self._compensator: Compensator = compensator
 
-    def run(
-        self, *, saga_id: str, plan: SagaPlan, check_before_start: Callable[[], None] = lambda: None
-    ) -> SagaRecord:
+    def run(self, *, saga_id: str, plan: SagaPlan, check_before_start: Callable[[], None]) -> SagaRecord:
         record: SagaRecord = self._start(saga_id=saga_id, plan=plan, check_before_start=check_before_start)
         self._run_to_end(record=record, plan=plan)
         return record
