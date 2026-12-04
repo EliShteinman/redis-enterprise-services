@@ -25,18 +25,26 @@ class DatabaseDefaults:
         self._settings: DatabaseDefaultsSettings = settings
 
     def fill_in(self, *, cluster: ConfiguredCluster, requested: NewDatabase) -> NewDatabase:
-        values: dict[str, JsonValue] = merged_default_values(settings=self._settings, cluster=cluster)
-        logger.debug(msg=f"database_defaults on cluster {cluster.fqdn}: {values}")
-        values = with_sharding_completed(
-            values=layered_database_values(layers=[values, requested.model_dump(exclude_none=True)]),
-            sharding_values=explicit_values(values=self._settings.sharding_values),
-        )
         return NewDatabase.model_validate(
-            obj=with_persistence_settings_of_its_mode(
-                values=values,
-                persistence_values=explicit_values_by_mode(values_by_mode=self._settings.persistence_values),
+            obj=filled_database_values(
+                settings=self._settings, cluster=cluster, requested=requested.model_dump(exclude_none=True)
             )
         )
+
+
+def filled_database_values(
+    *, settings: DatabaseDefaultsSettings, cluster: ConfiguredCluster, requested: dict[str, JsonValue]
+) -> dict[str, JsonValue]:
+    defaults: dict[str, JsonValue] = merged_default_values(settings=settings, cluster=cluster)
+    logger.debug(msg=f"database_defaults on cluster {cluster.fqdn}: {defaults}")
+    completed: dict[str, JsonValue] = with_sharding_completed(
+        values=layered_database_values(layers=[defaults, requested]),
+        sharding_values=explicit_values(values=settings.sharding_values),
+    )
+    return with_persistence_settings_of_its_mode(
+        values=completed,
+        persistence_values=explicit_values_by_mode(values_by_mode=settings.persistence_values),
+    )
 
 
 def merged_default_values(

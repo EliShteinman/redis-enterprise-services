@@ -2,7 +2,7 @@ from pydantic import JsonValue
 
 from redis_enterprise_services.enums.saga import ObtainedBy, StepStatus
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
-from redis_enterprise_services.saga.contract.saga_record_store import SagaRecordWriter
+from redis_enterprise_services.saga.contract.saga_record_writer import SagaRecordWriter
 
 
 class StepRecorder:
