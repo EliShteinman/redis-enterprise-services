@@ -14,16 +14,7 @@ from redis_enterprise_services.api.app_state_dependencies import (
     database_deletion_from_app_state,
     database_permissions_update_from_app_state,
 )
-from redis_enterprise_services.api.rejections.rejection_openapi_responses import (
-    CRDB_CREATION_ROUTE_REJECTION_RESPONSES,
-    CRDB_DELETION_ROUTE_REJECTION_RESPONSES,
-    CRDB_PERMISSIONS_UPDATE_ROUTE_REJECTION_RESPONSES,
-    CRDB_SITE_ADDITION_ROUTE_REJECTION_RESPONSES,
-    CRDB_SITE_REMOVAL_ROUTE_REJECTION_RESPONSES,
-    CREATION_ROUTE_REJECTION_RESPONSES,
-    DELETION_ROUTE_REJECTION_RESPONSES,
-    PERMISSIONS_UPDATE_ROUTE_REJECTION_RESPONSES,
-)
+from redis_enterprise_services.api.rejections.rejection_openapi_responses import COMMAND_REJECTION_RESPONSES
 from redis_enterprise_services.api.request_examples.add_crdb_site_request_examples import (
     ADD_CRDB_SITE_REQUEST_EXAMPLES,
 )
@@ -152,16 +143,11 @@ def start_crdb_site_removal_once(
     return start_once(starter=starter, request=request)
 
 
-def command_router(
-    *,
-    path: str,
-    endpoint: Callable[..., AcceptedOperation],
-    rejection_responses: dict[int | str, dict[str, Any]],
-) -> APIRouter:
+def command_router(*, path: str, endpoint: Callable[..., AcceptedOperation]) -> APIRouter:
     router: APIRouter = APIRouter(
         tags=[COMMAND_ROUTE_TAG],
         dependencies=[Depends(dependency=require_traceparent)],
-        responses=rejection_responses,
+        responses=COMMAND_REJECTION_RESPONSES,
     )
     router.add_api_route(
         path=path,
@@ -178,41 +164,33 @@ COMMAND_ROUTERS: list[APIRouter] = [
     command_router(
         path="/v1/databases/create",
         endpoint=start_database_creation_once,
-        rejection_responses=CREATION_ROUTE_REJECTION_RESPONSES,
     ),
     command_router(
         path="/v1/crdbs/create",
         endpoint=start_crdb_creation_once,
-        rejection_responses=CRDB_CREATION_ROUTE_REJECTION_RESPONSES,
     ),
     command_router(
         path="/v1/databases/delete",
         endpoint=start_database_deletion_once,
-        rejection_responses=DELETION_ROUTE_REJECTION_RESPONSES,
     ),
     command_router(
         path="/v1/crdbs/delete",
         endpoint=start_crdb_deletion_once,
-        rejection_responses=CRDB_DELETION_ROUTE_REJECTION_RESPONSES,
     ),
     command_router(
         path="/v1/databases/permissions/update",
         endpoint=start_database_permissions_update_once,
-        rejection_responses=PERMISSIONS_UPDATE_ROUTE_REJECTION_RESPONSES,
     ),
     command_router(
         path="/v1/crdbs/permissions/update",
         endpoint=start_crdb_permissions_update_once,
-        rejection_responses=CRDB_PERMISSIONS_UPDATE_ROUTE_REJECTION_RESPONSES,
     ),
     command_router(
         path="/v1/crdbs/sites/add",
         endpoint=start_crdb_site_addition_once,
-        rejection_responses=CRDB_SITE_ADDITION_ROUTE_REJECTION_RESPONSES,
     ),
     command_router(
         path="/v1/crdbs/sites/remove",
         endpoint=start_crdb_site_removal_once,
-        rejection_responses=CRDB_SITE_REMOVAL_ROUTE_REJECTION_RESPONSES,
     ),
 ]

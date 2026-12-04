@@ -4,12 +4,12 @@ import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted
+from redis_enterprise_services.dtos.steps.password_set import PasswordSet
 from redis_enterprise_services.exceptions.cluster import ClusterActionTimeoutError
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.steps.permissions.set_user_password import (
-    PasswordSet,
     SetUserPasswordInput,
     SetUserPasswordStep,
 )

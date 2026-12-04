@@ -4,6 +4,7 @@ from uuid import UUID
 import pytest
 from tests.unit.planning.site_change.site_change_fixtures import cluster
 
+from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
@@ -19,7 +20,6 @@ from redis_enterprise_services.site_change.crdb_site_removal import (
     deleted_local_database,
 )
 from redis_enterprise_services.site_change.requests.remove_crdb_site_request import RemoveCrdbSiteRequest
-from redis_enterprise_services.steps.crdb.remove_crdb_instance import RemovedInstance
 
 CLUSTERS: list[ConfiguredCluster] = [cluster(name="a"), cluster(name="b"), cluster(name="c")]
 SITE_A: SiteTree = SiteTree(cluster="cluster-a.net-a", instance_id=1, db_uid=3, permissions=[])

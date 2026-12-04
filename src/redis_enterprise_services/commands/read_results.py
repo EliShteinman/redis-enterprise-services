@@ -1,13 +1,16 @@
-from pydantic import JsonValue
+from typing import ClassVar
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.commands.database_results import (
     active_active_cluster_result,
-    crdb_result,
+    active_active_result,
     database_cluster_result,
+    database_read,
 )
-from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
-from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
-from redis_enterprise_services.enums.database import DatabaseKind
+from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
+from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
@@ -18,13 +21,10 @@ from redis_enterprise_services.operations.results.database_result import (
 )
 from redis_enterprise_services.planning.keys import (
     READ_CRDB_STEP_KEY,
-    READ_DATABASE_STEP_KEY,
     READ_PERMISSIONS_STEP_KEY,
 )
 from redis_enterprise_services.planning.site import Site, SiteKeys
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
-from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot
-from redis_enterprise_services.steps.permissions.read_permissions import PermissionsSnapshot
 
 
 def read_cluster_result(
@@ -35,44 +35,37 @@ def read_cluster_result(
         database=database_read(record=record, keys=keys),
         permissions=[
             DatabasePermissionResult(**read.model_dump(), user_password=passwords.get(read.user_name))
-            for read in PermissionsSnapshot.model_validate(
-                obj=record.step(key=keys.of(step_key=READ_PERMISSIONS_STEP_KEY)).result
+            for read in record.result_of(
+                key=keys.of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
             ).permissions
         ],
     )
 
 
-def database_read(*, record: SagaRecord, keys: SiteKeys) -> dict[str, JsonValue]:
-    return DatabaseFieldsSnapshot.model_validate(
-        obj=record.step(key=keys.of(step_key=READ_DATABASE_STEP_KEY)).result
-    ).values
+class SitePasswords(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    site: Site
+    passwords: dict[str, str] = Field(default_factory=dict, repr=False)
 
 
 def active_active_read_result(
-    *, guid: str, sites: list[Site], record: SagaRecord, passwords_by_fqdn: dict[str, dict[str, str]]
+    *, guid: UUID, sites: list[SitePasswords], record: SagaRecord
 ) -> ActiveActiveDatabaseResult:
-    crdb: CrdbConfigSnapshot = CrdbConfigSnapshot.model_validate(
-        obj=record.step(key=READ_CRDB_STEP_KEY).result
-    )
-    first: dict[str, JsonValue] = database_read(record=record, keys=sites[0].keys)
-    return ActiveActiveDatabaseResult.model_validate(
-        obj={
-            "kind": DatabaseKind.ACTIVE_ACTIVE,
-            "name": first[NAME_FIELD],
-            "memory_size": first[MEMORY_SIZE_FIELD],
-            "crdb": crdb_result(guid=guid, crdb=crdb),
-            "clusters": [
-                active_active_cluster_result(
-                    cluster=site.cluster,
-                    instances=crdb.instances,
-                    cluster_result=read_cluster_result(
-                        cluster=site.cluster,
-                        record=record,
-                        keys=site.keys,
-                        passwords=passwords_by_fqdn.get(site.cluster.fqdn, {}),
-                    ),
-                )
-                for site in sites
-            ],
-        }
+    crdb: CrdbConfigSnapshot = record.result_of(key=READ_CRDB_STEP_KEY, result_type=CrdbConfigSnapshot)
+    coordinator: Site = sites[0].site
+    return active_active_result(
+        guid=guid,
+        crdb=crdb,
+        first_database=database_read(record=record, keys=coordinator.keys),
+        clusters=[
+            active_active_cluster_result(
+                cluster=entry.site.cluster,
+                instances=crdb.instances,
+                cluster_result=read_cluster_result(
+                    cluster=entry.site.cluster, record=record, keys=entry.site.keys, passwords=entry.passwords
+                ),
+            )
+            for entry in sites
+        ],
     )

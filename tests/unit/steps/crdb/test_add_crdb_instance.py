@@ -4,15 +4,12 @@ import pytest
 from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.waiting.crdb_tasks import undo_task_id
+from redis_enterprise_services.crdbs.crdb_tasks import undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.steps.added_instance import AddedInstance
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
-from redis_enterprise_services.steps.crdb.add_crdb_instance import (
-    AddCrdbInstanceInput,
-    AddCrdbInstanceStep,
-    AddedInstance,
-)
+from redis_enterprise_services.steps.crdb.add_crdb_instance import AddCrdbInstanceInput, AddCrdbInstanceStep
 
 COORDINATOR_URL: str = "https://cluster-a.net-a:9443"
 MEMBER_URL: str = "https://cluster-c.net-a:9443"
@@ -43,6 +40,7 @@ def step_over(*, crdb_tasks_over: CrdbTasksOver, urls: list[str]) -> tuple[AddCr
     repository.read.return_value = crdb_with(urls=urls)
     task_reads: MagicMock = MagicMock()
     task_reads.read_task.return_value = {"status": "finished"}
+    task_reads.wait_until_finished.return_value = {"status": "finished"}
     step: AddCrdbInstanceStep = AddCrdbInstanceStep(
         crdbs=crdbs_returning(repository), crdb_tasks=crdb_tasks_over(task_reads)
     )

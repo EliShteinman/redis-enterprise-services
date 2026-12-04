@@ -1,18 +1,21 @@
 import logging
 from functools import partial
 
+from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
-from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
-    PlannedDeletion,
-    SingleSiteDeletionPlanner,
-)
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.keys import (
-    READ_CRDB_STEP_KEY,
     REMOVE_INSTANCE_STEP_KEY,
     crdb_task_id,
     lock_keys,
     locked_user_names,
+)
+from redis_enterprise_services.planning.planned_resource import (
+    PlannedDeletion,
+    PlannedResource,
+    planned_resources_of,
 )
 from redis_enterprise_services.planning.site import PlacedSite, Site
 from redis_enterprise_services.planning.site_change.site_reads import unchanged_site_reads
@@ -23,8 +26,7 @@ from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
-from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
-from redis_enterprise_services.steps.crdb.remove_crdb_instance import RemoveCrdbInstanceInput, RemovedInstance
+from redis_enterprise_services.steps.crdb.remove_crdb_instance import RemoveCrdbInstanceInput
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -60,13 +62,8 @@ class SiteRemovalPlanner:
                     permissions_steps=self._permissions_steps,
                 )
             ),
-            PlannedStep(
-                key=READ_CRDB_STEP_KEY,
-                step=self._active_active_steps.read_crdb,
-                build_input=partial(
-                    fixed_input,
-                    step_input=ReadCrdbInput(coordinator=coordinator.address, guid=str(tree.crdb_guid)),
-                ),
+            self._active_active_steps.existing_crdb_read_step(
+                coordinator=coordinator.address, guid=tree.crdb_guid
             ),
             self._remove_instance_step(saga_id=saga_id, coordinator=coordinator, leaving=leaving, tree=tree),
             *(
@@ -92,6 +89,20 @@ class SiteRemovalPlanner:
     def user_deletions(self, *, leaving: PlacedSite, tree: CrdbTree) -> list[PlannedDeletion]:
         site, site_tree = leaving
         return self._deletion_planner.user_deletions(site=site, tree=site_tree.database_tree(name=tree.name))
+
+    def planned_resources(self, *, leaving: PlacedSite, tree: CrdbTree) -> list[PlannedResource]:
+        site, site_tree = leaving
+        return [
+            PlannedResource(
+                step_key=REMOVE_INSTANCE_STEP_KEY,
+                cluster_url=site.cluster.api_url,
+                resource_type=ClusterResourceKind.DATABASE,
+                name=tree.name,
+                uid=site_tree.db_uid,
+                crdb_guid=tree.crdb_guid,
+            ),
+            *planned_resources_of(deletions=self.user_deletions(leaving=leaving, tree=tree)),
+        ]
 
     def _remove_instance_step(
         self, *, saga_id: str, coordinator: Site, leaving: PlacedSite, tree: CrdbTree

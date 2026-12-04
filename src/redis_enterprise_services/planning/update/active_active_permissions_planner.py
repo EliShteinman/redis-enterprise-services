@@ -1,18 +1,18 @@
 import logging
 from functools import partial
 
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
-    READ_CRDB_STEP_KEY,
     crdb_task_id,
     lock_keys,
     locked_user_names,
 )
+from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import Site, Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
-from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.planning.update.permissions_steps import (
     PermissionSource,
     crdb_role_permissions_input,
@@ -25,7 +25,6 @@ from redis_enterprise_services.planning.update.single_site_permissions_planner i
 )
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
-from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -52,7 +51,9 @@ class ActiveActivePermissionsPlanner:
                 saga_id=saga_id, coordinator=sites.coordinator, tree=tree, updates=updates, planned=planned
             ),
             *(step for site in planned for step in site.reads),
-            self._read_crdb_step(coordinator=sites.coordinator, tree=tree),
+            self._active_active_steps.existing_crdb_read_step(
+                coordinator=sites.coordinator.address, guid=tree.crdb_guid
+            ),
             *(step for site in planned for step in site.passwords),
             *(step for site in planned for step in site.removals),
         ]
@@ -67,6 +68,21 @@ class ActiveActivePermissionsPlanner:
                 ),
             ),
         )
+
+    def role_permissions_change(
+        self, *, sites: Sites, tree: CrdbTree, updates: list[SiteUpdate]
+    ) -> list[PlannedResource]:
+        if not any(update.diff.changes_the_role_permissions() for update in updates):
+            return []
+        return [
+            PlannedResource(
+                step_key=PERMISSIONS_STEP_KEY,
+                cluster_url=sites.coordinator.cluster.api_url,
+                resource_type=ClusterResourceKind.PERMISSIONS,
+                name=tree.name,
+                crdb_guid=tree.crdb_guid,
+            )
+        ]
 
     def _role_permissions_steps(
         self,
@@ -97,16 +113,6 @@ class ActiveActivePermissionsPlanner:
                 ),
             )
         ]
-
-    def _read_crdb_step(self, *, coordinator: Site, tree: CrdbTree) -> AnyPlannedStep:
-        return PlannedStep(
-            key=READ_CRDB_STEP_KEY,
-            step=self._active_active_steps.read_crdb,
-            build_input=partial(
-                fixed_input,
-                step_input=ReadCrdbInput(coordinator=coordinator.address, guid=str(tree.crdb_guid)),
-            ),
-        )
 
 
 def site_updates(*, sites: Sites, tree: CrdbTree, users: list[DesiredUser]) -> list[SiteUpdate]:
