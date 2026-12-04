@@ -1,6 +1,33 @@
 from http import HTTPStatus
 
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, ErrorKind, PublicErrorCode
+from redis_enterprise_services.exceptions.cluster import (
+    ClusterActionFailedError,
+    ClusterActionTimeoutError,
+    ClusterRejectedRequestError,
+    DatabaseActivationTimeoutError,
+    DatabaseCreationFailedError,
+    DatabaseDeletionTimeoutError,
+    IncompleteClusterObjectError,
+    UnreadableClusterResponseError,
+    ValuesNotHeldError,
+)
+from redis_enterprise_services.exceptions.cluster_client import (
+    ClusterClientConnectionFailedError,
+    ClusterClientOutcomeUnknownError,
+    ClusterClientRejectedResponseError,
+    ClusterClientUnansweredError,
+    ClusterClientUnreachableError,
+)
+from redis_enterprise_services.exceptions.configuration import ConfigurationError
+from redis_enterprise_services.exceptions.operation import OperationNotFoundError
+from redis_enterprise_services.exceptions.planning import (
+    InvalidNameError,
+    InvalidRequestValueError,
+    NameTakenError,
+    NoMatchingClusterError,
+)
+from redis_enterprise_services.exceptions.saga import ResourcesLockedError
 from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
 
 ERROR_KIND_MEANINGS: dict[ErrorKind, str] = {
@@ -80,27 +107,27 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
     ),
 }
 PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
-    "resources_locked": PublicErrorCode.RESOURCES_LOCKED,
-    "no_matching_cluster": PublicErrorCode.NO_MATCHING_CLUSTER,
-    "invalid_name": PublicErrorCode.INVALID_NAME,
-    "name_taken": PublicErrorCode.NAME_TAKEN,
-    "invalid_request_value": ApiErrorCode.VALIDATION_ERROR,
-    "operation_not_found": ApiErrorCode.OPERATION_NOT_FOUND,
-    "configuration_error": PublicErrorCode.CONFIGURATION_ERROR,
-    "cluster_rejected_request": PublicErrorCode.CLUSTER_REQUEST_FAILED,
-    "database_creation_failed": PublicErrorCode.CLUSTER_REQUEST_FAILED,
-    "cluster_action_failed": PublicErrorCode.CLUSTER_REQUEST_FAILED,
-    "incomplete_cluster_object": PublicErrorCode.CLUSTER_REQUEST_FAILED,
-    "values_not_held": PublicErrorCode.CLUSTER_REQUEST_FAILED,
-    "database_activation_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
-    "database_deletion_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
-    "cluster_action_timeout": PublicErrorCode.CLUSTER_TIMEOUT,
-    "unreadable_cluster_response": PublicErrorCode.CLUSTER_UNAVAILABLE,
-    "cluster_client_unanswered": PublicErrorCode.CLUSTER_UNAVAILABLE,
-    "cluster_client_unreachable": PublicErrorCode.CLUSTER_UNAVAILABLE,
-    "cluster_client_connection_failed": PublicErrorCode.CLUSTER_UNAVAILABLE,
-    "cluster_client_outcome_unknown": PublicErrorCode.CLUSTER_UNAVAILABLE,
-    "cluster_client_rejected_response": PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ResourcesLockedError.code: PublicErrorCode.RESOURCES_LOCKED,
+    NoMatchingClusterError.code: PublicErrorCode.NO_MATCHING_CLUSTER,
+    InvalidNameError.code: PublicErrorCode.INVALID_NAME,
+    NameTakenError.code: PublicErrorCode.NAME_TAKEN,
+    InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,
+    OperationNotFoundError.code: ApiErrorCode.OPERATION_NOT_FOUND,
+    ConfigurationError.code: PublicErrorCode.CONFIGURATION_ERROR,
+    ClusterRejectedRequestError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    DatabaseCreationFailedError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    ClusterActionFailedError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    IncompleteClusterObjectError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    ValuesNotHeldError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    DatabaseActivationTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
+    DatabaseDeletionTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
+    ClusterActionTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
+    UnreadableClusterResponseError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ClusterClientUnansweredError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ClusterClientUnreachableError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ClusterClientConnectionFailedError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ClusterClientOutcomeUnknownError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ClusterClientRejectedResponseError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
 }
 INTERNAL_ERROR_MESSAGE: str = "internal error"
 UNEXPECTED_ERROR_MESSAGE: str = "internal error: unexpected {error_type}"
