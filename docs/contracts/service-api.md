@@ -288,8 +288,8 @@
 
 אלה הקודים היחידים שחוזרים. בסכמה הם רשימות סגורות (`enum`): ב-`error` של הסטטוס `PublicErrorCode`, כלומר כל
 הקודים חוץ מחמשת הקודים של ה-API (`validation_error`, `not_found`, `operation_not_found`, `method_not_allowed`,
-`http_error`; `invalid_name` ו-`no_matching_cluster` חוזרים בפועל רק מיד); בתשובה המיידית כל הקודים. המיפוי מקוד פנימי לקוד ציבורי והקודים ב-`consts/errors.py`
-(`PUBLIC_CODE_BY_INTERNAL_CODE`, `ERROR_CODE_RULES`), והטקסטים של הדחיות המיידיות לכל route ב-OpenAPI ב-
+`http_error`; `invalid_name` ו-`no_matching_cluster` חוזרים בפועל רק מיד); בתשובה המיידית כל הקודים. המיפוי מקוד פנימי לקוד ציבורי ב-`operations/errors/public_errors.py`
+(`PUBLIC_CODE_BY_INTERNAL_CODE`), הקודים ב-`consts/errors.py` (`ERROR_CODE_RULES`), והטקסטים של הדחיות המיידיות לכל route ב-OpenAPI ב-
 `consts/error_descriptions.py` (`ROUTE_REJECTION_DESCRIPTIONS`).
 
 ---
