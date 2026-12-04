@@ -10,6 +10,7 @@ from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbReposit
 from redis_enterprise_services.databases.database_presence import database_gone_or_unknown
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
+from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
@@ -28,11 +29,6 @@ class RemoveCrdbInstanceInput(BaseModel):
     instance_id: int
     local_database: LocalDatabase
     task_id: str
-
-
-class RemovedInstance(BaseModel):
-    instance_id: int
-    already_gone: bool
 
 
 class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance]):
