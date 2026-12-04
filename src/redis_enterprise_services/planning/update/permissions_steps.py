@@ -4,6 +4,9 @@ from typing import ClassVar, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapshot
+from redis_enterprise_services.dtos.steps.password_set import PasswordSet
+from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
 from redis_enterprise_services.planning.role_permissions import RolePermission, roles_permissions_values
 from redis_enterprise_services.planning.step_inputs import fixed_input, uid_created_by_step
 from redis_enterprise_services.planning.user_resources import UserResources
@@ -13,12 +16,9 @@ from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
-from redis_enterprise_services.steps.permissions.read_permissions import (
-    PermissionsSnapshot,
-    ReadPermissionsInput,
-)
-from redis_enterprise_services.steps.permissions.set_user_password import PasswordSet, SetUserPasswordInput
-from redis_enterprise_services.steps.permissions.update_acl import AclRuleSnapshot, UpdateAclInput
+from redis_enterprise_services.steps.permissions.read_permissions import ReadPermissionsInput
+from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordInput
+from redis_enterprise_services.steps.permissions.update_acl import UpdateAclInput
 from redis_enterprise_services.steps.read_database import ReadDatabaseInput
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput
 

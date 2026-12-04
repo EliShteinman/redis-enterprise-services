@@ -2,8 +2,8 @@ import logging
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import is_gone
-from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 

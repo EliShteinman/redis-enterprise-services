@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import JsonValue
 
 from redis_enterprise_services.commands.database_results import (
@@ -7,6 +9,8 @@ from redis_enterprise_services.commands.database_results import (
 )
 from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
+from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
+from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.results.active_active_database_result import (
@@ -23,8 +27,6 @@ from redis_enterprise_services.planning.keys import (
 )
 from redis_enterprise_services.planning.site import Site, SiteKeys
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
-from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot
-from redis_enterprise_services.steps.permissions.read_permissions import PermissionsSnapshot
 
 
 def read_cluster_result(
@@ -49,7 +51,7 @@ def database_read(*, record: SagaRecord, keys: SiteKeys) -> dict[str, JsonValue]
 
 
 def active_active_read_result(
-    *, guid: str, sites: list[Site], record: SagaRecord, passwords_by_fqdn: dict[str, dict[str, str]]
+    *, guid: UUID, sites: list[Site], record: SagaRecord, passwords_by_fqdn: dict[str, dict[str, str]]
 ) -> ActiveActiveDatabaseResult:
     crdb: CrdbConfigSnapshot = CrdbConfigSnapshot.model_validate(
         obj=record.step(key=READ_CRDB_STEP_KEY).result

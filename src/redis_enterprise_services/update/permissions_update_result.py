@@ -1,12 +1,12 @@
 from pydantic import ValidationError
 
 from redis_enterprise_services.commands.remaining_resources import remaining_of, steps_still_applied
+from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapshot
 from redis_enterprise_services.enums.saga import StepKind, StepStatus
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
-from redis_enterprise_services.steps.permissions.update_acl import AclRuleSnapshot
 
 ROLLBACK_STEP_STATUSES: frozenset[StepStatus] = frozenset(
     {StepStatus.COMPENSATING, StepStatus.COMPENSATED, StepStatus.COMPENSATION_FAILED}

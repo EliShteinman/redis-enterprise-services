@@ -1,14 +1,16 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.database_presence import database_gone_or_unknown
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
+from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
@@ -27,11 +29,6 @@ class RemoveCrdbInstanceInput(BaseModel):
     instance_id: int
     local_database: LocalDatabase
     task_id: str
-
-
-class RemovedInstance(BaseModel):
-    instance_id: int
-    already_gone: bool
 
 
 class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance]):
@@ -74,17 +71,13 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
         if kept_result is not None:
             self._reject_a_local_database_left_behind(step_input=step_input)
             return kept_result
-        task: JsonValue | None = self._crdb_tasks.task_or_none(
-            cluster=step_input.coordinator, task_id=step_input.task_id
-        )
-        if task is not None:
-            try:
-                self._crdb_tasks.finished_task(
-                    cluster=step_input.coordinator, task=task, task_id=step_input.task_id
-                )
-            except CrdbTaskFailedError:
-                self._reject_a_partial_removal(step_input=step_input, keep=keep_result_if_none_kept)
-                raise
+        try:
+            task: CrdbTask | None = self._crdb_tasks.finish_if_sent(
+                cluster=step_input.coordinator, task_id=step_input.task_id
+            )
+        except CrdbTaskFailedError:
+            self._reject_a_partial_removal(step_input=step_input, keep=keep_result_if_none_kept)
+            raise
         if self._is_member(step_input=step_input):
             return None
         return self._keep_after_removal(
@@ -98,13 +91,13 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
 
     def _remove(self, *, step_input: RemoveCrdbInstanceInput) -> None:
         coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
-        self._crdb_tasks.send_or_join(
+        self._crdb_tasks.send_and_wait(
             send=lambda: coordinator.start_instance_removal(
                 guid=step_input.guid, instance_id=step_input.instance_id, task_id=step_input.task_id
             ),
+            cluster=step_input.coordinator,
             task_id=step_input.task_id,
         )
-        self._crdb_tasks.wait_after_send(cluster=step_input.coordinator, task_id=step_input.task_id)
 
     def _reject_a_partial_removal(
         self, *, step_input: RemoveCrdbInstanceInput, keep: KeepResult[RemovedInstance]

@@ -125,7 +125,7 @@ class CrdbSiteAddition:
             trace_id=trace_id,
             status=OperationStatus.SUCCEEDED,
             database=active_active_read_result(
-                guid=str(prepared.tree.crdb_guid),
+                guid=prepared.tree.crdb_guid,
                 sites=prepared.all_sites().members,
                 record=record,
                 passwords_by_fqdn={
