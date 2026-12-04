@@ -1,5 +1,6 @@
 from functools import partial
 from typing import Any
+from uuid import UUID
 
 from pydantic import JsonValue
 
@@ -128,6 +129,15 @@ class ActiveActiveSteps:
                     fields=self.database_body_builder(spec=database), names=DATABASE_API.secret_fields
                 ),
                 expected_settings=settings,
+            ),
+        )
+
+    def existing_crdb_read_step(self, *, coordinator: ClusterAddress, guid: UUID) -> AnyPlannedStep:
+        return PlannedStep(
+            key=READ_CRDB_STEP_KEY,
+            step=self.read_crdb,
+            build_input=partial(
+                fixed_input, step_input=ReadCrdbInput(coordinator=coordinator, guid=str(guid))
             ),
         )
 
