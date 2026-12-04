@@ -5,12 +5,13 @@ from redis import Redis
 
 from redis_enterprise_services.background.periodic_thread import PeriodicThread
 from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
+from redis_enterprise_services.cluster.cluster_api_caller import ClusterApiCaller
 from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
-from redis_enterprise_services.cluster.edge_cluster_api_caller import EdgeClusterApiCaller
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
+from redis_enterprise_services.cluster_client.client import ClusterClient, session_without_cookies
 from redis_enterprise_services.cluster_failures.cluster_failure_classifier import ClusterFailureClassifier
 from redis_enterprise_services.composition.config_checks import reject_inconsistent_config
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
@@ -29,7 +30,7 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import (
     DatabaseSettings,
 )
 from redis_enterprise_services.config.service.background_settings import BackgroundSettings
-from redis_enterprise_services.config.service.edge_settings import EdgeSettings
+from redis_enterprise_services.config.service.cluster_client_settings import ClusterClientSettings
 from redis_enterprise_services.config.service.liveness_settings import LivenessSettings
 from redis_enterprise_services.config.service.saga_settings import SagaSettings
 from redis_enterprise_services.config.service.state_settings import StateSettings
@@ -50,7 +51,6 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
     DatabaseFieldsRepositoryOpener,
 )
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
-from redis_enterprise_services.edge.client import EdgeClient, session_without_cookies
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
 from redis_enterprise_services.models.name_limit import NameLimit
@@ -114,7 +114,7 @@ class ServiceWiring:
         self._abandoned_sweep_thread.stop()
         self._task_runner.close()
         self._heartbeat_thread.stop()
-        self._edge_session.close()
+        self._cluster_client_session.close()
         self._redis_client.close()
 
     def _wire_state(self) -> None:
@@ -180,11 +180,13 @@ class ServiceWiring:
         )
 
     def _wire_cluster_access(self) -> None:
-        self._edge_session: requests.Session = session_without_cookies()
+        self._cluster_client_session: requests.Session = session_without_cookies()
         self._cluster_connections: ClusterConnections = ClusterConnections(
             credentials_by_api_url={cluster.api_url: cluster.credentials for cluster in self._clusters},
-            cluster_api_caller=EdgeClusterApiCaller(
-                edge_client=EdgeClient(settings=EdgeSettings.load(), session=self._edge_session)
+            cluster_api_caller=ClusterApiCaller(
+                cluster_client=ClusterClient(
+                    settings=ClusterClientSettings.load(), session=self._cluster_client_session
+                )
             ),
         )
         self._database_fields: DatabaseFieldsRepositoryOpener = DatabaseFieldsRepositoryOpener(
