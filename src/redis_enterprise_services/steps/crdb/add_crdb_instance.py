@@ -9,6 +9,7 @@ from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositor
 from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import CrdbInstance
+from redis_enterprise_services.dtos.steps.added_instance import AddedInstance
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, IncompleteClusterObjectError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
@@ -23,10 +24,6 @@ class AddCrdbInstanceInput(BaseModel):
     member: ClusterAddress
     guid: str
     task_id: str
-
-
-class AddedInstance(BaseModel):
-    instance_id: int
 
 
 class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):

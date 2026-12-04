@@ -7,12 +7,9 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.crdb_tasks import undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.steps.added_instance import AddedInstance
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
-from redis_enterprise_services.steps.crdb.add_crdb_instance import (
-    AddCrdbInstanceInput,
-    AddCrdbInstanceStep,
-    AddedInstance,
-)
+from redis_enterprise_services.steps.crdb.add_crdb_instance import AddCrdbInstanceInput, AddCrdbInstanceStep
 
 COORDINATOR_URL: str = "https://cluster-a.net-a:9443"
 MEMBER_URL: str = "https://cluster-c.net-a:9443"
