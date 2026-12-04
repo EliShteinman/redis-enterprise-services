@@ -23,7 +23,7 @@ telemetry:
   export_enabled: false
   metrics_export_interval: 60s
 
-edge:
+cluster_client:
   connect_timeout: 5s
   request_timeout: 35s
 
