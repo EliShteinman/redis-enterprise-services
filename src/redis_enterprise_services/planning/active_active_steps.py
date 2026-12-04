@@ -8,6 +8,7 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
+from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation_steps import fixed_input, roles_permissions_values
 from redis_enterprise_services.planning.keys import (
@@ -25,7 +26,7 @@ from redis_enterprise_services.resources.creation_body_builder import CreationBo
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
-from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput, CreatedCrdb
+from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import (
     FindLocalCrdbInstanceInput,
     LocalCrdbInstance,
