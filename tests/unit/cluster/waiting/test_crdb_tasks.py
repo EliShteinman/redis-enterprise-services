@@ -22,7 +22,10 @@ from redis_enterprise_services.exceptions.cluster import (
     CrdbTaskTimeoutError,
     CrdbTaskUnansweredError,
 )
-from redis_enterprise_services.exceptions.edge import EdgeRejectedRequestError, EdgeUnreachableError
+from redis_enterprise_services.exceptions.cluster_client import (
+    ClusterClientRejectedRequestError,
+    ClusterClientUnreachableError,
+)
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 
 API_URL: str = "https://cluster.local:9443"
@@ -195,12 +198,12 @@ REFUSALS: list[RedisEnterpriseServicesError] = [
     ClusterRejectedRequestError(message="m", cluster_status_code=401, cluster_error_code=None),
     ClusterRejectedRequestError(message="m", cluster_status_code=403, cluster_error_code="forbidden"),
     ClusterRejectedRequestError(message="m", cluster_status_code=404, cluster_error_code="not_found"),
-    EdgeRejectedRequestError(message="m"),
+    ClusterClientRejectedRequestError(message="m"),
 ]
 TEMPORARY_ERRORS: list[RedisEnterpriseServicesError] = [
     ClusterRejectedRequestError(message="m", cluster_status_code=503, cluster_error_code=None),
     ClusterRejectedRequestError(message="m", cluster_status_code=409, cluster_error_code="busy"),
-    EdgeUnreachableError(message="m"),
+    ClusterClientUnreachableError(message="m"),
 ]
 
 

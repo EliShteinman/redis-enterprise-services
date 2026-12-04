@@ -2,7 +2,7 @@
 
 התנהגויות של [Redis Software REST API](https://redis.io/docs/latest/operate/rs/references/rest-api/) שהתיעוד לא עונה
 עליהן, או שהעיצוב תלוי בהן. כולן נבדקו מול Redis Enterprise 8.x בקלאסטרים המקומיים, רובן גם דרך
-cluster-relay. מה בנוי ומה מתוכנן: `creation.md`, `planned.md`. P1–P16 הם הבדיקות של עדכון ההרשאות (2026-11-30, 8.2.0-25),
+cluster-client. מה בנוי ומה מתוכנן: `creation.md`, `planned.md`. P1–P16 הם הבדיקות של עדכון ההרשאות (2026-11-30, 8.2.0-25),
 עם מספרי הרשומות ב-`re-map/rec/update-permissions/` במאגר המעבדה.
 
 ---

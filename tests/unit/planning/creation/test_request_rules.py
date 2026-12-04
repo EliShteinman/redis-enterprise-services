@@ -81,12 +81,12 @@ def test_a_crdb_compression_outside_the_redis_rules_is_refused(compression: int,
             check_crdb()
 
 
-def test_a_creation_password_longer_than_the_relay_lets_through_is_refused() -> None:
+def test_a_creation_password_longer_than_the_cluster_client_lets_through_is_refused() -> None:
     with pytest.raises(expected_exception=InvalidRequestValueError):
         check(password="x" * (PASSWORD_MAX_LENGTH + 1))
 
 
-def test_an_update_password_longer_than_the_relay_lets_through_is_refused() -> None:
+def test_an_update_password_longer_than_the_cluster_client_lets_through_is_refused() -> None:
     with pytest.raises(expected_exception=InvalidRequestValueError):
         ensure_valid_desired_users(
             users=[DesiredUser(name="app", acl_rule="+@all ~*", password="x" * (PASSWORD_MAX_LENGTH + 1))]
