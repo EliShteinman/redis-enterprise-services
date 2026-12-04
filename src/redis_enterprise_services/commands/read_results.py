@@ -36,8 +36,8 @@ def read_cluster_result(
         database=database_read(record=record, keys=keys),
         permissions=[
             DatabasePermissionResult(**read.model_dump(), user_password=passwords.get(read.user_name))
-            for read in PermissionsSnapshot.model_validate(
-                obj=record.step(key=keys.of(step_key=READ_PERMISSIONS_STEP_KEY)).result
+            for read in record.result_of(
+                key=keys.of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
             ).permissions
         ],
     )
@@ -46,9 +46,7 @@ def read_cluster_result(
 def active_active_read_result(
     *, guid: UUID, sites: list[Site], record: SagaRecord, passwords_by_fqdn: dict[str, dict[str, str]]
 ) -> ActiveActiveDatabaseResult:
-    crdb: CrdbConfigSnapshot = CrdbConfigSnapshot.model_validate(
-        obj=record.step(key=READ_CRDB_STEP_KEY).result
-    )
+    crdb: CrdbConfigSnapshot = record.result_of(key=READ_CRDB_STEP_KEY, result_type=CrdbConfigSnapshot)
     first: dict[str, JsonValue] = database_read(record=record, keys=sites[0].keys)
     return ActiveActiveDatabaseResult.model_validate(
         obj={
