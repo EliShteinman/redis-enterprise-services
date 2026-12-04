@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from pydantic import SecretStr
 
-from redis_enterprise_services.cluster.cluster_api_caller import ClusterApiCaller
+from redis_enterprise_services.cluster.cluster_client_api_caller import ClusterClientApiCaller
 from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarget
 from redis_enterprise_services.cluster_client.client import ClusterClient
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall, ClusterResponse
@@ -24,7 +24,7 @@ def test_a_cluster_rejection_keeps_the_cluster_status_and_error_code() -> None:
     )
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
-        ClusterApiCaller(cluster_client=transport).send(
+        ClusterClientApiCaller(cluster_client=transport).send(
             target=TARGET, call=ClusterCall(method=HTTPMethod.POST, path="/v1/users")
         )
 
@@ -39,7 +39,7 @@ def test_a_redirect_answer_is_a_cluster_rejection() -> None:
     transport.send.return_value = ClusterResponse(status_code=302, body=None, cluster_state_id=None)
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError):
-        ClusterApiCaller(cluster_client=transport).send(
+        ClusterClientApiCaller(cluster_client=transport).send(
             target=TARGET, call=ClusterCall(method=HTTPMethod.POST, path="/v1/users")
         )
 
@@ -53,7 +53,7 @@ def test_the_cluster_body_stays_out_of_the_rejection_message() -> None:
     )
 
     with pytest.raises(expected_exception=ClusterRejectedRequestError) as rejection:
-        ClusterApiCaller(cluster_client=transport).send(
+        ClusterClientApiCaller(cluster_client=transport).send(
             target=TARGET, call=ClusterCall(method=HTTPMethod.POST, path="/v1/bdbs")
         )
 
