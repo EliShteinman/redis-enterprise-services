@@ -40,9 +40,7 @@ def created_database_result(
 ) -> DatabaseResult:
     return database_result(
         cluster=cluster,
-        database=DatabaseFieldsSnapshot.model_validate(
-            obj=record.step(key=READ_DATABASE_STEP_KEY).result
-        ).values,
+        database=record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values,
         permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
     )
 
@@ -117,7 +115,7 @@ def created_permission(
 
 
 def created_resource(*, record: SagaRecord, step_key: str) -> CreatedResource:
-    return CreatedResource.model_validate(obj=record.step(key=step_key).result)
+    return record.result_of(key=step_key, result_type=CreatedResource)
 
 
 def acl_rule_of(*, created_acl: CreatedResource) -> str:
