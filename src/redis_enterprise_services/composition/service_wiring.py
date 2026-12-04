@@ -5,7 +5,7 @@ from redis import Redis
 
 from redis_enterprise_services.background.periodic_thread import PeriodicThread
 from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
-from redis_enterprise_services.cluster.cluster_api_caller import ClusterApiCaller
+from redis_enterprise_services.cluster.cluster_client_api_caller import ClusterClientApiCaller
 from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
 from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
@@ -204,7 +204,7 @@ class ServiceWiring:
         self._cluster_client_session: requests.Session = session_without_cookies()
         self._cluster_connections: ClusterConnections = ClusterConnections(
             credentials_by_api_url={cluster.api_url: cluster.credentials for cluster in self._clusters},
-            cluster_api_caller=ClusterApiCaller(
+            cluster_api_caller=ClusterClientApiCaller(
                 cluster_client=ClusterClient(
                     settings=ClusterClientSettings.load(), session=self._cluster_client_session
                 )
