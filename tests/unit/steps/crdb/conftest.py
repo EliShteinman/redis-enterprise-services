@@ -2,14 +2,15 @@ from collections.abc import Callable
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
+from redis_enterprise_services.cluster.waiting.watched_crdb_task import crdb_task_of
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
+from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 
 type CrdbTasksOver = Callable[[MagicMock], CrdbTasks]
 
@@ -23,11 +24,15 @@ class ScriptedCrdbTasks(CrdbTasks):
         )
         self._task_reads: MagicMock = task_reads
 
-    def read_task(self, *, cluster: ClusterAddress, task_id: str) -> JsonValue:
-        return self._task_reads.read_task(cluster=cluster, task_id=task_id)
+    def _read_task(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
+        return crdb_task_of(
+            body=self._task_reads.read_task(cluster=cluster, task_id=task_id), subject=task_id
+        )
 
-    def wait_until_finished(self, *, cluster: ClusterAddress, task_id: str) -> JsonValue:
-        return self._task_reads.wait_until_finished(cluster=cluster, task_id=task_id)
+    def wait_until_finished(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
+        return crdb_task_of(
+            body=self._task_reads.wait_until_finished(cluster=cluster, task_id=task_id), subject=task_id
+        )
 
 
 def crdbs_returning(repository: MagicMock) -> MagicMock:

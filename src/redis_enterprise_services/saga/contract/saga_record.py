@@ -81,6 +81,9 @@ class SagaRecord(BaseModel):
     def find_step(self, *, key: str | None) -> StepRecord | None:
         return next((step for step in self.steps if step.key == key), None)
 
+    def result_of[Result: BaseModel](self, *, key: str, result_type: type[Result]) -> Result:
+        return result_type.model_validate(obj=self.step(key=key).result)
+
     def stopped_step(self) -> StepRecord | None:
         return self.find_step(key=self.stopped_at)
 

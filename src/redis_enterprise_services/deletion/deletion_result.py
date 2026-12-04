@@ -1,5 +1,5 @@
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
-from redis_enterprise_services.planning.deletion.single_site_deletion_planner import PlannedDeletion
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.resources.models import DeletedResource
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 

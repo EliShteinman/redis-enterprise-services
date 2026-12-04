@@ -1,4 +1,3 @@
-from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.composition.cluster_access_wiring import ClusterAccessWiring
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.composition.resource_repository_openers import ResourceRepositoryOpeners
@@ -6,6 +5,7 @@ from redis_enterprise_services.config.defaults.user_resources_settings import Us
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings, DatabaseSettings
 from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
