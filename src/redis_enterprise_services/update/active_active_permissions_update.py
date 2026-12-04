@@ -7,6 +7,7 @@ from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.database_results import active_active_cluster_result, crdb_result
 from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
 from redis_enterprise_services.consts.cluster_api import MEMORY_SIZE_FIELD, NAME_FIELD
+from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -53,7 +54,6 @@ from redis_enterprise_services.planning.update.single_site_permissions_planner i
 from redis_enterprise_services.planning.update.users_diff import reject_added_users_without_a_password
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
-from redis_enterprise_services.steps.crdb.read_crdb import CrdbConfigSnapshot
 from redis_enterprise_services.update.permissions_update_result import (
     changes_not_done,
     changes_not_undone,
