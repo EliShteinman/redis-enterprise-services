@@ -13,11 +13,7 @@ def rejection_openapi_responses(
     return {int(status): {"model": model} for status in statuses}
 
 
-CREATION_ROUTE_REJECTION_RESPONSES: dict[int | str, dict[str, Any]] = rejection_openapi_responses(
-    model=RejectedOperation,
-    statuses=(HTTPStatus.UNPROCESSABLE_CONTENT, HTTPStatus.INTERNAL_SERVER_ERROR),
-)
-CRDB_CREATION_ROUTE_REJECTION_RESPONSES: dict[int | str, dict[str, Any]] = rejection_openapi_responses(
+COMMAND_REJECTION_RESPONSES: dict[int | str, dict[str, Any]] = rejection_openapi_responses(
     model=RejectedOperation,
     statuses=(HTTPStatus.UNPROCESSABLE_CONTENT, HTTPStatus.INTERNAL_SERVER_ERROR),
 )
