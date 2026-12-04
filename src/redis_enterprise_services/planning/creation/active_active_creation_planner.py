@@ -71,32 +71,42 @@ class ActiveActiveCreationPlanner:
                 settings=settings,
             ),
             *(self._active_active_steps.local_instance_step(site=site) for site in sites.members),
-            *(
-                step
-                for site, users_resources in resources_of_users_by_site
-                for user, resources in zip(spec.users, users_resources, strict=True)
-                for step in self._steps.user_steps(
-                    address=site.address,
-                    user=user,
-                    resources=resources,
-                    database_uid=partial(local_database_uid, keys=site.keys),
-                )
-            ),
+            *self._user_steps(spec=spec, resources_of_users_by_site=resources_of_users_by_site),
             *self._active_active_steps.permissions_steps(
                 saga_id=saga_id,
                 coordinator=coordinator.address,
                 resources_of_users_by_site=resources_of_users_by_site,
             ),
-            *(
-                self._steps.read_database_step(
-                    key=site.keys.of(step_key=READ_DATABASE_STEP_KEY),
-                    address=site.address,
-                    database_uid=partial(local_database_uid, keys=site.keys),
-                    resources_of_users=users_resources,
-                )
-                for site, users_resources in resources_of_users_by_site
-            ),
+            *self._read_database_steps(resources_of_users_by_site=resources_of_users_by_site),
             self._active_active_steps.read_crdb_step(
                 coordinator=coordinator.address, database=database, settings=settings
             ),
+        ]
+
+    def _user_steps(
+        self, *, spec: ActiveActiveSpec, resources_of_users_by_site: list[tuple[Site, list[UserResources]]]
+    ) -> list[AnyPlannedStep]:
+        return [
+            step
+            for site, users_resources in resources_of_users_by_site
+            for user, resources in zip(spec.users, users_resources, strict=True)
+            for step in self._steps.user_steps(
+                address=site.address,
+                user=user,
+                resources=resources,
+                database_uid=partial(local_database_uid, keys=site.keys),
+            )
+        ]
+
+    def _read_database_steps(
+        self, *, resources_of_users_by_site: list[tuple[Site, list[UserResources]]]
+    ) -> list[AnyPlannedStep]:
+        return [
+            self._steps.read_database_step(
+                key=site.keys.of(step_key=READ_DATABASE_STEP_KEY),
+                address=site.address,
+                database_uid=partial(local_database_uid, keys=site.keys),
+                resources_of_users=users_resources,
+            )
+            for site, users_resources in resources_of_users_by_site
         ]

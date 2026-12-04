@@ -1,7 +1,8 @@
 import logging
 from functools import partial
+from typing import ClassVar
 
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.dtos.steps.added_instance import AddedInstance
@@ -49,6 +50,18 @@ from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrd
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
+class SiteAddition(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    sites: Sites
+    new_site: Site
+    tree: CrdbTree
+    users: list[DatabaseUserSpec]
+
+    def all_sites(self) -> Sites:
+        return Sites(members=[*self.sites.members, self.new_site])
+
+
 class SiteAdditionPlanner:
     def __init__(
         self,
@@ -65,62 +78,29 @@ class SiteAdditionPlanner:
         self._active_active_steps: ActiveActiveSteps = active_active_steps
         self._permissions_steps: PermissionsSteps = permissions_steps
 
-    def plan(
-        self, *, saga_id: str, sites: Sites, new_site: Site, tree: CrdbTree, users: list[DatabaseUserSpec]
-    ) -> SagaPlan:
-        resources: list[UserResources] = self.users_resources(new_site=new_site, tree=tree, users=users)
+    def plan(self, *, saga_id: str, addition: SiteAddition) -> SagaPlan:
+        new_site: Site = addition.new_site
+        tree: CrdbTree = addition.tree
+        resources: list[UserResources] = self.users_resources(addition=addition)
         steps: list[AnyPlannedStep] = [
-            self._add_instance_step(saga_id=saga_id, sites=sites, new_site=new_site, tree=tree),
+            self._add_instance_step(saga_id=saga_id, addition=addition),
             self._local_database_step(new_site=new_site, tree=tree),
-            *(
-                step
-                for user, user_resources_on_site in zip(users, resources, strict=True)
-                for step in self._creation_steps.user_steps(
-                    address=new_site.address,
-                    user=user,
-                    resources=user_resources_on_site,
-                    database_uid=partial(local_database_uid, keys=new_site.keys),
-                )
-            ),
-            *self._new_instance_permissions_steps(
-                saga_id=saga_id,
-                coordinator=sites.coordinator,
-                new_site=new_site,
-                tree=tree,
-                resources=resources,
-            ),
-            *(
-                step
-                for placed in sites.placed(trees=tree.sites)
-                for step in unchanged_site_reads(
-                    placed=placed,
-                    creation_steps=self._creation_steps,
-                    permissions_steps=self._permissions_steps,
-                )
-            ),
-            *self._new_site_reads(new_site=new_site, users=users, resources=resources),
+            *self._new_site_user_steps(new_site=new_site, users=addition.users, resources=resources),
+            *self._new_instance_permissions_steps(saga_id=saga_id, addition=addition, resources=resources),
+            *self._unchanged_sites_reads(sites=addition.sites, tree=tree),
+            *self._new_site_reads(new_site=new_site, users=addition.users, resources=resources),
             self._active_active_steps.existing_crdb_read_step(
-                coordinator=sites.coordinator.address, guid=tree.crdb_guid
+                coordinator=addition.sites.coordinator.address, guid=tree.crdb_guid
             ),
         ]
         logger.info(
             msg=f"adding {new_site.cluster.fqdn} to Active-Active {tree.name} plans {len(steps)} steps"
         )
-        return SagaPlan(
-            steps=steps,
-            lock_keys=lock_keys(
-                clusters=[*sites.clusters, new_site.cluster],
-                database_name=tree.name,
-                user_names=locked_user_names(
-                    trees=[site_tree.database_tree(name=tree.name) for site_tree in tree.sites],
-                    user_names=[user.name for user in users],
-                ),
-            ),
-        )
+        return SagaPlan(steps=steps, lock_keys=addition_lock_keys(addition=addition))
 
-    def planned_resources(
-        self, *, sites: Sites, new_site: Site, tree: CrdbTree, users: list[DatabaseUserSpec]
-    ) -> list[PlannedResource]:
+    def planned_resources(self, *, addition: SiteAddition) -> list[PlannedResource]:
+        new_site: Site = addition.new_site
+        tree: CrdbTree = addition.tree
         planned: list[PlannedResource] = [
             PlannedResource(
                 step_key=ADD_INSTANCE_STEP_KEY,
@@ -137,15 +117,15 @@ class SiteAdditionPlanner:
                     name=resource.name,
                     uid_step_key=resource.step_key,
                 )
-                for resources in self.users_resources(new_site=new_site, tree=tree, users=users)
+                for resources in self.users_resources(addition=addition)
                 for resource in resources.in_creation_order()
             ),
         ]
-        if users:
+        if addition.users:
             planned.append(
                 PlannedResource(
                     step_key=PERMISSIONS_STEP_KEY,
-                    cluster_url=sites.coordinator.cluster.api_url,
+                    cluster_url=addition.sites.coordinator.cluster.api_url,
                     resource_type=ClusterResourceKind.PERMISSIONS,
                     name=tree.name,
                     crdb_guid=tree.crdb_guid,
@@ -153,28 +133,27 @@ class SiteAdditionPlanner:
             )
         return planned
 
-    def users_resources(
-        self, *, new_site: Site, tree: CrdbTree, users: list[DatabaseUserSpec]
-    ) -> list[UserResources]:
+    def users_resources(self, *, addition: SiteAddition) -> list[UserResources]:
         return [
             user_resources(
-                naming=self._resource_naming, database_name=tree.name, user_name=user.name, keys=new_site.keys
+                naming=self._resource_naming,
+                database_name=addition.tree.name,
+                user_name=user.name,
+                keys=addition.new_site.keys,
             )
-            for user in users
+            for user in addition.users
         ]
 
-    def _add_instance_step(
-        self, *, saga_id: str, sites: Sites, new_site: Site, tree: CrdbTree
-    ) -> AnyPlannedStep:
+    def _add_instance_step(self, *, saga_id: str, addition: SiteAddition) -> AnyPlannedStep:
         return PlannedStep(
             key=ADD_INSTANCE_STEP_KEY,
             step=self._add_instance,
             build_input=partial(
                 fixed_input,
                 step_input=AddCrdbInstanceInput(
-                    coordinator=sites.coordinator.address,
-                    member=new_site.address,
-                    guid=str(tree.crdb_guid),
+                    coordinator=addition.sites.coordinator.address,
+                    member=addition.new_site.address,
+                    guid=str(addition.tree.crdb_guid),
                     task_id=crdb_task_id(saga_id=saga_id, step_key=ADD_INSTANCE_STEP_KEY),
                 ),
             ),
@@ -190,14 +169,22 @@ class SiteAdditionPlanner:
             ),
         )
 
+    def _new_site_user_steps(
+        self, *, new_site: Site, users: list[DatabaseUserSpec], resources: list[UserResources]
+    ) -> list[AnyPlannedStep]:
+        return [
+            step
+            for user, user_resources_on_site in zip(users, resources, strict=True)
+            for step in self._creation_steps.user_steps(
+                address=new_site.address,
+                user=user,
+                resources=user_resources_on_site,
+                database_uid=partial(local_database_uid, keys=new_site.keys),
+            )
+        ]
+
     def _new_instance_permissions_steps(
-        self,
-        *,
-        saga_id: str,
-        coordinator: Site,
-        new_site: Site,
-        tree: CrdbTree,
-        resources: list[UserResources],
+        self, *, saga_id: str, addition: SiteAddition, resources: list[UserResources]
     ) -> list[AnyPlannedStep]:
         if not resources:
             return []
@@ -207,12 +194,23 @@ class SiteAdditionPlanner:
                 step=self._active_active_steps.update_instances,
                 build_input=partial(
                     new_instance_permissions_input,
-                    coordinator=coordinator.address,
-                    guid=str(tree.crdb_guid),
-                    keys=new_site.keys,
+                    coordinator=addition.sites.coordinator.address,
+                    guid=str(addition.tree.crdb_guid),
+                    keys=addition.new_site.keys,
                     resources_of_users=resources,
                     task_id=crdb_task_id(saga_id=saga_id, step_key=PERMISSIONS_STEP_KEY),
                 ),
+            )
+        ]
+
+    def _unchanged_sites_reads(self, *, sites: Sites, tree: CrdbTree) -> list[AnyPlannedStep]:
+        return [
+            step
+            for placed in sites.placed(trees=tree.sites)
+            for step in unchanged_site_reads(
+                placed=placed,
+                creation_steps=self._creation_steps,
+                permissions_steps=self._permissions_steps,
             )
         ]
 
@@ -235,6 +233,18 @@ class SiteAdditionPlanner:
                 ],
             ),
         ]
+
+
+def addition_lock_keys(*, addition: SiteAddition) -> list[str]:
+    tree: CrdbTree = addition.tree
+    return lock_keys(
+        clusters=[*addition.sites.clusters, addition.new_site.cluster],
+        database_name=tree.name,
+        user_names=locked_user_names(
+            trees=[site_tree.database_tree(name=tree.name) for site_tree in tree.sites],
+            user_names=[user.name for user in addition.users],
+        ),
+    )
 
 
 def new_instance_permissions_input(

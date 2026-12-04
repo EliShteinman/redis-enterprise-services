@@ -1,7 +1,4 @@
 import logging
-from typing import ClassVar
-
-from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.deleted_objects import deleted_objects
@@ -24,39 +21,17 @@ from redis_enterprise_services.planning.placement import (
     distinct_clusters_named,
     index_of_site,
 )
-from redis_enterprise_services.planning.site import PlacedSite, Site, Sites
-from redis_enterprise_services.planning.site_change.site_removal_planner import SiteRemovalPlanner
-from redis_enterprise_services.planning.spec.database_tree import CrdbTree
+from redis_enterprise_services.planning.site import Sites
+from redis_enterprise_services.planning.site_change.site_removal_planner import (
+    SiteRemoval,
+    SiteRemovalPlanner,
+)
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.site_change.requests.remove_crdb_site_request import RemoveCrdbSiteRequest
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-
-class PreparedSiteRemoval(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    sites: Sites
-    tree: CrdbTree
-    leaving_index: int
-
-    def leaving(self) -> PlacedSite:
-        return self.sites.placed(trees=self.tree.sites)[self.leaving_index]
-
-    def remaining(self) -> list[PlacedSite]:
-        placed: list[PlacedSite] = self.sites.placed(trees=self.tree.sites)
-        return placed[: self.leaving_index] + placed[self.leaving_index + 1 :]
-
-    def leaving_site(self) -> Site:
-        return self.sites.members[self.leaving_index]
-
-    def remaining_sites(self) -> list[Site]:
-        return [site for site, _ in self.remaining()]
-
-    def first_remaining_site(self) -> Site:
-        return self.remaining_sites()[0]
 
 
 class CrdbSiteRemoval:
@@ -71,7 +46,7 @@ class CrdbSiteRemoval:
         self._tree_check: CrdbTreeCheck = tree_check
         self._planner: SiteRemovalPlanner = planner
 
-    def prepare(self, *, request: RemoveCrdbSiteRequest) -> PreparedSiteRemoval:
+    def prepare(self, *, request: RemoveCrdbSiteRequest) -> SiteRemoval:
         clusters: list[ConfiguredCluster] = distinct_clusters_named(
             clusters=self._clusters, fqdns=[site.cluster for site in request.crdb.sites]
         )
@@ -83,31 +58,27 @@ class CrdbSiteRemoval:
                 "delete the CRDB"
             )
         logger.info(msg=f"removing {leaving.fqdn} from Active-Active {request.crdb.name} is prepared")
-        return PreparedSiteRemoval(
+        return SiteRemoval(
             sites=Sites.of_crdb(clusters=clusters), tree=request.crdb, leaving_index=leaving_index
         )
 
-    def task_name(self, *, prepared: PreparedSiteRemoval) -> str:
+    def task_name(self, *, prepared: SiteRemoval) -> str:
         return f"removing {prepared.leaving_site().cluster.fqdn} from Active-Active {prepared.tree.name}"
 
-    def plan(self, *, trace_id: str, prepared: PreparedSiteRemoval) -> SagaPlan:
-        return self._planner.plan(
-            saga_id=trace_id, remaining=prepared.remaining(), leaving=prepared.leaving(), tree=prepared.tree
-        )
+    def plan(self, *, trace_id: str, prepared: SiteRemoval) -> SagaPlan:
+        return self._planner.plan(saga_id=trace_id, removal=prepared)
 
-    def check_before_start(self, *, prepared: PreparedSiteRemoval) -> None:
+    def check_before_start(self, *, prepared: SiteRemoval) -> None:
         self._tree_check.ensure_the_whole_tree(
             tree=prepared.tree,
             addresses=prepared.sites.addresses,
             kept_user_names={user.user_name for site in prepared.tree.sites for user in site.permissions},
         )
 
-    def fallback_cluster_url(self, *, prepared: PreparedSiteRemoval) -> str:
+    def fallback_cluster_url(self, *, prepared: SiteRemoval) -> str:
         return prepared.first_remaining_site().cluster.api_url
 
-    def succeeded_operation(
-        self, *, trace_id: str, prepared: PreparedSiteRemoval, record: SagaRecord
-    ) -> Operation:
+    def succeeded_operation(self, *, trace_id: str, prepared: SiteRemoval, record: SagaRecord) -> Operation:
         return Operation(
             trace_id=trace_id,
             status=OperationStatus.SUCCEEDED,
@@ -115,37 +86,31 @@ class CrdbSiteRemoval:
             deleted=[
                 deleted_local_database(prepared=prepared, record=record),
                 *deleted_objects(
-                    planned_deletions=self._planner.user_deletions(
-                        leaving=prepared.leaving(), tree=prepared.tree
-                    ),
+                    planned_deletions=self._planner.user_deletions(removal=prepared),
                     record=record,
                 ),
             ],
         )
 
-    def remaining_resources(
-        self, *, prepared: PreparedSiteRemoval, record: SagaRecord
-    ) -> list[RemainingResource]:
+    def remaining_resources(self, *, prepared: SiteRemoval, record: SagaRecord) -> list[RemainingResource]:
         return remaining_not_done(
-            planned=self._planner.planned_resources(leaving=prepared.leaving(), tree=prepared.tree),
+            planned=self._planner.planned_resources(removal=prepared),
             record=record,
         )
 
     def database_after_failure(
-        self, *, prepared: PreparedSiteRemoval, record: SagaRecord
+        self, *, prepared: SiteRemoval, record: SagaRecord
     ) -> ActiveActiveDatabaseResult | None:
         if record.step(key=REMOVE_INSTANCE_STEP_KEY).result is None:
             return None
         return self._remaining_tree(prepared=prepared, record=record)
 
-    def cluster_of_step(self, *, prepared: PreparedSiteRemoval, step_key: str) -> ConfiguredCluster:
+    def cluster_of_step(self, *, prepared: SiteRemoval, step_key: str) -> ConfiguredCluster:
         if prepared.leaving_site().keys.owns(step_key=step_key):
             return prepared.leaving_site().cluster
         return Sites(members=prepared.remaining_sites()).cluster_of_step(step_key=step_key)
 
-    def _remaining_tree(
-        self, *, prepared: PreparedSiteRemoval, record: SagaRecord
-    ) -> ActiveActiveDatabaseResult:
+    def _remaining_tree(self, *, prepared: SiteRemoval, record: SagaRecord) -> ActiveActiveDatabaseResult:
         return active_active_read_result(
             guid=prepared.tree.crdb_guid,
             sites=[SitePasswords(site=site) for site in prepared.remaining_sites()],
@@ -153,7 +118,7 @@ class CrdbSiteRemoval:
         )
 
 
-def deleted_local_database(*, prepared: PreparedSiteRemoval, record: SagaRecord) -> DeletedObject:
+def deleted_local_database(*, prepared: SiteRemoval, record: SagaRecord) -> DeletedObject:
     site, site_tree = prepared.leaving()
     removed: RemovedInstance = record.result_of(key=REMOVE_INSTANCE_STEP_KEY, result_type=RemovedInstance)
     return DeletedObject(
@@ -165,4 +130,4 @@ def deleted_local_database(*, prepared: PreparedSiteRemoval, record: SagaRecord)
     )
 
 
-type CrdbSiteRemovalStarter = CommandStarter[RemoveCrdbSiteRequest, PreparedSiteRemoval]
+type CrdbSiteRemovalStarter = CommandStarter[RemoveCrdbSiteRequest, SiteRemoval]
