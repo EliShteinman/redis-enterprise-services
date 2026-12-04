@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted, UserPassword
+from redis_enterprise_services.dtos.steps.password_set import PasswordSet
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.resources.models import NewUser
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
@@ -21,11 +22,6 @@ class SetUserPasswordInput(BaseModel):
     uid: int
     name: str
     password: str = Field(repr=False)
-
-
-class PasswordSet(BaseModel):
-    uid: int
-    name: str
 
 
 class SetUserPasswordStep(SagaStep[SetUserPasswordInput, PasswordSet]):
