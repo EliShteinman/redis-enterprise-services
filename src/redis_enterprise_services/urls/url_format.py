@@ -19,7 +19,7 @@ type BaseUrl = Annotated[
     Field(pattern=r"^https?://[^/\s?#:]+(:[1-9][0-9]*)?(/[^\s?#]*[^/\s?#])?$"),
     AfterValidator(reject_an_invalid_port),
 ]
-type RelayUrl = Annotated[
+type ClusterClientUrl = Annotated[
     str,
     Field(pattern=r"^https?://[^/\s?#:]+(:[1-9][0-9]*)?(/[^\s?#]*)?$"),
     AfterValidator(reject_an_invalid_port),
