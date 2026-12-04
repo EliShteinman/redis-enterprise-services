@@ -64,11 +64,13 @@ def cluster_client_error_for_transport_failure(
 ) -> RedisEnterpriseServicesError:
     if isinstance(error, NOT_SENT_REQUEST_ERRORS):
         return ClusterClientRejectedRequestError(
-            message=f"the request to the cluster client for {network} is invalid"
+            message="the request to the network proxy in front of the cluster client"
+            f" for {network} is invalid"
         )
     if failed_to_connect_to_cluster_client(error=error):
         return ClusterClientUnreachableError(
-            message=f"the cluster client is unreachable, nothing was sent to {network}"
+            message="the network proxy in front of the cluster client is unreachable,"
+            f" nothing was sent to {network}"
         )
     return ClusterClientOutcomeUnknownError(message=f"no answer from the cluster client of {network}")
 
