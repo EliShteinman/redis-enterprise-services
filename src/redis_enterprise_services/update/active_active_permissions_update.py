@@ -10,7 +10,6 @@ from redis_enterprise_services.commands.database_results import (
 )
 from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
-from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
@@ -28,7 +27,6 @@ from redis_enterprise_services.planning.creation.name_availability import (
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import PlannedDeletion
 from redis_enterprise_services.planning.keys import (
-    PERMISSIONS_STEP_KEY,
     READ_CRDB_STEP_KEY,
     SITE_KEY_SEPARATOR,
 )
@@ -186,7 +184,9 @@ class ActiveActivePermissionsUpdate:
         return changes_not_undone(
             changes=[
                 *self._reversible_changes(updates=updates),
-                *crdb_role_permissions_change(prepared=prepared, updates=updates),
+                *self._planner.role_permissions_change(
+                    coordinator=prepared.coordinator(), tree=prepared.tree, updates=updates
+                ),
             ],
             record=record,
         )
@@ -237,23 +237,6 @@ class ActiveActivePermissionsUpdate:
                 for update in updates
             ],
         )
-
-
-def crdb_role_permissions_change(
-    *, prepared: PreparedCrdbPermissionsUpdate, updates: list[SiteUpdate]
-) -> list[PlannedChange]:
-    if not any(update.diff.changes_the_role_permissions() for update in updates):
-        return []
-    return [
-        PlannedChange(
-            step_key=PERMISSIONS_STEP_KEY,
-            cluster=prepared.coordinator(),
-            resource_type=ClusterResourceKind.PERMISSIONS,
-            name=prepared.tree.name,
-            uid=None,
-            crdb_guid=prepared.tree.crdb_guid,
-        )
-    ]
 
 
 type ActiveActiveDatabasePermissionsUpdate = CommandStarter[
