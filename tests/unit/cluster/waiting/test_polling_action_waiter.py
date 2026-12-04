@@ -66,10 +66,10 @@ def test_a_completed_action_ends_the_wait_after_asking_for_that_action() -> None
     assert api.send.call_args.kwargs["call"].path.endswith(ACTION_UID)
 
 
-def test_an_unknown_relay_outcome_while_reading_the_action_is_read_again() -> None:
+def test_an_unknown_cluster_client_outcome_while_reading_the_action_is_read_again() -> None:
     api: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
     api.send.side_effect = [
-        ClusterClientOutcomeUnknownError(message="relay timed out"),
+        ClusterClientOutcomeUnknownError(message="cluster client timed out"),
         SuccessfulClusterResponse(body={"status": "completed"}, cluster_state_id=None),
     ]
 
@@ -109,7 +109,7 @@ def test_a_permanent_cluster_rejection_while_reading_the_action_fails_at_once() 
         waiter().wait_until_completed(connection=api, action_uid=ACTION_UID)
 
 
-def test_a_relay_rejected_action_response_fails_at_once() -> None:
+def test_a_cluster_client_rejected_action_response_fails_at_once() -> None:
     api: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
     api.send.side_effect = ClusterClientRejectedResponseError(message="schema", cluster_status_code=200)
 
@@ -144,7 +144,7 @@ def test_an_action_answer_without_a_status_is_unreadable() -> None:
 
 def test_a_wait_in_which_no_read_succeeded_reports_the_last_read_error() -> None:
     api: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
-    api.send.side_effect = ClusterClientOutcomeUnknownError(message="relay timed out")
+    api.send.side_effect = ClusterClientOutcomeUnknownError(message="cluster client timed out")
 
     with pytest.raises(expected_exception=ClusterClientOutcomeUnknownError):
         waiter().wait_until_completed(connection=api, action_uid=ACTION_UID)
@@ -155,7 +155,10 @@ def test_a_wait_with_a_read_that_succeeded_still_times_out() -> None:
     running: SuccessfulClusterResponse = SuccessfulClusterResponse(
         body={"status": "running"}, cluster_state_id=None
     )
-    api.send.side_effect = [running, *([ClusterClientOutcomeUnknownError(message="relay timed out")] * 10)]
+    api.send.side_effect = [
+        running,
+        *([ClusterClientOutcomeUnknownError(message="cluster client timed out")] * 10),
+    ]
 
     with pytest.raises(expected_exception=ClusterActionTimeoutError):
         waiter().wait_until_completed(connection=api, action_uid=ACTION_UID)

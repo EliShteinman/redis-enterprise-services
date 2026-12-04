@@ -41,7 +41,7 @@ def is_server_rejection(error: RedisEnterpriseServicesError) -> bool:
     return isinstance(error, ClusterRejectedRequestError) and is_server_failure(error=error)
 
 
-def is_refusal_behind_the_edge(error: RedisEnterpriseServicesError) -> bool:
+def is_refusal_behind_the_cluster_client(error: RedisEnterpriseServicesError) -> bool:
     return isinstance(error, ClusterClientRejectedResponseError) and is_cluster_refusal(error=error)
 
 
@@ -69,7 +69,7 @@ STEP_ERROR_RULES: tuple[FailureRule, ...] = (
     FailureRule(matches=is_transient_rejection, category=FailureCategory.TRANSIENT),
     FailureRule(matches=is_server_rejection, category=FailureCategory.OUTCOME_UNKNOWN),
     FailureRule(matches=instance_of(ClusterRejectedRequestError), category=FailureCategory.FAILED),
-    FailureRule(matches=is_refusal_behind_the_edge, category=FailureCategory.FAILED),
+    FailureRule(matches=is_refusal_behind_the_cluster_client, category=FailureCategory.FAILED),
     FailureRule(matches=instance_of(ClusterClientRejectedRequestError), category=FailureCategory.FAILED),
     REPORTED_BY_THE_CLUSTER,
     FailureRule(matches=instance_of(ClusterClientUnreachableError), category=FailureCategory.TRANSIENT),

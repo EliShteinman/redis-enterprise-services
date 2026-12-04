@@ -10,7 +10,7 @@ from redis_enterprise_services.exceptions.cluster_client import (
     ClusterClientUnreachableError,
 )
 
-EDGE_ERRORS_SAFE_TO_READ_AGAIN: tuple[type[RedisEnterpriseServicesError], ...] = (
+CLUSTER_CLIENT_ERRORS_SAFE_TO_READ_AGAIN: tuple[type[RedisEnterpriseServicesError], ...] = (
     ClusterClientUnreachableError,
     ClusterClientConnectionFailedError,
     ClusterClientOutcomeUnknownError,
@@ -35,7 +35,7 @@ def is_cluster_refusal(*, error: ClusterClientRejectedResponseError) -> bool:
 
 
 def is_safe_to_read_again(*, error: RedisEnterpriseServicesError) -> bool:
-    if isinstance(error, EDGE_ERRORS_SAFE_TO_READ_AGAIN):
+    if isinstance(error, CLUSTER_CLIENT_ERRORS_SAFE_TO_READ_AGAIN):
         return True
     if isinstance(error, ClusterRejectedRequestError):
         return is_server_failure(error=error) or has_transient_error_code(error=error)

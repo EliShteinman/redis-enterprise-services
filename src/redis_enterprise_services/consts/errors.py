@@ -33,7 +33,7 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         kind=ErrorKind.KNOWN_FAILURE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
         shows_cluster_details=True,
-        meaning="the cluster or the edge service cannot be reached",
+        meaning="the cluster or the cluster client cannot be reached",
     ),
     PublicErrorCode.CLUSTER_REQUEST_FAILED: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
