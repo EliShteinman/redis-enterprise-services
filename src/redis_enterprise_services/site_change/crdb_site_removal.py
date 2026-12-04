@@ -21,8 +21,8 @@ from redis_enterprise_services.operations.results.deleted_object import DeletedO
 from redis_enterprise_services.planning.keys import REMOVE_INSTANCE_STEP_KEY
 from redis_enterprise_services.planning.placement import (
     cluster_named,
+    distinct_clusters_named,
     index_of_site,
-    reject_a_cluster_named_by_two_sites,
 )
 from redis_enterprise_services.planning.planned_resource import PlannedResource, planned_resources_of
 from redis_enterprise_services.planning.site import PlacedSite, Site, Sites
@@ -73,10 +73,9 @@ class CrdbSiteRemoval:
         self._planner: SiteRemovalPlanner = planner
 
     def prepare(self, *, request: RemoveCrdbSiteRequest) -> PreparedSiteRemoval:
-        clusters: list[ConfiguredCluster] = [
-            cluster_named(clusters=self._clusters, fqdn=site.cluster) for site in request.crdb.sites
-        ]
-        reject_a_cluster_named_by_two_sites(clusters=clusters)
+        clusters: list[ConfiguredCluster] = distinct_clusters_named(
+            clusters=self._clusters, fqdns=[site.cluster for site in request.crdb.sites]
+        )
         leaving: ConfiguredCluster = cluster_named(clusters=self._clusters, fqdn=request.cluster)
         leaving_index: int = index_of_site(clusters=clusters, cluster=leaving)
         if len(clusters) == 1:
