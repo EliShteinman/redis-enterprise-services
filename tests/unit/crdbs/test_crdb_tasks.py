@@ -7,13 +7,13 @@ from pydantic import JsonValue
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
 from redis_enterprise_services.cluster.models import ClusterAddress, SuccessfulClusterResponse
-from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.config.redis_api.redis_api_settings import (
     CrdbTaskSettings,
     CrdbTaskWaitSettings,
 )
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 from redis_enterprise_services.exceptions.base import ClusterErrorDetails, RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (

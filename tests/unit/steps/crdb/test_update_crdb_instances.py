@@ -5,7 +5,7 @@ from pydantic import JsonValue
 from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.waiting.crdb_tasks import undo_task_id
+from redis_enterprise_services.crdbs.crdb_tasks import undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.exceptions.cluster import (

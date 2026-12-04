@@ -4,13 +4,13 @@ from typing import ClassVar, Self
 from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.crdb_instance_values import (
     InstanceValues,
     held_instance_values,
     instance_values,
 )
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask

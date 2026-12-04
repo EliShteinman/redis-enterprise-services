@@ -6,10 +6,10 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import is_not_found
-from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.consts.crdbs import CRDB_GUID_FIELD
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
