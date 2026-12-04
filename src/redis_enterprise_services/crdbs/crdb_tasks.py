@@ -64,11 +64,15 @@ class CrdbTasks:
                 cluster=error.cluster,
             ) from error
 
-    def read_task(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
+    def _read_task(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
         return crdb_task_of(
             body=read_crdb_task(connection=self._connections.open(address=cluster), task_id=task_id),
             subject="a CRDB task",
         )
+
+    def send_and_wait(self, *, send: Callable[[], None], cluster: ClusterAddress, task_id: str) -> CrdbTask:
+        self.send_or_join(send=send, task_id=task_id)
+        return self.wait_after_send(cluster=cluster, task_id=task_id)
 
     def send_or_join(self, *, send: Callable[[], None], task_id: str) -> None:
         try:
@@ -78,16 +82,22 @@ class CrdbTasks:
                 raise
             logger.info(msg=f"CRDB task {task_id} already reached the cluster, waiting for it")
 
-    def task_or_none(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask | None:
+    def finish_if_sent(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask | None:
+        task: CrdbTask | None = self._task_or_none(cluster=cluster, task_id=task_id)
+        if task is None:
+            return None
+        return self._finished_task(cluster=cluster, task=task, task_id=task_id)
+
+    def _task_or_none(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask | None:
         try:
-            return self.read_task(cluster=cluster, task_id=task_id)
+            return self._read_task(cluster=cluster, task_id=task_id)
         except ClusterRejectedRequestError as error:
             if not is_not_found(error=error):
                 raise
             logger.info(msg=f"CRDB task {task_id} is unknown to the cluster")
             return None
 
-    def finished_task(self, *, cluster: ClusterAddress, task: CrdbTask, task_id: str) -> CrdbTask:
+    def _finished_task(self, *, cluster: ClusterAddress, task: CrdbTask, task_id: str) -> CrdbTask:
         if task.is_finished():
             return task
         if task.is_running():
@@ -95,7 +105,7 @@ class CrdbTasks:
         return self.wait_until_finished(cluster=cluster, task_id=task_id)
 
     def settle(self, *, cluster: ClusterAddress, task_id: str) -> None:
-        task: CrdbTask | None = self.task_or_none(cluster=cluster, task_id=task_id)
+        task: CrdbTask | None = self._task_or_none(cluster=cluster, task_id=task_id)
         if task is None or not task.is_running():
             return
         logger.info(msg=f"waiting for CRDB task {task_id} to end before deciding")

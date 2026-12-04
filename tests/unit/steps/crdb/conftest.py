@@ -24,7 +24,7 @@ class ScriptedCrdbTasks(CrdbTasks):
         )
         self._task_reads: MagicMock = task_reads
 
-    def read_task(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
+    def _read_task(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
         return crdb_task_of(
             body=self._task_reads.read_task(cluster=cluster, task_id=task_id), subject=task_id
         )

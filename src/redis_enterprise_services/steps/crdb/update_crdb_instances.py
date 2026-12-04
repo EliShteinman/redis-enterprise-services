@@ -13,7 +13,6 @@ from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositor
 from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
-from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
@@ -73,7 +72,7 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
     ) -> CrdbInstancesSnapshot | None:
         if kept_result is None:
             return None
-        self._wait_for_its_task(step_input=step_input)
+        self._crdb_tasks.finish_if_sent(cluster=step_input.coordinator, task_id=step_input.task_id)
         match self._held(step_input=step_input, old=kept_result):
             case HeldValues.NEW | HeldValues.BOTH:
                 return kept_result
@@ -103,15 +102,6 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
                     message=f"CRDB {step_input.guid} changed after the update, not restored over that change"
                 )
 
-    def _wait_for_its_task(self, *, step_input: UpdateCrdbInstancesInput) -> None:
-        task: CrdbTask | None = self._crdb_tasks.task_or_none(
-            cluster=step_input.coordinator, task_id=step_input.task_id
-        )
-        if task is not None:
-            self._crdb_tasks.finished_task(
-                cluster=step_input.coordinator, task=task, task_id=step_input.task_id
-            )
-
     def _held(self, *, step_input: UpdateCrdbInstancesInput, old: CrdbInstancesSnapshot) -> HeldValues:
         current: CrdbInstancesSnapshot = self._current(step_input=step_input)
         return held_instance_values(
@@ -133,12 +123,12 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
         self, *, step_input: UpdateCrdbInstancesInput, values_by_instance: InstanceValues, task_id: str
     ) -> None:
         coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
-        self._crdb_tasks.send_or_join(
+        self._crdb_tasks.send_and_wait(
             send=lambda: coordinator.start_instances_update(
                 guid=step_input.guid,
                 values_by_instance=values_by_instance,
                 task_id=task_id,
             ),
+            cluster=step_input.coordinator,
             task_id=task_id,
         )
-        self._crdb_tasks.wait_after_send(cluster=step_input.coordinator, task_id=task_id)
