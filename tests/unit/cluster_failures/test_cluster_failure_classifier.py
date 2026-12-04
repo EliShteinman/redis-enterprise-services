@@ -23,15 +23,15 @@ from redis_enterprise_services.exceptions.cluster import (
     UpdateOutcomeUnclearError,
     ValuesNotHeldError,
 )
-from redis_enterprise_services.exceptions.configuration import ConfigurationError
-from redis_enterprise_services.exceptions.edge import (
-    EdgeConnectionFailedError,
-    EdgeOutcomeUnknownError,
-    EdgeRejectedRequestError,
-    EdgeRejectedResponseError,
-    EdgeUnansweredError,
-    EdgeUnreachableError,
+from redis_enterprise_services.exceptions.cluster_client import (
+    ClusterClientConnectionFailedError,
+    ClusterClientOutcomeUnknownError,
+    ClusterClientRejectedRequestError,
+    ClusterClientRejectedResponseError,
+    ClusterClientUnansweredError,
+    ClusterClientUnreachableError,
 )
+from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError, StepNeedsManualInterventionError
 
 TRANSIENT: FailureCategory = FailureCategory.TRANSIENT
@@ -44,8 +44,8 @@ def rejected(*, status: int, error_code: str | None) -> ClusterRejectedRequestEr
     return ClusterRejectedRequestError(message="m", cluster_status_code=status, cluster_error_code=error_code)
 
 
-def rejected_response(*, status: int | None) -> EdgeRejectedResponseError:
-    return EdgeRejectedResponseError(message="m", cluster_status_code=status)
+def rejected_response(*, status: int | None) -> ClusterClientRejectedResponseError:
+    return ClusterClientRejectedResponseError(message="m", cluster_status_code=status)
 
 
 CATEGORIES_BY_ERROR: list[tuple[RedisEnterpriseServicesError, FailureCategory, FailureCategory]] = [
@@ -55,7 +55,7 @@ CATEGORIES_BY_ERROR: list[tuple[RedisEnterpriseServicesError, FailureCategory, F
     (rejected(status=403, error_code=None), FAILED, OUTCOME_UNKNOWN),
     (rejected(status=404, error_code=None), FAILED, OUTCOME_UNKNOWN),
     (rejected(status=503, error_code=None), OUTCOME_UNKNOWN, TRANSIENT),
-    (EdgeRejectedRequestError(message="m"), FAILED, OUTCOME_UNKNOWN),
+    (ClusterClientRejectedRequestError(message="m"), FAILED, OUTCOME_UNKNOWN),
     (ClusterActionFailedError(message="m"), FAILED, FAILED),
     (DatabaseCreationFailedError(message="m"), FAILED, FAILED),
     (IncompleteClusterObjectError(message="m"), FAILED, FAILED),
@@ -66,10 +66,10 @@ CATEGORIES_BY_ERROR: list[tuple[RedisEnterpriseServicesError, FailureCategory, F
     (StepNeedsManualInterventionError(message="m"), MANUAL, MANUAL),
     (CrdbTaskFailedError(message="m", cluster_error_code="db_create_failed"), FAILED, FAILED),
     (UnrestorableFieldsError(message="m"), FAILED, OUTCOME_UNKNOWN),
-    (EdgeUnreachableError(message="m"), TRANSIENT, TRANSIENT),
-    (EdgeConnectionFailedError(message="m"), OUTCOME_UNKNOWN, TRANSIENT),
-    (EdgeOutcomeUnknownError(message="m"), OUTCOME_UNKNOWN, TRANSIENT),
-    (EdgeUnansweredError(message="m"), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),
+    (ClusterClientUnreachableError(message="m"), TRANSIENT, TRANSIENT),
+    (ClusterClientConnectionFailedError(message="m"), OUTCOME_UNKNOWN, TRANSIENT),
+    (ClusterClientOutcomeUnknownError(message="m"), OUTCOME_UNKNOWN, TRANSIENT),
+    (ClusterClientUnansweredError(message="m"), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),
     (rejected_response(status=200), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),
     (rejected_response(status=None), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),
     (rejected_response(status=400), FAILED, OUTCOME_UNKNOWN),
@@ -121,11 +121,11 @@ def test_a_find_outcome_error_gets_its_failure_category(
         rejected(status=404, error_code="not_found"),
         rejected(status=409, error_code="busy"),
         rejected(status=503, error_code=None),
-        EdgeRejectedRequestError(message="m"),
+        ClusterClientRejectedRequestError(message="m"),
         rejected_response(status=403),
         rejected_response(status=200),
-        EdgeUnreachableError(message="m"),
-        EdgeConnectionFailedError(message="m"),
+        ClusterClientUnreachableError(message="m"),
+        ClusterClientConnectionFailedError(message="m"),
     ],
 )
 def test_a_definite_refusal_is_exactly_what_the_classifier_calls_failed(
