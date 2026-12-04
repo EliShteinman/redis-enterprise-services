@@ -4,6 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
+from redis_enterprise_services.resources.models import DeleteResourceInput
 
 
 class PlannedResource(BaseModel):
@@ -22,3 +23,24 @@ class PlannedResource(BaseModel):
         if self.uid is not None and self.uid_step_key is not None:
             raise ValueError("a planned resource has a known uid or a step that creates it, not both")
         return self
+
+
+class PlannedDeletion(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    step_key: str
+    resource_type: ClusterResourceKind
+    deletion: DeleteResourceInput
+
+    def planned_resource(self) -> PlannedResource:
+        return PlannedResource(
+            step_key=self.step_key,
+            cluster_url=self.deletion.cluster.api_url,
+            resource_type=self.resource_type,
+            name=self.deletion.name,
+            uid=self.deletion.uid,
+        )
+
+
+def planned_resources_of(*, deletions: list[PlannedDeletion]) -> list[PlannedResource]:
+    return [deletion.planned_resource() for deletion in deletions]

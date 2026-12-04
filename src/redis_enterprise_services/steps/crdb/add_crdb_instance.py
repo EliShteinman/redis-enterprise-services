@@ -1,13 +1,12 @@
 import logging
-from collections.abc import Callable
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.crdb_compression import compression_on
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import CrdbInstance
 from redis_enterprise_services.enums.saga import StepKind
@@ -44,22 +43,20 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
         compression: int = compression_on(
             crdb=coordinator.read(guid=step_input.guid), api_url=step_input.coordinator.api_url
         )
-        self._crdb_tasks.send_or_join(
-            send=lambda: coordinator.start_instance_addition(
-                guid=step_input.guid,
-                member=step_input.member,
-                compression=compression,
+        try:
+            self._crdb_tasks.send_and_wait(
+                send=lambda: coordinator.start_instance_addition(
+                    guid=step_input.guid,
+                    member=step_input.member,
+                    compression=compression,
+                    task_id=step_input.task_id,
+                ),
+                cluster=step_input.coordinator,
                 task_id=step_input.task_id,
-            ),
-            task_id=step_input.task_id,
-        )
-        self._finish_or_keep_a_partial_add(
-            step_input=step_input,
-            keep=keep_result,
-            wait=lambda: self._crdb_tasks.wait_after_send(
-                cluster=step_input.coordinator, task_id=step_input.task_id
-            ),
-        )
+            )
+        except CrdbTaskFailedError:
+            self._keep_a_partial_add(step_input=step_input, keep=keep_result)
+            raise
         keep_result(result=self._added(step_input=step_input))
 
     def find_outcome(
@@ -69,17 +66,11 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
         kept_result: AddedInstance | None,
         keep_result_if_none_kept: KeepResult[AddedInstance],
     ) -> AddedInstance | None:
-        task: JsonValue | None = self._crdb_tasks.task_or_none(
-            cluster=step_input.coordinator, task_id=step_input.task_id
-        )
-        if task is not None:
-            self._finish_or_keep_a_partial_add(
-                step_input=step_input,
-                keep=keep_result_if_none_kept,
-                wait=lambda: self._crdb_tasks.finished_task(
-                    cluster=step_input.coordinator, task=task, task_id=step_input.task_id
-                ),
-            )
+        try:
+            self._crdb_tasks.finish_if_sent(cluster=step_input.coordinator, task_id=step_input.task_id)
+        except CrdbTaskFailedError:
+            self._keep_a_partial_add(step_input=step_input, keep=keep_result_if_none_kept)
+            raise
         instance: CrdbInstance | None = self._member_instance(step_input=step_input)
         if instance is None:
             logger.info(
@@ -101,32 +92,24 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
         logger.info(
             msg=f"removing instance {instance.id} of {step_input.member.api_url} from CRDB {step_input.guid}"
         )
-        self._crdb_tasks.send_or_join(
+        self._crdb_tasks.send_and_wait(
             send=lambda: self._crdbs.open(address=step_input.coordinator).start_instance_removal(
                 guid=step_input.guid, instance_id=instance.id, task_id=undo_id
             ),
+            cluster=step_input.coordinator,
             task_id=undo_id,
         )
-        self._crdb_tasks.wait_after_send(cluster=step_input.coordinator, task_id=undo_id)
 
-    def _finish_or_keep_a_partial_add(
-        self,
-        *,
-        step_input: AddCrdbInstanceInput,
-        keep: KeepResult[AddedInstance],
-        wait: Callable[[], JsonValue],
+    def _keep_a_partial_add(
+        self, *, step_input: AddCrdbInstanceInput, keep: KeepResult[AddedInstance]
     ) -> None:
-        try:
-            wait()
-        except CrdbTaskFailedError:
-            instance: CrdbInstance | None = self._member_instance(step_input=step_input)
-            if instance is not None:
-                logger.warning(
-                    msg=f"the add task of {step_input.member.api_url} failed, but it joined CRDB "
-                    f"{step_input.guid} as instance {instance.id}, which the undo removes"
-                )
-                keep(result=AddedInstance(instance_id=instance.id))
-            raise
+        instance: CrdbInstance | None = self._member_instance(step_input=step_input)
+        if instance is not None:
+            logger.warning(
+                msg=f"the add task of {step_input.member.api_url} failed, but it joined CRDB "
+                f"{step_input.guid} as instance {instance.id}, which the undo removes"
+            )
+            keep(result=AddedInstance(instance_id=instance.id))
 
     def _added(self, *, step_input: AddCrdbInstanceInput) -> AddedInstance:
         instance: CrdbInstance | None = self._member_instance(step_input=step_input)

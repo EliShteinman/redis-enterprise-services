@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from pydantic import BaseModel
-from tests.unit.cluster.waiting.test_crdb_tasks import connection_failing_with, tasks
+from tests.unit.crdbs.test_crdb_tasks import connection_failing_with, tasks
 from tests.unit.saga.test_saga_executor import (
     SETTINGS,
     InMemorySagaLock,
@@ -14,9 +14,9 @@ from tests.unit.steps.crdb.conftest import crdbs_returning
 from tests.unit.steps.crdb.test_create_crdb import STEP_INPUT
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.waiting.crdb_tasks import CrdbTasks
 from redis_enterprise_services.cluster_failures.cluster_failure_classifier import ClusterFailureClassifier
 from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
