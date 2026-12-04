@@ -6,17 +6,17 @@ import requests
 from pydantic import JsonValue
 from requests.structures import CaseInsensitiveDict
 
-from redis_enterprise_services.consts.relay import (
+from redis_enterprise_services.consts.cluster_client import (
+    CLUSTER_CLIENT_ERROR_CODE_HEADER,
     CLUSTER_STATUS_CODE_HEADER,
     CONNECTION_FAILED_CODE,
-    EDGE_ERROR_CODE_HEADER,
     INVALID_REQUEST_CODE,
     RESPONSE_REJECTED_CODE,
     RETURNED_CLUSTER_STATE_ID_HEADER,
     UNAUTHORIZED_CODE,
 )
+from redis_enterprise_services.dtos.cluster.cluster_client_request_headers import ClusterClientRequestHeaders
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterRequest, ClusterResponse
-from redis_enterprise_services.dtos.cluster.relay_request_headers import RelayRequestHeaders
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.edge import (
     EdgeConnectionFailedError,
@@ -43,8 +43,8 @@ def relay_headers(*, request: ClusterRequest, network: str) -> dict[str, str]:
     return {name: str(value) for name, value in sent.items()}
 
 
-def relay_request_headers(*, request: ClusterRequest, network: str) -> RelayRequestHeaders:
-    return RelayRequestHeaders(
+def relay_request_headers(*, request: ClusterRequest, network: str) -> ClusterClientRequestHeaders:
+    return ClusterClientRequestHeaders(
         network=network,
         cluster_method=request.method,
         cluster_url=request.url,
@@ -67,7 +67,7 @@ def encoded_json_body(*, body: JsonValue | None) -> bytes | None:
 
 
 def unwrap_cluster_response(*, relay_response: requests.Response) -> ClusterResponse:
-    edge_error_code: str | None = relay_response.headers.get(EDGE_ERROR_CODE_HEADER)
+    edge_error_code: str | None = relay_response.headers.get(CLUSTER_CLIENT_ERROR_CODE_HEADER)
     if edge_error_code is not None:
         error: RedisEnterpriseServicesError = edge_error(
             edge_error_code=edge_error_code, relay_response=relay_response

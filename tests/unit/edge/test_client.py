@@ -11,9 +11,9 @@ from urllib3.connectionpool import ConnectionPool
 from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, NewConnectionError, ProtocolError, SSLError
 
 from redis_enterprise_services.config.service.edge_settings import EdgeSettings
-from redis_enterprise_services.consts.relay import (
+from redis_enterprise_services.consts.cluster_client import (
+    CLUSTER_CLIENT_ERROR_CODE_HEADER,
     CLUSTER_STATUS_CODE_HEADER,
-    EDGE_ERROR_CODE_HEADER,
     NETWORK_HEADER,
     RETURNED_CLUSTER_STATE_ID_HEADER,
 )
@@ -100,7 +100,7 @@ def test_an_edge_error_code_maps_to_its_edge_error(
     settings: EdgeSettings, code: str, expected: type[RedisEnterpriseServicesError]
 ) -> None:
     relay_response_value: requests.Response = relay_response(
-        status_code=502, headers={EDGE_ERROR_CODE_HEADER: code}
+        status_code=502, headers={CLUSTER_CLIENT_ERROR_CODE_HEADER: code}
     )
 
     with pytest.raises(expected_exception=expected):
@@ -130,7 +130,7 @@ def test_a_cluster_state_id_that_is_not_a_number_is_ignored(settings: EdgeSettin
 
 def test_a_relay_rejected_response_keeps_the_cluster_status(settings: EdgeSettings) -> None:
     headers: dict[str, str] = {
-        EDGE_ERROR_CODE_HEADER: "response_rejected",
+        CLUSTER_CLIENT_ERROR_CODE_HEADER: "response_rejected",
         CLUSTER_STATUS_CODE_HEADER: "201",
     }
 
@@ -195,7 +195,7 @@ def test_every_call_goes_to_the_one_nginx_address_with_the_network_in_a_header(
 def test_the_relay_body_stays_out_of_the_error_message(settings: EdgeSettings) -> None:
     rejected: requests.Response = relay_response(
         status_code=502,
-        headers={EDGE_ERROR_CODE_HEADER: "response_rejected"},
+        headers={CLUSTER_CLIENT_ERROR_CODE_HEADER: "response_rejected"},
         body=b'{"error": "response_rejected", "reason": ["the-relay-explanation"]}',
     )
 
