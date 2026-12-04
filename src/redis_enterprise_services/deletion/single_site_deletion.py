@@ -15,10 +15,8 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.placement import address_of
-from redis_enterprise_services.planning.single_site_deletion_planner import (
-    PlannedDeletion,
-    SingleSiteDeletionPlanner,
-)
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion
+from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.resources.models import DeletedResource
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
