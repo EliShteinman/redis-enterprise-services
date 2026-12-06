@@ -74,23 +74,6 @@ class TreeFindings:
             resource=ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name),
         )
 
-    def missing_object(
-        self,
-        *,
-        cluster_url: str,
-        resource_type: ClusterResourceKind,
-        uid: int,
-        name: str,
-        user_name: str | None,
-    ) -> None:
-        self.missing(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name)
-
-    def missing_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
-        self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
-
-    def role_left_by_its_deleted_database(self, *, cluster_url: str, uid: int, name: str) -> None:
-        self.foreign(cluster_url=cluster_url, resource_type=ClusterResourceKind.ROLE, uid=uid, name=name)
-
     def raise_if_any(self) -> None:
         if self._missing:
             raise ResourceMissingError(
