@@ -41,3 +41,7 @@ class CrdbMembersMismatchError(RedisEnterpriseServicesError):
 
 class LocalDatabaseMissingError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "local_database_missing"
+
+
+class ResourceMissingError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "resource_missing"
