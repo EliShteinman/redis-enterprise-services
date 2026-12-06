@@ -54,7 +54,7 @@ class SingleSiteDeletion:
         return self._planner.plan(site=prepared.site, tree=prepared.tree)
 
     def check_before_start(self, *, prepared: PreparedDeletion) -> None:
-        self._tree_check.ensure_only_the_tree(address=prepared.site.address, tree=prepared.tree)
+        self._tree_check.ensure_exactly_the_tree(address=prepared.site.address, tree=prepared.tree)
 
     def fallback_cluster_url(self, *, prepared: PreparedDeletion) -> str:
         return prepared.site.cluster.api_url
