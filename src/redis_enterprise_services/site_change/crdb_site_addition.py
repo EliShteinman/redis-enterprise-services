@@ -77,11 +77,7 @@ class CrdbSiteAddition:
         return self._planner.plan(saga_id=trace_id, addition=prepared)
 
     def check_before_start(self, *, prepared: SiteAddition) -> None:
-        self._tree_check.ensure_the_whole_tree(
-            tree=prepared.tree,
-            addresses=prepared.sites.addresses,
-            kept_user_names={user.user_name for site in prepared.tree.sites for user in site.permissions},
-        )
+        self._tree_check.ensure_exactly_the_tree(tree=prepared.tree, addresses=prepared.sites.addresses)
         self._name_availability.ensure_free(
             clusters=[prepared.new_site.cluster],
             requested_names=[

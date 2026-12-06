@@ -39,27 +39,25 @@
 `check_before_start` רץ תחת הנעילה, לפני שה-record נוצר. כל ממצא ⇐ `rejected`, הנעילה משתחררת ושום דבר לא השתנה.
 `error.resources[]` מונה בדיוק את מה שנמצא: קלאסטר, סוג, uid ושם.
 
-**בדיקת העץ המלאה** (`ensure_the_whole_tree`): אותן קריאות של בדיקת המחיקה (`deletion.md`, סעיף 2). קוד הבדיקה אחד,
-והמדיניות באובייקט הממצאים: `TreeFindings` של המחיקה מקבל אובייקט חסר כ"כבר נמחק", ו-`WholeTreeFindings` של העדכון
-דוחה אותו.
+**בדיקת העץ** (`ensure_exactly_the_tree`): אותה בדיקה ואותן קריאות של המחיקה (`deletion.md`, סעיף 2), עם אותו
+`TreeFindings`. כל הבדל בין הבקשה לקלאסטר נדחה לפני ששום דבר משתנה, וזה כולל את היוזרים שהעדכון מסיר: הבקשה עדיין
+מתארת אותם.
 
-| נמצא | במחיקה | בעדכון |
-|---|---|---|
-| DB, role או ACL של יוזר שנשמר עונה `404` | כבר נמחק, עובר | `resource_missing` |
-| יוזר שנשמר לא ב-`GET /v1/users` | שורה בלוג, עובר | `resource_missing` |
-| זוג (role, ACL) של יוזר שנשמר לא ב-`roles_permissions` של ה-DB | שורה בלוג, עובר | `resource_mismatch` על ה-DB |
-| role עם `resources` ריק (נשאר אחרי DB שנמחק) | עובר | `foreign_resources` |
-| AA: ה-CRDB לא קיים באף אתר | עובר, ונבדקים רק הילדים | `resource_missing` (crdb) |
-| AA: ה-DB המקומי חסר | `local_database_missing` | `resource_missing` (database) |
-| AA: ב-`instances[].db_config.roles_permissions` שה-CRDB שומר יש זוג שאינו בעץ של אותו אתר, או חסר זוג של יוזר שנשמר | שורה בלוג, עובר | `resource_mismatch` על ה-DB של האתר |
-| כל שאר הממצאים של המחיקה | | אותם קודים |
+| נמצא | קוד |
+|---|---|
+| ה-DB, או user, role או ACL של יוזר כלשהו בעץ, עונה `404` או חסר ב-`GET /v1/users` | `resource_missing` |
+| זוג (role, ACL) של יוזר בעץ לא ב-`roles_permissions` של ה-DB | `resource_mismatch` על ה-DB |
+| role עם `resources` ריק (נשאר אחרי DB שנמחק) | `foreign_resources` |
+| AA: ה-CRDB לא קיים באף אתר | `resource_missing` (crdb) |
+| AA: ה-DB המקומי חסר כשה-CRDB קיים | `local_database_missing` |
+| AA: ב-`instances[].db_config.roles_permissions` שה-CRDB שומר יש זוג שאינו בעץ של אותו אתר, או חסר זוג של יוזר בעץ | `resource_mismatch` על ה-DB של האתר |
+| כל שאר הממצאים של המחיקה | אותם קודים |
 
-- **יוזר שהעדכון מסיר וכבר לא קיים** (user, role או ACL), או שהזוג שלו כבר לא ב-DB או בערך השמור ב-CRDB: לא
-  ממצא. שורה בלוג, והצעד שלו מסתיים מיד כ-`already_gone`.
 - **הזוגות השמורים ב-CRDB:** `PATCH` לערך ששמור ב-CRDB לא עושה כלום, גם כשה-DB המקומי שונה ממנו. `PUT` מקומי לא
-  משנה את הערך השמור (P6). לכן הבדיקה דוחה ערך שמור שלא תואם את העץ: זוג עודף, או זוג חסר של יוזר שנשמר.
-  זוג חסר של יוזר שהעדכון מסיר הוא שורה בלוג בלבד.
-- **הסדר:** `resource_missing`, ואז הסדר של המחיקה. רק הקוד הראשון חוזר.
+  משנה את הערך השמור (P6). לכן הבדיקה דוחה ערך שמור שלא שווה לעץ.
+- **הסדר:** כמו במחיקה: `resource_missing`, `resource_mismatch`, `crdb_members_mismatch`, `local_database_missing`,
+  ואז `foreign_resources`. רק הקוד הראשון חוזר.
+- `already_gone` בצעדי ההסרה מופיע רק בניסיון חוזר של הצעד עצמו, אחרי שהעדכון הזה כבר מחק את האובייקט.
 
 **שמות פנויים:** שם ה-user, ה-ACL וה-role של כל יוזר שנוסף, בכל קלאסטר שבו הוא נוסף ⇐ `name_taken`.
 
