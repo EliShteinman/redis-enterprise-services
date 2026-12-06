@@ -44,8 +44,8 @@
 ## 4. עריכה: היעד וגילוי
 
 **היעד:** כמו במחיקה (`deletion.md`): עץ הזהויות מתוצאת היצירה, וקלאסטר לפי ה-FQDN. בדיקת העץ של המחיקה
-(`DatabaseTreeCheck`, `CrdbTreeCheck`) נבדקת גם כאן, עם הקודים שלה (`resource_mismatch`, `foreign_resources`,
-`crdb_members_mismatch`).
+(`DatabaseTreeCheck`, `CrdbTreeCheck`) נבדקת גם כאן, עם הקודים שלה (`resource_missing`, `resource_mismatch`,
+`foreign_resources`, `crdb_members_mismatch`, `local_database_missing`).
 
 FQDN שלא בקונפיג ⇐ `no_matching_cluster` מיד. בעריכת יוזרים, סיסמה חסרה או מיותרת לפי הטבלה בסעיף 5 ⇐
 `password_rules` מיד (`422`).
