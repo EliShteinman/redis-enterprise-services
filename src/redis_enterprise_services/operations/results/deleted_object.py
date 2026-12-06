@@ -30,6 +30,7 @@ class DeletedObject(BaseModel):
     """The object's name."""
 
     already_gone: bool = Field(examples=[False])
-    """true when the object was no longer on the cluster when the delete reached it: someone or an earlier
-    delete had removed it. After any retry of a step, it can also be true for an object this delete
-    removed. Either way the object is not on the cluster."""
+    """true when the object was no longer on the cluster when its step reached it: someone removed it by hand
+    between the tree check and the step, or a retry of the step found it already removed by this delete. A
+    delete that names an object already gone before it starts is refused (resource_missing). Either way the
+    object is not on the cluster."""
