@@ -1,5 +1,3 @@
-import logging
-
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.base import ErrorResource
 from redis_enterprise_services.exceptions.planning import (
@@ -7,19 +5,33 @@ from redis_enterprise_services.exceptions.planning import (
     ForeignResourcesError,
     LocalDatabaseMissingError,
     ResourceMismatchError,
+    ResourceMissingError,
 )
-
-logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class TreeFindings:
     def __init__(self, *, database_name: str, crdb_guid: str | None = None) -> None:
         self._database_name: str = database_name
         self._crdb_guid: str | None = crdb_guid
+        self._missing: list[ErrorResource] = []
         self._mismatched: list[ErrorResource] = []
         self._members_mismatched: list[ErrorResource] = []
         self._local_databases_missing: list[ErrorResource] = []
         self._foreign: list[ErrorResource] = []
+
+    def missing(
+        self, *, cluster_url: str, resource_type: ClusterResourceKind, uid: int | None, name: str
+    ) -> None:
+        add_once(
+            found=self._missing,
+            resource=ErrorResource(
+                cluster_url=cluster_url,
+                resource_type=resource_type,
+                uid=uid,
+                name=name,
+                crdb_guid=self._crdb_guid if resource_type is ClusterResourceKind.CRDB else None,
+            ),
+        )
 
     def mismatch(
         self, *, cluster_url: str, resource_type: ClusterResourceKind, uid: int | None, name: str | None
@@ -71,15 +83,21 @@ class TreeFindings:
         name: str,
         user_name: str | None,
     ) -> None:
-        logger.info(msg=f"{resource_type} {name} (uid {uid}) on {cluster_url} is already gone")
+        self.missing(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name)
 
     def missing_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
-        logger.info(msg=f"database {name} (uid {uid}) on {cluster_url} no longer links user {user_name}")
+        self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
 
     def role_left_by_its_deleted_database(self, *, cluster_url: str, uid: int, name: str) -> None:
-        logger.info(msg=f"role {name} (uid {uid}) on {cluster_url} was left by its deleted database")
+        self.foreign(cluster_url=cluster_url, resource_type=ClusterResourceKind.ROLE, uid=uid, name=name)
 
     def raise_if_any(self) -> None:
+        if self._missing:
+            raise ResourceMissingError(
+                message=f"{len(self._missing)} objects of database {self._database_name} that the request "
+                "names are not on the cluster",
+                resources=self._missing,
+            )
         if self._mismatched:
             raise ResourceMismatchError(
                 message=f"{len(self._mismatched)} objects of database {self._database_name} hold another "

@@ -56,7 +56,7 @@ class DatabaseTreeCheck:
         self._users: ResourceRepositoryOpener[NewUser] = users
         self._resource_naming: UserResourceNaming = resource_naming
 
-    def ensure_only_the_tree(self, *, address: ClusterAddress, tree: DatabaseTree) -> None:
+    def ensure_exactly_the_tree(self, *, address: ClusterAddress, tree: DatabaseTree) -> None:
         self._ensure(findings=TreeFindings(database_name=tree.name), address=address, tree=tree)
 
     def ensure_the_whole_tree(
@@ -269,6 +269,9 @@ def check_role(
 def report_missing_database(
     *, findings: TreeFindings, cluster_url: str, tree: DatabaseTree, crdb_presence: CrdbPresence
 ) -> None:
+    if crdb_presence.guid is not None and not crdb_presence.is_gone:
+        findings.local_database_missing(cluster_url=cluster_url, uid=tree.db_uid, name=tree.name)
+        return
     findings.missing_object(
         cluster_url=cluster_url,
         resource_type=ClusterResourceKind.DATABASE,
@@ -276,8 +279,6 @@ def report_missing_database(
         name=tree.name,
         user_name=None,
     )
-    if crdb_presence.guid is not None and not crdb_presence.is_gone:
-        findings.local_database_missing(cluster_url=cluster_url, uid=tree.db_uid, name=tree.name)
 
 
 def check_listed_users(

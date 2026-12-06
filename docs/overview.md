@@ -49,7 +49,8 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   הפעולה, ואותו trace פעמיים לא מריץ פעמיים. `POST /v1/databases/delete` ו-`POST /v1/crdbs/delete` מוחקים בדיוק את
   מה שהיצירה יצרה, לפי עץ הזהויות מתוצאת היצירה.
 - **מחיקה** (`design/deletion.md`): בדיקה שבקלאסטר יש בדיוק את העץ של הבקשה ושום דבר זר, ואז ה-DB או ה-CRDB
-  (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. מה שכבר נמחק מסומן `already_gone`.
+  (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. אובייקט של הבקשה שכבר לא קיים ⇐ `resource_missing`, לפני
+  ששום דבר משתנה.
 - **הכנה, צעדים ותוצאה** (`design/creation.md`): בדיקות בלי הקלאסטר, הקלאסטר מהקונפיג, ברירות מחדל לפי מקום ולפי
   סוג; DB (או CRDB אחד), יוזרים בכל אתר, הרשאות וקריאה אחרונה; עץ ה-DB (`single_site` או `active_active`) שכל ערך
   בו נקרא מהקלאסטר, או קוד שגיאה ומה שלא בוטל.

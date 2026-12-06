@@ -26,9 +26,7 @@ class WholeTreeFindings(TreeFindings):
         user_name: str | None,
     ) -> None:
         if self._is_removed(user_name=user_name):
-            super().missing_object(
-                cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name, user_name=user_name
-            )
+            logger.info(msg=f"{resource_type} {name} (uid {uid}) on {cluster_url} is already gone")
             return
         add_once(
             found=self._missing_objects,
@@ -37,7 +35,7 @@ class WholeTreeFindings(TreeFindings):
 
     def missing_pair(self, *, cluster_url: str, uid: int, name: str, user_name: str) -> None:
         if self._is_removed(user_name=user_name):
-            super().missing_pair(cluster_url=cluster_url, uid=uid, name=name, user_name=user_name)
+            logger.info(msg=f"database {name} (uid {uid}) on {cluster_url} no longer links user {user_name}")
             return
         self.mismatch(cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name)
 

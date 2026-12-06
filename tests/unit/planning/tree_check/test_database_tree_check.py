@@ -110,13 +110,25 @@ def check_of() -> CheckOf:
 
 
 def test_the_tree_the_creation_made_passes(check_of: CheckOf) -> None:
-    check_of().ensure_only_the_tree(address=ADDRESS, tree=TREE)
+    check_of().ensure_exactly_the_tree(address=ADDRESS, tree=TREE)
 
 
-def test_a_database_and_a_role_left_by_a_stopped_delete_pass(check_of: CheckOf) -> None:
-    check_of(database=NOT_FOUND, role=LEFT_ROLE, acl=NOT_FOUND).ensure_only_the_tree(
-        address=ADDRESS, tree=TREE
-    )
+@pytest.mark.parametrize(
+    argnames=("changes", "missing"),
+    argvalues=[
+        pytest.param({"database": NOT_FOUND}, [("database", 7, "orders")], id="database"),
+        pytest.param({"role": NOT_FOUND}, [("role", 4, "orders-app-role")], id="role"),
+        pytest.param({"acl": NOT_FOUND}, [("acl", 9, "orders-app-acl")], id="acl"),
+        pytest.param({"users": []}, [("user", 12, "app")], id="user"),
+    ],
+)
+def test_an_object_the_request_names_that_is_gone_refuses_the_delete(
+    check_of: CheckOf, changes: dict[str, object], missing: list[tuple[str, int, str]]
+) -> None:
+    with pytest.raises(expected_exception=ResourceMissingError) as refusal:
+        check_of(**changes).ensure_exactly_the_tree(address=ADDRESS, tree=TREE)
+
+    assert [(item.resource_type, item.uid, item.name) for item in refusal.value.resources or []] == missing
 
 
 def test_a_role_uid_equal_to_an_acl_uid_of_another_database_is_not_ours(check_of: CheckOf) -> None:
@@ -124,7 +136,7 @@ def test_a_role_uid_equal_to_an_acl_uid_of_another_database_is_not_ours(check_of
         uid=8, name="billing", fields={"roles_permissions": [{"role_uid": 9, "redis_acl_uid": 4}]}
     )
 
-    check_of(other_databases=[other]).ensure_only_the_tree(address=ADDRESS, tree=TREE)
+    check_of(other_databases=[other]).ensure_exactly_the_tree(address=ADDRESS, tree=TREE)
 
 
 @pytest.mark.parametrize(
@@ -156,7 +168,7 @@ def test_a_permission_list_that_cannot_be_read_refuses_the_delete(
     check_of: CheckOf, checked: dict[str, Any]
 ) -> None:
     with pytest.raises(expected_exception=UnreadableClusterResponseError):
-        check_of(**checked).ensure_only_the_tree(address=ADDRESS, tree=TREE)
+        check_of(**checked).ensure_exactly_the_tree(address=ADDRESS, tree=TREE)
 
 
 @pytest.mark.parametrize(
@@ -177,9 +189,21 @@ def test_a_permission_list_that_cannot_be_read_refuses_the_delete(
             id="user-roles",
         ),
         pytest.param(
+            {"database": created(uid=7, name="orders", fields={"roles_permissions": []})},
+            ResourceMismatchError,
+            id="database-without-the-user-pair",
+        ),
+        pytest.param(
             {
                 "database": created(
-                    uid=7, name="orders", fields={"roles_permissions": [{"role_uid": 5, "redis_acl_uid": 3}]}
+                    uid=7,
+                    name="orders",
+                    fields={
+                        "roles_permissions": [
+                            {"role_uid": 4, "redis_acl_uid": 9},
+                            {"role_uid": 5, "redis_acl_uid": 3},
+                        ]
+                    },
                 )
             },
             ForeignResourcesError,
@@ -208,6 +232,15 @@ def test_a_permission_list_that_cannot_be_read_refuses_the_delete(
             id="role-scoped-to-another-database",
         ),
         pytest.param(
+            {
+                "role": created(
+                    uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": []}]}
+                )
+            },
+            ForeignResourcesError,
+            id="role-left-by-its-deleted-database",
+        ),
+        pytest.param(
             {"users": [USER, created(uid=13, name="intruder", fields={"role_uids": [4]})]},
             ForeignResourcesError,
             id="another-user-holds-our-role",
@@ -218,7 +251,7 @@ def test_anything_outside_the_tree_refuses_the_delete(
     check_of: CheckOf, changes: dict[str, object], error: type[RedisEnterpriseServicesError]
 ) -> None:
     with pytest.raises(expected_exception=error) as refusal:
-        check_of(**changes).ensure_only_the_tree(address=ADDRESS, tree=TREE)
+        check_of(**changes).ensure_exactly_the_tree(address=ADDRESS, tree=TREE)
 
     assert refusal.value.resources
 
@@ -229,7 +262,7 @@ def test_an_unreadable_answer_names_the_cluster_it_came_from(check_of: CheckOf) 
     )
 
     with pytest.raises(expected_exception=UnreadableClusterResponseError) as refusal:
-        check_of(other_databases=[other]).ensure_only_the_tree(address=ADDRESS, tree=TREE)
+        check_of(other_databases=[other]).ensure_exactly_the_tree(address=ADDRESS, tree=TREE)
 
     assert refusal.value.cluster is not None and refusal.value.cluster.url == ADDRESS.api_url
 
@@ -264,6 +297,11 @@ def test_a_local_database_of_another_crdb_is_a_mismatch() -> None:
 def test_a_local_database_gone_while_its_crdb_exists_is_missing() -> None:
     with pytest.raises(expected_exception=LocalDatabaseMissingError):
         collected(database=NOT_FOUND)
+
+
+def test_a_local_database_gone_with_its_crdb_is_missing() -> None:
+    with pytest.raises(expected_exception=ResourceMissingError):
+        collected(database=NOT_FOUND, crdb_is_gone=True)
 
 
 def test_a_local_database_that_still_answers_after_its_crdb_is_gone_is_a_mismatch() -> None:
