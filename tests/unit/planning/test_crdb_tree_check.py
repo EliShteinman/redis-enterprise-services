@@ -55,10 +55,14 @@ def crdb(*, name: str = "orders", instances: list[tuple[int, str, str]] | None =
     )
 
 
-def checked(*reads: Crdb | Exception) -> MagicMock:
+def local_tree_check() -> MagicMock:
+    return create_autospec(spec=DatabaseTreeCheck, instance=True)
+
+
+def checked(*reads: Crdb | Exception, database_tree_check: MagicMock | None = None) -> MagicMock:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.side_effect = list(reads)
-    database_tree_check: MagicMock = create_autospec(spec=DatabaseTreeCheck, instance=True)
+    database_tree_check = database_tree_check or local_tree_check()
     CrdbTreeCheck(
         crdbs=crdbs_returning(repository),
         database_tree_check=database_tree_check,
@@ -81,6 +85,17 @@ def test_a_crdb_gone_on_every_site_is_missing_and_carries_its_guid() -> None:
 
     assert [(item.resource_type, item.crdb_guid) for item in refusal.value.resources or []] == [
         ("crdb", GUID)
+    ]
+
+
+def test_a_crdb_gone_on_every_site_still_has_every_local_tree_checked_as_gone() -> None:
+    database_tree_check: MagicMock = local_tree_check()
+    with pytest.raises(expected_exception=ResourceMissingError):
+        checked(NOT_FOUND, NOT_FOUND, database_tree_check=database_tree_check)
+
+    assert [call.kwargs["crdb_presence"].is_gone for call in database_tree_check.collect.call_args_list] == [
+        True,
+        True,
     ]
 
 
