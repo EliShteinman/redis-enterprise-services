@@ -282,10 +282,11 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
   `validation_error`. שם של יוזר שנוסף, או שם ה-ACL או ה-role שנבנה ממנו, לא עומד בכללי השמות ⇐ `invalid_name`.
   FQDN שלא בקונפיג ⇐ `no_matching_cluster`. AA, שני אתרים לאותו קלאסטר ⇐ `duplicate_sites`. יוזר פעמיים ⇐
   `validation_error`, כמו במחיקה.
-- **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): בדיקת העץ של המחיקה, וגם אובייקט
-  של יוזר שנשמר שכבר לא בקלאסטר, ה-DB, או ב-AA ה-CRDB או DB מקומי ⇐ `resource_missing`; זוג של יוזר שנשמר שחסר
+- **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): אותה בדיקת עץ של המחיקה. כל
+  אובייקט של העץ שכבר לא בקלאסטר (ה-DB, user, role או ACL של כל יוזר בעץ, גם של יוזר שהעדכון מסיר, ב-AA ה-CRDB)
+  ⇐ `resource_missing`; ב-AA DB מקומי שחסר כשה-CRDB קיים ⇐ `local_database_missing`; זוג של יוזר בעץ שחסר
   ב-`roles_permissions`, או ב-AA זוגות שה-CRDB שומר אחרת מהעץ ⇐ `resource_mismatch`; role עם `resources` ריק ⇐
-  `foreign_resources`. שם של יוזר שנוסף תפוס ⇐ `name_taken`. אובייקט של יוזר שמוסר שכבר לא קיים הוא לא ממצא.
+  `foreign_resources`. שם של יוזר שנוסף תפוס ⇐ `name_taken`.
 - **הצלחה:** `database` בצורה של תוצאת היצירה, שנקרא מהקלאסטר (סעיף 4).
 
 ---
@@ -535,11 +536,11 @@ instance שייך לאחד הענפים.
 | `internal_error` | `needs_investigation` | מיד `500`, או בסטטוס | שגיאה לא צפויה, או שגיאה פנימית בלי קוד ציבורי משלה (ההודעות מתחת לטבלה). הפרטים בלוג לפי `trace_id` |
 | `name_taken` | `customer_fixable` | בסטטוס, `rejected` | שם של DB, יוזר, ACL או role תפוס באחד הקלאסטרים, או שם ה-DB תפוס על ידי CRDB |
 | `resources_locked` | `known_failure` | בסטטוס, `rejected` | פעולה אחרת על אותו DB או אותם יוזרים, באחד הקלאסטרים של הבקשה, לא הסתיימה תוך 30 שניות |
-| `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר. בעדכון גם: זוג של יוזר שנשמר חסר ב-`roles_permissions`, או ב-AA ה-CRDB שומר זוגות אחרים מהעץ |
+| `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר, זוג של יוזר בעץ חסר ב-`roles_permissions`, או ב-AA ה-CRDB שומר זוגות אחרים מהעץ |
 | `resource_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות: אובייקט של הבקשה (DB, CRDB, user, role או ACL) כבר לא בקלאסטר. `error.resources[]` מונה בדיוק מה חסר |
-| `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו. בעדכון גם: role עם `resources` ריק |
+| `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו, או role עם `resources` ריק |
 | `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות של AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
-| `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ה-DB המקומי של אתר חסר, ומחיקת ה-CRDB הייתה נתקעת |
+| `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה ובעדכון הרשאות של AA: ה-DB המקומי של אתר חסר כשה-CRDB קיים (מחיקת ה-CRDB הייתה נתקעת) |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`) |
 | `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או cluster-client לא זמינים, או שהתשובה לא קריאה |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active`, או task של CRDB שעוד רץ (הוא עוד עלול להסתיים) |
