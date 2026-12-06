@@ -5,6 +5,7 @@ from redis_enterprise_services.exceptions.planning import (
     ForeignResourcesError,
     LocalDatabaseMissingError,
     ResourceMismatchError,
+    ResourceMissingError,
 )
 
 
@@ -12,10 +13,25 @@ class TreeFindings:
     def __init__(self, *, database_name: str, crdb_guid: str | None = None) -> None:
         self._database_name: str = database_name
         self._crdb_guid: str | None = crdb_guid
+        self._missing: list[ErrorResource] = []
         self._mismatched: list[ErrorResource] = []
         self._members_mismatched: list[ErrorResource] = []
         self._local_databases_missing: list[ErrorResource] = []
         self._foreign: list[ErrorResource] = []
+
+    def missing(
+        self, *, cluster_url: str, resource_type: ClusterResourceKind, uid: int | None, name: str
+    ) -> None:
+        add_once(
+            found=self._missing,
+            resource=ErrorResource(
+                cluster_url=cluster_url,
+                resource_type=resource_type,
+                uid=uid,
+                name=name,
+                crdb_guid=self._crdb_guid if resource_type is ClusterResourceKind.CRDB else None,
+            ),
+        )
 
     def mismatch(
         self, *, cluster_url: str, resource_type: ClusterResourceKind, uid: int | None, name: str | None
@@ -59,6 +75,12 @@ class TreeFindings:
         )
 
     def raise_if_any(self) -> None:
+        if self._missing:
+            raise ResourceMissingError(
+                message=f"{len(self._missing)} objects of database {self._database_name} that the request "
+                "names are not on the cluster",
+                resources=self._missing,
+            )
         if self._mismatched:
             raise ResourceMismatchError(
                 message=f"{len(self._mismatched)} objects of database {self._database_name} hold another "

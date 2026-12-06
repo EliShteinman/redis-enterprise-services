@@ -44,6 +44,11 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
         meaning="an object of the request holds another name or kind on the cluster than the request says",
     ),
+    PublicErrorCode.RESOURCE_MISSING: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="an object of the request is no longer on the cluster",
+    ),
     PublicErrorCode.FOREIGN_RESOURCES: ErrorCodeRule(
         kind=ErrorKind.NEEDS_INVESTIGATION,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
