@@ -71,7 +71,7 @@ class ActiveActiveDeletion:
         return self._planner.plan(saga_id=trace_id, sites=prepared.placed_sites(), tree=prepared.tree)
 
     def check_before_start(self, *, prepared: PreparedCrdbDeletion) -> None:
-        self._tree_check.ensure_only_the_tree(
+        self._tree_check.ensure_exactly_the_tree(
             tree=prepared.tree,
             addresses=[address_of(cluster=cluster) for cluster in prepared.clusters],
         )

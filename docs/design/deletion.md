@@ -20,26 +20,28 @@
 
 ## 2. בדיקת העץ: לפני שמשהו משתנה
 
-`check_before_start` רץ תחת הנעילה, לפני שה-record נוצר. כל ממצא ⇐ `rejected`, הנעילה משתחררת ושום דבר לא השתנה.
+`check_before_start` רץ תחת הנעילה, לפני שה-record נוצר. כל הבדל בין הבקשה לקלאסטר ⇐ `rejected`, הנעילה משתחררת
+ושום דבר לא השתנה. השירות לא מסביר הבדל, לא מדלג עליו ולא מתקן אותו.
 ההודעה אומרת כמה אובייקטים נמצאו, ו-`error.resources[]` מונה אותם (קלאסטר, סוג, uid, שם).
 
 `DatabaseTreeCheck` (`planning/tree_check/`), בכל קלאסטר:
 
 | קריאה | בדיקה | קוד |
 |---|---|---|
-| `GET /v1/bdbs/{db_uid}` | אותו שם; באתר אחד `crdt` לא `true`, ב-AA `crdt_guid` הוא ה-guid של הבקשה | `resource_mismatch` |
-| אותו גוף, `roles_permissions` | כל זוג הוא (role, ACL) של הבקשה | `foreign_resources` |
+| `GET /v1/bdbs/{db_uid}` | קיים; אותו שם; באתר אחד `crdt` לא `true`, ב-AA `crdt_guid` הוא ה-guid של הבקשה | `resource_missing`, `resource_mismatch` |
+| אותו גוף, `roles_permissions` | כל זוג (role, ACL) של הבקשה קיים בו, וכל זוג בו הוא של הבקשה | `resource_mismatch`, `foreign_resources` |
 | `GET /v1/bdbs?fields=uid,name,roles_permissions` | אין DB אחר שמחזיק role או ACL שלנו (מחיקת ה-ACL הייתה מורידה לו הרשאה בשקט) | `foreign_resources` |
-| `GET /v1/roles/{uid}` | אותו שם; `resources` מכוון ל-DB הזה בלבד, או ריק (role שנשאר אחרי מחיקה שנעצרה) | `resource_mismatch`, `foreign_resources` |
-| `GET /v1/redis_acls/{uid}` | השם הוא השם הנגזר | `resource_mismatch` |
-| `GET /v1/users` | ליוזר שלנו אותו שם ו-`role_uids` הוא בדיוק ה-role שלו; אין יוזר אחר עם role שלנו | `resource_mismatch`, `foreign_resources` |
+| `GET /v1/roles/{uid}` | קיים; אותו שם; `resources` מכוון ל-DB הזה בלבד (גם `resources` ריק, role שה-DB שלו נמחק, הוא הבדל) | `resource_missing`, `resource_mismatch`, `foreign_resources` |
+| `GET /v1/redis_acls/{uid}` | קיים; השם הוא השם הנגזר | `resource_missing`, `resource_mismatch` |
+| `GET /v1/users` | כל יוזר של הבקשה ברשימה, עם אותו שם ו-`role_uids` שהוא בדיוק ה-role שלו; אין יוזר אחר עם role שלנו | `resource_missing`, `resource_mismatch`, `foreign_resources` |
 
 - uid של role ו-uid של ACL הם מרחבים נפרדים, ולכן הם נבדקים בנפרד.
 - **`roles_permissions` שאי אפשר לקרוא** (לא רשימה, או פריט בלי `role_uid` ו-`redis_acl_uid` מספריים), ב-DB שלנו או
   ב-DB אחר ⇐ `cluster_unavailable`, `rejected`, עם הקלאסטר שממנו הגיעה התשובה: הבדיקה לא יכולה להוכיח שאף אחד אחר לא
   משתמש ב-role או ב-ACL שלנו. שדה שחסר נחשב רשימה ריקה.
-- אובייקט שעונה `404` כבר נמחק, וזה לא ממצא. הצעד שלו מתוכנן בכל זאת ומסתיים מיד.
-- uid שעונה עם שם אחר הוא `resource_mismatch`, אף פעם לא "כבר נמחק".
+- **אובייקט של הבקשה שעונה `404`, או יוזר שלא ברשימה** ⇐ `resource_missing`, ו-`error.resources[]` מונה כל אובייקט
+  שחסר. בקשה למחוק משהו שכבר לא קיים היא שגיאה, לא הצלחה.
+- uid שעונה עם שם אחר הוא `resource_mismatch`.
 
 `CrdbTreeCheck` (`planning/tree_check/`) ב-AA, נוסף על הבדיקה לכל אתר:
 
@@ -55,11 +57,11 @@
 - **כל האתרים חייבים לענות:** אתר שלא עונה ⇐ `cluster_unavailable`, וקלאסטר שדוחה קריאה ⇐ `cluster_request_failed`.
   בשני המקרים `rejected`, ושום דבר לא נשלח. מחיקת CRDB שנשלחת
   כשאתר מנותק נשארת `started` עד שהרשת חוזרת.
-- **CRDB שכבר לא קיים באף אתר** עובר, ונבדקים רק היוזרים, ה-roles וה-ACLs. DB מקומי שעדיין עונה ב-uid שלו ⇐
-  `resource_mismatch`, כי הבקשה אומרת שהוא DB מקומי של CRDB שכבר לא קיים. CRDB שחסר רק בחלק מהאתרים ⇐
-  `crdb_members_mismatch`.
-- **הסדר:** `resource_mismatch`, `crdb_members_mismatch`, `local_database_missing`, ואז `foreign_resources`. רק הקוד
-  הראשון חוזר, עם האובייקטים שלו.
+- **CRDB שכבר לא קיים באף אתר** ⇐ `resource_missing`, עם ה-CRDB (ה-`crdb_guid` שלו, באתר הראשון). שאר העץ נבדק
+  בכל זאת: DB מקומי שחסר נוסף לאותה רשימה, ו-DB מקומי שעדיין עונה ב-uid שלו ⇐ `resource_mismatch`. CRDB שחסר רק
+  בחלק מהאתרים ⇐ `crdb_members_mismatch`.
+- **הסדר:** `resource_missing`, `resource_mismatch`, `crdb_members_mismatch`, `local_database_missing`, ואז
+  `foreign_resources`. רק הקוד הראשון חוזר, עם האובייקטים שלו.
 - **מרוץ:** בין הבדיקה למחיקה רק שינוי ידני יכול להיכנס. הנעילה עוצרת את השירות עצמו. זה מחוץ להיקף.
 
 ## 3. הצעדים
@@ -97,18 +99,17 @@
 ## 4. התוצאה
 
 - **הצלחה:** `deleted[]`, כל אובייקט עם הקלאסטר, הסוג, ה-uid, השם ו-`already_gone`. ב-AA ה-CRDB ראשון, עם
-  `crdb_guid` ו-`uid: null`, באתר ששלח את המחיקה. מחיקה של מה שכבר נמחק כולו מצליחה, וכל אובייקט `already_gone`.
-  אחרי כל ניסיון חוזר (תשובה שאבדה, או שגיאה זמנית באמצע ההמתנה), גם אובייקט שהמחיקה הזו מחקה יכול להיות מסומן
-  `already_gone`. התוצאה זהה: הוא לא
-  בקלאסטר.
+  `crdb_guid` ו-`uid: null`, באתר ששלח את המחיקה. בדיקת העץ כבר מצאה כל אובייקט, ולכן `already_gone` מופיע רק
+  אחרי ניסיון חוזר של הצעד עצמו (תשובה שאבדה, או שגיאה זמנית באמצע ההמתנה): המחיקה הזו מחקה אותו, והניסיון החוזר
+  מצא אותו כבר נמחק. התוצאה זהה: הוא לא בקלאסטר.
 - **ב-AA, ה-DBs המקומיים:** אחרי ה-CRDB מופיע פריט `database` לכל אתר, עם ה-`db_uid` של הבקשה ואותו
   `already_gone` של ה-CRDB, כי מחיקת ה-CRDB מוחקת אותם. כך כל אובייקט שהבקשה מציינת חוזר בתשובה. כל עוד מחיקת
   ה-CRDB לא הסתיימה, הם מופיעים גם ב-`not_rolled_back[]`. חוץ ממקרה אחד: ה-CRDB נמחק, אבל DB מקומי עדיין קיים או
   לא נקרא. אז אין פריט CRDB, ומופיעים רק ה-DBs המקומיים האלה, כל אחד עם השגיאה של הצעד.
 - **`requires_manual_intervention`:** `not_rolled_back[]` מונה כל אובייקט שהצעד שלו לא הסתיים, כולל ה-CRDB אם
   המחיקה שלו לא הסתיימה. CRDB שנמחק כשנשאר DB מקומי קיים או לא קריא: רק ה-DBs המקומיים האלה, בלי ה-CRDB. אחרי קריסה שהסריקה זיהתה הוא לא מופיע, כמו ביצירה. הנעילה נשארת עד טיפול ידני, כמו ביצירה. כלי לשחרור יגיע בהמשך.
-- **השלמה של מחיקה שנעצרה:** בקשה חדשה (trace חדש) עם אותו עץ. היא בטוחה, כי כל אובייקט נבדק לפי uid ושם, ו-`404` =
-  כבר נמחק. קודם צריך לשחרר את הנעילה.
+- **מחיקה שנעצרה:** בקשה חדשה (trace חדש) עם אותו עץ נדחית ב-`resource_missing` על מה שכבר נמחק, כי הבקשה כבר
+  לא מתארת את הקלאסטר. ההשלמה ידנית.
 
 ## 5. מה לא מטופל
 
