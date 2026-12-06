@@ -9,6 +9,7 @@ class PublicErrorCode(StrEnum):
     MIXED_NETWORKS = "mixed_networks"
     DUPLICATE_SITES = "duplicate_sites"
     RESOURCE_MISMATCH = "resource_mismatch"
+    RESOURCE_MISSING = "resource_missing"
     FOREIGN_RESOURCES = "foreign_resources"
     CLUSTER_UNAVAILABLE = "cluster_unavailable"
     CLUSTER_REQUEST_FAILED = "cluster_request_failed"

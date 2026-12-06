@@ -33,3 +33,7 @@ class ResourceMismatchError(RedisEnterpriseServicesError):
 
 class ForeignResourcesError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "foreign_resources"
+
+
+class ResourceMissingError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "resource_missing"
