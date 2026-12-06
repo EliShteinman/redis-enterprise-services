@@ -12,7 +12,11 @@ from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     UnreadableClusterResponseError,
 )
-from redis_enterprise_services.exceptions.planning import CrdbMembersMismatchError, ResourceMismatchError
+from redis_enterprise_services.exceptions.planning import (
+    CrdbMembersMismatchError,
+    ResourceMismatchError,
+    ResourceMissingError,
+)
 from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck, same_members
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
@@ -71,12 +75,12 @@ def test_the_crdb_the_creation_made_passes_and_every_local_tree_is_checked_as_a_
     ]
 
 
-def test_a_crdb_gone_on_every_site_passes_and_only_the_children_are_checked() -> None:
-    database_tree_check: MagicMock = checked(NOT_FOUND, NOT_FOUND)
+def test_a_crdb_gone_on_every_site_is_missing_and_carries_its_guid() -> None:
+    with pytest.raises(expected_exception=ResourceMissingError) as refusal:
+        checked(NOT_FOUND, NOT_FOUND)
 
-    assert [call.kwargs["crdb_presence"].is_gone for call in database_tree_check.collect.call_args_list] == [
-        True,
-        True,
+    assert [(item.resource_type, item.crdb_guid) for item in refusal.value.resources or []] == [
+        ("crdb", GUID)
     ]
 
 
