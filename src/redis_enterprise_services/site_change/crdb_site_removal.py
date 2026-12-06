@@ -69,11 +69,7 @@ class CrdbSiteRemoval:
         return self._planner.plan(saga_id=trace_id, removal=prepared)
 
     def check_before_start(self, *, prepared: SiteRemoval) -> None:
-        self._tree_check.ensure_the_whole_tree(
-            tree=prepared.tree,
-            addresses=prepared.sites.addresses,
-            kept_user_names={user.user_name for site in prepared.tree.sites for user in site.permissions},
-        )
+        self._tree_check.ensure_exactly_the_tree(tree=prepared.tree, addresses=prepared.sites.addresses)
 
     def fallback_cluster_url(self, *, prepared: SiteRemoval) -> str:
         return prepared.first_remaining_site().cluster.api_url
