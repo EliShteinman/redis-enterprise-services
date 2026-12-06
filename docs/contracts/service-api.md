@@ -225,9 +225,10 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - **יוזר פעמיים:** שם יוזר שמופיע פעמיים ב-`permissions` של אותו DB או אותו אתר ⇐ `422 validation_error` מיד, על
   `body.database.permissions` (ב-AA `body.crdb.sites.<n>.permissions`). אותו שם יוזר בשני אתרים תקין.
 - **אתר פעמיים (AA):** שני אתרים שה-FQDN שלהם מוביל לאותו קלאסטר ⇐ `422 duplicate_sites` מיד.
-- **כבר נמחק:** DB, CRDB או ילד שכבר לא קיים הוא לא שגיאה. המחיקה מצליחה, והאובייקט מסומן `already_gone`.
-- **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): `resource_mismatch`,
-  `foreign_resources`, `crdb_members_mismatch`, `local_database_missing` (סעיף 6). קריאה של הבדיקה שנכשלת:
+- **כבר נמחק:** DB, CRDB או ילד של הבקשה שכבר לא קיים הוא שגיאה: `resource_missing`, ו-`error.resources[]` מונה
+  כל אובייקט שחסר. כל הבדל בין הבקשה לקלאסטר נדחה לפני ששום דבר משתנה.
+- **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): `resource_missing`,
+  `resource_mismatch`, `foreign_resources`, `crdb_members_mismatch`, `local_database_missing` (סעיף 6). קריאה של הבדיקה שנכשלת:
   קלאסטר שלא עונה ⇐ `cluster_unavailable`, קלאסטר שדוחה אותה ⇐ `cluster_request_failed`. בשני המקרים `rejected`, ושום
   דבר לא השתנה. ב-AA כל אתר חייב לענות.
 - **הצלחה:** `database` הוא `null`, ו-`deleted[]` מונה כל אובייקט שנמחק (סעיף 4).
@@ -331,6 +332,7 @@ instance שייך לאחד הענפים.
 
 ב-AA הפריט הראשון הוא ה-CRDB: `resource_type: crdb`, `uid: null` ו-`crdb_guid`, באתר ששלח את המחיקה. אחריו פריט
 `database` לכל אתר, עם ה-`db_uid` של הבקשה (מחיקת ה-CRDB מוחקת אותו), ואז היוזר, ה-role וה-ACL של כל אתר. `deleted` מופיע רק בהצלחה של מחיקה.
+`already_gone: true` רק כשניסיון חוזר של הצעד מצא כבר נמחק את מה שהמחיקה הזו מחקה: בדיקת העץ כבר מצאה כל אובייקט.
 
 **איזה סוג חזר:** `GET /v1/operations/{trace_id}` מחזיר פעולה מכל route. בהצלחה של יצירה, `database.kind` אומר איזה
 מבנה חזר: `single_site` עם `cluster`, או `active_active` עם `crdb` ו-`clusters[]`. בהצלחה של מחיקה `database` הוא
@@ -461,6 +463,7 @@ instance שייך לאחד הענפים.
 | `name_taken` | `customer_fixable` | בסטטוס, `rejected` | שם של DB, יוזר, ACL או role תפוס באחד הקלאסטרים, או שם ה-DB תפוס על ידי CRDB |
 | `resources_locked` | `known_failure` | בסטטוס, `rejected` | פעולה אחרת על אותו DB או אותם יוזרים, באחד הקלאסטרים של הבקשה, לא הסתיימה תוך 30 שניות |
 | `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר |
+| `resource_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה: אובייקט של הבקשה (DB, CRDB, user, role או ACL) כבר לא בקלאסטר. `error.resources[]` מונה בדיוק מה חסר |
 | `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו |
 | `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
 | `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ה-DB המקומי של אתר חסר, ומחיקת ה-CRDB הייתה נתקעת |

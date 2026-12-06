@@ -198,12 +198,12 @@ def test_an_added_user_without_a_password_is_refused_at_once(kind: SingleSitePer
         )
 
 
-def test_under_the_lock_the_whole_tree_is_checked_with_the_kept_users(
+def test_under_the_lock_the_cluster_is_checked_to_hold_exactly_the_tree(
     kind: SingleSitePermissionsUpdate, tree_check: MagicMock
 ) -> None:
     kind.check_before_start(prepared=PREPARED)
 
-    assert tree_check.ensure_the_whole_tree.call_args.kwargs["kept_user_names"] == {"app", "keep"}
+    assert tree_check.ensure_exactly_the_tree.call_args.kwargs["tree"] == PREPARED.tree
 
 
 def test_under_the_lock_the_names_of_added_users_are_checked(
