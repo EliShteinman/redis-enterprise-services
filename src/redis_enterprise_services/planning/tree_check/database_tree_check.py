@@ -20,7 +20,6 @@ from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesErr
 from redis_enterprise_services.planning.role_permissions import RolePermission
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
-from redis_enterprise_services.planning.tree_check.whole_tree_findings import WholeTreeFindings
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.resources.models import NewAcl, NewRole, NewUser
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
@@ -56,19 +55,8 @@ class DatabaseTreeCheck:
         self._users: ResourceRepositoryOpener[NewUser] = users
         self._resource_naming: UserResourceNaming = resource_naming
 
-    def ensure_only_the_tree(self, *, address: ClusterAddress, tree: DatabaseTree) -> None:
-        self._ensure(findings=TreeFindings(database_name=tree.name), address=address, tree=tree)
-
-    def ensure_the_whole_tree(
-        self, *, address: ClusterAddress, tree: DatabaseTree, kept_user_names: set[str]
-    ) -> None:
-        self._ensure(
-            findings=WholeTreeFindings(database_name=tree.name, kept_user_names=kept_user_names),
-            address=address,
-            tree=tree,
-        )
-
-    def _ensure(self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree) -> None:
+    def ensure_exactly_the_tree(self, *, address: ClusterAddress, tree: DatabaseTree) -> None:
+        findings: TreeFindings = TreeFindings(database_name=tree.name)
         self.collect(findings=findings, address=address, tree=tree, crdb_presence=NOT_IN_A_CRDB)
         findings.raise_if_any()
 
@@ -160,12 +148,11 @@ class DatabaseTreeCheck:
             call=lambda: self._roles.open(address=address).read(uid=user.role_uid)
         )
         if role is None:
-            findings.missing_object(
+            findings.missing(
                 cluster_url=address.api_url,
                 resource_type=ClusterResourceKind.ROLE,
                 uid=user.role_uid,
                 name=user.role_name,
-                user_name=user.user_name,
             )
             return
         check_role(findings=findings, cluster_url=address.api_url, tree=tree, user=user, role=role)
@@ -178,12 +165,11 @@ class DatabaseTreeCheck:
         )
         expected_name: str = self._resource_naming.acl_name(database_name=tree.name, user_name=user.user_name)
         if acl is None:
-            findings.missing_object(
+            findings.missing(
                 cluster_url=address.api_url,
                 resource_type=ClusterResourceKind.ACL,
                 uid=user.acl_uid,
                 name=expected_name,
-                user_name=user.user_name,
             )
         elif acl.name != expected_name:
             findings.mismatch(
@@ -234,8 +220,11 @@ def check_database(
             )
     for user in tree.permissions:
         if (user.role_uid, user.acl_uid) not in held:
-            findings.missing_role_permission(
-                cluster_url=cluster_url, uid=tree.db_uid, name=database.name, user_name=user.user_name
+            findings.mismatch(
+                cluster_url=cluster_url,
+                resource_type=ClusterResourceKind.DATABASE,
+                uid=tree.db_uid,
+                name=database.name,
             )
 
 
@@ -249,10 +238,7 @@ def check_role(
             uid=user.role_uid,
             name=role.name,
         )
-    resources: JsonValue = role.fields.get(RESOURCES_FIELD)
-    if resources == database_scopes(uids=[]):
-        findings.role_left_by_its_deleted_database(cluster_url=cluster_url, uid=user.role_uid, name=role.name)
-    elif resources != database_scopes(uids=[str(tree.db_uid)]):
+    if role.fields.get(RESOURCES_FIELD) != database_scopes(uids=[str(tree.db_uid)]):
         findings.foreign(
             cluster_url=cluster_url,
             resource_type=ClusterResourceKind.ROLE,
@@ -264,15 +250,15 @@ def check_role(
 def report_missing_database(
     *, findings: TreeFindings, cluster_url: str, tree: DatabaseTree, crdb_presence: CrdbPresence
 ) -> None:
-    findings.missing_object(
+    if crdb_presence.guid is not None and not crdb_presence.is_gone:
+        findings.local_database_missing(cluster_url=cluster_url, uid=tree.db_uid, name=tree.name)
+        return
+    findings.missing(
         cluster_url=cluster_url,
         resource_type=ClusterResourceKind.DATABASE,
         uid=tree.db_uid,
         name=tree.name,
-        user_name=None,
     )
-    if crdb_presence.guid is not None and not crdb_presence.is_gone:
-        findings.local_database_missing(cluster_url=cluster_url, uid=tree.db_uid, name=tree.name)
 
 
 def check_listed_users(
@@ -305,12 +291,11 @@ def report_missing_users(
 ) -> None:
     for user in tree.permissions:
         if user.user_uid not in listed_uids:
-            findings.missing_object(
+            findings.missing(
                 cluster_url=cluster_url,
                 resource_type=ClusterResourceKind.USER,
                 uid=user.user_uid,
                 name=user.user_name,
-                user_name=user.user_name,
             )
 
 
