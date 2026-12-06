@@ -287,12 +287,12 @@ def test_a_password_not_set_on_one_site_is_reported_on_that_site(kind: ActiveAct
     ] == [(CLUSTER_B.api_url, "user", 22)]
 
 
-def test_under_the_lock_the_whole_tree_is_checked_with_the_kept_users(
+def test_under_the_lock_the_cluster_is_checked_to_hold_exactly_the_tree(
     kind: ActiveActivePermissionsUpdate, tree_check: MagicMock
 ) -> None:
     kind.check_before_start(prepared=PREPARED_WITH_A_NEW_USER)
 
-    assert tree_check.ensure_the_whole_tree.call_args.kwargs["kept_user_names"] == {"app"}
+    assert tree_check.ensure_exactly_the_tree.call_args.kwargs["tree"] == PREPARED_WITH_A_NEW_USER.tree
 
 
 def new_user_taken_on_every_cluster(
