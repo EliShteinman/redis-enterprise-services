@@ -52,7 +52,7 @@ class SingleSiteDeletion:
         return self._planner.plan(cluster=prepared.cluster, tree=prepared.tree)
 
     def check_before_start(self, *, prepared: PreparedDeletion) -> None:
-        self._tree_check.ensure_only_the_tree(
+        self._tree_check.ensure_exactly_the_tree(
             address=address_of(cluster=prepared.cluster), tree=prepared.tree
         )
 
