@@ -66,14 +66,14 @@ def crdb(
     )
 
 
-def checked(*reads: Crdb | Exception) -> MagicMock:
+def checked(*reads: Crdb | Exception, tree: CrdbTree = TREE) -> MagicMock:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.side_effect = list(reads)
     database_tree_check: MagicMock = create_autospec(spec=DatabaseTreeCheck, instance=True)
     CrdbTreeCheck(
         crdbs=crdbs_returning(repository),
         database_tree_check=database_tree_check,
-    ).ensure_only_the_tree(tree=TREE, addresses=ADDRESSES)
+    ).ensure_exactly_the_tree(tree=tree, addresses=ADDRESSES)
     return database_tree_check
 
 
@@ -86,12 +86,12 @@ def test_the_crdb_the_creation_made_passes_and_every_local_tree_is_checked_as_a_
     ]
 
 
-def test_a_crdb_gone_on_every_site_passes_and_only_the_children_are_checked() -> None:
-    database_tree_check: MagicMock = checked(NOT_FOUND, NOT_FOUND)
+def test_a_crdb_gone_on_every_site_is_missing_and_carries_its_guid() -> None:
+    with pytest.raises(expected_exception=ResourceMissingError) as refusal:
+        checked(NOT_FOUND, NOT_FOUND)
 
-    assert [call.kwargs["crdb_presence"].is_gone for call in database_tree_check.collect.call_args_list] == [
-        True,
-        True,
+    assert [(item.resource_type, item.crdb_guid) for item in refusal.value.resources or []] == [
+        ("crdb", GUID)
     ]
 
 
@@ -113,7 +113,7 @@ def test_a_crdb_gone_on_every_site_passes_and_only_the_children_are_checked() ->
         ),
     ],
 )
-def test_a_crdb_that_differs_from_the_request_refuses_the_delete(
+def test_a_crdb_that_differs_from_the_request_is_refused(
     reads: tuple[Crdb | Exception, ...], error: type[RedisEnterpriseServicesError]
 ) -> None:
     with pytest.raises(expected_exception=error):
@@ -141,17 +141,6 @@ def test_a_site_named_twice_does_not_stand_for_two_members() -> None:
     assert not same_members(instances=crdb().instances, members=[member_a, member_a])
 
 
-def checked_whole(
-    *reads: Crdb | Exception, tree: CrdbTree = TREE, kept_user_names: set[str] | None = None
-) -> None:
-    repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
-    repository.read.side_effect = list(reads)
-    CrdbTreeCheck(
-        crdbs=crdbs_returning(repository),
-        database_tree_check=create_autospec(spec=DatabaseTreeCheck, instance=True),
-    ).ensure_the_whole_tree(tree=tree, addresses=ADDRESSES, kept_user_names=kept_user_names or set())
-
-
 USERS: list[UserTree] = [
     UserTree(user_uid=uid, user_name=name, role_uid=uid + 10, role_name=f"{name}-role", acl_uid=uid + 20)
     for uid, name in ((1, "app"), (2, "old"))
@@ -162,31 +151,16 @@ TREE_WITH_USERS: CrdbTree = TREE.model_copy(
 ONLY_APP_STORED: list[RolePermission] = [RolePermission(role_uid=11, redis_acl_uid=21)]
 
 
-def test_an_update_refuses_a_crdb_gone_on_every_site() -> None:
-    with pytest.raises(expected_exception=ResourceMissingError):
-        checked_whole(NOT_FOUND, NOT_FOUND)
-
-
-def test_an_update_refuses_role_permissions_the_crdb_stores_that_the_site_tree_does_not_hold() -> None:
+def test_role_permissions_the_crdb_stores_that_the_site_tree_does_not_hold_are_refused() -> None:
     stored: list[RolePermission] = [RolePermission(role_uid=4, redis_acl_uid=9)]
     with pytest.raises(expected_exception=ResourceMismatchError):
-        checked_whole(crdb(stored_role_permissions=stored), crdb(stored_role_permissions=stored))
+        checked(crdb(stored_role_permissions=stored), crdb(stored_role_permissions=stored))
 
 
-def test_an_update_passes_when_the_crdb_no_longer_stores_the_role_permission_of_a_user_it_removes() -> None:
-    checked_whole(
-        crdb(stored_role_permissions=ONLY_APP_STORED),
-        crdb(stored_role_permissions=ONLY_APP_STORED),
-        tree=TREE_WITH_USERS,
-        kept_user_names={"app"},
-    )
-
-
-def test_an_update_refuses_a_crdb_that_no_longer_stores_the_role_permission_of_a_user_it_keeps() -> None:
+def test_a_crdb_that_no_longer_stores_the_role_permission_of_a_user_in_the_request_is_refused() -> None:
     with pytest.raises(expected_exception=ResourceMismatchError):
-        checked_whole(
+        checked(
             crdb(stored_role_permissions=ONLY_APP_STORED),
             crdb(stored_role_permissions=ONLY_APP_STORED),
             tree=TREE_WITH_USERS,
-            kept_user_names={"app", "old"},
         )

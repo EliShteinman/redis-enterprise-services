@@ -100,10 +100,9 @@ class SingleSitePermissionsUpdate:
 
     def check_before_start(self, *, prepared: PreparedPermissionsUpdate) -> None:
         update: SiteUpdate = prepared.site_update()
-        self._tree_check.ensure_the_whole_tree(
+        self._tree_check.ensure_exactly_the_tree(
             address=prepared.site.address,
             tree=prepared.tree,
-            kept_user_names=update.diff.kept_user_names(),
         )
         if update.diff.added:
             self._name_availability.ensure_free(

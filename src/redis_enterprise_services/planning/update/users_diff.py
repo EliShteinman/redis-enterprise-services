@@ -35,9 +35,6 @@ class UsersDiff(BaseModel):
     def changes_the_role_permissions(self) -> bool:
         return bool(self.added or self.removed)
 
-    def kept_user_names(self) -> set[str]:
-        return {user.held.user_name for user in self.kept}
-
     def new_passwords(self) -> list[NewPassword]:
         return [
             NewPassword(held=user.held, password=user.desired.password)
