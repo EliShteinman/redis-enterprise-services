@@ -58,7 +58,7 @@ def checked(*reads: Crdb | Exception) -> MagicMock:
     CrdbTreeCheck(
         crdbs=crdbs_returning(repository),
         database_tree_check=database_tree_check,
-    ).ensure_only_the_tree(tree=TREE, addresses=ADDRESSES)
+    ).ensure_exactly_the_tree(tree=TREE, addresses=ADDRESSES)
     return database_tree_check
 
 

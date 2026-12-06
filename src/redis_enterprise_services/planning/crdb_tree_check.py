@@ -27,7 +27,7 @@ class CrdbTreeCheck:
         self._crdbs: CrdbRepositoryOpener = crdbs
         self._database_tree_check: DatabaseTreeCheck = database_tree_check
 
-    def ensure_only_the_tree(self, *, tree: CrdbTree, addresses: list[ClusterAddress]) -> None:
+    def ensure_exactly_the_tree(self, *, tree: CrdbTree, addresses: list[ClusterAddress]) -> None:
         guid: str = str(tree.crdb_guid)
         sites: list[SiteCluster] = list(zip(tree.sites, addresses, strict=True))
         crdbs: list[Crdb | None] = [self._read(address=address, guid=guid) for _, address in sites]
