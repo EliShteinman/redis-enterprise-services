@@ -130,10 +130,8 @@ class ActiveActivePermissionsUpdate:
 
     def check_before_start(self, *, prepared: PreparedCrdbPermissionsUpdate) -> None:
         updates: list[SiteUpdate] = prepared.site_updates()
-        self._tree_check.ensure_the_whole_tree(
-            tree=prepared.tree,
-            addresses=[address_of(cluster=cluster) for cluster in prepared.clusters],
-            kept_user_names=kept_user_names(updates=updates),
+        self._tree_check.ensure_exactly_the_tree(
+            tree=prepared.tree, addresses=[address_of(cluster=cluster) for cluster in prepared.clusters]
         )
         reject_taken_names(taken=self._taken_names(database_name=prepared.tree.name, updates=updates))
 
@@ -246,10 +244,6 @@ type ActiveActiveDatabasePermissionsUpdate = CommandStarter[
 
 def added_user_names(*, updates: list[SiteUpdate]) -> list[str]:
     return list(dict.fromkeys(user.name for update in updates for user in update.diff.added))
-
-
-def kept_user_names(*, updates: list[SiteUpdate]) -> set[str]:
-    return {name for update in updates for name in update.diff.kept_user_names()}
 
 
 def reject_sites_adding_users_without_a_password(*, updates: list[SiteUpdate]) -> None:
