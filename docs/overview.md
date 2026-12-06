@@ -51,7 +51,8 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   `POST /v1/crdbs/permissions/update` מביאים את היוזרים לרשימה המלאה שבבקשה, לפי העץ מהתוצאה האחרונה.
   `POST /v1/crdbs/sites/add` ו-`POST /v1/crdbs/sites/remove` מוסיפים קלאסטר ל-CRDB או מסירים ממנו, לפי אותו עץ.
 - **מחיקה** (`design/deletion.md`): בדיקה שבקלאסטר יש בדיוק את העץ של הבקשה ושום דבר זר, ואז ה-DB או ה-CRDB
-  (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. מה שכבר נמחק מסומן `already_gone`.
+  (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. אובייקט של הבקשה שכבר לא קיים ⇐ `resource_missing`, לפני
+  ששום דבר משתנה.
 - **עדכון הרשאות** (`design/permissions-update.md`): בדיקה שבקלאסטר יש בדיוק את כל העץ, ואז יוזרים חדשים, כללי ACL,
   הזוגות של ה-DB (ב-AA `PATCH` אחד ל-CRDB) וקריאה חוזרת, הכל הפיך; ורק אחריהם סיסמאות והסרת יוזרים.
 - **הוספה והסרה של אתר** (`design/site-change.md`): בדיקה של כל העץ. הוספה: ה-instance, ה-DB המקומי שה-CRDB פותח,

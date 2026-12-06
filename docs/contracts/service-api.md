@@ -229,9 +229,10 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - **יוזר פעמיים:** שם יוזר שמופיע פעמיים ב-`permissions` של אותו DB או אותו אתר ⇐ `422 validation_error` מיד, על
   `body.database.permissions` (ב-AA `body.crdb.sites.<n>.permissions`). אותו שם יוזר בשני אתרים תקין.
 - **אתר פעמיים (AA):** שני אתרים שה-FQDN שלהם מוביל לאותו קלאסטר ⇐ `422 duplicate_sites` מיד.
-- **כבר נמחק:** DB, CRDB או ילד שכבר לא קיים הוא לא שגיאה. המחיקה מצליחה, והאובייקט מסומן `already_gone`.
-- **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): `resource_mismatch`,
-  `foreign_resources`, `crdb_members_mismatch`, `local_database_missing` (סעיף 6). קריאה של הבדיקה שנכשלת:
+- **כבר נמחק:** DB, CRDB או ילד של הבקשה שכבר לא קיים הוא שגיאה: `resource_missing`, ו-`error.resources[]` מונה
+  כל אובייקט שחסר. כל הבדל בין הבקשה לקלאסטר נדחה לפני ששום דבר משתנה.
+- **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): `resource_missing`,
+  `resource_mismatch`, `foreign_resources`, `crdb_members_mismatch`, `local_database_missing` (סעיף 6). קריאה של הבדיקה שנכשלת:
   קלאסטר שלא עונה ⇐ `cluster_unavailable`, קלאסטר שדוחה אותה ⇐ `cluster_request_failed`. בשני המקרים `rejected`, ושום
   דבר לא השתנה. ב-AA כל אתר חייב לענות.
 - **הצלחה:** `database` הוא `null`, ו-`deleted[]` מונה כל אובייקט שנמחק (סעיף 4).
@@ -283,10 +284,11 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
   `validation_error`. שם של יוזר שנוסף, או שם ה-ACL או ה-role שנבנה ממנו, לא עומד בכללי השמות ⇐ `invalid_name`.
   FQDN שלא בקונפיג ⇐ `no_matching_cluster`. AA, שני אתרים לאותו קלאסטר ⇐ `duplicate_sites`. יוזר פעמיים ⇐
   `validation_error`, כמו במחיקה.
-- **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): בדיקת העץ של המחיקה, וגם אובייקט
-  של יוזר שנשמר שכבר לא בקלאסטר, ה-DB, או ב-AA ה-CRDB או DB מקומי ⇐ `resource_missing`; זוג של יוזר שנשמר שחסר
+- **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): אותה בדיקת עץ של המחיקה. כל
+  אובייקט של העץ שכבר לא בקלאסטר (ה-DB, user, role או ACL של כל יוזר בעץ, גם של יוזר שהעדכון מסיר, ב-AA ה-CRDB)
+  ⇐ `resource_missing`; ב-AA DB מקומי שחסר כשה-CRDB קיים ⇐ `local_database_missing`; זוג של יוזר בעץ שחסר
   ב-`roles_permissions`, או ב-AA זוגות שה-CRDB שומר אחרת מהעץ ⇐ `resource_mismatch`; role עם `resources` ריק ⇐
-  `foreign_resources`. שם של יוזר שנוסף תפוס ⇐ `name_taken`. אובייקט של יוזר שמוסר שכבר לא קיים הוא לא ממצא.
+  `foreign_resources`. שם של יוזר שנוסף תפוס ⇐ `name_taken`.
 - **הצלחה:** `database` בצורה של תוצאת היצירה, שנקרא מהקלאסטר (סעיף 4).
 
 ## 3ד. הוספה והסרה של אתר: `POST /v1/crdbs/sites/add` ו-`POST /v1/crdbs/sites/remove`
@@ -325,8 +327,8 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
   - **`no_matching_cluster`:** FQDN שלא בקונפיג.
   - **`duplicate_sites`:** שני אתרים לאותו קלאסטר, או הוספה של קלאסטר שכבר אתר בעץ.
   - **`mixed_networks`:** בהוספה, קלאסטר ברשת אחרת מהאתרים הקיימים.
-- **נדחה, שום דבר לא השתנה** (`rejected`): אותה בדיקת עץ של עדכון ההרשאות, על כל האתרים, כשכל היוזרים של העץ
-  נשמרים. בהוספה גם `name_taken`: שם ה-DB, או שם user, ACL או role של יוזר, כבר תפוס בקלאסטר החדש.
+- **נדחה, שום דבר לא השתנה** (`rejected`): אותה בדיקת עץ של המחיקה ועדכון ההרשאות, על כל האתרים: כל הבדל בין
+  הבקשה לקלאסטר, ובהם אובייקט של העץ שכבר לא קיים (`resource_missing`). בהוספה גם `name_taken`: שם ה-DB, או שם user, ACL או role של יוזר, כבר תפוס בקלאסטר החדש.
 - **הצלחה:** סעיף 4.
 
 ---
@@ -428,6 +430,7 @@ instance שייך לאחד הענפים.
 
 ב-AA הפריט הראשון הוא ה-CRDB: `resource_type: crdb`, `uid: null` ו-`crdb_guid`, באתר ששלח את המחיקה. אחריו פריט
 `database` לכל אתר, עם ה-`db_uid` של הבקשה (מחיקת ה-CRDB מוחקת אותו), ואז היוזר, ה-role וה-ACL של כל אתר. `deleted` מופיע רק בהצלחה של מחיקה.
+`already_gone: true` רק כשניסיון חוזר של הצעד מצא כבר נמחק את מה שהמחיקה הזו מחקה: בדיקת העץ כבר מצאה כל אובייקט.
 
 ### הצלחה של עדכון הרשאות
 
@@ -585,11 +588,11 @@ instance שייך לאחד הענפים.
 | `internal_error` | `needs_investigation` | מיד `500`, או בסטטוס | שגיאה לא צפויה, או שגיאה פנימית בלי קוד ציבורי משלה (ההודעות מתחת לטבלה). הפרטים בלוג לפי `trace_id` |
 | `name_taken` | `customer_fixable` | בסטטוס, `rejected` | שם של DB, יוזר, ACL או role תפוס באחד הקלאסטרים, או שם ה-DB תפוס על ידי CRDB |
 | `resources_locked` | `known_failure` | בסטטוס, `rejected` | פעולה אחרת על אותו DB או אותם יוזרים, באחד הקלאסטרים של הבקשה, לא הסתיימה תוך 30 שניות |
-| `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר. בעדכון גם: זוג של יוזר שנשמר חסר ב-`roles_permissions`, או ב-AA ה-CRDB שומר זוגות אחרים מהעץ |
-| `resource_missing` | `needs_investigation` | בסטטוס, `rejected` | בעדכון הרשאות ובהוספה והסרה של אתר: אובייקט של הבקשה (DB, CRDB, או user, role או ACL של יוזר שנשמר) כבר לא בקלאסטר. `error.resources[]` מונה בדיוק מה חסר |
-| `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו. בעדכון גם: role עם `resources` ריק |
+| `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר, זוג של יוזר בעץ חסר ב-`roles_permissions`, או ב-AA ה-CRDB שומר זוגות אחרים מהעץ |
+| `resource_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר: אובייקט של הבקשה (DB, CRDB, user, role או ACL) כבר לא בקלאסטר. `error.resources[]` מונה בדיוק מה חסר |
+| `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו, או role עם `resources` ריק |
 | `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר ב-AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
-| `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ה-DB המקומי של אתר חסר, ומחיקת ה-CRDB הייתה נתקעת |
+| `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר ב-AA: ה-DB המקומי של אתר חסר כשה-CRDB קיים (מחיקת ה-CRDB הייתה נתקעת) |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`) |
 | `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או cluster-client לא זמינים, או שהתשובה לא קריאה |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active`, או task של CRDB שעוד רץ (הוא עוד עלול להסתיים) |
