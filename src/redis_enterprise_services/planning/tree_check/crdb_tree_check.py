@@ -1,5 +1,3 @@
-import logging
-
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
@@ -10,8 +8,6 @@ from redis_enterprise_services.planning.spec.database_tree import CrdbTree, Site
 from redis_enterprise_services.planning.tree_check.database_tree_check import CrdbPresence, DatabaseTreeCheck
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.urls.url_format import comparable_url
-
-logger: logging.Logger = logging.getLogger(name=__name__)
 
 type SiteCluster = tuple[SiteTree, ClusterAddress]
 type Member = tuple[int, str]
@@ -27,14 +23,19 @@ class CrdbTreeCheck:
         self._crdbs: CrdbRepositoryOpener = crdbs
         self._database_tree_check: DatabaseTreeCheck = database_tree_check
 
-    def ensure_only_the_tree(self, *, tree: CrdbTree, addresses: list[ClusterAddress]) -> None:
+    def ensure_exactly_the_tree(self, *, tree: CrdbTree, addresses: list[ClusterAddress]) -> None:
         guid: str = str(tree.crdb_guid)
         sites: list[SiteCluster] = list(zip(tree.sites, addresses, strict=True))
         crdbs: list[Crdb | None] = [self._read(address=address, guid=guid) for _, address in sites]
         crdb_is_gone: bool = all(crdb is None for crdb in crdbs)
-        if crdb_is_gone:
-            logger.info(msg=f"CRDB {guid} is gone on every site; only its users, roles and ACLs are checked")
         findings: TreeFindings = TreeFindings(database_name=tree.name, crdb_guid=guid)
+        if crdb_is_gone:
+            findings.missing(
+                cluster_url=sites[0][1].api_url,
+                resource_type=ClusterResourceKind.CRDB,
+                uid=None,
+                name=tree.name,
+            )
         crdb_presence: CrdbPresence = CrdbPresence(guid=guid, is_gone=crdb_is_gone)
         members: list[Member] = [(site.instance_id, address.api_url) for site, address in sites]
         for (site, address), crdb in zip(sites, crdbs, strict=True):
