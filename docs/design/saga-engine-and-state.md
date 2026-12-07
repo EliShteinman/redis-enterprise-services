@@ -68,8 +68,8 @@ class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
 | צעד | `result` | `find_outcome` | `compensate` |
 |---|---|---|---|
 | `CreateResourceStep` (DB, ACL, role, user) | `CreatedResource`: `uid`, `name`, `action_uid`, ו-`fields`: כל התשובה בלי `secret_fields`. שדה שנשלח וחזר בלי ערך ⇐ `IncompleteClusterObjectError` (כישלון ודאי) אחרי שהתוצאה נשמרה, כך שהביטול מוחק גם אותו | יש תוצאה שמורה ⇐ קריאה מלאה מחדש לפי ה-uid ובדיקת שלמות, והמתנה לסיום עם ה-`action_uid` השמור. אחרת חיפוש לפי שם וקריאה מלאה לפי uid; יותר ממשאב אחד ⇐ `DuplicateResourceNameError`. ACL, role או user שנמצאו לפי שם אין להם `action_uid`, ולכן לא ממתינים להם | `DELETE`, והמתנה ל-`action_uid` אם יש. ב-DB המתנה ל-404 |
-| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד (ה-DB נקרא מלא). שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`, כי אין מה להחזיר. ה-`PUT` נשלח עם `cluster-state-id`, ואחריו המתנה ל-`active` | הערכים בקלאסטר שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד מהשניים ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית), כדי שניסיון חוזר לא ידרוס את ה-snapshot. סדר ברשימה נבדק, חוץ משדות ב-`database.order_insensitive_fields` | `PUT` של ה-snapshot. אם ה-DB כבר בערכים הישנים, לא עושה כלום. אם הוא לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, והצעד `compensation_failed` (התערבות ידנית) |
-| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`. כל שדה של מודל היצירה ו-`required_fields` חייב ערך; כל endpoint חייב `dns_name`, `port` ו-`addr` לא ריקים; `expected_values` (ההרשאות שנקבעו) חייבים להיות ב-DB, בלי חשיבות לסדר. אחרת `IncompleteClusterObjectError` (כישלון ודאי) | יש תוצאה שמורה ⇐ היא. אחרת קריאה ובדיקה כמו ב-execute, ושמירה | אין מה לבטל |
+| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד (ה-DB נקרא מלא). שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`, כי אין מה להחזיר. ה-`PUT` נשלח עם `cluster-state-id`, ואחריו המתנה ל-`active` | הערכים בקלאסטר שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד מהשניים ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית), כדי שניסיון חוזר לא ידרוס את ה-snapshot. סדר ברשימה נבדק, חוץ משדות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS` (`consts/databases.py`) | `PUT` של ה-snapshot. אם ה-DB כבר בערכים הישנים, לא עושה כלום. אם הוא לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, והצעד `compensation_failed` (התערבות ידנית) |
+| `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`. כל שדה של מודל היצירה ו-`DATABASE_REQUIRED_FIELDS` חייב ערך; כל endpoint חייב `dns_name`, `port` ו-`addr` לא ריקים; `expected_values` (ההרשאות שנקבעו) חייבים להיות ב-DB, בלי חשיבות לסדר. ערך חסר ⇐ `IncompleteClusterObjectError`, הרשאות שלא ב-DB ⇐ `ValuesNotHeldError` (שתיהן כישלון ודאי) | יש תוצאה שמורה ⇐ היא. אחרת קריאה ובדיקה כמו ב-execute, ושמירה | אין מה לבטל |
 
 ---
 
@@ -120,7 +120,7 @@ PlannedStep(
 ## 5. מיון כשלים
 
 המנוע לא מכיר את השגיאות של הקלאסטר. `FailureClassifier` ממיין כל שגיאה לאחת מארבע קטגוריות. המימוש לקלאסטר הוא
-`ClusterFailureClassifier` (`steps/failure_classifier.py`):
+`ClusterFailureClassifier` (`cluster_failures/cluster_failure_classifier.py`):
 
 | קטגוריה | שגיאות | המנוע |
 |---|---|---|
@@ -129,7 +129,7 @@ PlannedStep(
 | **לא ידועה** | שגיאת 5xx של הקלאסטר, כי ייתכן שהפעולה בוצעה; כל שגיאה אחרת של שירות הקצה או של התקשורת אליו; timeout של המתנה; תשובה שלא נקראת | `find_outcome` (שגיאה זמנית שלו ⇐ רץ שוב, ראו למטה). נמצא ⇐ `done`. לא נמצא, אין תוצאה שמורה ונשארו ניסיונות ⇐ ניסיון חוזר אחד, וכל כישלון אחריו ⇐ התערבות ידנית. לא נמצא ויש תוצאה שמורה, או שזה היה הניסיון האחרון ⇐ התערבות ידנית |
 | **ידנית** | `DuplicateResourceNameError`: כמה משאבים באותו שם; `UpdateOutcomeUnclearError`: ה-DB לא בערכים הישנים ולא בחדשים | התערבות ידנית מיד, בלי ביטול |
 
-- **שגיאה מתוך `find_outcome`** ממוינת אחרת (`classify_find_outcome_error`): רק action שנכשל או DB ב-`creation-failed` הם "נכשלה", ו-`DuplicateResourceNameError` ו-`UpdateOutcomeUnclearError` ידניות. שגיאה זמנית של הבדיקה עצמה (קוד שגיאה זמני של Redis, 5xx של הקלאסטר, שירות קצה שלא התחבר או לא ענה) ⇐ הבדיקה רצה שוב, עם הניסיונות וההמתנה של `step_retry`, כי היא רק קוראת. כל השאר, וגם בדיקה שנכשלה בכל הניסיונות, ⇐ התערבות ידנית, כי ייתכן שהפעולה בוצעה.
+- **שגיאה מתוך `find_outcome`** ממוינת אחרת (`classify_find_outcome_error`): רק action שנכשל, DB ב-`creation-failed`, אובייקט שחזר בלי ערך (`incomplete_cluster_object`) ו-DB שלא מחזיק את מה שנקבע (`values_not_held`) הם "נכשלה", ו-`DuplicateResourceNameError` ו-`UpdateOutcomeUnclearError` ידניות. שגיאה זמנית של הבדיקה עצמה (קוד שגיאה זמני של Redis, 5xx של הקלאסטר, שירות קצה שלא התחבר או לא ענה) ⇐ הבדיקה רצה שוב, עם הניסיונות וההמתנה של `step_retry`, כי היא רק קוראת. כל השאר, וגם בדיקה שנכשלה בכל הניסיונות, ⇐ התערבות ידנית, כי ייתכן שהפעולה בוצעה.
 - **אחרי תוצאה לא ידועה, כל מה שאינו הצלחה ⇐ התערבות ידנית.** הבקשה הראשונה אולי עוד תגיע לקלאסטר.
 - **רק "השירות לא התחבר ל-NGINX" הוא שגיאה זמנית.** `EdgeUnreachableError` עולה רק כשהחיבור של השירות ל-NGINX לא
   נפתח (חיבור שנדחה, DNS, timeout בהתחברות): הבקשה לא יצאה מהשירות, ולכן הצעד מנסה שוב בלי לבדוק בקלאסטר. שגיאת TLS,
@@ -303,7 +303,7 @@ record שהשתנה בינתיים ⇐ WARNING, והסריקה הבאה תבדו
 | `saga/engine/` | `SagaExecutor`, `StepRunner`, `Compensator`, `StepRecorder` | `contract`, `plan` |
 | `operations/` | `Operation`, `OperationStore`, `OperationStarter`, `PublicErrors` | |
 | `liveness/` | `OperationHeartbeats`, `InProcessOperationHeartbeats`, `HeartbeatStore` | |
-| `recovery/` | `AbandonedSweep`, `AbandonedStore` | |
+| `recovery/` | `AbandonedSweep`, `AbandonedCandidates`, `StoredSagaReader`, `AbandonedFinalizer`, `AbandonedFinalization`, `StoredSaga` | |
 | `state/` | המימושים ב-Redis של כל הממשקים | |
 
 `saga/` לא מייבאת שום שגיאה של הקלאסטר או של שירות הקצה. כיווני הייבוא בין כל השכבות נאכפים ב-`import-linter`

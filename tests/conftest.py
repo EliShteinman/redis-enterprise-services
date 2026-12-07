@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from redis_enterprise_services.config.config_files import CONFIG_DIR_VARIABLE, CONFIG_FILE_NAMES
+from redis_enterprise_services.state.redis_keys import RedisKeys
 
 SHIPPED_CONFIG_DIR: Path = Path(__file__).parent.parent / "helm" / "files"
 COMMITTED_SOURCE_BY_CONFIG_FILE: dict[str, str] = {"clusters.yaml": "clusters.example.yaml"}
@@ -24,3 +25,8 @@ def pytest_configure(config: pytest.Config) -> None:
 @pytest.fixture(scope="session")
 def config_dir() -> Path:
     return Path(os.environ[CONFIG_DIR_VARIABLE])
+
+
+@pytest.fixture
+def state_keys() -> RedisKeys:
+    return RedisKeys(key_prefix="res:")

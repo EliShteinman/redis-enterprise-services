@@ -4,32 +4,47 @@ from redis_enterprise_services.enums.operation import FinalizeAbandonedResult, O
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.operations.errors.public_errors import internal_error
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.recovery.abandoned_store import AbandonedStore, StoredSaga
+from redis_enterprise_services.recovery.abandoned_candidates import AbandonedCandidates
+from redis_enterprise_services.recovery.abandoned_finalization import AbandonedFinalization
+from redis_enterprise_services.recovery.abandoned_finalizer import AbandonedFinalizer
+from redis_enterprise_services.recovery.stored_saga import StoredSaga
+from redis_enterprise_services.recovery.stored_saga_reader import StoredSagaReader
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class AbandonedSweep:
-    def __init__(self, *, store: AbandonedStore) -> None:
-        self._store: AbandonedStore = store
+    def __init__(
+        self, *, candidates: AbandonedCandidates, saga_reader: StoredSagaReader, finalizer: AbandonedFinalizer
+    ) -> None:
+        self._candidates: AbandonedCandidates = candidates
+        self._saga_reader: StoredSagaReader = saga_reader
+        self._finalizer: AbandonedFinalizer = finalizer
 
     def sweep(self) -> None:
-        trace_ids: list[str] = self._store.abandoned_candidate_trace_ids()
+        trace_ids: list[str] = self._candidates.trace_ids()
         logger.debug(msg=f"checking {len(trace_ids)} running operations without a heartbeat")
         for trace_id in trace_ids:
             self._finalize_abandoned(trace_id=trace_id)
 
     def _finalize_abandoned(self, *, trace_id: str) -> None:
-        saga: StoredSaga | None = self._store.find_saga(trace_id=trace_id)
-        operation: Operation = operation_after_crash(trace_id=trace_id, saga=saga)
-        result: FinalizeAbandonedResult = self._store.finalize_if_still_abandoned(
-            operation=operation,
-            expected_saga=saga,
-            interrupted_saga=interrupted_running_saga(saga=saga),
-            release_locks=locks_are_free_after_crash(saga=saga),
+        finalization: AbandonedFinalization = finalization_after_crash(
+            trace_id=trace_id, saga=self._saga_reader.find(trace_id=trace_id)
         )
-        log_finalize_result(trace_id=trace_id, status=operation.status, result=result)
+        result: FinalizeAbandonedResult = self._finalizer.finalize_if_still_abandoned(
+            finalization=finalization
+        )
+        log_finalize_result(trace_id=trace_id, status=finalization.operation.status, result=result)
+
+
+def finalization_after_crash(*, trace_id: str, saga: StoredSaga | None) -> AbandonedFinalization:
+    return AbandonedFinalization(
+        operation=operation_after_crash(trace_id=trace_id, saga=saga),
+        expected_saga=saga,
+        interrupted_saga=interrupted_running_saga(saga=saga),
+        releases_locks=locks_are_free_after_crash(saga=saga),
+    )
 
 
 def operation_after_crash(*, trace_id: str, saga: StoredSaga | None) -> Operation:
@@ -43,11 +58,13 @@ def operation_after_crash(*, trace_id: str, saga: StoredSaga | None) -> Operatio
 
 
 def status_after_crash(*, saga: StoredSaga | None) -> OperationStatus:
-    if saga is None:
-        return OperationStatus.REJECTED
-    if saga.record is not None and saga.record.status is SagaStatus.ROLLED_BACK:
-        return OperationStatus.ROLLED_BACK
-    return OperationStatus.REQUIRES_MANUAL_INTERVENTION
+    match saga:
+        case None:
+            return OperationStatus.REJECTED
+        case StoredSaga(record=SagaRecord(status=SagaStatus.ROLLED_BACK)):
+            return OperationStatus.ROLLED_BACK
+        case _:
+            return OperationStatus.REQUIRES_MANUAL_INTERVENTION
 
 
 def interrupted_running_saga(*, saga: StoredSaga | None) -> SagaRecord | None:
@@ -63,9 +80,16 @@ def locks_are_free_after_crash(*, saga: StoredSaga | None) -> bool:
 
 
 def log_finalize_result(*, trace_id: str, status: OperationStatus, result: FinalizeAbandonedResult) -> None:
-    if result is FinalizeAbandonedResult.FINALIZED:
-        logger.critical(
-            msg=f"operation {trace_id} was left by a pod that stopped, finalized as {status.value}"
-        )
-    elif result is FinalizeAbandonedResult.SAGA_CHANGED:
-        logger.warning(msg=f"saga {trace_id} changed while it was checked, it is checked again next time")
+    match result:
+        case FinalizeAbandonedResult.FINALIZED:
+            logger.critical(
+                msg=f"operation {trace_id} was left by a pod that stopped, finalized as {status.value}"
+            )
+        case FinalizeAbandonedResult.SAGA_CHANGED:
+            logger.warning(msg=f"saga {trace_id} changed while it was checked, it is checked again next time")
+        case FinalizeAbandonedResult.NO_OPERATION_RECORD:
+            logger.warning(
+                msg=f"open operation {trace_id} has no operation record, it left the open operations"
+            )
+        case FinalizeAbandonedResult.NOT_ABANDONED:
+            pass
