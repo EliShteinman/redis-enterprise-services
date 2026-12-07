@@ -7,10 +7,11 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
-from redis_enterprise_services.databases.database_presence import database_gone_or_unknown
+from redis_enterprise_services.databases.database_presence import read_database_presence
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
+from redis_enterprise_services.enums.database import DatabasePresence
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
@@ -108,7 +109,7 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
                 message=f"the removal task of instance {step_input.instance_id} failed, but the instance "
                 f"left CRDB {step_input.guid}, so its local database may be half removed"
             )
-        if self._local_database_state(step_input=step_input) is not False:
+        if self._presence_of(local=step_input.local_database) is not DatabasePresence.EXISTS:
             raise StepNeedsManualInterventionError(
                 message=f"the removal task of instance {step_input.instance_id} failed, and its local "
                 f"database {step_input.local_database.db_uid} is gone or cannot be read, so the site may "
@@ -126,7 +127,7 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
         return result
 
     def _reject_a_local_database_left_behind(self, *, step_input: RemoveCrdbInstanceInput) -> None:
-        if self._local_database_state(step_input=step_input) is not True:
+        if self._presence_of(local=step_input.local_database) is not DatabasePresence.GONE:
             local: LocalDatabase = step_input.local_database
             raise StepNeedsManualInterventionError(
                 message=f"instance {step_input.instance_id} left CRDB {step_input.guid}, but its local "
@@ -142,6 +143,5 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
         }
         return step_input.instance_id in instance_ids
 
-    def _local_database_state(self, *, step_input: RemoveCrdbInstanceInput) -> bool | None:
-        local: LocalDatabase = step_input.local_database
-        return database_gone_or_unknown(databases=self._databases, cluster=local.cluster, uid=local.db_uid)
+    def _presence_of(self, *, local: LocalDatabase) -> DatabasePresence:
+        return read_database_presence(databases=self._databases, cluster=local.cluster, uid=local.db_uid)

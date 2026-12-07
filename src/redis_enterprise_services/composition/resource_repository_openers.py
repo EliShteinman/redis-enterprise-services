@@ -23,6 +23,7 @@ class ResourceRepositoryOpeners:
             connections=connections, kind=kinds.user
         )
 
+    @property
     def by_cluster_resource_kind(self) -> dict[ClusterResourceKind, ResourceRepositoryOpener[Any]]:
         return {
             ClusterResourceKind.DATABASE: self.database,

@@ -14,6 +14,8 @@ from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaSt
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
+DB_UID: re.Pattern[str] = re.compile(pattern=r"[0-9]+")
+
 
 class FindLocalCrdbInstanceInput(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
@@ -48,10 +50,9 @@ class FindLocalCrdbInstanceStep(SagaStep[FindLocalCrdbInstanceInput, LocalCrdbIn
         kept_result: LocalCrdbInstance | None,
         keep_result_if_none_kept: KeepResult[LocalCrdbInstance],
     ) -> LocalCrdbInstance | None:
-        if kept_result is not None:
+        if kept_result:
             return kept_result
-        found: LocalCrdbInstance = self._active_local_instance(step_input=step_input)
-        return found
+        return self._active_local_instance(step_input=step_input)
 
     def compensate(self, *, step_input: FindLocalCrdbInstanceInput, result: LocalCrdbInstance) -> None:
         logger.info(msg=f"nothing to undo for finding database {result.db_uid} of CRDB {step_input.guid}")
@@ -63,12 +64,9 @@ class FindLocalCrdbInstanceStep(SagaStep[FindLocalCrdbInstanceInput, LocalCrdbIn
         return local
 
 
-DB_UID: re.Pattern[str] = re.compile(pattern=r"[0-9]+")
-
-
 def local_instance(*, crdb: Crdb, api_url: str) -> LocalCrdbInstance:
     instance: CrdbInstance | None = crdb.instance_on(api_url=api_url)
-    if instance is None or instance.db_uid is None or not DB_UID.fullmatch(instance.db_uid):
+    if not instance or not instance.db_uid or not DB_UID.fullmatch(instance.db_uid):
         raise IncompleteClusterObjectError(
             message=f"CRDB {crdb.guid} read on {api_url} has no local database there"
         )

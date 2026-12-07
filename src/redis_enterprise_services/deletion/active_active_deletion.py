@@ -1,4 +1,5 @@
 import logging
+from operator import is_not_none
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
@@ -37,6 +38,7 @@ class PreparedCrdbDeletion(BaseModel):
     sites: Sites
     tree: CrdbTree
 
+    @property
     def placed_sites(self) -> list[PlacedSite]:
         return self.sites.placed(trees=self.tree.sites)
 
@@ -58,7 +60,8 @@ class ActiveActiveDeletion:
             clusters=self._clusters, fqdns=[site.cluster for site in request.crdb.sites]
         )
         logger.info(
-            msg=f"deleting Active-Active {request.crdb.name} on {[c.fqdn for c in clusters]} is prepared"
+            msg=f"deleting Active-Active {request.crdb.name} on {[cluster.fqdn for cluster in clusters]} "
+            "is prepared"
         )
         return PreparedCrdbDeletion(sites=Sites.of_crdb(clusters=clusters), tree=request.crdb)
 
@@ -106,7 +109,7 @@ class ActiveActiveDeletion:
         if crdb_step.status is StepStatus.DONE:
             return []
         last_error: str | None = public_code_and_message(error=crdb_step.last_error())
-        if crdb_step.result is not None:
+        if is_not_none(crdb_step.result):
             return remaining_local_databases(
                 prepared=prepared, crdb=DeletedCrdb.model_validate(crdb_step.result), last_error=last_error
             )
@@ -142,7 +145,7 @@ def deleted_crdb_and_its_databases(
                 name=crdb.name,
                 already_gone=crdb.already_gone,
             )
-            for site, site_tree in prepared.placed_sites()
+            for site, site_tree in prepared.placed_sites
         ),
     ]
 
@@ -182,7 +185,7 @@ def remaining_crdb_and_its_databases(
                 uid=site_tree.db_uid,
                 last_error=None,
             )
-            for site, site_tree in prepared.placed_sites()
+            for site, site_tree in prepared.placed_sites
         ),
     ]
 

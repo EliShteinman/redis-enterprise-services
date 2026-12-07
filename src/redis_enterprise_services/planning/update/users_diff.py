@@ -32,14 +32,16 @@ class UsersDiff(BaseModel):
     kept: list[KeptUser]
     removed: list[UserTree]
 
+    @property
     def changes_the_role_permissions(self) -> bool:
         return bool(self.added or self.removed)
 
+    @property
     def new_passwords(self) -> list[NewPassword]:
         return [
             NewPassword(held=user.held, password=user.desired.password)
             for user in self.kept
-            if user.desired.password is not None
+            if user.desired.password
         ]
 
     def kept_named(self, *, name: str) -> KeptUser | None:
@@ -61,7 +63,7 @@ def users_diff(*, held: list[UserTree], desired: list[DesiredUser]) -> UsersDiff
 
 
 def reject_added_users_without_a_password(*, diff: UsersDiff) -> None:
-    missing: list[str] = [user.name for user in diff.added if user.password is None]
+    missing: list[str] = [user.name for user in diff.added if not user.password]
     if missing:
         message: str = f"users {missing} are added and have no password"
         logger.warning(msg=message)
@@ -69,6 +71,6 @@ def reject_added_users_without_a_password(*, diff: UsersDiff) -> None:
 
 
 def as_new_user(*, user: DesiredUser) -> DatabaseUserSpec:
-    if user.password is None:
+    if not user.password:
         raise InvalidRequestValueError(message=f"user {user.name} is added and has no password")
     return DatabaseUserSpec(name=user.name, password=user.password, acl_rule=user.acl_rule)
