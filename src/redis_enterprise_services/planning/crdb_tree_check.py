@@ -3,7 +3,10 @@ from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
+from redis_enterprise_services.exceptions.base import (
+    RedisEnterpriseServicesError,
+    add_cluster_url_unless_known,
+)
 from redis_enterprise_services.planning.database_tree_check import CrdbPresence, DatabaseTreeCheck
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.tree_findings import TreeFindings
@@ -79,7 +82,7 @@ class CrdbTreeCheck:
         try:
             return none_if_not_found(call=lambda: self._crdbs.open(address=address).read(guid=guid))
         except RedisEnterpriseServicesError as error:
-            with_cluster_url(error=error, cluster_url=address.api_url)
+            add_cluster_url_unless_known(error=error, cluster_url=address.api_url)
             raise
 
 

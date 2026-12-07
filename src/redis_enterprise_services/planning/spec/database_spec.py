@@ -14,7 +14,7 @@ USER_NAME_REGEX: re.Pattern[str] = re.compile(USER_NAME_PATTERN)
 
 
 def reject_user_name_with_separator(name: str) -> str:
-    if USER_NAME_REGEX.fullmatch(name) is None:
+    if not USER_NAME_REGEX.fullmatch(name):
         raise ValueError(f"a user name is not empty and has no '{NAME_SEPARATOR}'")
     return name
 
