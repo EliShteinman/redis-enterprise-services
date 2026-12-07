@@ -159,7 +159,9 @@
       "additionalProperties": false,
       "required": [
         "RES_STATE__URL",
-        "RES_STATE__KEY_PREFIX"
+        "RES_STATE__KEY_PREFIX",
+        "RES_AUTH__USERNAME",
+        "RES_AUTH__PASSWORD"
       ],
       "patternProperties": {
         "^RES_[A-Za-z0-9_]+$": {
@@ -177,6 +179,8 @@
           }
         },
         "RES_STATE__KEY_PREFIX": {},
+        "RES_AUTH__USERNAME": {},
+        "RES_AUTH__PASSWORD": {},
         "ELASTIC_PASSWORD": {
           "type": "string"
         }
