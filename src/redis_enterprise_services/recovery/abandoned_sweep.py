@@ -58,11 +58,13 @@ def operation_after_crash(*, trace_id: str, saga: StoredSaga | None) -> Operatio
 
 
 def status_after_crash(*, saga: StoredSaga | None) -> OperationStatus:
-    if saga is None:
-        return OperationStatus.REJECTED
-    if saga.record is not None and saga.record.status is SagaStatus.ROLLED_BACK:
-        return OperationStatus.ROLLED_BACK
-    return OperationStatus.REQUIRES_MANUAL_INTERVENTION
+    match saga:
+        case None:
+            return OperationStatus.REJECTED
+        case StoredSaga(record=SagaRecord(status=SagaStatus.ROLLED_BACK)):
+            return OperationStatus.ROLLED_BACK
+        case _:
+            return OperationStatus.REQUIRES_MANUAL_INTERVENTION
 
 
 def interrupted_running_saga(*, saga: StoredSaga | None) -> SagaRecord | None:
@@ -78,11 +80,16 @@ def locks_are_free_after_crash(*, saga: StoredSaga | None) -> bool:
 
 
 def log_finalize_result(*, trace_id: str, status: OperationStatus, result: FinalizeAbandonedResult) -> None:
-    if result is FinalizeAbandonedResult.FINALIZED:
-        logger.critical(
-            msg=f"operation {trace_id} was left by a pod that stopped, finalized as {status.value}"
-        )
-    elif result is FinalizeAbandonedResult.SAGA_CHANGED:
-        logger.warning(msg=f"saga {trace_id} changed while it was checked, it is checked again next time")
-    elif result is FinalizeAbandonedResult.NO_OPERATION_RECORD:
-        logger.warning(msg=f"open operation {trace_id} has no operation record, it left the open operations")
+    match result:
+        case FinalizeAbandonedResult.FINALIZED:
+            logger.critical(
+                msg=f"operation {trace_id} was left by a pod that stopped, finalized as {status.value}"
+            )
+        case FinalizeAbandonedResult.SAGA_CHANGED:
+            logger.warning(msg=f"saga {trace_id} changed while it was checked, it is checked again next time")
+        case FinalizeAbandonedResult.NO_OPERATION_RECORD:
+            logger.warning(
+                msg=f"open operation {trace_id} has no operation record, it left the open operations"
+            )
+        case FinalizeAbandonedResult.NOT_ABANDONED:
+            pass
