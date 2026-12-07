@@ -2,7 +2,6 @@ from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
 from redis_enterprise_services.databases.new_database import (
-    PERSISTENCE_MODE_BY_FIELD,
     SHARD_KEY_REGEX_FIELD,
     SHARDING_FIELD,
     SHARDS_COUNT_FIELD,
@@ -12,6 +11,7 @@ from redis_enterprise_services.exceptions.configuration import ConfigurationErro
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.spec.database_defaults import (
     DATA_PERSISTENCE_FIELD,
+    applies_to_persistence,
     filled_database_values,
     override_values_on_cluster,
 )
@@ -88,7 +88,7 @@ def reject_persistence_settings_of_another_mode(
 ) -> None:
     mode: JsonValue = {**base, **override}.get(DATA_PERSISTENCE_FIELD)
     foreign: list[str] = sorted(
-        field for field in override if PERSISTENCE_MODE_BY_FIELD.get(field, mode) != mode
+        field for field in override if not applies_to_persistence(field=field, mode=mode)
     )
     if foreign:
         raise ConfigurationError(
