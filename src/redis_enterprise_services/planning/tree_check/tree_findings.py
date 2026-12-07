@@ -1,3 +1,5 @@
+from operator import is_none, is_not_none
+
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.base import ErrorResource
 from redis_enterprise_services.exceptions.planning import (
@@ -24,13 +26,7 @@ class TreeFindings:
     ) -> None:
         add_once(
             found=self._missing,
-            resource=ErrorResource(
-                cluster_url=cluster_url,
-                resource_type=resource_type,
-                uid=uid,
-                name=name,
-                crdb_guid=self._crdb_guid if resource_type is ClusterResourceKind.CRDB else None,
-            ),
+            resource=self._resource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name),
         )
 
     def mismatch(
@@ -38,30 +34,21 @@ class TreeFindings:
     ) -> None:
         add_once(
             found=self._mismatched,
-            resource=ErrorResource(
-                cluster_url=cluster_url,
-                resource_type=resource_type,
-                uid=uid,
-                name=name,
-                crdb_guid=self._crdb_guid if resource_type is ClusterResourceKind.CRDB else None,
-            ),
+            resource=self._resource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name),
         )
 
     def members_mismatch(self, *, cluster_url: str, name: str | None) -> None:
         add_once(
             found=self._members_mismatched,
-            resource=ErrorResource(
-                cluster_url=cluster_url,
-                resource_type=ClusterResourceKind.CRDB,
-                name=name,
-                crdb_guid=self._crdb_guid,
+            resource=self._resource(
+                cluster_url=cluster_url, resource_type=ClusterResourceKind.CRDB, uid=None, name=name
             ),
         )
 
     def local_database_missing(self, *, cluster_url: str, uid: int, name: str) -> None:
         add_once(
             found=self._local_databases_missing,
-            resource=ErrorResource(
+            resource=self._resource(
                 cluster_url=cluster_url, resource_type=ClusterResourceKind.DATABASE, uid=uid, name=name
             ),
         )
@@ -71,7 +58,7 @@ class TreeFindings:
     ) -> None:
         add_once(
             found=self._foreign,
-            resource=ErrorResource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name),
+            resource=self._resource(cluster_url=cluster_url, resource_type=resource_type, uid=uid, name=name),
         )
 
     def raise_if_any(self) -> None:
@@ -106,15 +93,31 @@ class TreeFindings:
                 resources=self._foreign,
             )
 
+    def _resource(
+        self, *, cluster_url: str, resource_type: ClusterResourceKind, uid: int | None, name: str | None
+    ) -> ErrorResource:
+        return ErrorResource(
+            cluster_url=cluster_url,
+            resource_type=resource_type,
+            uid=uid,
+            name=name,
+            crdb_guid=self._crdb_guid if resource_type is ClusterResourceKind.CRDB else None,
+        )
+
 
 def add_once(*, found: list[ErrorResource], resource: ErrorResource) -> None:
-    for index, item in enumerate(found):
-        if (item.cluster_url, item.resource_type, item.uid) == (
-            resource.cluster_url,
-            resource.resource_type,
-            resource.uid,
-        ):
-            if item.name is None and resource.name is not None:
-                found[index] = resource
-            return
-    found.append(resource)
+    same: ErrorResource | None = next(
+        (item for item in found if is_same_object(first=item, second=resource)), None
+    )
+    if not same:
+        found.append(resource)
+    elif is_none(same.name) and is_not_none(resource.name):
+        found[found.index(same)] = resource
+
+
+def is_same_object(*, first: ErrorResource, second: ErrorResource) -> bool:
+    return (first.cluster_url, first.resource_type, first.uid) == (
+        second.cluster_url,
+        second.resource_type,
+        second.uid,
+    )

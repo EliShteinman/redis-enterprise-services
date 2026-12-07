@@ -1,0 +1,6 @@
+DATABASE_CREATION_PATH: str = "/v1/databases/create"
+CRDB_CREATION_PATH: str = "/v1/crdbs/create"
+DATABASE_DELETION_PATH: str = "/v1/databases/delete"
+CRDB_DELETION_PATH: str = "/v1/crdbs/delete"
+DATABASE_PERMISSIONS_UPDATE_PATH: str = "/v1/databases/permissions/update"
+OPERATION_PATH: str = "/v1/operations/{trace_id}"

@@ -27,7 +27,12 @@ from redis_enterprise_services.planning.creation.active_active_creation_planner 
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability, requested_names
 from redis_enterprise_services.planning.creation.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.keys import LOCAL_DATABASE_STEP_KEY, READ_DATABASE_STEP_KEY, on_site
-from redis_enterprise_services.planning.placement import coordinator_of, repeated_api_urls, resolve_cluster
+from redis_enterprise_services.planning.placement import (
+    SitePlacement,
+    coordinator_of,
+    repeated_api_urls,
+    resolve_cluster,
+)
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
@@ -71,9 +76,7 @@ class ActiveActiveCreation:
     def prepare(self, *, request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
         self._spec_rules.ensure_valid(spec=request.spec)
         ensure_valid_crdb(crdb=request.spec.crdb)
-        clusters: list[ConfiguredCluster] = [
-            resolve_cluster(clusters=self._clusters, placement=site) for site in request.target.sites
-        ]
+        clusters: list[ConfiguredCluster] = self._clusters_of(sites=request.target.sites)
         reject_clusters_that_cannot_share_a_crdb(clusters=clusters)
         filled_database: NewDatabase = self._same_database_on_every_site(
             clusters=clusters, requested=request.spec.database
@@ -138,34 +141,29 @@ class ActiveActiveCreation:
 
     def cluster_of_step(self, *, prepared: PreparedActiveActiveCreation, step_key: str) -> ConfiguredCluster:
         planned: PlannedResource | None = self._planned_resources(prepared=prepared).get(step_key)
-        if planned is not None:
+        if planned:
             return planned.cluster
-        return next(
-            (
-                cluster
-                for cluster in prepared.clusters
-                if step_key
-                in {on_site(cluster_fqdn=cluster.fqdn, step_key=key) for key in DATABASE_STEP_KEYS_ON_A_SITE}
-            ),
-            coordinator_of(clusters=prepared.clusters),
-        )
+        site: ConfiguredCluster | None = site_of_database_step(clusters=prepared.clusters, step_key=step_key)
+        return site if site else coordinator_of(clusters=prepared.clusters)
+
+    def _clusters_of(self, *, sites: list[SitePlacement]) -> list[ConfiguredCluster]:
+        return [resolve_cluster(clusters=self._clusters, placement=site) for site in sites]
 
     def _same_database_on_every_site(
         self, *, clusters: list[ConfiguredCluster], requested: NewDatabase
     ) -> NewDatabase:
-        filled: list[NewDatabase] = [
+        filled_per_site: list[NewDatabase] = [
             self._database_defaults.fill_in(
                 cluster=cluster, requested=requested, kind=DatabaseKind.ACTIVE_ACTIVE
             )
             for cluster in clusters
         ]
-        differing: list[str] = database_differences_to_report(differing=differing_fields(values=filled))
+        differing: list[str] = database_differences_to_report(
+            differing=differing_fields(values=filled_per_site)
+        )
         if differing:
-            raise ConfigurationError(
-                message=f"the database defaults give {differing} different values on "
-                f"{[cluster.fqdn for cluster in clusters]}"
-            )
-        return filled[0]
+            raise differing_defaults_error(defaults="database", differing=differing, clusters=clusters)
+        return filled_per_site[0]
 
     def _ensure_same_crdb_settings_on_every_site(
         self, *, clusters: list[ConfiguredCluster], requested: CrdbSpec | None
@@ -177,21 +175,38 @@ class ActiveActiveCreation:
             ]
         )
         if differing:
-            raise ConfigurationError(
-                message=f"the CRDB defaults give {differing} different values on "
-                f"{[cluster.fqdn for cluster in clusters]}"
-            )
+            raise differing_defaults_error(defaults="CRDB", differing=differing, clusters=clusters)
+
+
+def site_of_database_step(*, clusters: list[ConfiguredCluster], step_key: str) -> ConfiguredCluster | None:
+    return next((cluster for cluster in clusters if step_key in database_step_keys_on(cluster=cluster)), None)
+
+
+def database_step_keys_on(*, cluster: ConfiguredCluster) -> set[str]:
+    return {on_site(cluster_fqdn=cluster.fqdn, step_key=key) for key in DATABASE_STEP_KEYS_ON_A_SITE}
 
 
 def reject_clusters_that_cannot_share_a_crdb(*, clusters: list[ConfiguredCluster]) -> None:
+    reject_mixed_networks(clusters=clusters)
+    reject_repeated_clusters(clusters=clusters)
+    reject_different_default_user_passwords(clusters=clusters)
+
+
+def reject_mixed_networks(*, clusters: list[ConfiguredCluster]) -> None:
     networks: set[str] = {cluster.network for cluster in clusters}
     if len(networks) > 1:
         raise MixedNetworksError(message=f"the sites are on more than one network: {sorted(networks)}")
+
+
+def reject_repeated_clusters(*, clusters: list[ConfiguredCluster]) -> None:
     repeated: set[str] = repeated_api_urls(clusters=clusters)
     if repeated:
         raise DuplicateSitesError(
             message=f"more than one site resolves to the same cluster: {sorted(repeated)}"
         )
+
+
+def reject_different_default_user_passwords(*, clusters: list[ConfiguredCluster]) -> None:
     if len({cluster.default_user_password.get_secret_value() for cluster in clusters}) > 1:
         raise ConfigurationError(
             message="the clusters of one Active-Active database must have the same default_user_password, "
@@ -199,11 +214,21 @@ def reject_clusters_that_cannot_share_a_crdb(*, clusters: list[ConfiguredCluster
         )
 
 
+def differing_defaults_error(
+    *, defaults: str, differing: list[str], clusters: list[ConfiguredCluster]
+) -> ConfigurationError:
+    return ConfigurationError(
+        message=f"the {defaults} defaults give {differing} different values on "
+        f"{[cluster.fqdn for cluster in clusters]}"
+    )
+
+
 def differing_fields(*, values: Sequence[BaseModel]) -> list[str]:
+    first: BaseModel = values[0]
     return sorted(
         name
-        for name in type(values[0]).model_fields
-        if any(getattr(value, name) != getattr(values[0], name) for value in values)
+        for name in type(first).model_fields
+        if any(getattr(value, name) != getattr(first, name) for value in values)
     )
 
 

@@ -2,7 +2,6 @@ from collections.abc import Mapping
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
 
 from redis_enterprise_services.api.rejections.rejected_operation import RejectedOperation
 from redis_enterprise_services.api.rejections.rejected_request import RejectedRequest
@@ -11,26 +10,23 @@ from redis_enterprise_services.api.routes.command_route import is_command_reques
 from redis_enterprise_services.consts.errors import ERROR_CODE_RULES
 from redis_enterprise_services.enums.errors import ErrorCode
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
 from redis_enterprise_services.telemetry.trace_id import current_trace_id_or_zeros
 
 
 def rejection_for(
-    *,
-    request: Request,
-    code: ErrorCode,
-    message: str,
-    details: list[FieldError] | None = None,
-    status_code: int | None = None,
-    headers: Mapping[str, str] | None = None,
+    *, request: Request, code: ErrorCode, message: str, details: list[FieldError] | None = None
 ) -> JSONResponse:
-    rule: ErrorCodeRule = ERROR_CODE_RULES[code]
     return rejection_response(
         request=request,
-        status_code=status_code or rule.http_status,
-        error=RejectionError(code=code, kind=rule.kind, message=message, details=details),
-        headers=headers,
+        status_code=ERROR_CODE_RULES[code].http_status,
+        error=rejection_error(code=code, message=message, details=details),
     )
+
+
+def rejection_error(
+    *, code: ErrorCode, message: str, details: list[FieldError] | None = None
+) -> RejectionError:
+    return RejectionError(code=code, kind=ERROR_CODE_RULES[code].kind, message=message, details=details)
 
 
 def rejection_response(
@@ -43,7 +39,7 @@ def rejection_response(
     )
 
 
-def rejection_body(*, request: Request, error: RejectionError) -> BaseModel:
+def rejection_body(*, request: Request, error: RejectionError) -> RejectedOperation | RejectedRequest:
     trace_id: str = current_trace_id_or_zeros()
     if is_command_request(request=request):
         return RejectedOperation(trace_id=trace_id, status=OperationStatus.REJECTED, error=error)

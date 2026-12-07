@@ -1,4 +1,5 @@
 import logging
+from operator import is_not_none
 from typing import ClassVar
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from redis_enterprise_services.commands.database_results import (
     created_uid_or_none,
     database_cluster_result,
     database_result,
+    stored_settings,
 )
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
@@ -63,17 +65,15 @@ def created_database_result(
     record: SagaRecord,
     resource_naming: UserResourceNaming,
 ) -> DatabaseResult:
-    database: dict[str, JsonValue] = record.result_of(
-        key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot
-    ).values
     return database_result(
-        database=database,
-        cluster_result=database_cluster_result(
-            cluster=cluster,
-            database=database,
-            permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
-        ),
+        cluster=cluster,
+        database_fields=read_database_fields(record=record),
+        permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
     )
+
+
+def read_database_fields(*, record: SagaRecord) -> dict[str, JsonValue]:
+    return record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values
 
 
 def created_permissions(
@@ -84,7 +84,7 @@ def created_permissions(
             record=record,
             user=user,
             resources=user_resources(
-                naming=resource_naming, database_name=spec.database.name, user_name=user.name
+                resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
             ),
         )
         for user in spec.users
@@ -116,7 +116,7 @@ class SiteDatabase(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     cluster: ConfiguredCluster
-    database: dict[str, JsonValue]
+    database_fields: dict[str, JsonValue]
     permissions: list[DatabasePermissionResult]
 
 
@@ -133,7 +133,7 @@ def created_active_active_result(
         sites=[
             SiteDatabase(
                 cluster=cluster,
-                database=database_read_on(cluster=cluster, record=record),
+                database_fields=database_read_on(cluster=cluster, record=record),
                 permissions=created_site_permissions(
                     record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
                 ),
@@ -146,11 +146,11 @@ def created_active_active_result(
 def active_active_result(
     *, guid: UUID, crdb: CrdbConfigSnapshot, sites: list[SiteDatabase]
 ) -> ActiveActiveDatabaseResult:
-    first: ReadDatabase = ReadDatabase.model_validate(obj=sites[0].database)
+    first_site_database: ReadDatabase = ReadDatabase.model_validate(obj=sites[0].database_fields)
     return ActiveActiveDatabaseResult(
         kind="active_active",
-        name=first.name,
-        memory_size=first.memory_size,
+        name=first_site_database.name,
+        memory_size=first_site_database.memory_size,
         crdb=crdb_result(guid=guid, crdb=crdb),
         clusters=[active_active_cluster_result(site=site, instances=crdb.instances) for site in sites],
     )
@@ -173,7 +173,10 @@ def active_active_cluster_result(
     instance: CrdbInstanceSettings = crdb_instance_of_cluster(cluster=site.cluster, instances=instances)
     return ActiveActiveClusterResult(
         **database_cluster_result(
-            cluster=site.cluster, database=site.database, permissions=site.permissions
+            cluster=site.cluster,
+            read_database=ReadDatabase.model_validate(obj=site.database_fields),
+            settings=stored_settings(database_fields=site.database_fields),
+            permissions=site.permissions,
         ).model_dump(),
         instance_id=instance.id,
         compression=instance.compression,
@@ -192,7 +195,7 @@ def created_site_permissions(
             record=record,
             user=user,
             resources=site_user_resources(
-                naming=resource_naming,
+                resource_naming=resource_naming,
                 database_name=spec.database.name,
                 user_name=user.name,
                 cluster_fqdn=cluster.fqdn,
@@ -223,10 +226,18 @@ def created_crdb_guid(*, record: SagaRecord) -> str:
 def created_crdb_guid_or_none(*, record: SagaRecord, planned: PlannedResource) -> UUID | None:
     if planned.uid_step_key != CRDB_STEP_KEY:
         return None
+    guid: str | None = created_crdb_guid_unless_missing(record=record)
+    return crdb_guid_unless_malformed(guid=guid) if is_not_none(guid) else None
+
+
+def created_crdb_guid_unless_missing(*, record: SagaRecord) -> str | None:
     try:
-        guid: str = created_crdb_guid(record=record)
+        return created_crdb_guid(record=record)
     except ValidationError:
         return None
+
+
+def crdb_guid_unless_malformed(*, guid: str) -> UUID | None:
     try:
         return UUID(guid)
     except ValueError:
