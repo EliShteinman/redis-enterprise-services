@@ -15,9 +15,18 @@ def rejection_openapi_responses(
 
 COMMAND_REJECTION_RESPONSES: dict[int | str, dict[str, Any]] = rejection_openapi_responses(
     model=RejectedOperation,
-    statuses=(HTTPStatus.UNPROCESSABLE_CONTENT, HTTPStatus.INTERNAL_SERVER_ERROR),
+    statuses=(
+        HTTPStatus.UNAUTHORIZED,
+        HTTPStatus.UNPROCESSABLE_CONTENT,
+        HTTPStatus.INTERNAL_SERVER_ERROR,
+    ),
 )
 OPERATION_ROUTE_REJECTION_RESPONSES: dict[int | str, dict[str, Any]] = rejection_openapi_responses(
     model=RejectedRequest,
-    statuses=(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_CONTENT, HTTPStatus.INTERNAL_SERVER_ERROR),
+    statuses=(
+        HTTPStatus.UNAUTHORIZED,
+        HTTPStatus.NOT_FOUND,
+        HTTPStatus.UNPROCESSABLE_CONTENT,
+        HTTPStatus.INTERNAL_SERVER_ERROR,
+    ),
 )
