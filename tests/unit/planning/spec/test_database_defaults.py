@@ -522,3 +522,34 @@ def test_a_crdb_field_left_out_of_the_request_comes_from_config() -> None:
     assert DEFAULTS.crdb_settings(
         cluster=cluster(crdb={"compression": 6}), requested=CrdbSpec(causal_consistency=True)
     ) == CrdbCreationSettings(causal_consistency=True, encryption=False, compression=6)
+
+
+@pytest.mark.parametrize(
+    argnames=("requested", "sent"),
+    argvalues=[
+        pytest.param(
+            {"data_persistence": "snapshot"},
+            {"data_persistence": "snapshot", "snapshot_policy": [{"secs": 3600, "writes": 1}]},
+            id="new_mode_gets_its_configured_policy",
+        ),
+        pytest.param(
+            {"data_persistence": "aof", "aof_policy": "appendfsync-always"},
+            {"data_persistence": "aof", "aof_policy": "appendfsync-always"},
+            id="policy_sent_with_the_mode_wins",
+        ),
+        pytest.param(
+            {"eviction_policy": "allkeys-lru"}, {"eviction_policy": "allkeys-lru"}, id="no_mode_change"
+        ),
+    ],
+)
+def test_changes_get_only_the_configured_policy_of_a_new_persistence_mode(
+    requested: dict[str, JsonValue], sent: dict[str, JsonValue]
+) -> None:
+    defaults: DatabaseDefaults = DatabaseDefaults(
+        settings=defaults_settings(database={"data_persistence": "aof"})
+    )
+
+    assert (
+        defaults.fill_in_changes(cluster=cluster(), requested=requested, kind=DatabaseKind.SINGLE_SITE)
+        == sent
+    )
