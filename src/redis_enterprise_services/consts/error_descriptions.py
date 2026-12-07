@@ -10,8 +10,13 @@ PUBLIC_KIND_DESCRIPTION: str = (
 REJECTION_KIND_DESCRIPTION: str = (
     "What to do with it: {kinds}. A kind added later should be read as needs_investigation."
 )
+UNAUTHENTICATED_DESCRIPTION: str = (
+    "unauthenticated: the Authorization header is missing, malformed or holds other credentials. "
+    "The answer does not say which part is wrong."
+)
 ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
     DATABASE_CREATION_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract, the traceparent header is missing or "
             "malformed, a name breaks the naming rules, or the target has no configured cluster."
@@ -23,6 +28,7 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         ),
     },
     OPERATION_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
         HTTPStatus.NOT_FOUND: "The trace_id is not known, or its result has expired.",
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The traceparent header is missing or malformed, or the trace_id is not 32 lowercase "
