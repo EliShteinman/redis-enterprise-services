@@ -56,10 +56,10 @@ class ActiveActivePermissionsPlanner:
             *self._role_permissions_steps(
                 saga_id=saga_id,
                 coordinator=coordinator,
-                tree=tree,
-                sites=sites,
-                updates=updates,
-                planned=planned,
+                guid=str(tree.crdb_guid),
+                sources_by_instance=changed_sources_by_instance(
+                    sites=sites, updates=updates, planned=planned
+                ),
             ),
             *(step for site in planned for step in site.reads),
             self._active_active_steps.existing_crdb_read_step(coordinator=coordinator, guid=tree.crdb_guid),
@@ -83,16 +83,9 @@ class ActiveActivePermissionsPlanner:
         *,
         saga_id: str,
         coordinator: ClusterAddress,
-        tree: CrdbTree,
-        sites: list[PlacedSite],
-        updates: list[SiteUpdate],
-        planned: list[SitePermissions],
+        guid: str,
+        sources_by_instance: dict[int, list[PermissionSource]],
     ) -> list[AnyPlannedStep]:
-        sources_by_instance: dict[int, list[PermissionSource]] = {
-            site.instance_id: permissions.sources
-            for (_, site), update, permissions in zip(sites, updates, planned, strict=True)
-            if update.diff.changes_the_role_permissions
-        }
         if not sources_by_instance:
             return []
         return [
@@ -102,12 +95,22 @@ class ActiveActivePermissionsPlanner:
                 build_input=partial(
                     crdb_role_permissions_input,
                     coordinator=coordinator,
-                    guid=str(tree.crdb_guid),
+                    guid=guid,
                     sources_by_instance=sources_by_instance,
                     task_id=crdb_task_id(saga_id=saga_id, step_key=PERMISSIONS_STEP_KEY),
                 ),
             )
         ]
+
+
+def changed_sources_by_instance(
+    *, sites: list[PlacedSite], updates: list[SiteUpdate], planned: list[SitePermissions]
+) -> dict[int, list[PermissionSource]]:
+    return {
+        site.instance_id: permissions.sources
+        for (_, site), update, permissions in zip(sites, updates, planned, strict=True)
+        if update.diff.changes_the_role_permissions
+    }
 
 
 def site_updates(*, sites: list[PlacedSite], tree: CrdbTree, users: list[DesiredUser]) -> list[SiteUpdate]:
