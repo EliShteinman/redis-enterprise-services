@@ -56,7 +56,7 @@ def test_only_a_cleanly_ended_operation_expires_and_only_a_running_one_stays_ope
     store: RedisOperationStore = RedisOperationStore(
         client=client,
         keys=state_keys,
-        finished_ttl=timedelta(seconds=600),
+        finished_record_ttl=timedelta(seconds=600),
         heartbeat_ttl=timedelta(seconds=60),
     )
 
@@ -75,7 +75,7 @@ def test_an_unreadable_operation_record_raises_a_project_error(state_keys: Redis
     store: RedisOperationStore = RedisOperationStore(
         client=client,
         keys=state_keys,
-        finished_ttl=timedelta(seconds=600),
+        finished_record_ttl=timedelta(seconds=600),
         heartbeat_ttl=timedelta(seconds=60),
     )
 
