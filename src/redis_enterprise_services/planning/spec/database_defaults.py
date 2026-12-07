@@ -36,20 +36,16 @@ class DatabaseDefaults:
     def fill_in(
         self, *, cluster: ConfiguredCluster, requested: NewDatabase, kind: DatabaseKind
     ) -> NewDatabase:
+        filled_values: dict[str, JsonValue] = filled_database_values(
+            defaults=self._settings.of_kind(kind=kind),
+            kind=kind,
+            cluster=cluster,
+            requested=requested.model_dump(exclude_none=True),
+        )
         try:
-            return NewDatabase.model_validate(
-                obj=filled_database_values(
-                    defaults=self._settings.of_kind(kind=kind),
-                    kind=kind,
-                    cluster=cluster,
-                    requested=requested.model_dump(exclude_none=True),
-                )
-            )
+            return NewDatabase.model_validate(obj=filled_values)
         except ValidationError as error:
-            raise ConfigurationError(
-                message=f"the request together with the database_defaults.{kind} values of cluster "
-                f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
-            ) from error
+            raise invalid_filled_database_error(kind=kind, cluster=cluster, error=error) from error
 
     def crdb_settings(
         self, *, cluster: ConfiguredCluster, requested: CrdbSpec | None
@@ -57,6 +53,15 @@ class DatabaseDefaults:
         return crdb_settings_on_cluster(
             settings=self._settings, cluster=cluster, requested_values=values_sent_in(requested=requested)
         )
+
+
+def invalid_filled_database_error(
+    *, kind: DatabaseKind, cluster: ConfiguredCluster, error: ValidationError
+) -> ConfigurationError:
+    return ConfigurationError(
+        message=f"the request together with the database_defaults.{kind} values of cluster "
+        f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
+    )
 
 
 def filled_database_values(
@@ -106,7 +111,7 @@ def override_values_on_cluster(*, cluster: ConfiguredCluster, kind: DatabaseKind
 
 
 def values_sent_in(*, requested: CrdbSpec | None) -> dict[str, JsonValue]:
-    return requested.model_dump(mode="json", exclude_none=True) if requested is not None else {}
+    return requested.model_dump(mode="json", exclude_none=True) if requested else {}
 
 
 def crdb_settings_on_cluster(
@@ -121,18 +126,28 @@ def crdb_settings_on_cluster(
             }
         )
     except ValidationError as error:
-        raise ConfigurationError(
-            message=f"the request together with the database_defaults.active_active.crdb values of cluster "
-            f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
-        ) from error
+        raise invalid_crdb_settings_error(cluster=cluster, error=error) from error
+
+
+def invalid_crdb_settings_error(*, cluster: ConfiguredCluster, error: ValidationError) -> ConfigurationError:
+    return ConfigurationError(
+        message=f"the request together with the database_defaults.active_active.crdb values of cluster "
+        f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
+    )
 
 
 def with_persistence_settings_of_its_mode(
     *, values: dict[str, JsonValue], persistence_values: dict[str, dict[str, JsonValue]]
 ) -> dict[str, JsonValue]:
-    mode: JsonValue = values.get(DATA_PERSISTENCE_FIELD)
+    mode: str = str(values.get(DATA_PERSISTENCE_FIELD, ""))
     of_this_mode: dict[str, JsonValue] = {
-        field: value for field, value in values.items() if PERSISTENCE_MODE_BY_FIELD.get(field, mode) == mode
+        field: value for field, value in values.items() if applies_to_persistence(field=field, mode=mode)
     }
-    mode_defaults: dict[str, JsonValue] = persistence_values.get(mode, {}) if isinstance(mode, str) else {}
+    mode_defaults: dict[str, JsonValue] = persistence_values.get(mode, {})
     return {**mode_defaults, **of_this_mode}
+
+
+def applies_to_persistence(*, field: str, mode: JsonValue) -> bool:
+    if field not in PERSISTENCE_MODE_BY_FIELD:
+        return True
+    return PERSISTENCE_MODE_BY_FIELD[field] == mode

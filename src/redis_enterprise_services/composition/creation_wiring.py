@@ -18,17 +18,13 @@ from redis_enterprise_services.planning.creation.active_active_creation_planner 
 from redis_enterprise_services.planning.creation.request_rules import SpecRules
 from redis_enterprise_services.planning.creation.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 
 
 class CreationWiring:
     def __init__(self, *, parts: CommandParts, starters: CommandStarters) -> None:
         database_defaults: DatabaseDefaults = DatabaseDefaults(settings=DatabaseDefaultsSettings.load())
-        spec_rules: SpecRules = SpecRules(
-            database_name_limit=NameLimit(
-                pattern=DATABASE_NAME_LIMIT.pattern, max_length=NamingSettings.load().database.max_length
-            ),
-            resource_naming=parts.resource_naming,
-        )
+        spec_rules: SpecRules = spec_rules_of(resource_naming=parts.resource_naming)
         self.database_creation: SingleSiteDatabaseCreation = starters.of(
             kind=SingleSiteCreation(
                 spec_rules=spec_rules,
@@ -56,3 +52,12 @@ class CreationWiring:
                 ),
             )
         )
+
+
+def spec_rules_of(*, resource_naming: UserResourceNaming) -> SpecRules:
+    return SpecRules(
+        database_name_limit=NameLimit(
+            pattern=DATABASE_NAME_LIMIT.pattern, max_length=NamingSettings.load().database.max_length
+        ),
+        resource_naming=resource_naming,
+    )

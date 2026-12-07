@@ -39,41 +39,47 @@ class UserResources(BaseModel):
     role: UserResource
     user: UserResource
 
+    @property
     def in_creation_order(self) -> list[UserResource]:
         return [self.acl, self.role, self.user]
 
 
 def user_resource_names(
-    *, naming: UserResourceNaming, database_name: str, user_name: str
+    *, resource_naming: UserResourceNaming, database_name: str, user_name: str
 ) -> list[tuple[ClusterResourceKind, str]]:
     return [
-        (ClusterResourceKind.ACL, naming.acl_name(database_name=database_name, user_name=user_name)),
-        (ClusterResourceKind.ROLE, naming.role_name(database_name=database_name, user_name=user_name)),
+        (ClusterResourceKind.ACL, resource_naming.acl_name(database_name=database_name, user_name=user_name)),
+        (
+            ClusterResourceKind.ROLE,
+            resource_naming.role_name(database_name=database_name, user_name=user_name),
+        ),
         (ClusterResourceKind.USER, user_name),
     ]
 
 
 def resources_of_users(
-    *, naming: UserResourceNaming, spec: DatabaseSpec, keys: SiteKeys
+    *, resource_naming: UserResourceNaming, spec: DatabaseSpec, keys: SiteKeys
 ) -> list[UserResources]:
     return [
-        user_resources(naming=naming, database_name=spec.database.name, user_name=user.name, keys=keys)
+        user_resources(
+            resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name, keys=keys
+        )
         for user in spec.users
     ]
 
 
 def user_resources(
-    *, naming: UserResourceNaming, database_name: str, user_name: str, keys: SiteKeys
+    *, resource_naming: UserResourceNaming, database_name: str, user_name: str, keys: SiteKeys
 ) -> UserResources:
     return UserResources(
         acl=UserResource(
             kind=ClusterResourceKind.ACL,
-            name=naming.acl_name(database_name=database_name, user_name=user_name),
+            name=resource_naming.acl_name(database_name=database_name, user_name=user_name),
             step_key=keys.of(step_key=acl_step_key(user_name=user_name)),
         ),
         role=UserResource(
             kind=ClusterResourceKind.ROLE,
-            name=naming.role_name(database_name=database_name, user_name=user_name),
+            name=resource_naming.role_name(database_name=database_name, user_name=user_name),
             step_key=keys.of(step_key=role_step_key(user_name=user_name)),
         ),
         user=UserResource(
