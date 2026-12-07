@@ -75,13 +75,15 @@ example:
 RES_LOG__LEVEL=DEBUG
 ```
 
-The service needs three environment variables: `RES_CLUSTER_CLIENT__URL`, the URL of the proxy, and the access to the Redis
-that keeps the saga state:
+The service needs five environment variables: `RES_CLUSTER_CLIENT__URL`, the URL of the proxy, the access to the Redis
+that keeps the saga state, and the credentials its caller logs in with:
 
 - `RES_STATE__URL`: its connection string, with its user and password (`redis://user:password@host:port` or
   `rediss://...`).
 - `RES_STATE__KEY_PREFIX`: the prefix of every key the service writes there (for example `res:`), the one its Redis
   user is allowed to use.
+- `RES_AUTH__USERNAME` and `RES_AUTH__PASSWORD`: the HTTP Basic credentials every `/v1/` request must carry. They are
+  read only from the environment: an `auth` key in a config file stops the service at start.
 
 Locally they can be kept in a `.env` file instead. It is read from the working directory, so run the service from the
 project root: copy `.env.example` to `.env` there, fill it in and add `RES_CLUSTER_CLIENT__URL`. `.env` is never committed, holds only `RES_`
