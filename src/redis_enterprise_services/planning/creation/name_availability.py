@@ -43,19 +43,19 @@ class NameAvailability:
     ) -> None:
         self._list_names_by_kind: dict[ClusterResourceKind, ListNames] = list_names_by_kind
 
-    def ensure_free(self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]) -> None:
-        taken: list[TakenName] = self.find_taken_names(clusters=clusters, requested_names=requested_names)
+    def ensure_free(self, *, clusters: list[ConfiguredCluster], names: list[RequestedName]) -> None:
+        taken: list[TakenName] = self.find_taken_names(clusters=clusters, names=names)
         if taken:
             message: str = "; ".join(taken_name.describe() for taken_name in taken)
             logger.warning(msg=message)
             raise NameTakenError(message=message)
-        logger.info(msg=f"{len(requested_names)} names are free on {[cluster.fqdn for cluster in clusters]}")
+        logger.info(msg=f"{len(names)} names are free on {[cluster.fqdn for cluster in clusters]}")
 
     def find_taken_names(
-        self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]
+        self, *, clusters: list[ConfiguredCluster], names: list[RequestedName]
     ) -> list[TakenName]:
         names_by_kind: dict[ClusterResourceKind, set[str]] = {}
-        for requested in requested_names:
+        for requested in names:
             names_by_kind.setdefault(requested.kind, set()).add(requested.name)
         return [
             taken
