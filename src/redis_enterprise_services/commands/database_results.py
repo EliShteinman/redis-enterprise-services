@@ -26,20 +26,20 @@ class ReadDatabase(BaseModel):
 def database_cluster_result(
     *,
     cluster: ConfiguredCluster,
-    database: dict[str, JsonValue],
+    read_database: ReadDatabase,
+    settings: dict[str, JsonValue],
     permissions: list[DatabasePermissionResult],
 ) -> DatabaseClusterResult:
-    read: ReadDatabase = ReadDatabase.model_validate(obj=database)
     return DatabaseClusterResult(
         cluster=cluster.fqdn,
         cluster_url=cluster.api_url,
         network=cluster.network,
         site=cluster.site,
         environment=cluster.environment,
-        access=DatabaseAccessResult(endpoints=read.endpoints),
-        db=ClusterDatabaseResult(
-            db_uid=read.uid,
-            settings={name: database[name] for name in NewDatabase.model_fields},
-            permissions=permissions,
-        ),
+        access=DatabaseAccessResult(endpoints=read_database.endpoints),
+        db=ClusterDatabaseResult(db_uid=read_database.uid, settings=settings, permissions=permissions),
     )
+
+
+def stored_settings(*, database_fields: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    return {name: database_fields[name] for name in NewDatabase.model_fields}
