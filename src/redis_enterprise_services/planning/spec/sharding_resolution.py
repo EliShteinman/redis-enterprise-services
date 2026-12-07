@@ -54,7 +54,9 @@ def with_sharding_completed(
 
 def wants_sharding(*, values: dict[str, JsonValue]) -> bool:
     sharding: JsonValue = values.get(SHARDING_FIELD)
-    return sharding is True if is_not_none(sharding) else asks_for_sharding(values=values)
+    if is_not_none(sharding):
+        return sharding is True
+    return asks_for_sharding(values=values)
 
 
 def asks_for_sharding(*, values: dict[str, JsonValue]) -> bool:
