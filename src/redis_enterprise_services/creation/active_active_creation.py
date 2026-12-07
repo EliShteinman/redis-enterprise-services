@@ -96,7 +96,7 @@ class ActiveActiveCreation:
     def check_before_start(self, *, prepared: PreparedActiveActiveCreation) -> None:
         self._name_availability.ensure_free(
             clusters=prepared.clusters,
-            requested_names=requested_names(spec=prepared.spec, resource_naming=self._resource_naming),
+            names=requested_names(spec=prepared.spec, resource_naming=self._resource_naming),
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedActiveActiveCreation) -> str:

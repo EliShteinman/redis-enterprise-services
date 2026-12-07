@@ -11,7 +11,7 @@ from redis_enterprise_services.recovery.abandoned_finalization import AbandonedF
 from redis_enterprise_services.recovery.abandoned_finalizer import AbandonedFinalizer
 from redis_enterprise_services.state.abandoned.saga_json import expected_saga_json, interrupted_saga_json
 from redis_enterprise_services.state.open_operations import open_set_command
-from redis_enterprise_services.state.record_expiry import finished_ttl, set_expiry_options
+from redis_enterprise_services.state.record_expiry import set_expiry_options, ttl_if_ended_cleanly
 from redis_enterprise_services.state.redis_keys import RedisKeys
 from redis_enterprise_services.state.script_calls.finalize_if_still_abandoned_call import (
     FinalizeIfStillAbandonedCall,
@@ -22,10 +22,10 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class RedisAbandonedFinalizer(AbandonedFinalizer):
-    def __init__(self, *, client: Redis, keys: RedisKeys, finished_ttl: timedelta) -> None:
+    def __init__(self, *, client: Redis, keys: RedisKeys, finished_record_ttl: timedelta) -> None:
         self._client: Redis = client
         self._keys: RedisKeys = keys
-        self._finished_ttl: timedelta = finished_ttl
+        self._finished_record_ttl: timedelta = finished_record_ttl
         self._finalize_if_still_abandoned: LuaScriptRunner[
             FinalizeIfStillAbandonedCall, FinalizeAbandonedResult
         ] = LuaScriptRunner(
@@ -54,7 +54,9 @@ class RedisAbandonedFinalizer(AbandonedFinalizer):
             operation_json=operation.model_dump_json(),
             trace_id=trace_id,
             operation_expiry=set_expiry_options(
-                ttl=finished_ttl(has_ended_cleanly=operation.has_ended_cleanly(), ttl=self._finished_ttl)
+                ttl=ttl_if_ended_cleanly(
+                    has_ended_cleanly=operation.has_ended_cleanly(), ttl=self._finished_record_ttl
+                )
             ),
             open_set_command=open_set_command(status=operation.status),
             interrupted_saga_json=interrupted_saga_json(saga=finalization.interrupted_saga),
