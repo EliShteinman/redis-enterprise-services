@@ -7,10 +7,10 @@ class CrdbTaskError(BaseModel):
     cluster_name: str | None
     error_code: str | None
 
+    @property
     def failing_site(self) -> str:
-        return f"{self.cluster_name or UNNAMED_CLUSTER_MESSAGE}" + (
-            f" ({self.error_code})" if self.error_code is not None else ""
-        )
+        site: str = self.cluster_name if self.cluster_name else UNNAMED_CLUSTER_MESSAGE
+        return f"{site} ({self.error_code})" if self.error_code else site
 
 
 class CrdbTask(BaseModel):

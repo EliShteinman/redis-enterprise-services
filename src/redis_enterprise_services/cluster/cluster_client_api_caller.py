@@ -12,7 +12,10 @@ from redis_enterprise_services.dtos.cluster.cluster_messages import (
     ClusterRequest,
     ClusterResponse,
 )
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
+from redis_enterprise_services.exceptions.base import (
+    RedisEnterpriseServicesError,
+    add_cluster_url_unless_known,
+)
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -32,21 +35,21 @@ class ClusterClientApiCaller(ClusterApiCaller):
             crdb_task_id=call.crdb_task_id,
             result_ttl=call.result_ttl,
         )
-        response: ClusterResponse = self._sent_naming_the_cluster_on_error(target=target, request=request)
+        response: ClusterResponse = self._send_naming_the_cluster_on_error(target=target, request=request)
         if is_cluster_rejection(status_code=response.status_code):
-            raise with_cluster_url(
+            raise add_cluster_url_unless_known(
                 error=cluster_rejection(request=request, response=response),
                 cluster_url=target.address.api_url,
             )
         return SuccessfulClusterResponse(body=response.body, cluster_state_id=response.cluster_state_id)
 
-    def _sent_naming_the_cluster_on_error(
+    def _send_naming_the_cluster_on_error(
         self, *, target: ClusterTarget, request: ClusterRequest
     ) -> ClusterResponse:
         try:
             return self._cluster_client.send(network=target.address.network, request=request)
         except RedisEnterpriseServicesError as error:
-            with_cluster_url(error=error, cluster_url=target.address.api_url)
+            add_cluster_url_unless_known(error=error, cluster_url=target.address.api_url)
             raise
 
 

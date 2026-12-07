@@ -41,14 +41,17 @@ class WatchedCrdbTask:
     def failure_error(self, *, status: str, last_read: JsonValue) -> CrdbTaskFailedError:
         logger.warning(msg=f"the body of {status} {self.subject}: {last_read}")
         task: CrdbTask = crdb_task_of(body=last_read, subject=self.subject)
-        failing_sites: list[str] = list(dict.fromkeys(error.failing_site() for error in task.errors))
         return CrdbTaskFailedError(
-            message=f"{self.subject} ended as {status}"
-            + (f" on {', '.join(failing_sites)}" if failing_sites else ""),
+            message=self._failure_message(status=status, errors=task.errors),
             cluster_error_code=error_code_of_the_polled_cluster(
                 polled_api_url=self._connection.api_url, errors=task.errors
             ),
         )
+
+    def _failure_message(self, *, status: str, errors: list[CrdbTaskError]) -> str:
+        ended: str = f"{self.subject} ended as {status}"
+        distinct_failing_sites: list[str] = list(dict.fromkeys(error.failing_site for error in errors))
+        return f"{ended} on {', '.join(distinct_failing_sites)}" if distinct_failing_sites else ended
 
     def timeout_error(self) -> CrdbTaskTimeoutError:
         return CrdbTaskTimeoutError(
@@ -80,6 +83,8 @@ def crdb_task_of(*, body: JsonValue, subject: str) -> CrdbTask:
 def error_code_of_the_polled_cluster(*, polled_api_url: str, errors: list[CrdbTaskError]) -> str | None:
     polled_host: str | None = urlsplit(polled_api_url).hostname
     codes: set[str | None] = {
-        error.error_code for error in errors if (error.cluster_name or "").lower() == polled_host
+        error.error_code
+        for error in errors
+        if error.cluster_name and error.cluster_name.lower() == polled_host
     }
     return codes.pop() if len(codes) == 1 else None
