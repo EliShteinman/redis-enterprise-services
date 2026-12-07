@@ -66,13 +66,17 @@ class SingleSiteDeletion:
         return Operation(
             trace_id=trace_id,
             status=OperationStatus.SUCCEEDED,
-            deleted=deleted_objects(planned_deletions=self._planned(prepared=prepared), record=record),
+            deleted=deleted_objects(
+                planned_deletions=self._planned_deletions(prepared=prepared), record=record
+            ),
         )
 
     def remaining_resources(
         self, *, prepared: PreparedDeletion, record: SagaRecord
     ) -> list[RemainingResource]:
-        return remaining_deletions(planned_deletions=self._planned(prepared=prepared), record=record)
+        return remaining_deletions(
+            planned_deletions=self._planned_deletions(prepared=prepared), record=record
+        )
 
     def database_after_failure(self, *, prepared: PreparedDeletion, record: SagaRecord) -> None:
         return None
@@ -80,7 +84,7 @@ class SingleSiteDeletion:
     def cluster_of_step(self, *, prepared: PreparedDeletion, step_key: str) -> ConfiguredCluster:
         return prepared.cluster
 
-    def _planned(self, *, prepared: PreparedDeletion) -> list[PlannedDeletion]:
+    def _planned_deletions(self, *, prepared: PreparedDeletion) -> list[PlannedDeletion]:
         return self._planner.planned_deletions(cluster=prepared.cluster, tree=prepared.tree)
 
 

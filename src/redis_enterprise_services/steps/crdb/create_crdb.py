@@ -50,22 +50,12 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
         return StepKind.COMPENSATABLE
 
     def execute(self, *, step_input: CreateCrdbInput, keep_result: KeepResult[CreatedCrdb]) -> None:
-        coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
         try:
-            task: CrdbTask = self._crdb_tasks.send_and_wait(
-                send=lambda: coordinator.start_creation(
-                    members=step_input.members,
-                    database=step_input.database,
-                    settings=step_input.settings,
-                    task_id=step_input.task_id,
-                ),
-                cluster=step_input.coordinator,
-                task_id=step_input.task_id,
-            )
+            task: CrdbTask = self._send_creation_and_wait(step_input=step_input)
         except CrdbTaskFailedError:
             self._reject_a_crdb_left_behind(step_input=step_input, why="failed")
             raise
-        keep_result(result=CreatedCrdb(guid=guid_of(task=task, task_id=step_input.task_id)))
+        keep_result(result=created_crdb(task=task, task_id=step_input.task_id))
 
     def find_outcome(
         self,
@@ -74,20 +64,13 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
         kept_result: CreatedCrdb | None,
         keep_result_if_none_kept: KeepResult[CreatedCrdb],
     ) -> CreatedCrdb | None:
-        if kept_result is not None:
-            return kept_result if self._exists(step_input=step_input, guid=kept_result.guid) else None
-        try:
-            task: CrdbTask | None = self._crdb_tasks.finish_if_sent(
-                cluster=step_input.coordinator, task_id=step_input.task_id
+        if kept_result:
+            return (
+                kept_result
+                if self._exists(coordinator=step_input.coordinator, guid=kept_result.guid)
+                else None
             )
-        except CrdbTaskFailedError:
-            self._reject_a_crdb_left_behind(step_input=step_input, why="failed")
-            raise
-        if task is None:
-            self._reject_a_crdb_left_behind(step_input=step_input, why="is unknown, perhaps expired")
-            logger.info(msg=f"CRDB task {step_input.task_id} never ran, which leaves nothing behind")
-            return None
-        return CreatedCrdb(guid=guid_of(task=task, task_id=step_input.task_id))
+        return self._outcome_of_sent_task(step_input=step_input)
 
     def compensate(self, *, step_input: CreateCrdbInput, result: CreatedCrdb) -> None:
         logger.info(msg=f"deleting CRDB {result.guid}")
@@ -97,20 +80,52 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
             task_id=undo_task_id(task_id=step_input.task_id),
         )
 
+    def _send_creation_and_wait(self, *, step_input: CreateCrdbInput) -> CrdbTask:
+        coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
+        return self._crdb_tasks.send_and_wait(
+            send=lambda: coordinator.start_creation(
+                members=step_input.members,
+                database=step_input.database,
+                settings=step_input.settings,
+                task_id=step_input.task_id,
+            ),
+            cluster=step_input.coordinator,
+            task_id=step_input.task_id,
+        )
+
+    def _outcome_of_sent_task(self, *, step_input: CreateCrdbInput) -> CreatedCrdb | None:
+        task: CrdbTask | None = self._finished_task_if_sent(step_input=step_input)
+        if not task:
+            self._reject_a_crdb_left_behind(step_input=step_input, why="is unknown, perhaps expired")
+            logger.info(msg=f"CRDB task {step_input.task_id} never ran, which leaves nothing behind")
+            return None
+        return created_crdb(task=task, task_id=step_input.task_id)
+
+    def _finished_task_if_sent(self, *, step_input: CreateCrdbInput) -> CrdbTask | None:
+        try:
+            return self._crdb_tasks.finish_if_sent(cluster=step_input.coordinator, task_id=step_input.task_id)
+        except CrdbTaskFailedError:
+            self._reject_a_crdb_left_behind(step_input=step_input, why="failed")
+            raise
+
     def _reject_a_crdb_left_behind(self, *, step_input: CreateCrdbInput, why: str) -> None:
-        if step_input.database.name in self._crdbs.open(address=step_input.coordinator).list_crdb_names():
-            raise StepNeedsManualInterventionError(
-                message=f"CRDB task {step_input.task_id} {why}, but a CRDB named "
-                f"{step_input.database.name} exists, so it may be this creation's"
-            )
+        name: str = step_input.database.name
+        if name in self._crdbs.open(address=step_input.coordinator).list_crdb_names():
+            raise left_behind_error(task_id=step_input.task_id, why=why, name=name)
 
-    def _exists(self, *, step_input: CreateCrdbInput, guid: str) -> bool:
-        return not self._crdb_deletion.crdb_is_gone(coordinator=step_input.coordinator, guid=guid)
+    def _exists(self, *, coordinator: ClusterAddress, guid: str) -> bool:
+        return not self._crdb_deletion.crdb_is_gone(coordinator=coordinator, guid=guid)
 
 
-def guid_of(*, task: CrdbTask, task_id: str) -> str:
+def created_crdb(*, task: CrdbTask, task_id: str) -> CreatedCrdb:
     if task.crdb_guid is None:
         raise UnreadableClusterResponseError(
             message=f"CRDB task {task_id} finished without {CRDB_GUID_FIELD}"
         )
-    return task.crdb_guid
+    return CreatedCrdb(guid=task.crdb_guid)
+
+
+def left_behind_error(*, task_id: str, why: str, name: str) -> StepNeedsManualInterventionError:
+    return StepNeedsManualInterventionError(
+        message=f"CRDB task {task_id} {why}, but a CRDB named {name} exists, so it may be this creation's"
+    )

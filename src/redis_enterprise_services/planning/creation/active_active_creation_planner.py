@@ -62,18 +62,9 @@ class ActiveActiveCreationPlanner:
         settings: CrdbCreationSettings = self._database_defaults.crdb_settings(
             cluster=coordinator_cluster, requested=spec.crdb
         )
-        resources_of_users_by_fqdn: dict[str, list[UserResources]] = {
-            cluster.fqdn: [
-                site_user_resources(
-                    naming=self._resource_naming,
-                    database_name=spec.database.name,
-                    user_name=user.name,
-                    cluster_fqdn=cluster.fqdn,
-                )
-                for user in spec.users
-            ]
-            for cluster in clusters
-        }
+        resources_of_users_by_fqdn: dict[str, list[UserResources]] = self._resources_of_users_by_fqdn(
+            clusters=clusters, spec=spec
+        )
         return [
             self._active_active_steps.creation_step(
                 saga_id=saga_id,
@@ -99,6 +90,22 @@ class ActiveActiveCreationPlanner:
             ),
         ]
 
+    def _resources_of_users_by_fqdn(
+        self, *, clusters: list[ConfiguredCluster], spec: ActiveActiveSpec
+    ) -> dict[str, list[UserResources]]:
+        return {
+            cluster.fqdn: [
+                site_user_resources(
+                    resource_naming=self._resource_naming,
+                    database_name=spec.database.name,
+                    user_name=user.name,
+                    cluster_fqdn=cluster.fqdn,
+                )
+                for user in spec.users
+            ]
+            for cluster in clusters
+        }
+
     def _user_steps(
         self,
         *,
@@ -114,7 +121,7 @@ class ActiveActiveCreationPlanner:
                 address=address_of(cluster=cluster),
                 user=user,
                 resources=resources,
-                database_uid=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
+                database_uid_of=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
             )
         ]
 
@@ -125,7 +132,7 @@ class ActiveActiveCreationPlanner:
             self._steps.read_database_step(
                 key=on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY),
                 address=address_of(cluster=cluster),
-                database_uid=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
+                database_uid_of=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
                 resources_of_users=resources_of_users_by_fqdn[cluster.fqdn],
             )
             for cluster in clusters
