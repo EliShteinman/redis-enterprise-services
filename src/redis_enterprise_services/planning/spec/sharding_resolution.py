@@ -19,7 +19,7 @@ def layered_database_values(*, layers: list[dict[str, JsonValue]]) -> dict[str, 
 
 
 def fitting_below(*, values: dict[str, JsonValue], layer: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    if layer.get(SHARDING_FIELD) is False:
+    if sets_sharding_off(values=layer):
         return without_sharding_only_values(values=values)
     if SHARDING_FIELD not in layer and asks_for_sharding(values=layer):
         return without_sharding_off(values=values)
@@ -27,7 +27,13 @@ def fitting_below(*, values: dict[str, JsonValue], layer: dict[str, JsonValue]) 
 
 
 def without_sharding_off(*, values: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    return {name: value for name, value in values.items() if not (name == SHARDING_FIELD and value is False)}
+    if sets_sharding_off(values=values):
+        return {name: value for name, value in values.items() if name != SHARDING_FIELD}
+    return values
+
+
+def sets_sharding_off(*, values: dict[str, JsonValue]) -> bool:
+    return values.get(SHARDING_FIELD) is False
 
 
 def without_sharding_only_values(*, values: dict[str, JsonValue]) -> dict[str, JsonValue]:
