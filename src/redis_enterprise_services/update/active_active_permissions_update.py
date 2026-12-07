@@ -28,9 +28,7 @@ from redis_enterprise_services.planning.creation.name_availability import (
     requested_user_names,
 )
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
-from redis_enterprise_services.planning.keys import (
-    READ_CRDB_STEP_KEY,
-)
+from redis_enterprise_services.planning.keys import READ_CRDB_STEP_KEY
 from redis_enterprise_services.planning.placement import distinct_clusters_named
 from redis_enterprise_services.planning.planned_resource import (
     PlannedDeletion,
