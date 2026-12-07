@@ -40,9 +40,10 @@ Create a database (the request is in `docs/contracts/service-api.md`), then ask 
 `trace_id`:
 
 ```bash
-curl -X POST localhost:8080/v1/databases/create -H 'content-type: application/json' \
+curl -X POST localhost:8080/v1/databases/create -u "$RES_AUTH__USERNAME:$RES_AUTH__PASSWORD" \
+  -H 'content-type: application/json' \
   -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' -d @request.json
-curl localhost:8080/v1/operations/4bf92f3577b34da6a3ce929d0e0e4736 \
+curl localhost:8080/v1/operations/4bf92f3577b34da6a3ce929d0e0e4736 -u "$RES_AUTH__USERNAME:$RES_AUTH__PASSWORD" \
   -H 'traceparent: 00-5c8a1e2f3b4d6e7f8091a2b3c4d5e6f7-1a2b3c4d5e6f7081-01'
 ```
 
@@ -53,6 +54,7 @@ In a container, from the project root:
 ```bash
 docker build -f docker/Dockerfile -t redis-enterprise-services .
 docker run -p 8080:8080 -e RES_CLUSTER_CLIENT__URL -e RES_STATE__URL -e RES_STATE__KEY_PREFIX \
+  -e RES_AUTH__USERNAME -e RES_AUTH__PASSWORD \
   -e RES_CONFIG_DIR=/etc/redis-enterprise-services \
   -v "$PWD/helm/files:/etc/redis-enterprise-services:ro" redis-enterprise-services
 ```
@@ -90,13 +92,15 @@ example:
 RES_LOG__LEVEL=DEBUG
 ```
 
-The service needs three environment variables: `RES_CLUSTER_CLIENT__URL`, the URL of the proxy, and the access to the Redis
-that keeps the saga state:
+The service needs five environment variables: `RES_CLUSTER_CLIENT__URL`, the URL of the proxy, the access to the Redis
+that keeps the saga state, and the credentials its caller logs in with:
 
 - `RES_STATE__URL`: its connection string, with its user and password (`redis://user:password@host:port` or
   `rediss://...`).
 - `RES_STATE__KEY_PREFIX`: the prefix of every key the service writes there (for example `res:`), the one its Redis
   user is allowed to use.
+- `RES_AUTH__USERNAME` and `RES_AUTH__PASSWORD`: the HTTP Basic credentials every `/v1/` request must carry. They are
+  read only from the environment: an `auth` key in a config file stops the service at start.
 
 Locally they can be kept in a `.env` file instead. It is read from the working directory, so run the service from the
 project root: copy `.env.example` to `.env` there, fill it in and add `RES_CLUSTER_CLIENT__URL`. `.env` is never committed, holds only `RES_`
@@ -171,6 +175,7 @@ What to fill:
 | `clusterClient.url` | the URL of the proxy; the service gets it as `RES_CLUSTER_CLIENT__URL` |
 | `files` | for each of the four files the service reads, the name of the file in `helm/files/` that is mounted under it |
 | `secret.RES_STATE__URL`, `secret.RES_STATE__KEY_PREFIX` | the access to the Redis that keeps the saga state |
+| `secret.RES_AUTH__USERNAME`, `secret.RES_AUTH__PASSWORD` | the HTTP Basic credentials the adapter sends on every `/v1/` request |
 | `secret.ELASTIC_PASSWORD` | the password of the collector's Elasticsearch user, required when `collector.enabled` is true |
 | `collector.enabled`, `collector.elasticsearch` | the sidecar and the Elasticsearch it sends to (endpoint, username) |
 | `config` | non-secret `RES_*` overrides for the environment |

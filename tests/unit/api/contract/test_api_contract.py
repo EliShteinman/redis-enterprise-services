@@ -1,5 +1,6 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from http import HTTPStatus
 from typing import Any
 from unittest.mock import Mock
 
@@ -9,6 +10,7 @@ from fastapi import FastAPI
 from redis import Redis
 from schemathesis import Case
 from schemathesis.checks import positive_data_acceptance
+from schemathesis.core.transport import Response
 from schemathesis.pytest.lazy import LazySchema
 from schemathesis.schemas import BaseSchema
 
@@ -16,10 +18,15 @@ from redis_enterprise_services.api.app_state_dependencies import operation_store
 from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
 from redis_enterprise_services.composition import background_wiring, state_wiring
 from redis_enterprise_services.composition.app import create_app
+from redis_enterprise_services.consts.api_paths import OPERATION_PATH
+from redis_enterprise_services.consts.authentication import BASIC_CHALLENGE, WWW_AUTHENTICATE_HEADER
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
 
 OPENAPI_PATH: str = "/openapi.json"
+LIVENESS_PATH: str = "/health"
+TRACEPARENT: dict[str, str] = {"traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"}
+TRACE_ID: dict[str, str] = {"trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"}
 
 
 @asynccontextmanager
@@ -67,7 +74,32 @@ api: LazySchema = schemathesis.pytest.from_fixture("api_schema")
 
 
 @api.parametrize()  # pyright: ignore[reportUntypedFunctionDecorator, reportUnknownMemberType]
-def test_every_route_answers_as_its_contract_says(case: Case[Any]) -> None:
+def test_every_route_answers_as_its_contract_says(
+    case: Case[Any], caller_credentials: dict[str, str]
+) -> None:
     case.call_and_validate(  # pyright: ignore[reportUnknownMemberType]
-        excluded_checks=[positive_data_acceptance]
+        headers=caller_credentials, excluded_checks=[positive_data_acceptance]
     )
+
+
+def call_without_credentials(*, api_schema: BaseSchema, path: str, case: dict[str, Any]) -> Response:
+    return api_schema[path]["GET"].Case(**case).call()  # pyright: ignore[reportUnknownMemberType]
+
+
+def test_a_query_without_credentials_is_refused_with_the_basic_challenge(api_schema: BaseSchema) -> None:
+    response: Response = call_without_credentials(
+        api_schema=api_schema,
+        path=OPERATION_PATH,
+        case={"headers": TRACEPARENT, "path_parameters": TRACE_ID},
+    )
+
+    assert (response.status_code, response.headers[WWW_AUTHENTICATE_HEADER.lower()]) == (
+        HTTPStatus.UNAUTHORIZED,
+        [BASIC_CHALLENGE],
+    )
+
+
+def test_the_liveness_route_needs_no_credentials(api_schema: BaseSchema) -> None:
+    response: Response = call_without_credentials(api_schema=api_schema, path=LIVENESS_PATH, case={})
+
+    assert response.status_code == HTTPStatus.OK
