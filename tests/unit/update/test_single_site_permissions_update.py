@@ -211,7 +211,7 @@ def test_under_the_lock_the_names_of_added_users_are_checked(
 ) -> None:
     kind.check_before_start(prepared=PREPARED)
 
-    assert name_availability.ensure_free.call_args.kwargs["requested_names"] == [
+    assert name_availability.ensure_free.call_args.kwargs["names"] == [
         RequestedName(kind=ClusterResourceKind.ACL, name="orders-new-acl"),
         RequestedName(kind=ClusterResourceKind.ROLE, name="orders-new-role"),
         RequestedName(kind=ClusterResourceKind.USER, name="new"),

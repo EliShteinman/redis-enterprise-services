@@ -167,7 +167,7 @@ class ServiceWiring:
         self.operation_store: RedisOperationStore = RedisOperationStore(
             client=self._redis_client,
             keys=keys,
-            finished_ttl=state.finished_ttl,
+            finished_record_ttl=state.finished_ttl,
             heartbeat_ttl=liveness.heartbeat_ttl,
         )
         self._heartbeat_store: RedisHeartbeatStore = RedisHeartbeatStore(
@@ -175,7 +175,7 @@ class ServiceWiring:
         )
         self._saga_executor: SagaExecutor = SagaExecutor(
             record_writer=RedisSagaRecordStore(
-                client=self._redis_client, keys=keys, finished_ttl=state.finished_ttl
+                client=self._redis_client, keys=keys, finished_record_ttl=state.finished_ttl
             ),
             lock=RedisSagaLock(
                 client=self._redis_client,
@@ -198,7 +198,7 @@ class ServiceWiring:
             candidates=RedisAbandonedCandidates(client=self._redis_client, keys=keys),
             saga_reader=RedisStoredSagaReader(client=self._redis_client, keys=keys),
             finalizer=RedisAbandonedFinalizer(
-                client=self._redis_client, keys=keys, finished_ttl=state.finished_ttl
+                client=self._redis_client, keys=keys, finished_record_ttl=state.finished_ttl
             ),
         )
 
