@@ -215,7 +215,8 @@ class SingleSitePermissionsPlanner:
 
     def _removal_steps(self, *, update: SiteUpdate) -> list[AnyPlannedStep]:
         return [
-            self._deletion_planner.planned_step(planned=planned) for planned in self.removals(update=update)
+            self._deletion_planner.planned_step(planned_deletion=planned)
+            for planned in self.removals(update=update)
         ]
 
     def _acl_update(self, *, update: SiteUpdate, user: KeptUser) -> AnyPlannedStep:

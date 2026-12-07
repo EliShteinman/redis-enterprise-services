@@ -29,7 +29,7 @@ class StateWiring:
         self.operation_store: RedisOperationStore = RedisOperationStore(
             client=self.redis_client,
             keys=keys,
-            finished_ttl=state.finished_ttl,
+            finished_record_ttl=state.finished_ttl,
             heartbeat_ttl=liveness.heartbeat_ttl,
         )
         self.heartbeat_store: RedisHeartbeatStore = RedisHeartbeatStore(
@@ -39,14 +39,14 @@ class StateWiring:
             candidates=RedisAbandonedCandidates(client=self.redis_client, keys=keys),
             saga_reader=RedisStoredSagaReader(client=self.redis_client, keys=keys),
             finalizer=RedisAbandonedFinalizer(
-                client=self.redis_client, keys=keys, finished_ttl=state.finished_ttl
+                client=self.redis_client, keys=keys, finished_record_ttl=state.finished_ttl
             ),
         )
         saga: SagaSettings = SagaSettings.load()
         classifier: ClusterFailureClassifier = ClusterFailureClassifier()
         self.saga_executor: SagaExecutor = SagaExecutor(
             record_writer=RedisSagaRecordStore(
-                client=self.redis_client, keys=keys, finished_ttl=state.finished_ttl
+                client=self.redis_client, keys=keys, finished_record_ttl=state.finished_ttl
             ),
             lock=RedisSagaLock(
                 client=self.redis_client, keys=keys, settings=state.lock, deadline_polling=deadline_polling

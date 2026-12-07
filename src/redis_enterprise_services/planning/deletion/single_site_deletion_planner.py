@@ -41,7 +41,7 @@ class SingleSiteDeletionPlanner:
         deletions: list[PlannedDeletion] = self.planned_deletions(site=site, tree=tree)
         logger.info(msg=f"deleting {tree.name} on {site.cluster.fqdn} plans {len(deletions)} steps")
         return SagaPlan(
-            steps=[self.planned_step(planned=planned) for planned in deletions],
+            steps=[self.planned_step(planned_deletion=planned_deletion) for planned_deletion in deletions],
             lock_keys=lock_keys(
                 clusters=[site.cluster],
                 database_name=tree.name,
@@ -49,11 +49,11 @@ class SingleSiteDeletionPlanner:
             ),
         )
 
-    def planned_step(self, *, planned: PlannedDeletion) -> AnyPlannedStep:
+    def planned_step(self, *, planned_deletion: PlannedDeletion) -> AnyPlannedStep:
         return PlannedStep(
-            key=planned.step_key,
-            step=self._step_by_type[planned.resource_type],
-            build_input=partial(fixed_input, step_input=planned.deletion),
+            key=planned_deletion.step_key,
+            step=self._step_by_type[planned_deletion.resource_type],
+            build_input=partial(fixed_input, step_input=planned_deletion.deletion),
         )
 
     def planned_deletions(self, *, site: Site, tree: DatabaseTree) -> list[PlannedDeletion]:
