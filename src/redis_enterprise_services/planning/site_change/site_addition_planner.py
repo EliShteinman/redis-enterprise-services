@@ -115,7 +115,7 @@ class SiteAdditionPlanner:
                     uid_step_key=resource.step_key,
                 )
                 for resources in self.users_resources(addition=addition)
-                for resource in resources.in_creation_order()
+                for resource in resources.in_creation_order
             ),
         ]
         if addition.users:
@@ -133,7 +133,7 @@ class SiteAdditionPlanner:
     def users_resources(self, *, addition: SiteAddition) -> list[UserResources]:
         return [
             user_resources(
-                naming=self._resource_naming,
+                resource_naming=self._resource_naming,
                 database_name=addition.tree.name,
                 user_name=user.name,
                 keys=addition.new_site.keys,
@@ -176,7 +176,7 @@ class SiteAdditionPlanner:
                 address=new_site.address,
                 user=user,
                 resources=user_resources_on_site,
-                database_uid=partial(local_database_uid, keys=new_site.keys),
+                database_uid_of=partial(local_database_uid, keys=new_site.keys),
             )
         ]
 
@@ -218,7 +218,7 @@ class SiteAdditionPlanner:
             self._creation_steps.read_database_step(
                 key=new_site.keys.of(step_key=READ_DATABASE_STEP_KEY),
                 address=new_site.address,
-                database_uid=partial(local_database_uid, keys=new_site.keys),
+                database_uid_of=partial(local_database_uid, keys=new_site.keys),
                 resources_of_users=resources,
             ),
             self._permissions_steps.read_permissions_step(

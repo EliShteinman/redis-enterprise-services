@@ -1,16 +1,13 @@
+from operator import is_none, is_not_none
+
 from pydantic import ValidationError
 
-from redis_enterprise_services.commands.database_results import database_cluster_result, database_read
 from redis_enterprise_services.commands.remaining_resources import remaining_of, steps_still_applied
 from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapshot
 from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
 from redis_enterprise_services.enums.saga import StepKind, StepStatus
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
-from redis_enterprise_services.operations.results.database_result import (
-    DatabaseClusterResult,
-    DatabasePermissionResult,
-)
+from redis_enterprise_services.operations.results.database_result import DatabasePermissionResult
 from redis_enterprise_services.planning.keys import READ_PERMISSIONS_STEP_KEY
 from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import SiteKeys
@@ -22,28 +19,16 @@ ROLLBACK_STEP_STATUSES: frozenset[StepStatus] = frozenset(
 )
 
 
-def updated_cluster_result(
-    *,
-    cluster: ConfiguredCluster,
-    record: SagaRecord,
-    users: list[DesiredUser],
-    passwords_set: dict[str, str],
-    keys: SiteKeys,
-) -> DatabaseClusterResult:
-    return database_cluster_result(
-        cluster=cluster,
-        database=database_read(record=record, keys=keys),
-        permissions=[
-            DatabasePermissionResult(**read.model_dump(), user_password=passwords_set.get(user.name))
-            for read, user in zip(
-                record.result_of(
-                    key=keys.of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
-                ).permissions,
-                users,
-                strict=True,
-            )
-        ],
+def updated_permissions(
+    *, record: SagaRecord, users: list[DesiredUser], passwords_set: dict[str, str], keys: SiteKeys
+) -> list[DatabasePermissionResult]:
+    read_permissions: PermissionsSnapshot = record.result_of(
+        key=keys.of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
     )
+    return [
+        DatabasePermissionResult(**read.model_dump(), user_password=passwords_set.get(user.name))
+        for read, user in zip(read_permissions.permissions, users, strict=True)
+    ]
 
 
 def passwords_set_by_the_update(
@@ -61,13 +46,13 @@ def passwords_set_by_the_update(
     return {
         user.name: user.password
         for user in users
-        if user.password is not None and (user.name in added_names or user.name in set_by_step)
+        if is_not_none(user.password) and (user.name in added_names or user.name in set_by_step)
     }
 
 
 def stopped_in_the_irreversible_part(*, record: SagaRecord) -> bool:
     stopped: StepRecord | None = record.stopped_step()
-    return stopped is not None and stopped.kind is StepKind.RETRIABLE and not a_rollback_ran(record=record)
+    return bool(stopped) and stopped.kind is StepKind.RETRIABLE and not a_rollback_ran(record=record)
 
 
 def a_rollback_ran(*, record: SagaRecord) -> bool:
@@ -88,7 +73,7 @@ def remaining_not_undone(
 
 
 def has_changed(*, step: StepRecord, new_acl_rule: str | None) -> bool:
-    if new_acl_rule is None:
+    if is_none(new_acl_rule):
         return True
     try:
         return AclRuleSnapshot.model_validate(obj=step.result).old_rule != new_acl_rule

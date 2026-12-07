@@ -51,11 +51,16 @@ def lock_keys(
     return [
         key
         for cluster in clusters
-        for key in [
-            DATABASE_LOCK_KEY.format(api_url=cluster.api_url, name=database_name),
-            *(USER_LOCK_KEY.format(api_url=cluster.api_url, name=user_name) for user_name in user_names),
-        ]
+        for key in cluster_lock_keys(cluster=cluster, database_name=database_name, user_names=user_names)
     ]
+
+
+def cluster_lock_keys(*, cluster: ConfiguredCluster, database_name: str, user_names: list[str]) -> list[str]:
+    database_key: str = DATABASE_LOCK_KEY.format(api_url=cluster.api_url, name=database_name)
+    user_keys: list[str] = [
+        USER_LOCK_KEY.format(api_url=cluster.api_url, name=user_name) for user_name in user_names
+    ]
+    return [database_key, *user_keys]
 
 
 def crdb_task_id(*, saga_id: str, step_key: str) -> str:

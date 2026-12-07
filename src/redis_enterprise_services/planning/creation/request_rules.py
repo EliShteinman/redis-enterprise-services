@@ -1,3 +1,5 @@
+from operator import is_none, is_not_none
+
 from redis_enterprise_services.config.defaults.database_defaults_settings import is_allowed_compression
 from redis_enterprise_services.consts.redis_rules import (
     ACL_RULE_REGEX,
@@ -42,11 +44,11 @@ def password_problems(*, index: int, password: str) -> list[str]:
 
 
 def acl_rule_problems(*, index: int, acl_rule: str) -> list[str]:
-    if ACL_RULE_REGEX.fullmatch(acl_rule) is None:
-        return [
-            f"users.{index}.acl_rule has a word that is not part of Redis's ACL syntax, or it sets a password"
-        ]
-    return []
+    if ACL_RULE_REGEX.fullmatch(acl_rule):
+        return []
+    return [
+        f"users.{index}.acl_rule has a word that is not part of Redis's ACL syntax, or it sets a password"
+    ]
 
 
 def ensure_valid_desired_users(*, users: list[DesiredUser]) -> None:
@@ -61,17 +63,16 @@ def ensure_valid_desired_users(*, users: list[DesiredUser]) -> None:
 
 def desired_user_problems(*, index: int, user: DesiredUser) -> list[str]:
     problems: list[str] = acl_rule_problems(index=index, acl_rule=user.acl_rule)
-    if user.password is None:
+    if is_none(user.password):
         return problems
     return problems + password_problems(index=index, password=user.password)
 
 
 def ensure_valid_crdb(*, crdb: CrdbSpec | None) -> None:
-    if crdb is None or crdb.compression is None or is_allowed_compression(compression=crdb.compression):
-        return
-    raise InvalidRequestValueError(
-        message=f"crdb.compression is outside {CRDB_COMPRESSION_MIN}..{CRDB_COMPRESSION_MAX}"
-    )
+    if crdb and is_not_none(crdb.compression) and not is_allowed_compression(compression=crdb.compression):
+        raise InvalidRequestValueError(
+            message=f"crdb.compression is outside {CRDB_COMPRESSION_MIN}..{CRDB_COMPRESSION_MAX}"
+        )
 
 
 class SpecRules:
@@ -81,7 +82,7 @@ class SpecRules:
 
     def ensure_valid(self, *, spec: DatabaseSpec) -> None:
         ensure_valid_name(name=spec.database.name, limit=self._database_name_limit)
-        ensure_valid_spec_user_names(spec=spec, naming=self._resource_naming)
+        ensure_valid_spec_user_names(spec=spec, resource_naming=self._resource_naming)
         ensure_valid_users(users=spec.users)
 
 
@@ -91,6 +92,6 @@ class DesiredUsersRules:
 
     def ensure_valid(self, *, database_name: str, users: list[DesiredUser], added_names: list[str]) -> None:
         ensure_valid_database_user_names(
-            database_name=database_name, user_names=added_names, naming=self._resource_naming
+            database_name=database_name, user_names=added_names, resource_naming=self._resource_naming
         )
         ensure_valid_desired_users(users=users)

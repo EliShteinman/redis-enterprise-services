@@ -86,7 +86,7 @@ class RestCrdbRepository:
 
     def list_crdb_names(self) -> set[str]:
         named: list[NamedCrdb] = parse_cluster_body(
-            body=self._listed(),
+            body=self._crdb_list(),
             adapter=NAMED_CRDB_LIST,
             message_prefix="the CRDB list came back without readable names at",
         )
@@ -129,7 +129,7 @@ class RestCrdbRepository:
     def start_deletion(self, *, guid: str, task_id: str) -> None:
         self._send_task(method=HTTPMethod.DELETE, path=crdb_item_path(guid=guid), body=None, task_id=task_id)
 
-    def _listed(self) -> JsonValue:
+    def _crdb_list(self) -> JsonValue:
         body: JsonValue = self._connection.send(
             call=ClusterCall(method=HTTPMethod.GET, path=CRDB_COLLECTION_PATH)
         ).body

@@ -23,8 +23,8 @@ CALL: ExampleCall = ExampleCall(
 
 
 def test_the_keys_follow_the_field_order() -> None:
-    assert CALL.script_keys() == ["key-1", "key-2", "key-3"]
+    assert CALL.script_keys == ["key-1", "key-2", "key-3"]
 
 
 def test_the_arguments_follow_the_field_order() -> None:
-    assert CALL.script_arguments() == ["argument-1", "argument-2"]
+    assert CALL.script_arguments == ["argument-1", "argument-2"]
