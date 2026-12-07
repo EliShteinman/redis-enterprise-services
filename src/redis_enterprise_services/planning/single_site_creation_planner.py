@@ -62,7 +62,7 @@ class SingleSiteCreationPlanner:
     def _resources_of_users(self, *, spec: DatabaseSpec) -> list[UserResources]:
         return [
             user_resources(
-                naming=self._resource_naming, database_name=spec.database.name, user_name=user.name
+                resource_naming=self._resource_naming, database_name=spec.database.name, user_name=user.name
             )
             for user in spec.users
         ]

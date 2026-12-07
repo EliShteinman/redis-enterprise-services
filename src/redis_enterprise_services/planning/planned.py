@@ -53,16 +53,18 @@ class PlannedResource(BaseModel):
     uid_step_key: str
 
 
-def user_resources(*, naming: UserResourceNaming, database_name: str, user_name: str) -> UserResources:
+def user_resources(
+    *, resource_naming: UserResourceNaming, database_name: str, user_name: str
+) -> UserResources:
     return UserResources(
         acl=UserResource(
             kind=ClusterResourceKind.ACL,
-            name=naming.acl_name(database_name=database_name, user_name=user_name),
+            name=resource_naming.acl_name(database_name=database_name, user_name=user_name),
             step_key=acl_step_key(user_name=user_name),
         ),
         role=UserResource(
             kind=ClusterResourceKind.ROLE,
-            name=naming.role_name(database_name=database_name, user_name=user_name),
+            name=resource_naming.role_name(database_name=database_name, user_name=user_name),
             step_key=role_step_key(user_name=user_name),
         ),
         user=UserResource(
@@ -100,7 +102,7 @@ def planned_user_resources(
         )
         for user in spec.users
         for resource in user_resources(
-            naming=resource_naming, database_name=spec.database.name, user_name=user.name
+            resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
         ).in_creation_order
     }
 

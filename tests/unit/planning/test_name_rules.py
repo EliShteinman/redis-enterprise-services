@@ -53,7 +53,7 @@ def spec_with_user(*, name: str) -> DatabaseSpec:
 
 @pytest.mark.parametrize(argnames="name", argvalues=["app", "app_1", "a.b", "a@b", "a b"])
 def test_names_redis_accepts_for_the_user_its_acl_and_role_pass(name: str) -> None:
-    ensure_valid_user_names(spec=spec_with_user(name=name), naming=NAMING)
+    ensure_valid_user_names(spec=spec_with_user(name=name), resource_naming=NAMING)
 
 
 @pytest.mark.parametrize(
@@ -67,4 +67,4 @@ def test_names_redis_accepts_for_the_user_its_acl_and_role_pass(name: str) -> No
 )
 def test_names_redis_refuses_are_refused_at_once(name: str) -> None:
     with pytest.raises(expected_exception=InvalidNameError):
-        ensure_valid_user_names(spec=spec_with_user(name=name), naming=NAMING)
+        ensure_valid_user_names(spec=spec_with_user(name=name), resource_naming=NAMING)
