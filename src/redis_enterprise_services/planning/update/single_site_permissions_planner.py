@@ -154,7 +154,7 @@ class SingleSitePermissionsPlanner:
                     uid=None,
                 )
                 for user in update.diff.added
-                for resource in self.user_resources(update=update, user_name=user.name).in_creation_order()
+                for resource in self.user_resources(update=update, user_name=user.name).in_creation_order
             ),
             *(
                 PlannedChange(
@@ -180,11 +180,11 @@ class SingleSitePermissionsPlanner:
                 name=new.held.user_name,
                 uid=new.held.user_uid,
             )
-            for new in update.diff.new_passwords()
+            for new in update.diff.new_passwords
         ]
 
     def role_permissions_change(self, *, update: SiteUpdate) -> list[PlannedChange]:
-        if not update.diff.changes_the_role_permissions():
+        if not update.diff.changes_the_role_permissions:
             return []
         return [
             PlannedChange(
@@ -207,7 +207,7 @@ class SingleSitePermissionsPlanner:
 
     def user_resources(self, *, update: SiteUpdate, user_name: str) -> UserResources:
         resources: UserResources = user_resources(
-            naming=self._resource_naming, database_name=update.tree.name, user_name=user_name
+            resource_naming=self._resource_naming, database_name=update.tree.name, user_name=user_name
         )
         return UserResources(
             acl=keyed(resource=resources.acl, key_of=update.key_of),
@@ -225,7 +225,7 @@ class SingleSitePermissionsPlanner:
                 address=update.address,
                 user=as_new_user(user=user),
                 resources=resources_by_name[user.name],
-                database_uid=partial(fixed_uid, uid=update.tree.db_uid),
+                database_uid_of=partial(fixed_uid, uid=update.tree.db_uid),
             )
         ]
 
@@ -239,8 +239,7 @@ class SingleSitePermissionsPlanner:
 
     def _removal_steps(self, *, update: SiteUpdate) -> list[AnyPlannedStep]:
         return [
-            self._deletion_planner.planned_step(planned_deletion=planned)
-            for planned in self.removals(update=update)
+            self._deletion_planner.planned_step(planned=planned) for planned in self.removals(update=update)
         ]
 
     def _acl_update(self, *, update: SiteUpdate, user: KeptUser) -> AnyPlannedStep:
@@ -259,7 +258,7 @@ class SingleSitePermissionsPlanner:
     def _role_permissions_steps(
         self, *, update: SiteUpdate, sources: list[PermissionSource]
     ) -> list[AnyPlannedStep]:
-        if not update.diff.changes_the_role_permissions():
+        if not update.diff.changes_the_role_permissions:
             return []
         return [
             PlannedStep(
@@ -284,7 +283,7 @@ class SingleSitePermissionsPlanner:
                     address=update.address,
                     database_uid=update.tree.db_uid,
                     sources=sources,
-                    role_permissions_planned=update.diff.changes_the_role_permissions(),
+                    role_permissions_planned=update.diff.changes_the_role_permissions,
                 ),
             ),
             self._permissions_steps.read_permissions_step(
@@ -303,7 +302,7 @@ class SingleSitePermissionsPlanner:
                     password=new.password,
                 ),
             )
-            for new in update.diff.new_passwords()
+            for new in update.diff.new_passwords
         ]
 
 
@@ -320,7 +319,7 @@ def permission_source(
     *, user: DesiredUser, diff: UsersDiff, resources_by_name: dict[str, UserResources]
 ) -> PermissionSource:
     kept: KeptUser | None = diff.kept_named(name=user.name)
-    if kept is None:
+    if not kept:
         return CreatedPermission(resources=resources_by_name[user.name], acl_rule=user.acl_rule)
     return HeldPermission(
         permission=WantedPermission(
@@ -345,8 +344,6 @@ def fixed_uid(*, step_results: StepResults, uid: int) -> int:
 
 
 def locked_user_names(*, trees: list[DatabaseTree], users: list[DesiredUser]) -> list[str]:
-    return list(
-        dict.fromkeys(
-            [*(user.user_name for tree in trees for user in tree.permissions), *(user.name for user in users)]
-        )
-    )
+    held_names: list[str] = [user.user_name for tree in trees for user in tree.permissions]
+    desired_names: list[str] = [user.name for user in users]
+    return list(dict.fromkeys([*held_names, *desired_names]))

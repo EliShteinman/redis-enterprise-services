@@ -1,17 +1,13 @@
 from pydantic import JsonValue, ValidationError
 
-from redis_enterprise_services.commands.database_results import created_uid_or_none, database_cluster_result
+from redis_enterprise_services.commands.database_results import created_uid_or_none
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapshot
 from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
 from redis_enterprise_services.enums.saga import StepKind, StepStatus
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
-from redis_enterprise_services.operations.results.database_result import (
-    DatabaseClusterResult,
-    DatabasePermissionResult,
-)
+from redis_enterprise_services.operations.results.database_result import DatabasePermissionResult
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, READ_PERMISSIONS_STEP_KEY
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.planned_change import PlannedChange
@@ -23,28 +19,19 @@ ROLLBACK_STEP_STATUSES: frozenset[StepStatus] = frozenset(
 )
 
 
-def updated_cluster_result(
-    *,
-    cluster: ConfiguredCluster,
-    record: SagaRecord,
-    users: list[DesiredUser],
-    passwords_set: dict[str, str],
-    key_of: KeyOf,
-) -> DatabaseClusterResult:
-    return database_cluster_result(
-        cluster=cluster,
-        database=database_read(record=record, key_of=key_of),
-        permissions=[
-            DatabasePermissionResult(**read.model_dump(), user_password=passwords_set.get(user.name))
-            for read, user in zip(
-                record.result_of(
-                    key=key_of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
-                ).permissions,
-                users,
-                strict=True,
-            )
-        ],
-    )
+def updated_permissions(
+    *, record: SagaRecord, users: list[DesiredUser], passwords_set: dict[str, str], key_of: KeyOf
+) -> list[DatabasePermissionResult]:
+    return [
+        DatabasePermissionResult(**read.model_dump(), user_password=passwords_set.get(user.name))
+        for read, user in zip(
+            record.result_of(
+                key=key_of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
+            ).permissions,
+            users,
+            strict=True,
+        )
+    ]
 
 
 def database_read(*, record: SagaRecord, key_of: KeyOf) -> dict[str, JsonValue]:

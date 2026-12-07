@@ -38,7 +38,7 @@ from redis_enterprise_services.update.permissions_update_result import (
     database_read,
     passwords_set_by_the_update,
     stopped_in_the_irreversible_part,
-    updated_cluster_result,
+    updated_permissions,
 )
 from redis_enterprise_services.update.requests.update_database_permissions_request import (
     UpdateDatabasePermissionsRequest,
@@ -150,9 +150,9 @@ class SingleSitePermissionsUpdate:
     def _database_result(self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord) -> DatabaseResult:
         update: SiteUpdate = prepared.site_update()
         return database_result(
-            database=database_read(record=record, key_of=update.key_of),
-            cluster_result=updated_cluster_result(
-                cluster=prepared.cluster,
+            cluster=prepared.cluster,
+            database_fields=database_read(record=record, key_of=update.key_of),
+            permissions=updated_permissions(
                 record=record,
                 users=prepared.users,
                 passwords_set=passwords_set_by_the_update(

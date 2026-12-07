@@ -1,4 +1,5 @@
 # The field docstrings below are the field descriptions in the OpenAPI contract.
+from operator import is_none
 from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -34,15 +35,13 @@ class Operation(BaseModel):
     database: AnyDatabaseResult | None = Field(default=None, discriminator="kind")
     """The database as the cluster reported it when the operation ended, when it succeeded. Otherwise null."""
 
-    deleted: list[DeletedObject] | None = Field(default=None, exclude_if=lambda value: value is None)
+    deleted: list[DeletedObject] | None = Field(default=None, exclude_if=is_none)
     """Only for a delete that succeeded: every object the delete removed, or found already gone."""
 
-    error: PublicError | None = Field(default=None, exclude_if=lambda value: value is None)
+    error: PublicError | None = Field(default=None, exclude_if=is_none)
     """Why the operation did not succeed. Present for every status except running and succeeded."""
 
-    not_rolled_back: list[RemainingResource] | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    not_rolled_back: list[RemainingResource] | None = Field(default=None, exclude_if=is_none)
     """What stayed on the clusters when the operation did not succeed: for a creation what it created and
     did not undo, for a delete what it did not delete. Empty when everything was undone or nothing changed."""
 
