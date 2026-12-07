@@ -16,13 +16,15 @@ def held_values(
 
 
 def held_values_of(*, holds_new: bool, holds_old: bool) -> HeldValues:
-    if holds_new and holds_old:
-        return HeldValues.BOTH
-    if holds_new:
-        return HeldValues.NEW
-    if holds_old:
-        return HeldValues.OLD
-    return HeldValues.NEITHER
+    match (holds_new, holds_old):
+        case (True, True):
+            return HeldValues.BOTH
+        case (True, False):
+            return HeldValues.NEW
+        case (False, True):
+            return HeldValues.OLD
+        case (False, False):
+            return HeldValues.NEITHER
 
 
 def same_values(*, current: dict[str, JsonValue], expected: dict[str, JsonValue]) -> bool:
@@ -53,10 +55,12 @@ def canonical_json(value: JsonValue) -> str:
 
 
 def whole_numbers_as_int(*, value: JsonValue) -> JsonValue:
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    if isinstance(value, list):
-        return [whole_numbers_as_int(value=item) for item in value]
-    if isinstance(value, dict):
-        return {key: whole_numbers_as_int(value=item) for key, item in value.items()}
-    return value
+    match value:
+        case float() if value.is_integer():
+            return int(value)
+        case list():
+            return [whole_numbers_as_int(value=item) for item in value]
+        case dict():
+            return {key: whole_numbers_as_int(value=item) for key, item in value.items()}
+        case _:
+            return value
