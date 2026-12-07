@@ -74,21 +74,46 @@ def user_resources(*, naming: UserResourceNaming, database_name: str, user_name:
 def planned_resources_by_step_key(
     *, spec: DatabaseSpec, resource_naming: UserResourceNaming
 ) -> dict[str, PlannedResource]:
-    database_name: str = spec.database.name
-    planned_by_step_key: dict[str, PlannedResource] = {
-        DATABASE_STEP_KEY: PlannedResource(
-            resource_type=ClusterResourceKind.DATABASE, name=database_name, uid_step_key=DATABASE_STEP_KEY
-        ),
+    return {
+        **planned_database(spec=spec),
+        **planned_user_resources(spec=spec, resource_naming=resource_naming),
+        **planned_permissions(spec=spec),
     }
-    for user in spec.users:
-        for resource in user_resources(
-            naming=resource_naming, database_name=database_name, user_name=user.name
-        ).in_creation_order:
-            planned_by_step_key[resource.step_key] = PlannedResource(
-                resource_type=resource.kind, name=resource.name, uid_step_key=resource.step_key
-            )
-    if spec.users:
-        planned_by_step_key[PERMISSIONS_STEP_KEY] = PlannedResource(
-            resource_type=ClusterResourceKind.PERMISSIONS, name=database_name, uid_step_key=DATABASE_STEP_KEY
+
+
+def planned_database(*, spec: DatabaseSpec) -> dict[str, PlannedResource]:
+    return {
+        DATABASE_STEP_KEY: PlannedResource(
+            resource_type=ClusterResourceKind.DATABASE,
+            name=spec.database.name,
+            uid_step_key=DATABASE_STEP_KEY,
         )
-    return planned_by_step_key
+    }
+
+
+def planned_user_resources(
+    *, spec: DatabaseSpec, resource_naming: UserResourceNaming
+) -> dict[str, PlannedResource]:
+    return {
+        resource.step_key: PlannedResource(
+            resource_type=resource.kind, name=resource.name, uid_step_key=resource.step_key
+        )
+        for user in spec.users
+        for resource in user_resources(
+            naming=resource_naming, database_name=spec.database.name, user_name=user.name
+        ).in_creation_order
+    }
+
+
+def planned_permissions(*, spec: DatabaseSpec) -> dict[str, PlannedResource]:
+    return (
+        {
+            PERMISSIONS_STEP_KEY: PlannedResource(
+                resource_type=ClusterResourceKind.PERMISSIONS,
+                name=spec.database.name,
+                uid_step_key=DATABASE_STEP_KEY,
+            )
+        }
+        if spec.users
+        else {}
+    )

@@ -49,15 +49,26 @@ def reject_invalid_values_on_cluster(
 
 
 def reject_invalid_default_values(*, settings: DatabaseDefaultsSettings) -> None:
-    persistence_defaults: list[dict[str, JsonValue]] = [
+    reject_sharding_values_that_do_not_complete_sharding(
+        sharding_values=explicit_values(values=settings.sharding_values)
+    )
+    for values in default_value_sets(settings=settings):
+        reject_invalid_options(values=values)
+
+
+def default_value_sets(*, settings: DatabaseDefaultsSettings) -> list[dict[str, JsonValue]]:
+    return [
+        explicit_values(values=settings.database),
+        *persistence_defaults(settings=settings),
+        {**explicit_values(values=settings.sharding_values), SHARDING_FIELD: True},
+    ]
+
+
+def persistence_defaults(*, settings: DatabaseDefaultsSettings) -> list[dict[str, JsonValue]]:
+    return [
         {DATA_PERSISTENCE_FIELD: mode, **values}
         for mode, values in explicit_values_by_mode(values_by_mode=settings.persistence_values).items()
     ]
-    sharding_values: dict[str, JsonValue] = explicit_values(values=settings.sharding_values)
-    reject_sharding_values_that_do_not_complete_sharding(sharding_values=sharding_values)
-    sharded_defaults: dict[str, JsonValue] = {**sharding_values, SHARDING_FIELD: True}
-    for values in [explicit_values(values=settings.database), *persistence_defaults, sharded_defaults]:
-        reject_invalid_options(values=values)
 
 
 def reject_sharding_values_that_do_not_complete_sharding(*, sharding_values: dict[str, JsonValue]) -> None:

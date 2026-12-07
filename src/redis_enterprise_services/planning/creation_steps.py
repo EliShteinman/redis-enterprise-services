@@ -70,34 +70,49 @@ class CreationSteps:
         resources: UserResources,
         database_uid: UidFromStepResults,
     ) -> list[AnyPlannedStep]:
+        return [
+            self._acl_step(address=address, user=user, resources=resources),
+            self._role_step(address=address, resources=resources, database_uid=database_uid),
+            self._user_step(address=address, user=user, resources=resources),
+        ]
+
+    def _acl_step(
+        self, *, address: ClusterAddress, user: DatabaseUserSpec, resources: UserResources
+    ) -> AnyPlannedStep:
         acl_input: CreateResourceInput[NewAcl] = CreateResourceInput(
             cluster=address, spec=NewAcl(name=resources.acl.name, acl=user.acl_rule)
         )
-        return [
-            PlannedStep(
-                key=resources.acl.step_key,
-                step=self.create_acl,
-                build_input=partial(fixed_input, step_input=acl_input),
+        return PlannedStep(
+            key=resources.acl.step_key,
+            step=self.create_acl,
+            build_input=partial(fixed_input, step_input=acl_input),
+        )
+
+    def _role_step(
+        self, *, address: ClusterAddress, resources: UserResources, database_uid: UidFromStepResults
+    ) -> AnyPlannedStep:
+        return PlannedStep(
+            key=resources.role.step_key,
+            step=self.create_role,
+            build_input=partial(
+                role_input,
+                address=address,
+                role_name=resources.role.name,
+                management=self.role_management,
+                database_uid=database_uid,
             ),
-            PlannedStep(
-                key=resources.role.step_key,
-                step=self.create_role,
-                build_input=partial(
-                    role_input,
-                    address=address,
-                    role_name=resources.role.name,
-                    management=self.role_management,
-                    database_uid=database_uid,
-                ),
+        )
+
+    def _user_step(
+        self, *, address: ClusterAddress, user: DatabaseUserSpec, resources: UserResources
+    ) -> AnyPlannedStep:
+        return PlannedStep(
+            key=resources.user.step_key,
+            step=self.create_user,
+            build_input=partial(
+                user_input, address=address, user=user, role_step_key=resources.role.step_key
             ),
-            PlannedStep(
-                key=resources.user.step_key,
-                step=self.create_user,
-                build_input=partial(
-                    user_input, address=address, user=user, role_step_key=resources.role.step_key
-                ),
-            ),
-        ]
+        )
 
     def permissions_steps(
         self,
@@ -206,11 +221,19 @@ def read_database_input(
     return ReadDatabaseInput(
         cluster=address,
         uid=database_uid(step_results=step_results),
-        expected_values=roles_permissions_values(
+        expected_values=expected_permissions(
             step_results=step_results, resources_of_users=resources_of_users
-        )
+        ),
+    )
+
+
+def expected_permissions(
+    *, step_results: StepResults, resources_of_users: list[UserResources]
+) -> dict[str, JsonValue]:
+    return (
+        roles_permissions_values(step_results=step_results, resources_of_users=resources_of_users)
         if resources_of_users
-        else {},
+        else {}
     )
 
 
@@ -219,10 +242,14 @@ def roles_permissions_values(
 ) -> dict[str, JsonValue]:
     return {
         ROLES_PERMISSIONS_FIELD: [
-            RolePermission(
-                role_uid=uid_created_by_step(step_results=step_results, step_key=resources.role.step_key),
-                redis_acl_uid=uid_created_by_step(step_results=step_results, step_key=resources.acl.step_key),
-            ).model_dump(mode="json")
+            role_permission(step_results=step_results, resources=resources)
             for resources in resources_of_users
         ]
     }
+
+
+def role_permission(*, step_results: StepResults, resources: UserResources) -> JsonValue:
+    return RolePermission(
+        role_uid=uid_created_by_step(step_results=step_results, step_key=resources.role.step_key),
+        redis_acl_uid=uid_created_by_step(step_results=step_results, step_key=resources.acl.step_key),
+    ).model_dump(mode="json")
