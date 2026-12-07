@@ -106,7 +106,7 @@ def test_only_the_new_cluster_is_checked_for_the_database_and_user_names() -> No
 
     checked: dict[str, list[str]] = {
         cluster.fqdn: [
-            requested.name for requested in name_availability.ensure_free.call_args.kwargs["requested_names"]
+            requested.name for requested in name_availability.ensure_free.call_args.kwargs["names"]
         ]
         for cluster in name_availability.ensure_free.call_args.kwargs["clusters"]
     }

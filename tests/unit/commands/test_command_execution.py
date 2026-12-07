@@ -309,5 +309,5 @@ def test_the_check_before_start_looks_for_taken_names(harness: ExecutionHarness)
     harness.saga_executor.run.call_args.kwargs["check_before_start"]()
 
     harness.name_availability.ensure_free.assert_called_once_with(
-        clusters=[PREPARED_CREATION.site.cluster], requested_names=ANY
+        clusters=[PREPARED_CREATION.site.cluster], names=ANY
     )
