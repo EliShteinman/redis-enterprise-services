@@ -77,12 +77,14 @@ class DatabaseTreeCheck:
         crdb_presence: CrdbPresence,
     ) -> None:
         try:
-            self._collect(findings=findings, address=address, tree=tree, crdb_presence=crdb_presence)
+            self._check_every_object(
+                findings=findings, address=address, tree=tree, crdb_presence=crdb_presence
+            )
         except RedisEnterpriseServicesError as error:
             add_cluster_url_unless_known(error=error, cluster_url=address.api_url)
             raise
 
-    def _collect(
+    def _check_every_object(
         self,
         *,
         findings: TreeFindings,
