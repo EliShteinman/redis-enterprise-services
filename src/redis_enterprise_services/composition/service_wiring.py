@@ -374,13 +374,6 @@ class ServiceWiring:
                 resource_naming=resource_naming,
             ),
         )
-        self.database_deletion: SingleSiteDatabaseDeletion = CommandStarter(
-            kind=single_site,
-            execution=CommandExecution(
-                kind=single_site,
-                saga_executor=self._saga_executor,
-                outcome_translator=OutcomeTranslator(kind=single_site),
-                operation_store=self.operation_store,
-            ),
-            operation_starter=operation_starter,
+        self.database_deletion: SingleSiteDatabaseDeletion = self._command_starter_of(
+            kind=single_site, operation_starter=operation_starter
         )
