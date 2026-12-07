@@ -34,7 +34,7 @@ def reject_invalid_values_on_cluster(
     *, settings: DatabaseDefaultsSettings, cluster: ConfiguredCluster
 ) -> None:
     try:
-        reject_persistence_settings_of_another_mode(
+        reject_cluster_override_of_another_persistence_mode(
             base=checked_level_values(level=settings.database),
             override=override_values_on_cluster(cluster=cluster),
         )
@@ -83,7 +83,7 @@ def reject_sharding_values_that_do_not_complete_sharding(*, sharding_values: dic
         raise ConfigurationError(message=f"database_defaults.sharding_values needs {missing}")
 
 
-def reject_persistence_settings_of_another_mode(
+def reject_cluster_override_of_another_persistence_mode(
     *, base: dict[str, JsonValue], override: dict[str, JsonValue]
 ) -> None:
     mode: JsonValue = {**base, **override}.get(DATA_PERSISTENCE_FIELD)
