@@ -58,10 +58,9 @@ class ActiveActiveCreationPlanner:
         settings: CrdbCreationSettings = self._database_defaults.crdb_settings(
             cluster=coordinator.cluster, requested=spec.crdb
         )
-        resources_of_users_by_site: list[tuple[Site, list[UserResources]]] = [
-            (site, resources_of_users(naming=self._resource_naming, spec=spec, keys=site.keys))
-            for site in sites.members
-        ]
+        resources_of_users_by_site: list[tuple[Site, list[UserResources]]] = self._resources_of_users_by_site(
+            sites=sites, spec=spec
+        )
         return [
             self._active_active_steps.creation_step(
                 saga_id=saga_id,
@@ -83,6 +82,14 @@ class ActiveActiveCreationPlanner:
             ),
         ]
 
+    def _resources_of_users_by_site(
+        self, *, sites: Sites, spec: ActiveActiveSpec
+    ) -> list[tuple[Site, list[UserResources]]]:
+        return [
+            (site, resources_of_users(resource_naming=self._resource_naming, spec=spec, keys=site.keys))
+            for site in sites.members
+        ]
+
     def _user_steps(
         self, *, spec: ActiveActiveSpec, resources_of_users_by_site: list[tuple[Site, list[UserResources]]]
     ) -> list[AnyPlannedStep]:
@@ -94,7 +101,7 @@ class ActiveActiveCreationPlanner:
                 address=site.address,
                 user=user,
                 resources=resources,
-                database_uid=partial(local_database_uid, keys=site.keys),
+                database_uid_of=partial(local_database_uid, keys=site.keys),
             )
         ]
 
@@ -105,7 +112,7 @@ class ActiveActiveCreationPlanner:
             self._steps.read_database_step(
                 key=site.keys.of(step_key=READ_DATABASE_STEP_KEY),
                 address=site.address,
-                database_uid=partial(local_database_uid, keys=site.keys),
+                database_uid_of=partial(local_database_uid, keys=site.keys),
                 resources_of_users=users_resources,
             )
             for site, users_resources in resources_of_users_by_site
