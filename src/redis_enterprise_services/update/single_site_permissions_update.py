@@ -107,7 +107,7 @@ class SingleSitePermissionsUpdate:
         if update.diff.added:
             self._name_availability.ensure_free(
                 clusters=[prepared.site.cluster],
-                requested_names=requested_user_names(
+                names=requested_user_names(
                     database_name=prepared.tree.name,
                     user_names=[user.name for user in update.diff.added],
                     resource_naming=self._resource_naming,
