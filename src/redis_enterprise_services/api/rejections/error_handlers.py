@@ -9,22 +9,21 @@ from starlette.exceptions import HTTPException
 
 from redis_enterprise_services.api.rejections.internal_error_report import report_internal_error
 from redis_enterprise_services.api.rejections.rejection_error import FieldError
-from redis_enterprise_services.api.rejections.rejection_response import rejection_for
+from redis_enterprise_services.api.rejections.rejection_response import (
+    rejection_error,
+    rejection_for,
+    rejection_response,
+)
 from redis_enterprise_services.consts.errors import (
+    API_ERROR_CODE_BY_HTTP_STATUS,
     ERROR_CODE_RULES,
     INTERNAL_ERROR_MESSAGE,
+    LOCATION_SEPARATOR,
     VALIDATION_ERROR_MESSAGE,
 )
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, PublicErrorCode
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.operations.errors.public_errors import public_code_of
-
-LOCATION_SEPARATOR: str = "."
-API_ERROR_CODE_BY_HTTP_STATUS: dict[int, ApiErrorCode] = {
-    HTTPStatus.BAD_REQUEST: ApiErrorCode.VALIDATION_ERROR,
-    HTTPStatus.NOT_FOUND: ApiErrorCode.NOT_FOUND,
-    HTTPStatus.METHOD_NOT_ALLOWED: ApiErrorCode.METHOD_NOT_ALLOWED,
-}
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -50,11 +49,10 @@ async def handle_validation_error(request: Request, error: RequestValidationErro
 async def handle_http_error(request: Request, error: HTTPException) -> Response:
     code: ApiErrorCode = API_ERROR_CODE_BY_HTTP_STATUS.get(error.status_code, ApiErrorCode.HTTP_ERROR)
     logger.info(msg=f"{code}: {request.method} {request.url.path}")
-    return rejection_for(
+    return rejection_response(
         request=request,
-        code=code,
-        message=str(error.detail),
         status_code=http_rejection_status(code=code, received_status=error.status_code),
+        error=rejection_error(code=code, message=str(error.detail)),
         headers=error.headers,
     )
 

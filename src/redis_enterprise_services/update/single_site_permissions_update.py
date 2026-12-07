@@ -41,7 +41,7 @@ from redis_enterprise_services.update.permissions_update_result import (
     database_read,
     passwords_set_by_the_update,
     stopped_in_the_irreversible_part,
-    updated_cluster_result,
+    updated_permissions,
 )
 from redis_enterprise_services.update.requests.update_database_permissions_request import (
     UpdateDatabasePermissionsRequest,
@@ -57,7 +57,8 @@ class PreparedPermissionsUpdate(BaseModel):
     tree: DatabaseTree
     users: list[DesiredUser]
 
-    def site_update(self) -> SiteUpdate:
+    @property
+    def update(self) -> SiteUpdate:
         return site_update(cluster=self.cluster, tree=self.tree, users=self.users, key_of=same_key)
 
 
@@ -98,7 +99,7 @@ class SingleSitePermissionsUpdate:
         return self._planner.plan(cluster=prepared.cluster, tree=prepared.tree, users=prepared.users)
 
     def check_before_start(self, *, prepared: PreparedPermissionsUpdate) -> None:
-        update: SiteUpdate = prepared.site_update()
+        update: SiteUpdate = prepared.update
         self._tree_check.ensure_exactly_the_tree(
             address=address_of(cluster=prepared.cluster), tree=prepared.tree
         )
@@ -134,11 +135,19 @@ class SingleSitePermissionsUpdate:
     def remaining_resources(
         self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord
     ) -> list[RemainingResource]:
-        update: SiteUpdate = prepared.site_update()
         if stopped_in_the_irreversible_part(record=record):
-            return changes_not_done(
-                changes=self._planner.password_changes(update=update), record=record
-            ) + remaining_deletions(planned_deletions=self._planner.removals(update=update), record=record)
+            return self._changes_not_done(update=prepared.update, record=record)
+        return self._changes_not_undone(update=prepared.update, record=record)
+
+    def cluster_of_step(self, *, prepared: PreparedPermissionsUpdate, step_key: str) -> ConfiguredCluster:
+        return prepared.cluster
+
+    def _changes_not_done(self, *, update: SiteUpdate, record: SagaRecord) -> list[RemainingResource]:
+        return changes_not_done(
+            changes=self._planner.password_changes(update=update), record=record
+        ) + remaining_deletions(planned_deletions=self._planner.removals(update=update), record=record)
+
+    def _changes_not_undone(self, *, update: SiteUpdate, record: SagaRecord) -> list[RemainingResource]:
         return changes_not_undone(
             changes=[
                 *self._planner.reversible_changes(update=update),
@@ -147,24 +156,19 @@ class SingleSitePermissionsUpdate:
             record=record,
         )
 
-    def cluster_of_step(self, *, prepared: PreparedPermissionsUpdate, step_key: str) -> ConfiguredCluster:
-        return prepared.cluster
-
     def _database_result(self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord) -> DatabaseResult:
-        update: SiteUpdate = prepared.site_update()
+        update: SiteUpdate = prepared.update
+        passwords_set: dict[str, str] = passwords_set_by_the_update(
+            users=prepared.users,
+            added_names={user.name for user in update.diff.added},
+            password_changes=self._planner.password_changes(update=update),
+            record=record,
+        )
         return database_result(
-            database=database_read(record=record, key_of=update.key_of),
-            cluster_result=updated_cluster_result(
-                cluster=prepared.cluster,
-                record=record,
-                users=prepared.users,
-                passwords_set=passwords_set_by_the_update(
-                    users=prepared.users,
-                    added_names={user.name for user in update.diff.added},
-                    password_changes=self._planner.password_changes(update=update),
-                    record=record,
-                ),
-                key_of=update.key_of,
+            cluster=prepared.cluster,
+            database_fields=database_read(record=record, key_of=update.key_of),
+            permissions=updated_permissions(
+                record=record, users=prepared.users, passwords_set=passwords_set, key_of=update.key_of
             ),
         )
 

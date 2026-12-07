@@ -16,6 +16,7 @@ from redis_enterprise_services.api.routes.accepted_operation import (
 )
 from redis_enterprise_services.api.routes.command_route import COMMAND_ROUTE_TAG
 from redis_enterprise_services.api.tracing import require_traceparent
+from redis_enterprise_services.consts.api_paths import CRDB_PERMISSIONS_UPDATE_PATH
 from redis_enterprise_services.telemetry.trace_id import current_trace_id
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
@@ -32,7 +33,7 @@ router: APIRouter = APIRouter(
 
 
 @router.post(
-    path="/v1/crdbs/permissions/update",
+    path=CRDB_PERMISSIONS_UPDATE_PATH,
     status_code=HTTPStatus.ACCEPTED,
     response_model=AcceptedOperation,
     responses=ACCEPTED_OPERATION_OPENAPI_RESPONSE,
