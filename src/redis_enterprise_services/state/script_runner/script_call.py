@@ -11,9 +11,11 @@ class ScriptCall(BaseModel):
     script_name: ClassVar[str]
     lua_library_names: ClassVar[tuple[str, ...]] = ()
 
+    @property
     def script_keys(self) -> list[str]:
         return self._values_in_role(role=ScriptValueRole.KEY)
 
+    @property
     def script_arguments(self) -> list[str]:
         return self._values_in_role(role=ScriptValueRole.ARGUMENT)
 

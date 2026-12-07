@@ -38,7 +38,7 @@ class DatabaseDefaultsSettings(TopicSettings):
     sharding_values: DatabaseValues = DEFAULT_SHARDING_VALUES
 
 
-def reject_a_shards_count_redis_does_not_allow(
+def reject_shards_count_above_redis_limit(
     *, database_defaults: DatabaseDefaultsSettings, clusters: list[ConfiguredCluster]
 ) -> None:
     levels: list[DatabaseValues] = [
@@ -47,9 +47,7 @@ def reject_a_shards_count_redis_does_not_allow(
         *(level for cluster in clusters for level in cluster.database_override_levels),
     ]
     refused: list[int] = [
-        level.shards_count
-        for level in levels
-        if level.shards_count is not None and level.shards_count > SHARDS_COUNT_MAX
+        level.shards_count for level in levels if level.shards_count and level.shards_count > SHARDS_COUNT_MAX
     ]
     if refused:
         raise ValueError(f"shards_count {refused} is above the Redis limit of {SHARDS_COUNT_MAX}")
