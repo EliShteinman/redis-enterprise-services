@@ -54,6 +54,7 @@ In a container, from the project root:
 ```bash
 docker build -f docker/Dockerfile -t redis-enterprise-services .
 docker run -p 8080:8080 -e RES_CLUSTER_CLIENT__URL -e RES_STATE__URL -e RES_STATE__KEY_PREFIX \
+  -e RES_AUTH__USERNAME -e RES_AUTH__PASSWORD \
   -e RES_CONFIG_DIR=/etc/redis-enterprise-services \
   -v "$PWD/helm/files:/etc/redis-enterprise-services:ro" redis-enterprise-services
 ```
@@ -174,6 +175,7 @@ What to fill:
 | `clusterClient.url` | the URL of the proxy; the service gets it as `RES_CLUSTER_CLIENT__URL` |
 | `files` | for each of the four files the service reads, the name of the file in `helm/files/` that is mounted under it |
 | `secret.RES_STATE__URL`, `secret.RES_STATE__KEY_PREFIX` | the access to the Redis that keeps the saga state |
+| `secret.RES_AUTH__USERNAME`, `secret.RES_AUTH__PASSWORD` | the HTTP Basic credentials the adapter sends on every `/v1/` request |
 | `secret.ELASTIC_PASSWORD` | the password of the collector's Elasticsearch user, required when `collector.enabled` is true |
 | `collector.enabled`, `collector.elasticsearch` | the sidecar and the Elasticsearch it sends to (endpoint, username) |
 | `config` | non-secret `RES_*` overrides for the environment |
