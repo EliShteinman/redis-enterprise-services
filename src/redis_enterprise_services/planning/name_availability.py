@@ -48,9 +48,7 @@ class NameAvailability:
     def find_taken_names(
         self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]
     ) -> list[TakenName]:
-        names_by_kind: dict[ClusterResourceKind, set[str]] = {}
-        for requested in requested_names:
-            names_by_kind.setdefault(requested.kind, set()).add(requested.name)
+        names_by_kind: dict[ClusterResourceKind, set[str]] = grouped_by_kind(requested_names=requested_names)
         return [
             taken
             for cluster in clusters
@@ -69,6 +67,13 @@ class NameAvailability:
 
     def _existing_names(self, *, address: ClusterAddress, kind: ClusterResourceKind) -> set[str]:
         return {found.name for found in self._repositories[kind].open(address=address).list_objects()}
+
+
+def grouped_by_kind(*, requested_names: list[RequestedName]) -> dict[ClusterResourceKind, set[str]]:
+    names_by_kind: dict[ClusterResourceKind, set[str]] = {}
+    for requested in requested_names:
+        names_by_kind.setdefault(requested.kind, set()).add(requested.name)
+    return names_by_kind
 
 
 def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:
