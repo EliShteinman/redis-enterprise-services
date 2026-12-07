@@ -106,7 +106,7 @@ def override_values_on_cluster(*, cluster: ConfiguredCluster, kind: DatabaseKind
 
 
 def values_sent_in(*, requested: CrdbSpec | None) -> dict[str, JsonValue]:
-    return {} if requested is None else requested.model_dump(mode="json", exclude_none=True)
+    return requested.model_dump(mode="json", exclude_none=True) if requested is not None else {}
 
 
 def crdb_settings_on_cluster(
