@@ -73,7 +73,7 @@ def request_adding(*, fqdn: str) -> AddCrdbSiteRequest:
 def test_a_cluster_on_the_network_of_the_sites_is_prepared_as_the_new_site() -> None:
     prepared: SiteAddition = addition().prepare(request=request_adding(fqdn="cluster-c.net-a"))
 
-    assert [site.cluster.fqdn for site in prepared.all_sites().members] == [
+    assert [site.cluster.fqdn for site in prepared.all_sites.members] == [
         "cluster-a.net-a",
         "cluster-b.net-a",
         "cluster-c.net-a",

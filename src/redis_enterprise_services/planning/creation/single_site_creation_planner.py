@@ -44,26 +44,31 @@ class SingleSiteCreationPlanner:
     def _planned_steps(self, *, site: Site, spec: DatabaseSpec) -> list[AnyPlannedStep]:
         address: ClusterAddress = site.address
         users_resources: list[UserResources] = resources_of_users(
-            naming=self._resource_naming, spec=spec, keys=site.keys
+            resource_naming=self._resource_naming, spec=spec, keys=site.keys
         )
         return [
             self._steps.database_step(
                 address=address, database=database_to_create_on(cluster=site.cluster, database=spec.database)
             ),
-            *(
-                step
-                for user, resources in zip(spec.users, users_resources, strict=True)
-                for step in self._steps.user_steps(
-                    address=address, user=user, resources=resources, database_uid=created_database_uid
-                )
-            ),
+            *self._users_steps(address=address, spec=spec, users_resources=users_resources),
             *self._steps.permissions_steps(
-                address=address, database_uid=created_database_uid, resources_of_users=users_resources
+                address=address, database_uid_of=created_database_uid, resources_of_users=users_resources
             ),
             self._steps.read_database_step(
                 key=READ_DATABASE_STEP_KEY,
                 address=address,
-                database_uid=created_database_uid,
+                database_uid_of=created_database_uid,
                 resources_of_users=users_resources,
             ),
+        ]
+
+    def _users_steps(
+        self, *, address: ClusterAddress, spec: DatabaseSpec, users_resources: list[UserResources]
+    ) -> list[AnyPlannedStep]:
+        return [
+            step
+            for user, resources in zip(spec.users, users_resources, strict=True)
+            for step in self._steps.user_steps(
+                address=address, user=user, resources=resources, database_uid_of=created_database_uid
+            )
         ]

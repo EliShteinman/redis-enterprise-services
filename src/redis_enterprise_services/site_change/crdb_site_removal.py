@@ -1,4 +1,5 @@
 import logging
+from operator import is_none
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.deleted_objects import deleted_objects
@@ -53,17 +54,14 @@ class CrdbSiteRemoval:
         leaving: ConfiguredCluster = cluster_named(clusters=self._clusters, fqdn=request.cluster)
         leaving_index: int = index_of_site(clusters=clusters, cluster=leaving)
         if len(clusters) == 1:
-            raise InvalidRequestValueError(
-                message=f"{leaving.fqdn} is the only site of {request.crdb.name}, and removing it would "
-                "delete the CRDB"
-            )
+            raise only_site_error(leaving=leaving, database_name=request.crdb.name)
         logger.info(msg=f"removing {leaving.fqdn} from Active-Active {request.crdb.name} is prepared")
         return SiteRemoval(
             sites=Sites.of_crdb(clusters=clusters), tree=request.crdb, leaving_index=leaving_index
         )
 
     def task_name(self, *, prepared: SiteRemoval) -> str:
-        return f"removing {prepared.leaving_site().cluster.fqdn} from Active-Active {prepared.tree.name}"
+        return f"removing {prepared.leaving_site.cluster.fqdn} from Active-Active {prepared.tree.name}"
 
     def plan(self, *, trace_id: str, prepared: SiteRemoval) -> SagaPlan:
         return self._planner.plan(saga_id=trace_id, removal=prepared)
@@ -72,20 +70,14 @@ class CrdbSiteRemoval:
         self._tree_check.ensure_exactly_the_tree(tree=prepared.tree, addresses=prepared.sites.addresses)
 
     def fallback_cluster_url(self, *, prepared: SiteRemoval) -> str:
-        return prepared.first_remaining_site().cluster.api_url
+        return prepared.first_remaining_site.cluster.api_url
 
     def succeeded_operation(self, *, trace_id: str, prepared: SiteRemoval, record: SagaRecord) -> Operation:
         return Operation(
             trace_id=trace_id,
             status=OperationStatus.SUCCEEDED,
             database=self._remaining_tree(prepared=prepared, record=record),
-            deleted=[
-                deleted_local_database(prepared=prepared, record=record),
-                *deleted_objects(
-                    planned_deletions=self._planner.user_deletions(removal=prepared),
-                    record=record,
-                ),
-            ],
+            deleted=self._deleted_objects(prepared=prepared, record=record),
         )
 
     def remaining_resources(self, *, prepared: SiteRemoval, record: SagaRecord) -> list[RemainingResource]:
@@ -97,25 +89,37 @@ class CrdbSiteRemoval:
     def database_after_failure(
         self, *, prepared: SiteRemoval, record: SagaRecord
     ) -> ActiveActiveDatabaseResult | None:
-        if record.step(key=REMOVE_INSTANCE_STEP_KEY).result is None:
+        if is_none(record.step(key=REMOVE_INSTANCE_STEP_KEY).result):
             return None
         return self._remaining_tree(prepared=prepared, record=record)
 
     def cluster_of_step(self, *, prepared: SiteRemoval, step_key: str) -> ConfiguredCluster:
-        if prepared.leaving_site().keys.owns(step_key=step_key):
-            return prepared.leaving_site().cluster
-        return Sites(members=prepared.remaining_sites()).cluster_of_step(step_key=step_key)
+        if prepared.leaving_site.keys.owns(step_key=step_key):
+            return prepared.leaving_site.cluster
+        return Sites(members=prepared.remaining_sites).cluster_of_step(step_key=step_key)
+
+    def _deleted_objects(self, *, prepared: SiteRemoval, record: SagaRecord) -> list[DeletedObject]:
+        return [
+            deleted_local_database(prepared=prepared, record=record),
+            *deleted_objects(planned_deletions=self._planner.user_deletions(removal=prepared), record=record),
+        ]
 
     def _remaining_tree(self, *, prepared: SiteRemoval, record: SagaRecord) -> ActiveActiveDatabaseResult:
         return active_active_read_result(
             guid=prepared.tree.crdb_guid,
-            sites=[SitePasswords(site=site) for site in prepared.remaining_sites()],
+            sites=[SitePasswords(site=site) for site in prepared.remaining_sites],
             record=record,
         )
 
 
+def only_site_error(*, leaving: ConfiguredCluster, database_name: str) -> InvalidRequestValueError:
+    return InvalidRequestValueError(
+        message=f"{leaving.fqdn} is the only site of {database_name}, and removing it would delete the CRDB"
+    )
+
+
 def deleted_local_database(*, prepared: SiteRemoval, record: SagaRecord) -> DeletedObject:
-    site, site_tree = prepared.leaving()
+    site, site_tree = prepared.leaving
     removed: RemovedInstance = record.result_of(key=REMOVE_INSTANCE_STEP_KEY, result_type=RemovedInstance)
     return DeletedObject(
         cluster_url=site.cluster.api_url,
