@@ -99,13 +99,7 @@ class CrdbSiteAddition:
             status=OperationStatus.SUCCEEDED,
             database=active_active_read_result(
                 guid=prepared.tree.crdb_guid,
-                sites=[
-                    *(SitePasswords(site=site) for site in prepared.sites.members),
-                    SitePasswords(
-                        site=prepared.new_site,
-                        passwords={user.name: user.password for user in prepared.users},
-                    ),
-                ],
+                sites=sites_with_new_site_passwords(addition=prepared),
                 record=record,
             ),
         )
@@ -120,7 +114,15 @@ class CrdbSiteAddition:
         return None
 
     def cluster_of_step(self, *, prepared: SiteAddition, step_key: str) -> ConfiguredCluster:
-        return prepared.all_sites().cluster_of_step(step_key=step_key)
+        return prepared.all_sites.cluster_of_step(step_key=step_key)
+
+
+def sites_with_new_site_passwords(*, addition: SiteAddition) -> list[SitePasswords]:
+    new_site_passwords: dict[str, str] = {user.name: user.password for user in addition.users}
+    return [
+        *(SitePasswords(site=site) for site in addition.sites.members),
+        SitePasswords(site=addition.new_site, passwords=new_site_passwords),
+    ]
 
 
 type CrdbSiteAdditionStarter = CommandStarter[AddCrdbSiteRequest, SiteAddition]

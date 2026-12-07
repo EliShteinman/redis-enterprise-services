@@ -122,30 +122,33 @@ class SingleSitePermissionsPlanner:
         )
 
     def reversible_changes(self, *, update: SiteUpdate) -> list[PlannedResource]:
+        return [*self._added_user_changes(update=update), *self._kept_acl_changes(update=update)]
+
+    def _added_user_changes(self, *, update: SiteUpdate) -> list[PlannedResource]:
         return [
-            *(
-                PlannedResource(
-                    step_key=resource.step_key,
-                    cluster_url=update.site.cluster.api_url,
-                    resource_type=resource.kind,
-                    name=resource.name,
-                    uid_step_key=resource.step_key,
-                )
-                for user in update.diff.added
-                for resource in self.user_resources(update=update, user_name=user.name).in_creation_order()
-            ),
-            *(
-                PlannedResource(
-                    step_key=update_acl_key(update=update, user_name=user.held.user_name),
-                    cluster_url=update.site.cluster.api_url,
-                    resource_type=ClusterResourceKind.ACL,
-                    name=self._resource_naming.acl_name(
-                        database_name=update.tree.name, user_name=user.held.user_name
-                    ),
-                    uid=user.held.acl_uid,
-                )
-                for user in update.diff.kept
-            ),
+            PlannedResource(
+                step_key=resource.step_key,
+                cluster_url=update.site.cluster.api_url,
+                resource_type=resource.kind,
+                name=resource.name,
+                uid_step_key=resource.step_key,
+            )
+            for user in update.diff.added
+            for resource in self.user_resources(update=update, user_name=user.name).in_creation_order
+        ]
+
+    def _kept_acl_changes(self, *, update: SiteUpdate) -> list[PlannedResource]:
+        return [
+            PlannedResource(
+                step_key=update_acl_key(update=update, user_name=user.held.user_name),
+                cluster_url=update.site.cluster.api_url,
+                resource_type=ClusterResourceKind.ACL,
+                name=self._resource_naming.acl_name(
+                    database_name=update.tree.name, user_name=user.held.user_name
+                ),
+                uid=user.held.acl_uid,
+            )
+            for user in update.diff.kept
         ]
 
     def new_acl_rules(self, *, update: SiteUpdate) -> dict[str, str]:
@@ -163,11 +166,11 @@ class SingleSitePermissionsPlanner:
                 name=new.held.user_name,
                 uid=new.held.user_uid,
             )
-            for new in update.diff.new_passwords()
+            for new in update.diff.new_passwords
         ]
 
     def role_permissions_change(self, *, update: SiteUpdate) -> list[PlannedResource]:
-        if not update.diff.changes_the_role_permissions():
+        if not update.diff.changes_the_role_permissions:
             return []
         return [
             PlannedResource(
@@ -186,7 +189,7 @@ class SingleSitePermissionsPlanner:
 
     def user_resources(self, *, update: SiteUpdate, user_name: str) -> UserResources:
         return user_resources(
-            naming=self._resource_naming,
+            resource_naming=self._resource_naming,
             database_name=update.tree.name,
             user_name=user_name,
             keys=update.site.keys,
@@ -202,7 +205,7 @@ class SingleSitePermissionsPlanner:
                 address=update.site.address,
                 user=as_new_user(user=user),
                 resources=resources_by_name[user.name],
-                database_uid=partial(fixed_uid, uid=update.tree.db_uid),
+                database_uid_of=partial(fixed_uid, uid=update.tree.db_uid),
             )
         ]
 
@@ -216,8 +219,7 @@ class SingleSitePermissionsPlanner:
 
     def _removal_steps(self, *, update: SiteUpdate) -> list[AnyPlannedStep]:
         return [
-            self._deletion_planner.planned_step(planned_deletion=planned)
-            for planned in self.removals(update=update)
+            self._deletion_planner.planned_step(planned=planned) for planned in self.removals(update=update)
         ]
 
     def _acl_update(self, *, update: SiteUpdate, user: KeptUser) -> AnyPlannedStep:
@@ -236,7 +238,7 @@ class SingleSitePermissionsPlanner:
     def _role_permissions_steps(
         self, *, update: SiteUpdate, sources: list[PermissionSource]
     ) -> list[AnyPlannedStep]:
-        if not update.diff.changes_the_role_permissions():
+        if not update.diff.changes_the_role_permissions:
             return []
         return [
             PlannedStep(
@@ -261,7 +263,7 @@ class SingleSitePermissionsPlanner:
                     address=update.site.address,
                     database_uid=update.tree.db_uid,
                     sources=sources,
-                    role_permissions_planned=update.diff.changes_the_role_permissions(),
+                    role_permissions_planned=update.diff.changes_the_role_permissions,
                 ),
             ),
             self._permissions_steps.read_permissions_step(
@@ -282,7 +284,7 @@ class SingleSitePermissionsPlanner:
                     password=new.password,
                 ),
             )
-            for new in update.diff.new_passwords()
+            for new in update.diff.new_passwords
         ]
 
 
@@ -299,7 +301,7 @@ def permission_source(
     *, user: DesiredUser, diff: UsersDiff, resources_by_name: dict[str, UserResources]
 ) -> PermissionSource:
     kept: KeptUser | None = diff.kept_named(name=user.name)
-    if kept is None:
+    if not kept:
         return CreatedPermission(resources=resources_by_name[user.name], acl_rule=user.acl_rule)
     return HeldPermission(
         permission=WantedPermission(

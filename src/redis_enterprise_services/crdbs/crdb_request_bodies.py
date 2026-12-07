@@ -36,12 +36,17 @@ def crdb_instance_info(*, member: ClusterTarget, compression: int) -> CrdbInstan
         compression=compression,
         cluster=CrdbClusterInfo(
             url=member.address.api_url,
-            name=urlsplit(member.address.api_url).hostname or "",
+            name=cluster_fqdn(api_url=member.address.api_url),
             credentials=CrdbClusterCredentials(
                 username=member.credentials.username, password=member.credentials.password.get_secret_value()
             ),
         ),
     )
+
+
+def cluster_fqdn(*, api_url: str) -> str:
+    hostname: str | None = urlsplit(api_url).hostname
+    return hostname if hostname else ""
 
 
 def instance_addition_body(*, member: ClusterTarget, compression: int) -> CrdbInstanceAddition:

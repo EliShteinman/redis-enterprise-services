@@ -8,10 +8,10 @@ class CrdbTaskError(BaseModel):
     cluster_name: str | None
     error_code: str | None
 
+    @property
     def failing_site(self) -> str:
-        return f"{self.cluster_name or UNNAMED_CLUSTER_MESSAGE}" + (
-            f" ({self.error_code})" if self.error_code is not None else ""
-        )
+        site: str = self.cluster_name if self.cluster_name else UNNAMED_CLUSTER_MESSAGE
+        return f"{site} ({self.error_code})" if self.error_code else site
 
 
 class CrdbTask(BaseModel):
@@ -19,8 +19,10 @@ class CrdbTask(BaseModel):
     errors: list[CrdbTaskError]
     crdb_guid: str | None
 
+    @property
     def is_finished(self) -> bool:
         return self.status == CRDB_TASK_COMPLETED_STATUS
 
+    @property
     def is_running(self) -> bool:
-        return not self.is_finished() and self.status not in CRDB_TASK_FAILED_STATUSES
+        return not self.is_finished and self.status not in CRDB_TASK_FAILED_STATUSES
