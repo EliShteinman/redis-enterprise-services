@@ -12,6 +12,7 @@ from redis_enterprise_services.databases.database_value_checks import (
     raise_if_values_are_missing,
     raise_if_values_differ,
 )
+from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
 from redis_enterprise_services.databases.snapshot_fields import snapshot_without_fields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.saga import StepKind
@@ -54,9 +55,8 @@ class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
         logger.info(msg=f"nothing to undo for the read of database {step_input.uid}")
 
     def _read_and_check(self, *, step_input: ReadDatabaseInput) -> DatabaseFieldsSnapshot:
-        snapshot_with_secrets: DatabaseFieldsSnapshot = self._repositories.open(
-            address=step_input.cluster
-        ).read(uid=step_input.uid)
+        repository: RestDatabaseFieldsRepository = self._repositories.open(address=step_input.cluster)
+        snapshot_with_secrets: DatabaseFieldsSnapshot = repository.read(uid=step_input.uid)
         raise_if_values_are_missing(uid=step_input.uid, values=snapshot_with_secrets.values)
         raise_if_values_differ(
             uid=step_input.uid,
