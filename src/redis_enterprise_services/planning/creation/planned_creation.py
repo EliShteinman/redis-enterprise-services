@@ -58,8 +58,8 @@ def planned_users(
             name=resource.name,
             uid_step_key=resource.step_key,
         )
-        for resources in resources_of_users(naming=resource_naming, spec=spec, keys=site.keys)
-        for resource in resources.in_creation_order()
+        for resources in resources_of_users(resource_naming=resource_naming, spec=spec, keys=site.keys)
+        for resource in resources.in_creation_order
     ]
 
 

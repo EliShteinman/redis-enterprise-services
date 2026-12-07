@@ -59,11 +59,10 @@ class SingleSiteCreation:
         self._planner: SingleSiteCreationPlanner = planner
 
     def prepare(self, *, request: CreateDatabaseRequest) -> PreparedCreation:
-        requested_database: NewDatabase = request.spec.database
         self._spec_rules.ensure_valid(spec=request.spec)
         cluster: ConfiguredCluster = resolve_cluster(clusters=self._clusters, placement=request.target.site)
         filled_database: NewDatabase = self._database_defaults.fill_in(
-            cluster=cluster, requested=requested_database, kind=DatabaseKind.SINGLE_SITE
+            cluster=cluster, requested=request.spec.database, kind=DatabaseKind.SINGLE_SITE
         )
         logger.info(msg=f"creating {filled_database.name} on {cluster.fqdn} is prepared")
         return PreparedCreation(
