@@ -422,17 +422,6 @@ class ServiceWiring:
         creation_steps: CreationSteps,
         name_availability: NameAvailability,
     ) -> None:
-        permissions_steps: PermissionsSteps = PermissionsSteps(
-            update_acl=UpdateAclStep(repositories=repositories.acl, update_waiter=self._action_waiter),
-            read_permissions=ReadPermissionsStep(
-                reader=PermissionReader(
-                    users=repositories.user, roles=repositories.role, acls=repositories.acl
-                )
-            ),
-            set_password=SetUserPasswordStep(
-                repositories=repositories.user, update_waiter=self._action_waiter
-            ),
-        )
         single_site: SingleSitePermissionsUpdate = SingleSitePermissionsUpdate(
             clusters=self._clusters,
             users_rules=DesiredUsersRules(resource_naming=resource_naming),
@@ -442,7 +431,7 @@ class ServiceWiring:
             planner=SingleSitePermissionsPlanner(
                 resource_naming=resource_naming,
                 creation_steps=creation_steps,
-                permissions_steps=permissions_steps,
+                permissions_steps=self._permissions_steps(repositories=repositories),
                 deletion_planner=self._deletion_planner(
                     resource_naming=resource_naming, repositories=repositories
                 ),
@@ -450,6 +439,19 @@ class ServiceWiring:
         )
         self.database_permissions_update: SingleSiteDatabasePermissionsUpdate = self._command_starter_of(
             kind=single_site, operation_starter=operation_starter
+        )
+
+    def _permissions_steps(self, *, repositories: ResourceRepositoryOpeners) -> PermissionsSteps:
+        return PermissionsSteps(
+            update_acl=UpdateAclStep(repositories=repositories.acl, update_waiter=self._action_waiter),
+            read_permissions=ReadPermissionsStep(
+                reader=PermissionReader(
+                    users=repositories.user, roles=repositories.role, acls=repositories.acl
+                )
+            ),
+            set_password=SetUserPasswordStep(
+                repositories=repositories.user, update_waiter=self._action_waiter
+            ),
         )
 
     def _tree_check(
