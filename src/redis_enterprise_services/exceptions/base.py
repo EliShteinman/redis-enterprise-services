@@ -1,3 +1,4 @@
+from operator import is_none
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -29,7 +30,7 @@ class ErrorResource(BaseModel):
 
     crdb_guid: str | None = Field(
         default=None,
-        exclude_if=lambda value: value is None,
+        exclude_if=is_none,
         examples=["d71cefce-4e31-41fd-b654-37cbb2f39a01"],
     )
     """Only for a crdb: its guid, since a crdb has no uid."""
