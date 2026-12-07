@@ -3,6 +3,13 @@ from http import HTTPStatus
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, ErrorKind, PublicErrorCode
 from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
 
+LOCATION_SEPARATOR: str = "."
+API_ERROR_CODE_BY_HTTP_STATUS: dict[int, ApiErrorCode] = {
+    HTTPStatus.BAD_REQUEST: ApiErrorCode.VALIDATION_ERROR,
+    HTTPStatus.NOT_FOUND: ApiErrorCode.NOT_FOUND,
+    HTTPStatus.METHOD_NOT_ALLOWED: ApiErrorCode.METHOD_NOT_ALLOWED,
+}
+
 ERROR_KIND_MEANINGS: dict[ErrorKind, str] = {
     ErrorKind.CUSTOMER_FIXABLE: "the customer can understand and fix it alone",
     ErrorKind.KNOWN_FAILURE: "support knows the cause from the code",

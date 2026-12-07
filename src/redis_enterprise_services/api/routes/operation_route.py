@@ -24,6 +24,6 @@ def get_operation(
     operation_store: Annotated[OperationStore, Depends(dependency=operation_store_from_app_state)],
 ) -> JSONResponse:
     operation: Operation | None = operation_store.find(trace_id=trace_id)
-    if operation is None:
+    if not operation:
         raise OperationNotFoundError(message=f"operation {trace_id} is not known")
     return JSONResponse(content=operation.model_dump(mode="json", serialize_as_any=True))
