@@ -17,7 +17,7 @@
 | אסינכרוני | פקודה מחזירה מיד `202` עם `trace_id` בלבד. המצב והתוצאה רק בשאילתת הסטטוס (סעיף 5) |
 | IDs | ביצירה לא שולחים IDs. הם חוזרים בתוצאה, ובמחיקה ובעדכון ההרשאות שולחים אותם מהתוצאה האחרונה (של היצירה או של עדכון קודם) |
 | סיסמאות | סיסמה של יוזר נשלחת בבקשה וחוזרת בתוצאה (הקלאסטר לא מחזיר סיסמאות, ולכן חוזרת זו שהוא קיבל). בעדכון ההרשאות היא חוזרת רק כשהעדכון קבע אותה, ואחרת `null`. סיסמאות פנימיות של ה-DB ושל הקלאסטר לא חוזרות ולא נשמרות |
-| הזדהות | אין עדיין (`design/planned.md`) |
+| הזדהות | `Authorization: Basic` עם שם המשתמש והסיסמה של שירות הביניים, חובה ב-routes של `/v1/`. חסר, לא קריא או שגוי ⇐ `401 unauthenticated` עם `WWW-Authenticate: Basic realm="redis-enterprise-services"` (סעיף 8). ההזדהות נבדקת לפני `traceparent` ולפני הגוף. `/health`, `/openapi.json` ו-`/docs` פתוחים |
 
 | route | |
 |---|---|
@@ -28,7 +28,7 @@
 | `POST /v1/databases/permissions/update` | עדכון היוזרים, הסיסמאות וכללי ה-ACL של DB באתר אחד (סעיף 3ג) |
 | `POST /v1/crdbs/permissions/update` | אותו עדכון ב-Active-Active (סעיף 3ג) |
 | `GET /v1/operations/{trace_id}` | סטטוס ותוצאה של כל פעולה |
-| `GET /health` | `200 {"status": "ok"}`. בלי `traceparent` |
+| `GET /health` | `200 {"status": "ok"}`. בלי `traceparent` ובלי הזדהות |
 
 ---
 
@@ -575,6 +575,7 @@ instance שייך לאחד הענפים.
 | `code` | `kind` | איפה | מתי |
 |---|---|---|---|
 | `validation_error` | `customer_fixable` | מיד, `422` | הבקשה לא עומדת בחוזה, או בכללים של Redis (`consts/redis_rules.py`) |
+| `unauthenticated` | `known_failure` | מיד, `401` | אין `Authorization: Basic`, הוא לא קריא, או ששם המשתמש או הסיסמה שגויים. התשובה לא אומרת מה מהם, וה-`message` קבוע: `the credentials are missing or wrong` |
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB, או שם של יוזר שנוסף או של ה-ACL או ה-role שלו, לא עומד בכללי השמות |
 | `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד, או במחיקה ובעדכון הרשאות: אין קלאסטר עם ה-FQDN |
 | `mixed_networks` | `customer_fixable` | מיד, `422` | רק ב-`POST /v1/crdbs/create`: אתרים ביותר מרשת אחת |
@@ -604,7 +605,7 @@ instance שייך לאחד הענפים.
 - בסטטוס, אחרי כשל בהעברה לרקע או אחרי קריסה: ההודעה הקבועה `internal error`.
 
 אלה הקודים היחידים שחוזרים. בסכמה הם רשימות סגורות (`enum`): ב-`error` של הסטטוס `PublicErrorCode`, כלומר כל
-הקודים חוץ מחמשת הקודים של ה-API (`validation_error`, `not_found`, `operation_not_found`, `method_not_allowed`,
+הקודים חוץ מששת הקודים של ה-API (`validation_error`, `unauthenticated`, `not_found`, `operation_not_found`, `method_not_allowed`,
 `http_error`; `invalid_name`, `no_matching_cluster`, `mixed_networks` ו-`duplicate_sites` חוזרים בפועל רק מיד); בתשובה
 המיידית כל הקודים. המיפוי מקוד פנימי לקוד ציבורי ב-`operations/errors/public_errors.py`
 (`PUBLIC_CODE_BY_INTERNAL_CODE`), הקודים ב-`consts/errors.py` (`ERROR_CODE_RULES`), והטקסטים של הדחיות המיידיות לכל route ב-OpenAPI ב-
@@ -615,3 +616,37 @@ instance שייך לאחד הענפים.
 ## 7. מתוכנן
 
 מה שלא בנוי, ומה שהוא ישנה בחוזה (routes, יעדים וקודים חדשים): `docs/design/planned.md`.
+
+---
+
+## 8. הזדהות
+
+**היום:** HTTP Basic. שירות הביניים שולח `Authorization: Basic <base64(username:password)>` בכל בקשה ל-`/v1/`.
+- שם המשתמש והסיסמה רק ממשתני הסביבה `RES_AUTH__USERNAME` ו-`RES_AUTH__PASSWORD` (ב-Kubernetes מ-Secret). מפתח `auth` בקובץ
+  קונפיג עוצר את השירות בעלייה. בלי שניהם השירות לא עולה.
+- שם המשתמש והסיסמה נבדקים שניהם תמיד, בהשוואה בזמן קבוע (`secrets.compare_digest`), גם כששם המשתמש כבר שגוי.
+- כישלון ⇐ `401 unauthenticated` בפורמט הדחייה הרגיל (סעיף 6): בפקודה `{"trace_id", "status": "rejected", "database": null, "error"}`,
+  בשאילתת הסטטוס `{"trace_id", "error"}`. הלוג של השירות כותב `WARNING` עם הסיבה (אין פרטים או פרטים שגויים), ה-method
+  והנתיב, בלי הפרטים עצמם.
+- ב-OpenAPI: security scheme בשם `HTTPBasic` (`type: http`, `scheme: basic`) על כל ה-routes של `/v1/`, ו-`401` ברשימת התשובות שלהם.
+- השירות לא בודק הרשאות עסקיות. הבקשה כבר אושרה ב-UI, וההזדהות רק מוודאת שהיא הגיעה משירות הביניים.
+
+**בקוד:** `RequestAuthenticator` (`api/authentication/request_authenticator.py`) הוא Protocol עם שני חלקים: `scheme`, שקורא את
+הפרטים מהבקשה ומצהיר עליהם ב-OpenAPI, ו-`authenticate`, שבודק אותם וזורק `UnauthenticatedError` עם ה-challenge של
+`WWW-Authenticate`. המימוש היום `BasicCredentialsAuthenticator`. ה-composition (`composition/app.py`) בונה אותו מ-`AuthSettings`
+ומחבר אותו כ-dependency על ה-routers של הפקודות ושל הסטטוס. ה-routes עצמם לא יודעים על ההזדהות.
+
+**מתוכנן: טוקן** (לא בנוי).
+- **הנפקה:** route חדש, `POST /v1/auth/token`, מקבל את פרטי ה-Basic של היום (או client id וסוד) ומחזיר
+  `{"access_token", "token_type": "Bearer", "expires_in"}`. זה ה-route היחיד שמקבל את הסוד הקבוע.
+- **טוקן קצר:** JWT חתום, תקף דקות (מהקונפיג, למשל 15), עם `sub` (שירות הביניים), `iat`, `exp`, `kid` (מזהה מפתח החתימה)
+  ו-`jti`. בכל בקשה: `Authorization: Bearer <token>`. השירות בודק חתימה ותוקף בלבד, בלי מצב: כל pod בודק לבד.
+- **החלפת מפתח חתימה:** המפתחות ב-Secret, לא בקונפיג. יש מפתח נוכחי, שחותם, ומפתח קודם, שרק מאומת. בהחלפה: מוסיפים מפתח
+  חדש כנוכחי, הנוכחי עובר להיות קודם, ואחרי זמן חיים אחד של טוקן לפחות מוחקים את הקודם. במשך ההחלפה טוקנים של שני המפתחות
+  מתקבלים, לפי ה-`kid`. `kid` לא מוכר ⇐ `401`.
+- **רענון אצל שירות הביניים:** מבקש טוקן בעלייה, שומר אותו בזיכרון, ומבקש חדש כשנשאר פחות מרבע מהתוקף. `401` על בקשה עם
+  טוקן ⇐ מבקש טוקן חדש פעם אחת ושולח שוב את אותה בקשה, עם אותו `traceparent` (אותו trace לא מריץ פעמיים, סעיף 2). אין refresh
+  token: הסוד הקבוע מנפיק טוקן חדש.
+- **מה משתנה:** מימוש חדש של `RequestAuthenticator` (`scheme` של `HTTPBearer`, ו-`authenticate` שבודק חתימה, תוקף ו-`kid`),
+  נושא קונפיג למפתחות ולתוקף, ה-route של ההנפקה, וה-challenge `Bearer` ב-`401`. ה-routes של הפקודות ושל הסטטוס לא משתנים,
+  ו-`401 unauthenticated` נשאר אותו קוד. ב-OpenAPI ה-security scheme מתחלף מ-`HTTPBasic` ל-`HTTPBearer`.
