@@ -69,20 +69,16 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
         kept_result: RemovedInstance | None,
         keep_result_if_none_kept: KeepResult[RemovedInstance],
     ) -> RemovedInstance | None:
-        if kept_result is not None:
+        if kept_result:
             self._reject_a_local_database_left_behind(step_input=step_input)
             return kept_result
-        try:
-            task: CrdbTask | None = self._crdb_tasks.finish_if_sent(
-                cluster=step_input.coordinator, task_id=step_input.task_id
-            )
-        except CrdbTaskFailedError:
-            self._reject_a_partial_removal(step_input=step_input, keep=keep_result_if_none_kept)
-            raise
+        task: CrdbTask | None = self._finished_task_if_sent(
+            step_input=step_input, keep=keep_result_if_none_kept
+        )
         if self._is_member(step_input=step_input):
             return None
         return self._keep_after_removal(
-            step_input=step_input, already_gone=task is None, keep=keep_result_if_none_kept
+            step_input=step_input, already_gone=not task, keep=keep_result_if_none_kept
         )
 
     def compensate(self, *, step_input: RemoveCrdbInstanceInput, result: RemovedInstance) -> None:
@@ -100,20 +96,24 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
             task_id=step_input.task_id,
         )
 
+    def _finished_task_if_sent(
+        self, *, step_input: RemoveCrdbInstanceInput, keep: KeepResult[RemovedInstance]
+    ) -> CrdbTask | None:
+        try:
+            return self._crdb_tasks.finish_if_sent(cluster=step_input.coordinator, task_id=step_input.task_id)
+        except CrdbTaskFailedError:
+            self._reject_a_partial_removal(step_input=step_input, keep=keep)
+            raise
+
     def _reject_a_partial_removal(
         self, *, step_input: RemoveCrdbInstanceInput, keep: KeepResult[RemovedInstance]
     ) -> None:
         if not self._is_member(step_input=step_input):
             keep(result=RemovedInstance(instance_id=step_input.instance_id, already_gone=False))
-            raise StepNeedsManualInterventionError(
-                message=f"the removal task of instance {step_input.instance_id} failed, but the instance "
-                f"left CRDB {step_input.guid}, so its local database may be half removed"
-            )
+            raise left_after_failed_removal_error(instance_id=step_input.instance_id, guid=step_input.guid)
         if self._presence_of(local=step_input.local_database) is not DatabasePresence.EXISTS:
-            raise StepNeedsManualInterventionError(
-                message=f"the removal task of instance {step_input.instance_id} failed, and its local "
-                f"database {step_input.local_database.db_uid} is gone or cannot be read, so the site may "
-                "be half removed"
+            raise half_removed_site_error(
+                instance_id=step_input.instance_id, db_uid=step_input.local_database.db_uid
             )
 
     def _keep_after_removal(
@@ -128,10 +128,8 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
 
     def _reject_a_local_database_left_behind(self, *, step_input: RemoveCrdbInstanceInput) -> None:
         if self._presence_of(local=step_input.local_database) is not DatabasePresence.GONE:
-            local: LocalDatabase = step_input.local_database
-            raise StepNeedsManualInterventionError(
-                message=f"instance {step_input.instance_id} left CRDB {step_input.guid}, but its local "
-                f"database {local.db_uid} on {local.cluster.api_url} is still there or cannot be read"
+            raise local_database_left_behind_error(
+                instance_id=step_input.instance_id, guid=step_input.guid, local=step_input.local_database
             )
 
     def _is_member(self, *, step_input: RemoveCrdbInstanceInput) -> bool:
@@ -145,3 +143,26 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
 
     def _presence_of(self, *, local: LocalDatabase) -> DatabasePresence:
         return read_database_presence(databases=self._databases, cluster=local.cluster, uid=local.db_uid)
+
+
+def left_after_failed_removal_error(*, instance_id: int, guid: str) -> StepNeedsManualInterventionError:
+    return StepNeedsManualInterventionError(
+        message=f"the removal task of instance {instance_id} failed, but the instance "
+        f"left CRDB {guid}, so its local database may be half removed"
+    )
+
+
+def half_removed_site_error(*, instance_id: int, db_uid: int) -> StepNeedsManualInterventionError:
+    return StepNeedsManualInterventionError(
+        message=f"the removal task of instance {instance_id} failed, and its local "
+        f"database {db_uid} is gone or cannot be read, so the site may be half removed"
+    )
+
+
+def local_database_left_behind_error(
+    *, instance_id: int, guid: str, local: LocalDatabase
+) -> StepNeedsManualInterventionError:
+    return StepNeedsManualInterventionError(
+        message=f"instance {instance_id} left CRDB {guid}, but its local "
+        f"database {local.db_uid} on {local.cluster.api_url} is still there or cannot be read"
+    )
