@@ -5,7 +5,10 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
+from redis_enterprise_services.exceptions.base import (
+    RedisEnterpriseServicesError,
+    add_cluster_url_unless_known,
+)
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
@@ -53,9 +56,7 @@ class NameAvailability:
     def find_taken_names(
         self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]
     ) -> list[TakenName]:
-        names_by_kind: dict[ClusterResourceKind, set[str]] = {}
-        for requested in requested_names:
-            names_by_kind.setdefault(requested.kind, set()).add(requested.name)
+        names_by_kind: dict[ClusterResourceKind, set[str]] = grouped_by_kind(requested_names=requested_names)
         return [
             taken
             for cluster in clusters
@@ -76,8 +77,15 @@ class NameAvailability:
         try:
             return names & self._list_names_by_kind[kind](address=address)
         except RedisEnterpriseServicesError as error:
-            with_cluster_url(error=error, cluster_url=address.api_url)
+            add_cluster_url_unless_known(error=error, cluster_url=address.api_url)
             raise
+
+
+def grouped_by_kind(*, requested_names: list[RequestedName]) -> dict[ClusterResourceKind, set[str]]:
+    names_by_kind: dict[ClusterResourceKind, set[str]] = {}
+    for requested in requested_names:
+        names_by_kind.setdefault(requested.kind, set()).add(requested.name)
+    return names_by_kind
 
 
 def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:
@@ -87,8 +95,8 @@ def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) 
             RequestedName(kind=resource.kind, name=resource.name)
             for user in spec.users
             for resource in user_resources(
-                naming=resource_naming, database_name=spec.database.name, user_name=user.name
-            ).in_creation_order()
+                resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
+            ).in_creation_order
         ),
     ]
 

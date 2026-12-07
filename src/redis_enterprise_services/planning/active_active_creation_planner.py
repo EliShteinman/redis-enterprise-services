@@ -63,7 +63,7 @@ class ActiveActiveCreationPlanner:
         resources_of_users_by_fqdn: dict[str, list[UserResources]] = {
             cluster.fqdn: [
                 site_user_resources(
-                    naming=self._resource_naming,
+                    resource_naming=self._resource_naming,
                     database_name=spec.database.name,
                     user_name=user.name,
                     cluster_fqdn=cluster.fqdn,
@@ -112,7 +112,7 @@ class ActiveActiveCreationPlanner:
                 address=address_of(cluster=cluster),
                 user=user,
                 resources=resources,
-                database_uid=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
+                database_uid_of=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
             )
         ]
 
@@ -123,7 +123,7 @@ class ActiveActiveCreationPlanner:
             self._steps.read_database_step(
                 key=on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY),
                 address=address_of(cluster=cluster),
-                database_uid=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
+                database_uid_of=partial(local_database_uid, cluster_fqdn=cluster.fqdn),
                 resources_of_users=resources_of_users_by_fqdn[cluster.fqdn],
             )
             for cluster in clusters
