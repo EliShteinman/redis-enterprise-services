@@ -40,10 +40,11 @@ class RedisSagaLock(SagaLock):
 
     def acquire(self, *, lock_keys: list[str], owner: str) -> None:
         wait: LockWait = LockWait(
-            lock_keys=lock_keys, try_acquire=lambda: self._try_acquire(lock_keys=lock_keys, owner=owner)
+            lock_keys=lock_keys,
+            other_holder_after_try=lambda: self._try_acquire(lock_keys=lock_keys, owner=owner),
         )
         if not self._deadline_polling.poll_until(
-            is_done=wait.acquired_now,
+            is_done=wait.try_acquire,
             timeout=self._settings.wait_timeout,
             poll_interval=self._settings.poll_interval,
         ):

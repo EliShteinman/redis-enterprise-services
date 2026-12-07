@@ -16,7 +16,7 @@ def store(client: Redis, keys: RedisKeys, state_settings: StateSettings) -> Redi
     return RedisOperationStore(
         client=client,
         keys=keys,
-        finished_ttl=state_settings.finished_ttl,
+        finished_record_ttl=state_settings.finished_ttl,
         heartbeat_ttl=LivenessSettings.load().heartbeat_ttl,
     )
 
