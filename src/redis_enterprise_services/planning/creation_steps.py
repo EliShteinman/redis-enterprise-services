@@ -68,11 +68,11 @@ class CreationSteps:
         address: ClusterAddress,
         user: DatabaseUserSpec,
         resources: UserResources,
-        database_uid: UidFromStepResults,
+        database_uid_of: UidFromStepResults,
     ) -> list[AnyPlannedStep]:
         return [
             self._acl_step(address=address, user=user, resources=resources),
-            self._role_step(address=address, resources=resources, database_uid=database_uid),
+            self._role_step(address=address, resources=resources, database_uid_of=database_uid_of),
             self._user_step(address=address, user=user, resources=resources),
         ]
 
@@ -89,7 +89,7 @@ class CreationSteps:
         )
 
     def _role_step(
-        self, *, address: ClusterAddress, resources: UserResources, database_uid: UidFromStepResults
+        self, *, address: ClusterAddress, resources: UserResources, database_uid_of: UidFromStepResults
     ) -> AnyPlannedStep:
         return PlannedStep(
             key=resources.role.step_key,
@@ -99,7 +99,7 @@ class CreationSteps:
                 address=address,
                 role_name=resources.role.name,
                 management=self.role_management,
-                database_uid=database_uid,
+                database_uid_of=database_uid_of,
             ),
         )
 
@@ -118,7 +118,7 @@ class CreationSteps:
         self,
         *,
         address: ClusterAddress,
-        database_uid: UidFromStepResults,
+        database_uid_of: UidFromStepResults,
         resources_of_users: list[UserResources],
     ) -> list[AnyPlannedStep]:
         if not resources_of_users:
@@ -130,7 +130,7 @@ class CreationSteps:
                 build_input=partial(
                     permissions_input,
                     address=address,
-                    database_uid=database_uid,
+                    database_uid_of=database_uid_of,
                     resources_of_users=resources_of_users,
                 ),
             )
@@ -141,7 +141,7 @@ class CreationSteps:
         *,
         key: str,
         address: ClusterAddress,
-        database_uid: UidFromStepResults,
+        database_uid_of: UidFromStepResults,
         resources_of_users: list[UserResources],
     ) -> AnyPlannedStep:
         return PlannedStep(
@@ -150,7 +150,7 @@ class CreationSteps:
             build_input=partial(
                 read_database_input,
                 address=address,
-                database_uid=database_uid,
+                database_uid_of=database_uid_of,
                 resources_of_users=resources_of_users,
             ),
         )
@@ -174,12 +174,12 @@ def role_input(
     address: ClusterAddress,
     role_name: str,
     management: RoleManagement,
-    database_uid: UidFromStepResults,
+    database_uid_of: UidFromStepResults,
 ) -> CreateResourceInput[NewRole]:
     return CreateResourceInput(
         cluster=address,
         spec=NewRole(
-            name=role_name, management=management, database_uids=[database_uid(step_results=step_results)]
+            name=role_name, management=management, database_uids=[database_uid_of(step_results=step_results)]
         ),
     )
 
@@ -201,12 +201,12 @@ def permissions_input(
     *,
     step_results: StepResults,
     address: ClusterAddress,
-    database_uid: UidFromStepResults,
+    database_uid_of: UidFromStepResults,
     resources_of_users: list[UserResources],
 ) -> UpdateDatabaseInput:
     return UpdateDatabaseInput(
         cluster=address,
-        uid=database_uid(step_results=step_results),
+        uid=database_uid_of(step_results=step_results),
         values=roles_permissions_values(step_results=step_results, resources_of_users=resources_of_users),
     )
 
@@ -215,12 +215,12 @@ def read_database_input(
     *,
     step_results: StepResults,
     address: ClusterAddress,
-    database_uid: UidFromStepResults,
+    database_uid_of: UidFromStepResults,
     resources_of_users: list[UserResources],
 ) -> ReadDatabaseInput:
     return ReadDatabaseInput(
         cluster=address,
-        uid=database_uid(step_results=step_results),
+        uid=database_uid_of(step_results=step_results),
         expected_values=expected_permissions(
             step_results=step_results, resources_of_users=resources_of_users
         ),

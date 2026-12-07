@@ -49,12 +49,12 @@ class SingleSiteCreationPlanner:
             ),
             *self._users_steps(address=address, spec=spec, resources_of_users=resources_of_users),
             *self._steps.permissions_steps(
-                address=address, database_uid=created_database_uid, resources_of_users=resources_of_users
+                address=address, database_uid_of=created_database_uid, resources_of_users=resources_of_users
             ),
             self._steps.read_database_step(
                 key=READ_DATABASE_STEP_KEY,
                 address=address,
-                database_uid=created_database_uid,
+                database_uid_of=created_database_uid,
                 resources_of_users=resources_of_users,
             ),
         ]
@@ -74,7 +74,7 @@ class SingleSiteCreationPlanner:
             step
             for user, resources in zip(spec.users, resources_of_users, strict=True)
             for step in self._steps.user_steps(
-                address=address, user=user, resources=resources, database_uid=created_database_uid
+                address=address, user=user, resources=resources, database_uid_of=created_database_uid
             )
         ]
 
