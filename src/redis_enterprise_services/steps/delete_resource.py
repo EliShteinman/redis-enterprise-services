@@ -31,7 +31,7 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
         deletion: DeletionStarted | None = none_if_not_found(
             call=lambda: repository.start_deletion(uid=step_input.uid)
         )
-        if deletion is None:
+        if not deletion:
             logger.info(msg=f"{step_input.name} (uid {step_input.uid}) is already gone")
             keep_result(result=deleted(step_input=step_input, already_gone=True))
             return
@@ -47,7 +47,7 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
         kept_result: DeletedResource | None,
         keep_result_if_none_kept: KeepResult[DeletedResource],
     ) -> DeletedResource | None:
-        if kept_result is not None:
+        if kept_result:
             return kept_result
         repository: RestResourceRepository[TSpec] = self._repositories.open(address=step_input.cluster)
         if not is_gone(call=lambda: repository.read(uid=step_input.uid)):
