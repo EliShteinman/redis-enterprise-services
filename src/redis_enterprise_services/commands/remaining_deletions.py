@@ -9,13 +9,13 @@ def remaining_deletions(
     *, planned_deletions: list[PlannedDeletion], record: SagaRecord
 ) -> list[RemainingResource]:
     return [
-        remaining_deletion(planned=planned, step=step)
-        for planned in planned_deletions
-        if (step := record.step(key=planned.step_key)).status is not StepStatus.DONE
+        not_deleted_resource(planned=planned, step=step)
+        for planned, step in planned_with_steps(planned_deletions=planned_deletions, record=record)
+        if step.status is not StepStatus.DONE
     ]
 
 
-def remaining_deletion(*, planned: PlannedDeletion, step: StepRecord) -> RemainingResource:
+def not_deleted_resource(*, planned: PlannedDeletion, step: StepRecord) -> RemainingResource:
     return RemainingResource(
         cluster_url=planned.deletion.cluster.api_url,
         resource_type=planned.resource_type,
@@ -23,3 +23,9 @@ def remaining_deletion(*, planned: PlannedDeletion, step: StepRecord) -> Remaini
         uid=planned.deletion.uid,
         last_error=public_code_and_message(error=step.last_error()),
     )
+
+
+def planned_with_steps(
+    *, planned_deletions: list[PlannedDeletion], record: SagaRecord
+) -> list[tuple[PlannedDeletion, StepRecord]]:
+    return [(planned, record.step(key=planned.step_key)) for planned in planned_deletions]

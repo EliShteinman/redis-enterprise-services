@@ -5,8 +5,8 @@ from pydantic import BaseModel
 
 from redis_enterprise_services.api.openapi_contract_details import (
     OpenApiSchema,
-    described_errors,
-    with_redis_rules,
+    add_redis_rules,
+    describe_errors,
 )
 from redis_enterprise_services.api.rejections.rejection_error import RejectionError
 from redis_enterprise_services.consts.redis_rules import SHARDS_COUNT_MAX
@@ -43,11 +43,11 @@ def complete_schema() -> OpenApiSchema:
 
 
 def redis_rules_shown(schema: OpenApiSchema) -> None:
-    with_redis_rules(schema=schema)
+    add_redis_rules(schema=schema)
 
 
 def errors_described(schema: OpenApiSchema) -> None:
-    described_errors(schema=schema)
+    describe_errors(schema=schema)
 
 
 @pytest.mark.parametrize(

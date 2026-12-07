@@ -59,10 +59,12 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
         kept_result: AclRuleSnapshot | None,
         keep_result_if_none_kept: KeepResult[AclRuleSnapshot],
     ) -> AclRuleSnapshot | None:
-        if kept_result is None:
+        if not kept_result:
             return None
         repository: RestResourceRepository[NewAcl] = self._repositories.open(address=step_input.cluster)
-        match self._held_rule(repository=repository, step_input=step_input, old_rule=kept_result.old_rule):
+        match self._which_rule_is_held(
+            repository=repository, step_input=step_input, old_rule=kept_result.old_rule
+        ):
             case HeldValues.NEW:
                 self._finish_interrupted_rule_update(repository=repository, step_input=step_input)
                 return kept_result
@@ -71,26 +73,22 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
             case HeldValues.OLD:
                 return None
             case HeldValues.NEITHER:
-                raise UpdateOutcomeUnclearError(
-                    message=f"ACL {step_input.name} (uid {step_input.uid}) "
-                    "holds neither its old nor its new rule"
-                )
+                raise holds_neither_rule_error(name=step_input.name, uid=step_input.uid)
 
     def compensate(self, *, step_input: UpdateAclInput, result: AclRuleSnapshot) -> None:
         repository: RestResourceRepository[NewAcl] = self._repositories.open(address=step_input.cluster)
-        match self._held_rule(repository=repository, step_input=step_input, old_rule=result.old_rule):
+        match self._which_rule_is_held(
+            repository=repository, step_input=step_input, old_rule=result.old_rule
+        ):
             case HeldValues.OLD | HeldValues.BOTH:
                 logger.info(msg=f"ACL {step_input.name} (uid {step_input.uid}) already holds its old rule")
             case HeldValues.NEW:
                 logger.info(msg=f"restoring the rule of ACL {step_input.name} (uid {step_input.uid})")
                 self._put_rule(repository=repository, step_input=step_input, rule=result.old_rule)
             case HeldValues.NEITHER:
-                raise UpdateOutcomeUnclearError(
-                    message=f"ACL {step_input.name} (uid {step_input.uid}) changed after the update, "
-                    "not restored over that change"
-                )
+                raise changed_after_update_error(name=step_input.name, uid=step_input.uid)
 
-    def _held_rule(
+    def _which_rule_is_held(
         self, *, repository: RestResourceRepository[NewAcl], step_input: UpdateAclInput, old_rule: str
     ) -> HeldValues:
         held_rule: str = acl_rule_of(acl=repository.read(uid=step_input.uid))
@@ -108,3 +106,13 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
             uid=step_input.uid, values=AclRule(acl=rule).model_dump()
         )
         self._update_waiter.wait_for_pending_update(cluster=step_input.cluster, action_uid=started.action_uid)
+
+
+def holds_neither_rule_error(*, name: str, uid: int) -> UpdateOutcomeUnclearError:
+    return UpdateOutcomeUnclearError(message=f"ACL {name} (uid {uid}) holds neither its old nor its new rule")
+
+
+def changed_after_update_error(*, name: str, uid: int) -> UpdateOutcomeUnclearError:
+    return UpdateOutcomeUnclearError(
+        message=f"ACL {name} (uid {uid}) changed after the update, not restored over that change"
+    )

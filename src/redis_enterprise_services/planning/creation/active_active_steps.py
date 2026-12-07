@@ -147,6 +147,10 @@ def local_database_uid(*, step_results: StepResults, cluster_fqdn: str) -> int:
     return local_instance_of(step_results=step_results, cluster_fqdn=cluster_fqdn).db_uid
 
 
+def local_instance_id(*, step_results: StepResults, cluster_fqdn: str) -> int:
+    return local_instance_of(step_results=step_results, cluster_fqdn=cluster_fqdn).instance_id
+
+
 def local_instance_input(*, step_results: StepResults, address: ClusterAddress) -> FindLocalCrdbInstanceInput:
     return FindLocalCrdbInstanceInput(cluster=address, guid=created_crdb_of(step_results=step_results).guid)
 
@@ -158,22 +162,27 @@ def crdb_permissions_input(
     resources_of_users_by_fqdn: dict[str, list[UserResources]],
     task_id: str,
 ) -> UpdateCrdbInstancesInput:
-    values_by_instance: dict[int, dict[str, JsonValue]] = {
-        local_instance_of(
-            step_results=step_results, cluster_fqdn=cluster_fqdn
-        ).instance_id: roles_permissions_values(
+    return UpdateCrdbInstancesInput(
+        coordinator=coordinator,
+        guid=created_crdb_of(step_results=step_results).guid,
+        values_by_instance=permissions_by_instance(
+            step_results=step_results, resources_of_users_by_fqdn=resources_of_users_by_fqdn
+        ),
+        task_id=task_id,
+    )
+
+
+def permissions_by_instance(
+    *, step_results: StepResults, resources_of_users_by_fqdn: dict[str, list[UserResources]]
+) -> dict[int, dict[str, JsonValue]]:
+    return {
+        local_instance_id(step_results=step_results, cluster_fqdn=cluster_fqdn): roles_permissions_values(
             role_permissions=created_role_permissions(
                 step_results=step_results, resources_of_users=resources_of_users
             )
         )
         for cluster_fqdn, resources_of_users in resources_of_users_by_fqdn.items()
     }
-    return UpdateCrdbInstancesInput(
-        coordinator=coordinator,
-        guid=created_crdb_of(step_results=step_results).guid,
-        values_by_instance=values_by_instance,
-        task_id=task_id,
-    )
 
 
 def read_crdb_input(
