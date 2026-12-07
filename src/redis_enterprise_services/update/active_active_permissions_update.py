@@ -141,7 +141,7 @@ class ActiveActivePermissionsUpdate:
     def _taken_names_on_site(self, *, database_name: str, update: SiteUpdate) -> list[TakenName]:
         return self._name_availability.find_taken_names(
             clusters=[update.site.cluster],
-            requested_names=requested_user_names(
+            names=requested_user_names(
                 database_name=database_name,
                 user_names=[user.name for user in update.diff.added],
                 resource_naming=self._resource_naming,
