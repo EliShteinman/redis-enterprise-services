@@ -16,6 +16,7 @@ from redis_enterprise_services.api.routes.accepted_operation import (
 )
 from redis_enterprise_services.api.routes.command_route import COMMAND_ROUTE_TAG
 from redis_enterprise_services.api.tracing import require_traceparent
+from redis_enterprise_services.consts.api_paths import DATABASE_CREATION_PATH
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
 from redis_enterprise_services.creation.single_site_creation import SingleSiteDatabaseCreation
 from redis_enterprise_services.telemetry.trace_id import current_trace_id
@@ -28,7 +29,7 @@ router: APIRouter = APIRouter(
 
 
 @router.post(
-    path="/v1/databases/create",
+    path=DATABASE_CREATION_PATH,
     status_code=HTTPStatus.ACCEPTED,
     response_model=AcceptedOperation,
     responses=ACCEPTED_OPERATION_OPENAPI_RESPONSE,

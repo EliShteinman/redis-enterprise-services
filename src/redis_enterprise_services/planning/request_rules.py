@@ -1,3 +1,5 @@
+from operator import is_not_none
+
 from redis_enterprise_services.config.defaults.database_defaults_settings import is_allowed_compression
 from redis_enterprise_services.consts.redis_rules import (
     ACL_RULE_REGEX,
@@ -24,7 +26,7 @@ def user_problems(*, index: int, user: DatabaseUserSpec) -> list[str]:
     problems: list[str] = []
     if len(user.password) < PASSWORD_MIN_LENGTH:
         problems.append(f"users.{index}.password is shorter than {PASSWORD_MIN_LENGTH} characters")
-    if ACL_RULE_REGEX.fullmatch(user.acl_rule) is None:
+    if not ACL_RULE_REGEX.fullmatch(user.acl_rule):
         problems.append(
             f"users.{index}.acl_rule has a word that is not part of Redis's ACL syntax, or it sets a password"
         )
@@ -32,11 +34,10 @@ def user_problems(*, index: int, user: DatabaseUserSpec) -> list[str]:
 
 
 def ensure_valid_crdb(*, crdb: CrdbSpec | None) -> None:
-    if crdb is None or crdb.compression is None or is_allowed_compression(compression=crdb.compression):
-        return
-    raise InvalidRequestValueError(
-        message=f"crdb.compression is outside {CRDB_COMPRESSION_MIN}..{CRDB_COMPRESSION_MAX}"
-    )
+    if crdb and is_not_none(crdb.compression) and not is_allowed_compression(compression=crdb.compression):
+        raise InvalidRequestValueError(
+            message=f"crdb.compression is outside {CRDB_COMPRESSION_MIN}..{CRDB_COMPRESSION_MAX}"
+        )
 
 
 class SpecRules:
@@ -46,5 +47,5 @@ class SpecRules:
 
     def ensure_valid(self, *, spec: DatabaseSpec) -> None:
         ensure_valid_name(name=spec.database.name, limit=self._database_name_limit)
-        ensure_valid_user_names(spec=spec, naming=self._resource_naming)
+        ensure_valid_user_names(spec=spec, resource_naming=self._resource_naming)
         ensure_valid_users(users=spec.users)
