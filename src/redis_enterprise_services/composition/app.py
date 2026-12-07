@@ -15,6 +15,7 @@ from redis_enterprise_services.api.openapi_contract_details import openapi_with_
 from redis_enterprise_services.api.rejections.error_handlers import (
     handle_http_error,
     handle_service_error,
+    handle_unauthenticated,
     handle_validation_error,
 )
 from redis_enterprise_services.api.routes import creation_route, operation_route
@@ -23,6 +24,7 @@ from redis_enterprise_services.composition.service_wiring import ServiceWiring
 from redis_enterprise_services.config.service.api_settings import ApiSettings
 from redis_enterprise_services.config.service.log_settings import LogSettings
 from redis_enterprise_services.config.service.telemetry_settings import TelemetrySettings
+from redis_enterprise_services.exceptions.authentication import UnauthenticatedError
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.logger.configuration import configure_logging
 from redis_enterprise_services.logger.quiet import QuietPathsMiddleware
@@ -58,6 +60,10 @@ def add_error_handlers(*, app: FastAPI) -> None:
     app.add_exception_handler(
         exc_class_or_status_code=RedisEnterpriseServicesError,
         handler=cast(ExceptionHandler, handle_service_error),
+    )
+    app.add_exception_handler(
+        exc_class_or_status_code=UnauthenticatedError,
+        handler=cast(ExceptionHandler, handle_unauthenticated),
     )
     app.add_exception_handler(
         exc_class_or_status_code=RequestValidationError,
