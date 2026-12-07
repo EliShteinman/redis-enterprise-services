@@ -41,7 +41,7 @@ def finalizer(script: MagicMock, state_keys: RedisKeys) -> RedisAbandonedFinaliz
     client: MagicMock = create_autospec(spec=Redis, instance=True)
     client.register_script.return_value = script
     client.smembers.return_value = HELD_LOCK_KEYS
-    return RedisAbandonedFinalizer(client=client, keys=state_keys, finished_ttl=timedelta(seconds=600))
+    return RedisAbandonedFinalizer(client=client, keys=state_keys, finished_record_ttl=timedelta(seconds=600))
 
 
 @pytest.mark.parametrize(
