@@ -1,7 +1,7 @@
 # One file for every cluster: environment -> network -> site -> cluster (its FQDN).
 # username, password, default_user_password, api_port and database may be set on any level;
 # the lowest level that sets a value wins.
-# The network name is sent as is in the relay's network header (edge.headers.network).
+# The network name is sent as is in the cluster client's network header (x-network).
 clusters:
   prod:
     username: FILL-IN-CLUSTER-ADMIN-USERNAME
