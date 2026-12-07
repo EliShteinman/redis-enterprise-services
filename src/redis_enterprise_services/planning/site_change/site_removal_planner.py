@@ -119,16 +119,8 @@ class SiteRemovalPlanner:
         ]
 
     def planned_resources(self, *, removal: SiteRemoval) -> list[PlannedResource]:
-        site, site_tree = removal.leaving
         return [
-            PlannedResource(
-                step_key=REMOVE_INSTANCE_STEP_KEY,
-                cluster_url=site.cluster.api_url,
-                resource_type=ClusterResourceKind.DATABASE,
-                name=removal.tree.name,
-                uid=site_tree.db_uid,
-                crdb_guid=removal.tree.crdb_guid,
-            ),
+            removed_instance_resource(removal=removal),
             *planned_resources_of(deletions=self.user_deletions(removal=removal)),
         ]
 
@@ -148,6 +140,18 @@ class SiteRemovalPlanner:
                 ),
             ),
         )
+
+
+def removed_instance_resource(*, removal: SiteRemoval) -> PlannedResource:
+    site, site_tree = removal.leaving
+    return PlannedResource(
+        step_key=REMOVE_INSTANCE_STEP_KEY,
+        cluster_url=site.cluster.api_url,
+        resource_type=ClusterResourceKind.DATABASE,
+        name=removal.tree.name,
+        uid=site_tree.db_uid,
+        crdb_guid=removal.tree.crdb_guid,
+    )
 
 
 def removal_lock_keys(*, removal: SiteRemoval) -> list[str]:
