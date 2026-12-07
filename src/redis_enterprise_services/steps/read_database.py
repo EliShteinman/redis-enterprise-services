@@ -39,7 +39,7 @@ class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
     def execute(
         self, *, step_input: ReadDatabaseInput, keep_result: KeepResult[DatabaseFieldsSnapshot]
     ) -> None:
-        keep_result(result=self._complete_snapshot(step_input=step_input))
+        keep_result(result=self._read_and_check(step_input=step_input))
 
     def find_outcome(
         self,
@@ -48,17 +48,19 @@ class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
         kept_result: DatabaseFieldsSnapshot | None,
         keep_result_if_none_kept: KeepResult[DatabaseFieldsSnapshot],
     ) -> DatabaseFieldsSnapshot | None:
-        return kept_result or self._complete_snapshot(step_input=step_input)
+        return kept_result if kept_result else self._read_and_check(step_input=step_input)
 
     def compensate(self, *, step_input: ReadDatabaseInput, result: DatabaseFieldsSnapshot) -> None:
         logger.info(msg=f"nothing to undo for the read of database {step_input.uid}")
 
-    def _complete_snapshot(self, *, step_input: ReadDatabaseInput) -> DatabaseFieldsSnapshot:
-        snapshot: DatabaseFieldsSnapshot = self._repositories.open(address=step_input.cluster).read(
-            uid=step_input.uid
-        )
-        raise_if_values_are_missing(uid=step_input.uid, values=snapshot.values)
+    def _read_and_check(self, *, step_input: ReadDatabaseInput) -> DatabaseFieldsSnapshot:
+        snapshot_with_secrets: DatabaseFieldsSnapshot = self._repositories.open(
+            address=step_input.cluster
+        ).read(uid=step_input.uid)
+        raise_if_values_are_missing(uid=step_input.uid, values=snapshot_with_secrets.values)
         raise_if_values_differ(
-            uid=step_input.uid, values=snapshot.values, expected_values=step_input.expected_values
+            uid=step_input.uid,
+            values=snapshot_with_secrets.values,
+            expected_values=step_input.expected_values,
         )
-        return snapshot_without_fields(snapshot=snapshot, names=DATABASE_API.secret_fields)
+        return snapshot_without_fields(snapshot=snapshot_with_secrets, names=DATABASE_API.secret_fields)
