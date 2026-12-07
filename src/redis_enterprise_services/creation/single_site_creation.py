@@ -79,7 +79,7 @@ class SingleSiteCreation:
     def check_before_start(self, *, prepared: PreparedCreation) -> None:
         self._name_availability.ensure_free(
             clusters=[prepared.site.cluster],
-            requested_names=requested_names(spec=prepared.spec, resource_naming=self._resource_naming),
+            names=requested_names(spec=prepared.spec, resource_naming=self._resource_naming),
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedCreation) -> str:
