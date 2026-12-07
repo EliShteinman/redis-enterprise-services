@@ -1,4 +1,5 @@
 # The field docstrings below are the field descriptions in the OpenAPI contract.
+from operator import is_none
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -24,5 +25,5 @@ class RejectionError(BaseModel):
     message: str = Field(examples=["the request does not match the contract"])
     """What went wrong, for people; not for parsing."""
 
-    details: list[FieldError] | None = Field(default=None, exclude_if=lambda value: value is None)
+    details: list[FieldError] | None = Field(default=None, exclude_if=is_none)
     """Only for validation_error: every field that does not match the contract."""

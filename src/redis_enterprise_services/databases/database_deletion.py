@@ -16,12 +16,18 @@ def start_or_join_deletion(
     try:
         return repository.start_deletion(uid=uid)
     except ClusterRejectedRequestError as error:
-        if error.cluster_error_code != DATABASE_BUSY_ERROR_CODE or not is_deleting(
-            repository=repository, uid=uid
-        ):
+        if not is_busy_deleting(error=error, repository=repository, uid=uid):
             raise
         logger.info(msg=f"database {uid} is already being deleted, waiting for it")
         return DeletionStarted(action_uid=None)
+
+
+def is_busy_deleting(
+    *, error: ClusterRejectedRequestError, repository: RestResourceRepository[DatabaseToCreate], uid: int
+) -> bool:
+    return error.cluster_error_code == DATABASE_BUSY_ERROR_CODE and is_deleting(
+        repository=repository, uid=uid
+    )
 
 
 def is_deleting(*, repository: RestResourceRepository[DatabaseToCreate], uid: int) -> bool:

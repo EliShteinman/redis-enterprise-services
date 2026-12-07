@@ -1,4 +1,5 @@
 # The field docstrings below are the field descriptions in the OpenAPI contract.
+from operator import is_none
 from typing import ClassVar
 from uuid import UUID
 
@@ -27,7 +28,7 @@ class RemainingResource(BaseModel):
 
     crdb_guid: UUID | None = Field(
         default=None,
-        exclude_if=lambda value: value is None,
+        exclude_if=is_none,
         examples=["d71cefce-4e31-41fd-b654-37cbb2f39a01"],
     )
     """Only for crdb and Active-Active permissions: the CRDB guid. For crdb, missing when it is unknown
