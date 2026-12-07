@@ -2,7 +2,7 @@ from redis_enterprise_services.config.clusters.cluster_tree import CLUSTERS_SECT
 from redis_enterprise_services.config.config_files import reject_unknown_sections
 from redis_enterprise_services.config.defaults.database_defaults_settings import (
     DatabaseDefaultsSettings,
-    reject_a_crdb_compression_redis_does_not_allow,
+    reject_crdb_compression_outside_redis_range,
     reject_shards_count_above_redis_limit,
 )
 from redis_enterprise_services.config.defaults.naming_settings import NamingSettings
@@ -50,5 +50,5 @@ def reject_inconsistent_config(*, clusters: list[ConfiguredCluster]) -> None:
     reject_unknown_sections(known={topic.section for topic in CONFIG_TOPICS} | {CLUSTERS_SECTION})
     database_defaults: DatabaseDefaultsSettings = DatabaseDefaultsSettings.load()
     reject_shards_count_above_redis_limit(database_defaults=database_defaults, clusters=clusters)
-    reject_a_crdb_compression_redis_does_not_allow(database_defaults=database_defaults, clusters=clusters)
+    reject_crdb_compression_outside_redis_range(database_defaults=database_defaults, clusters=clusters)
     reject_invalid_defaults_on_any_cluster(settings=database_defaults, clusters=clusters)

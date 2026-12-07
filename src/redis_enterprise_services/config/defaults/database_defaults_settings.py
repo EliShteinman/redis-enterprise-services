@@ -1,3 +1,4 @@
+from operator import is_not_none
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
@@ -94,28 +95,28 @@ def reject_shards_count_above_redis_limit(
 def configured_database_levels(
     *, database_defaults: DatabaseDefaultsSettings, clusters: list[ConfiguredCluster]
 ) -> list[DatabaseValues]:
-    kinds: list[DatabaseKindDefaults] = [database_defaults.single_site, database_defaults.active_active]
-    return [
-        *(values for kind in kinds for values in (kind.database, kind.sharding_values)),
-        *(
-            level
-            for cluster in clusters
-            for level in [*cluster.database_override_levels, *cluster.active_active_database_override_levels]
-        ),
+    kind_defaults: list[DatabaseKindDefaults] = [
+        database_defaults.single_site,
+        database_defaults.active_active,
     ]
+    default_levels: list[DatabaseValues] = [
+        level for defaults in kind_defaults for level in (defaults.database, defaults.sharding_values)
+    ]
+    cluster_override_levels: list[DatabaseValues] = [
+        level
+        for cluster in clusters
+        for level in (*cluster.database_override_levels, *cluster.active_active_database_override_levels)
+    ]
+    return [*default_levels, *cluster_override_levels]
 
 
-def reject_a_crdb_compression_redis_does_not_allow(
+def reject_crdb_compression_outside_redis_range(
     *, database_defaults: DatabaseDefaultsSettings, clusters: list[ConfiguredCluster]
 ) -> None:
-    configured: list[int] = [
-        database_defaults.active_active.crdb.compression,
-        *(
-            cluster.crdb_overrides.compression
-            for cluster in clusters
-            if cluster.crdb_overrides.compression is not None
-        ),
-    ]
+    cluster_overrides: list[int] = list(
+        filter(is_not_none, (cluster.crdb_overrides.compression for cluster in clusters))
+    )
+    configured: list[int] = [database_defaults.active_active.crdb.compression, *cluster_overrides]
     refused: list[int] = [value for value in configured if not is_allowed_compression(compression=value)]
     if refused:
         raise ValueError(
