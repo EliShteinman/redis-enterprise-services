@@ -53,7 +53,9 @@ def cluster_client_request_headers(*, request: ClusterRequest, network: str) -> 
         ),
         cluster_state_id=request.cluster_state_id,
         crdb_task_id=request.crdb_task_id,
-        result_ttl_seconds=None if request.result_ttl is None else int(request.result_ttl.total_seconds()),
+        result_ttl_seconds=int(request.result_ttl.total_seconds())
+        if request.result_ttl is not None
+        else None,
     )
 
 
@@ -63,7 +65,7 @@ def basic_authorization(*, username: str, password: str) -> str:
 
 
 def encoded_json_body(*, body: JsonValue | None) -> bytes | None:
-    return None if body is None else json.dumps(obj=body).encode(TEXT_ENCODING)
+    return json.dumps(obj=body).encode(TEXT_ENCODING) if body is not None else None
 
 
 def unwrap_cluster_response(*, cluster_client_response: requests.Response) -> ClusterResponse:
