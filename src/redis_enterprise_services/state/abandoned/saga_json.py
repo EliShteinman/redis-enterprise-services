@@ -4,8 +4,8 @@ from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 
 
 def expected_saga_json(*, saga: StoredSaga | None) -> str:
-    return NO_SAGA_JSON if saga is None else saga.raw_json
+    return saga.raw_json if saga is not None else NO_SAGA_JSON
 
 
 def interrupted_saga_json(*, saga: SagaRecord | None) -> str:
-    return NO_SAGA_JSON if saga is None else saga.model_dump_json()
+    return saga.model_dump_json() if saga is not None else NO_SAGA_JSON

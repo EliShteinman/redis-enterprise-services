@@ -62,7 +62,7 @@ class AbandonedTrace:
 
 @pytest.fixture
 def finalizer(client: Redis, keys: RedisKeys, state_settings: StateSettings) -> RedisAbandonedFinalizer:
-    return RedisAbandonedFinalizer(client=client, keys=keys, finished_ttl=state_settings.finished_ttl)
+    return RedisAbandonedFinalizer(client=client, keys=keys, finished_record_ttl=state_settings.finished_ttl)
 
 
 @pytest.fixture
