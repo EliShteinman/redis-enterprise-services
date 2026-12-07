@@ -40,7 +40,7 @@ class ActiveActiveDeletionPlanner:
                         fixed_input, step_input=self.crdb_deletion(saga_id=saga_id, sites=sites, tree=tree)
                     ),
                 ),
-                *(self._site_planner.planned_step(planned=planned) for planned in children),
+                *(self._site_planner.planned_step(planned_deletion=planned) for planned in children),
             ],
             lock_keys=lock_keys(
                 clusters=[cluster for cluster, _ in sites],
