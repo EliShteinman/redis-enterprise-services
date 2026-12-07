@@ -9,7 +9,7 @@ from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
 from redis_enterprise_services.state.open_operations import open_set_command
 from redis_enterprise_services.state.readable_operation import readable_operation
-from redis_enterprise_services.state.record_expiry import finished_ttl, set_expiry_options
+from redis_enterprise_services.state.record_expiry import set_expiry_options, ttl_if_ended_cleanly
 from redis_enterprise_services.state.redis_keys import RedisKeys
 from redis_enterprise_services.state.script_calls.create_operation_if_absent_call import (
     CreateOperationIfAbsentCall,
@@ -26,12 +26,12 @@ class RedisOperationStore(OperationStore):
         *,
         client: Redis,
         keys: RedisKeys,
-        finished_ttl: timedelta,
+        finished_record_ttl: timedelta,
         heartbeat_ttl: timedelta,
     ) -> None:
         self._client: Redis = client
         self._keys: RedisKeys = keys
-        self._finished_ttl: timedelta = finished_ttl
+        self._finished_record_ttl: timedelta = finished_record_ttl
         self._heartbeat_expiry: str = set_expiry_options(ttl=heartbeat_ttl)
         self._create_if_absent: LuaScriptRunner[CreateOperationIfAbsentCall, str | None] = LuaScriptRunner(
             client=client, call_type=CreateOperationIfAbsentCall, result=TypeAdapter[str | None](str | None)
@@ -77,7 +77,9 @@ class RedisOperationStore(OperationStore):
             operation_json=operation.model_dump_json(),
             trace_id=operation.trace_id,
             operation_expiry=set_expiry_options(
-                ttl=finished_ttl(has_ended_cleanly=operation.has_ended_cleanly(), ttl=self._finished_ttl)
+                ttl=ttl_if_ended_cleanly(
+                    has_ended_cleanly=operation.has_ended_cleanly(), ttl=self._finished_record_ttl
+                )
             ),
             open_set_command=open_set_command(status=operation.status),
         )
