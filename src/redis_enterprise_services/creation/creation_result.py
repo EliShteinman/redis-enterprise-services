@@ -1,4 +1,5 @@
 import logging
+from operator import is_not_none
 from typing import ClassVar
 from uuid import UUID
 
@@ -170,7 +171,7 @@ class SiteDatabase(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     cluster: ConfiguredCluster
-    database: dict[str, JsonValue]
+    database_fields: dict[str, JsonValue]
     permissions: list[DatabasePermissionResult]
 
 
@@ -187,7 +188,7 @@ def created_active_active_result(
         sites=[
             SiteDatabase(
                 cluster=cluster,
-                database=database_read_on(cluster=cluster, record=record),
+                database_fields=database_read_on(cluster=cluster, record=record),
                 permissions=created_site_permissions(
                     record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
                 ),
@@ -200,11 +201,11 @@ def created_active_active_result(
 def active_active_result(
     *, guid: UUID, crdb: CrdbConfigSnapshot, sites: list[SiteDatabase]
 ) -> ActiveActiveDatabaseResult:
-    first: ReadDatabase = ReadDatabase.model_validate(obj=sites[0].database)
+    first_site_database: ReadDatabase = ReadDatabase.model_validate(obj=sites[0].database_fields)
     return ActiveActiveDatabaseResult(
         kind="active_active",
-        name=first.name,
-        memory_size=first.memory_size,
+        name=first_site_database.name,
+        memory_size=first_site_database.memory_size,
         crdb=crdb_result(guid=guid, crdb=crdb),
         clusters=[active_active_cluster_result(site=site, instances=crdb.instances) for site in sites],
     )
@@ -228,8 +229,8 @@ def active_active_cluster_result(
     return ActiveActiveClusterResult(
         **database_cluster_result(
             cluster=site.cluster,
-            read_database=ReadDatabase.model_validate(obj=site.database),
-            settings=stored_settings(database_fields=site.database),
+            read_database=ReadDatabase.model_validate(obj=site.database_fields),
+            settings=stored_settings(database_fields=site.database_fields),
             permissions=site.permissions,
         ).model_dump(),
         instance_id=instance.id,
@@ -280,10 +281,18 @@ def created_crdb_guid(*, record: SagaRecord) -> str:
 def created_crdb_guid_or_none(*, record: SagaRecord, planned: PlannedResource) -> UUID | None:
     if planned.uid_step_key != CRDB_STEP_KEY:
         return None
+    guid: str | None = created_crdb_guid_unless_missing(record=record)
+    return crdb_guid_unless_malformed(guid=guid) if is_not_none(guid) else None
+
+
+def created_crdb_guid_unless_missing(*, record: SagaRecord) -> str | None:
     try:
-        guid: str = created_crdb_guid(record=record)
+        return created_crdb_guid(record=record)
     except ValidationError:
         return None
+
+
+def crdb_guid_unless_malformed(*, guid: str) -> UUID | None:
     try:
         return UUID(guid)
     except ValueError:
