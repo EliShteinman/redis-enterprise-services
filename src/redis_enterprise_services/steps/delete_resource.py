@@ -3,7 +3,7 @@ import logging
 from redis_enterprise_services.cluster.rejection_kind import is_gone, none_if_not_found
 from redis_enterprise_services.dtos.cluster.cluster_objects import DeletionStarted
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.resources.deleted_resource import deleted
+from redis_enterprise_services.resources.deleted_resource import deleted_resource
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput, NamedSpec
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
@@ -34,12 +34,12 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
         )
         if not deletion:
             logger.info(msg=f"{step_input.name} (uid {step_input.uid}) is already gone")
-            keep_result(result=deleted(step_input=step_input, already_gone=True))
+            keep_result(result=deleted_resource(step_input=step_input, already_gone=True))
             return
         self._completion_waiter.wait_for_pending_deletion(
             cluster=step_input.cluster, uid=step_input.uid, action_uid=deletion.action_uid
         )
-        keep_result(result=deleted(step_input=step_input, already_gone=False))
+        keep_result(result=deleted_resource(step_input=step_input, already_gone=False))
 
     def find_outcome(
         self,
@@ -53,7 +53,7 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
         repository: RestResourceRepository[TSpec] = self._repositories.open(address=step_input.cluster)
         if not is_gone(call=lambda: repository.read(uid=step_input.uid)):
             return None
-        found: DeletedResource = deleted(step_input=step_input, already_gone=False)
+        found: DeletedResource = deleted_resource(step_input=step_input, already_gone=False)
         keep_result_if_none_kept(result=found)
         return found
 
