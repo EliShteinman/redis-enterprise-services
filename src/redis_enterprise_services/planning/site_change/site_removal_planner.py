@@ -80,7 +80,7 @@ class SiteRemovalPlanner:
             ),
             self._remove_instance_step(saga_id=saga_id, removal=removal),
             *(
-                self._deletion_planner.planned_step(planned=planned)
+                self._deletion_planner.planned_step(planned_deletion=planned)
                 for planned in self.user_deletions(removal=removal)
             ),
         ]
