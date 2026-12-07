@@ -1,3 +1,4 @@
+from operator import is_not_none
 from typing import ClassVar, Self
 from uuid import UUID
 
@@ -20,7 +21,7 @@ class PlannedResource(BaseModel):
 
     @model_validator(mode="after")
     def reject_two_uid_sources(self) -> Self:
-        if self.uid is not None and self.uid_step_key is not None:
+        if is_not_none(self.uid) and self.uid_step_key:
             raise ValueError("a planned resource has a known uid or a step that creates it, not both")
         return self
 
@@ -32,6 +33,7 @@ class PlannedDeletion(BaseModel):
     resource_type: ClusterResourceKind
     deletion: DeleteResourceInput
 
+    @property
     def planned_resource(self) -> PlannedResource:
         return PlannedResource(
             step_key=self.step_key,
@@ -43,4 +45,4 @@ class PlannedDeletion(BaseModel):
 
 
 def planned_resources_of(*, deletions: list[PlannedDeletion]) -> list[PlannedResource]:
-    return [deletion.planned_resource() for deletion in deletions]
+    return [deletion.planned_resource for deletion in deletions]

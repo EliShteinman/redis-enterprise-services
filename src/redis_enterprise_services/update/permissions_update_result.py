@@ -1,3 +1,5 @@
+from operator import is_none, is_not_none
+
 from pydantic import ValidationError
 
 from redis_enterprise_services.commands.remaining_resources import remaining_of, steps_still_applied
@@ -28,13 +30,13 @@ def passwords_set_by_the_update(
     return {
         user.name: user.password
         for user in users
-        if user.password is not None and (user.name in added_names or user.name in set_by_step)
+        if is_not_none(user.password) and (user.name in added_names or user.name in set_by_step)
     }
 
 
 def stopped_in_the_irreversible_part(*, record: SagaRecord) -> bool:
     stopped: StepRecord | None = record.stopped_step()
-    return stopped is not None and stopped.kind is StepKind.RETRIABLE and not a_rollback_ran(record=record)
+    return bool(stopped) and stopped.kind is StepKind.RETRIABLE and not a_rollback_ran(record=record)
 
 
 def a_rollback_ran(*, record: SagaRecord) -> bool:
@@ -55,7 +57,7 @@ def remaining_not_undone(
 
 
 def has_changed(*, step: StepRecord, new_acl_rule: str | None) -> bool:
-    if new_acl_rule is None:
+    if is_none(new_acl_rule):
         return True
     try:
         return AclRuleSnapshot.model_validate(obj=step.result).old_rule != new_acl_rule

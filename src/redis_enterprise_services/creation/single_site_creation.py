@@ -24,9 +24,7 @@ from redis_enterprise_services.planning.placement import resolve_cluster
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
-from redis_enterprise_services.planning.user_resources import (
-    UserResourceNaming,
-)
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 
@@ -59,11 +57,10 @@ class SingleSiteCreation:
         self._planner: SingleSiteCreationPlanner = planner
 
     def prepare(self, *, request: CreateDatabaseRequest) -> PreparedCreation:
-        requested_database: NewDatabase = request.spec.database
         self._spec_rules.ensure_valid(spec=request.spec)
         cluster: ConfiguredCluster = resolve_cluster(clusters=self._clusters, placement=request.target.site)
         filled_database: NewDatabase = self._database_defaults.fill_in(
-            cluster=cluster, requested=requested_database, kind=DatabaseKind.SINGLE_SITE
+            cluster=cluster, requested=request.spec.database, kind=DatabaseKind.SINGLE_SITE
         )
         logger.info(msg=f"creating {filled_database.name} on {cluster.fqdn} is prepared")
         return PreparedCreation(

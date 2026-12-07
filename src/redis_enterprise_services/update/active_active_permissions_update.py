@@ -62,6 +62,7 @@ class PreparedCrdbPermissionsUpdate(BaseModel):
     tree: CrdbTree
     users: list[DesiredUser]
 
+    @property
     def site_updates(self) -> list[SiteUpdate]:
         return site_updates(sites=self.sites, tree=self.tree, users=self.users)
 
@@ -93,7 +94,7 @@ class ActiveActivePermissionsUpdate:
         prepared: PreparedCrdbPermissionsUpdate = PreparedCrdbPermissionsUpdate(
             sites=Sites.of_crdb(clusters=clusters), tree=request.crdb, users=request.users
         )
-        updates: list[SiteUpdate] = prepared.site_updates()
+        updates: list[SiteUpdate] = prepared.site_updates
         self._users_rules.ensure_valid(
             database_name=request.crdb.name,
             users=request.users,
@@ -115,11 +116,8 @@ class ActiveActivePermissionsUpdate:
         )
 
     def check_before_start(self, *, prepared: PreparedCrdbPermissionsUpdate) -> None:
-        updates: list[SiteUpdate] = prepared.site_updates()
-        self._tree_check.ensure_exactly_the_tree(
-            tree=prepared.tree,
-            addresses=prepared.sites.addresses,
-        )
+        updates: list[SiteUpdate] = prepared.site_updates
+        self._tree_check.ensure_exactly_the_tree(tree=prepared.tree, addresses=prepared.sites.addresses)
         reject_taken_names(taken=self._taken_names(database_name=prepared.tree.name, updates=updates))
 
     def _taken_names(self, *, database_name: str, updates: list[SiteUpdate]) -> list[TakenName]:
@@ -161,20 +159,28 @@ class ActiveActivePermissionsUpdate:
     def remaining_resources(
         self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
     ) -> list[RemainingResource]:
-        updates: list[SiteUpdate] = prepared.site_updates()
         if stopped_in_the_irreversible_part(record=record):
-            return remaining_not_done(
-                planned=[
-                    *self._password_changes(updates=updates),
-                    *planned_resources_of(deletions=self._removals(updates=updates)),
-                ],
-                record=record,
-            )
+            return self._changes_not_done(updates=prepared.site_updates, record=record)
+        return self._changes_not_undone(prepared=prepared, record=record)
+
+    def _changes_not_done(self, *, updates: list[SiteUpdate], record: SagaRecord) -> list[RemainingResource]:
+        return remaining_not_done(
+            planned=[
+                *self._password_changes(updates=updates),
+                *planned_resources_of(deletions=self._removals(updates=updates)),
+            ],
+            record=record,
+        )
+
+    def _changes_not_undone(
+        self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
+    ) -> list[RemainingResource]:
+        updates: list[SiteUpdate] = prepared.site_updates
         return remaining_not_undone(
             changes=[
                 *self._reversible_changes(updates=updates),
                 *self._planner.role_permissions_change(
-                    sites=prepared.sites, tree=prepared.tree, updates=updates
+                    coordinator=prepared.sites.coordinator.cluster, tree=prepared.tree, updates=updates
                 ),
             ],
             new_acl_rules=self._new_acl_rules(updates=updates),
@@ -205,7 +211,7 @@ class ActiveActivePermissionsUpdate:
     def _database_result(
         self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
     ) -> ActiveActiveDatabaseResult:
-        updates: list[SiteUpdate] = prepared.site_updates()
+        updates: list[SiteUpdate] = prepared.site_updates
         return active_active_read_result(
             guid=prepared.tree.crdb_guid,
             sites=[

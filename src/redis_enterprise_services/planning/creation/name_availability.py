@@ -6,7 +6,10 @@ from pydantic import BaseModel, ConfigDict
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
+from redis_enterprise_services.exceptions.base import (
+    RedisEnterpriseServicesError,
+    add_cluster_url_unless_known,
+)
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
@@ -50,9 +53,7 @@ class NameAvailability:
     def find_taken_names(
         self, *, clusters: list[ConfiguredCluster], names: list[RequestedName]
     ) -> list[TakenName]:
-        names_by_kind: dict[ClusterResourceKind, set[str]] = {}
-        for requested in names:
-            names_by_kind.setdefault(requested.kind, set()).add(requested.name)
+        names_by_kind: dict[ClusterResourceKind, set[str]] = grouped_by_kind(names=names)
         return [
             taken
             for cluster in clusters
@@ -73,7 +74,7 @@ class NameAvailability:
         try:
             return names & self._list_names_by_kind[kind](address=address)
         except RedisEnterpriseServicesError as error:
-            with_cluster_url(error=error, cluster_url=address.api_url)
+            add_cluster_url_unless_known(error=error, cluster_url=address.api_url)
             raise
 
 
@@ -82,6 +83,13 @@ def reject_taken_names(*, taken: list[TakenName]) -> None:
         message: str = "; ".join(taken_name.describe() for taken_name in taken)
         logger.warning(msg=message)
         raise NameTakenError(message=message)
+
+
+def grouped_by_kind(*, names: list[RequestedName]) -> dict[ClusterResourceKind, set[str]]:
+    names_by_kind: dict[ClusterResourceKind, set[str]] = {}
+    for requested in names:
+        names_by_kind.setdefault(requested.kind, set()).add(requested.name)
+    return names_by_kind
 
 
 def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:
@@ -102,7 +110,7 @@ def requested_user_names(
         RequestedName(kind=kind, name=name)
         for user_name in user_names
         for kind, name in user_resource_names(
-            naming=resource_naming, database_name=database_name, user_name=user_name
+            resource_naming=resource_naming, database_name=database_name, user_name=user_name
         )
     ]
 

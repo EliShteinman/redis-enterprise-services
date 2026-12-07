@@ -9,7 +9,7 @@ from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
-from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbInput, DeletedCrdb
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 
@@ -31,23 +31,22 @@ class ActiveActiveDeletionPlanner:
         logger.info(msg=f"deleting Active-Active {tree.name} plans the CRDB and {len(children)} more steps")
         return SagaPlan(
             steps=[
-                PlannedStep(
-                    key=DELETE_CRDB_STEP_KEY,
-                    step=self._delete_crdb,
-                    build_input=partial(
-                        fixed_input, step_input=self.crdb_deletion(saga_id=saga_id, sites=sites, tree=tree)
-                    ),
-                ),
-                *(self._site_planner.planned_step(planned_deletion=planned) for planned in children),
+                self._crdb_step(saga_id=saga_id, sites=sites, tree=tree),
+                *(self._site_planner.planned_step(planned=planned) for planned in children),
             ],
             lock_keys=lock_keys(
                 clusters=sites.clusters,
                 database_name=tree.name,
-                user_names=list(
-                    dict.fromkeys(
-                        user.user_name for site_tree in tree.sites for user in site_tree.permissions
-                    )
-                ),
+                user_names=distinct_user_names(tree=tree),
+            ),
+        )
+
+    def _crdb_step(self, *, saga_id: str, sites: Sites, tree: CrdbTree) -> AnyPlannedStep:
+        return PlannedStep(
+            key=DELETE_CRDB_STEP_KEY,
+            step=self._delete_crdb,
+            build_input=partial(
+                fixed_input, step_input=self.crdb_deletion(saga_id=saga_id, sites=sites, tree=tree)
             ),
         )
 
@@ -71,3 +70,7 @@ class ActiveActiveDeletionPlanner:
                 site=site, tree=site_tree.database_tree(name=tree.name)
             )
         ]
+
+
+def distinct_user_names(*, tree: CrdbTree) -> list[str]:
+    return list(dict.fromkeys(user.user_name for site_tree in tree.sites for user in site_tree.permissions))
