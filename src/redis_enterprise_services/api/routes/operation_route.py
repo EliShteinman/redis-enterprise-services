@@ -8,6 +8,7 @@ from redis_enterprise_services.api.rejections.rejection_openapi_responses import
     OPERATION_ROUTE_REJECTION_RESPONSES,
 )
 from redis_enterprise_services.api.tracing import checked_trace_id, require_traceparent
+from redis_enterprise_services.consts.api_paths import OPERATION_PATH
 from redis_enterprise_services.exceptions.operation import OperationNotFoundError
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
@@ -17,7 +18,7 @@ router: APIRouter = APIRouter(
 )
 
 
-@router.get(path="/v1/operations/{trace_id}", response_model=Operation)
+@router.get(path=OPERATION_PATH, response_model=Operation)
 def get_operation(
     trace_id: Annotated[str, Depends(dependency=checked_trace_id)],
     operation_store: Annotated[OperationStore, Depends(dependency=operation_store_from_app_state)],
