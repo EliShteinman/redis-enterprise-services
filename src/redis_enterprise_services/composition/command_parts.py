@@ -59,7 +59,7 @@ class CommandParts:
         self.crdb_deleter: CrdbDeleter = CrdbDeleter(crdbs=self.crdbs, crdb_tasks=access.crdb_tasks)
         self.name_availability: NameAvailability = NameAvailability(
             list_names_by_kind=name_listers_counting_crdb_names(
-                repositories=self.repositories.by_cluster_resource_kind(), crdbs=self.crdbs
+                repositories=self.repositories.by_cluster_resource_kind, crdbs=self.crdbs
             ),
         )
         self.creation_steps: CreationSteps = self._creation_steps()

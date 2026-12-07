@@ -36,21 +36,8 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
         return StepKind.COMPENSATABLE
 
     def execute(self, *, step_input: AddCrdbInstanceInput, keep_result: KeepResult[AddedInstance]) -> None:
-        coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
-        compression: int = compression_on(
-            crdb=coordinator.read(guid=step_input.guid), api_url=step_input.coordinator.api_url
-        )
         try:
-            self._crdb_tasks.send_and_wait(
-                send=lambda: coordinator.start_instance_addition(
-                    guid=step_input.guid,
-                    member=step_input.member,
-                    compression=compression,
-                    task_id=step_input.task_id,
-                ),
-                cluster=step_input.coordinator,
-                task_id=step_input.task_id,
-            )
+            self._send_addition_and_wait(step_input=step_input)
         except CrdbTaskFailedError:
             self._keep_a_partial_add(step_input=step_input, keep=keep_result)
             raise
@@ -69,7 +56,7 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
             self._keep_a_partial_add(step_input=step_input, keep=keep_result_if_none_kept)
             raise
         instance: CrdbInstance | None = self._member_instance(step_input=step_input)
-        if instance is None:
+        if not instance:
             logger.info(
                 msg=f"{step_input.member.api_url} is not in CRDB {step_input.guid}, so it was not added"
             )
@@ -83,15 +70,37 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
         for task_id in (step_input.task_id, undo_id):
             self._crdb_tasks.settle(cluster=step_input.coordinator, task_id=task_id)
         instance: CrdbInstance | None = self._member_instance(step_input=step_input)
-        if instance is None:
+        if not instance:
             logger.info(msg=f"{step_input.member.api_url} already left CRDB {step_input.guid}")
             return
-        logger.info(
-            msg=f"removing instance {instance.id} of {step_input.member.api_url} from CRDB {step_input.guid}"
+        self._send_removal_and_wait(step_input=step_input, instance_id=instance.id, undo_id=undo_id)
+
+    def _send_addition_and_wait(self, *, step_input: AddCrdbInstanceInput) -> None:
+        coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
+        compression: int = compression_on(
+            crdb=coordinator.read(guid=step_input.guid), api_url=step_input.coordinator.api_url
         )
         self._crdb_tasks.send_and_wait(
-            send=lambda: self._crdbs.open(address=step_input.coordinator).start_instance_removal(
-                guid=step_input.guid, instance_id=instance.id, task_id=undo_id
+            send=lambda: coordinator.start_instance_addition(
+                guid=step_input.guid,
+                member=step_input.member,
+                compression=compression,
+                task_id=step_input.task_id,
+            ),
+            cluster=step_input.coordinator,
+            task_id=step_input.task_id,
+        )
+
+    def _send_removal_and_wait(
+        self, *, step_input: AddCrdbInstanceInput, instance_id: int, undo_id: str
+    ) -> None:
+        logger.info(
+            msg=f"removing instance {instance_id} of {step_input.member.api_url} from CRDB {step_input.guid}"
+        )
+        coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
+        self._crdb_tasks.send_and_wait(
+            send=lambda: coordinator.start_instance_removal(
+                guid=step_input.guid, instance_id=instance_id, task_id=undo_id
             ),
             cluster=step_input.coordinator,
             task_id=undo_id,
@@ -101,7 +110,7 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
         self, *, step_input: AddCrdbInstanceInput, keep: KeepResult[AddedInstance]
     ) -> None:
         instance: CrdbInstance | None = self._member_instance(step_input=step_input)
-        if instance is not None:
+        if instance:
             logger.warning(
                 msg=f"the add task of {step_input.member.api_url} failed, but it joined CRDB "
                 f"{step_input.guid} as instance {instance.id}, which the undo removes"
@@ -110,7 +119,7 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
 
     def _added(self, *, step_input: AddCrdbInstanceInput) -> AddedInstance:
         instance: CrdbInstance | None = self._member_instance(step_input=step_input)
-        if instance is None:
+        if not instance:
             raise IncompleteClusterObjectError(
                 message=f"CRDB {step_input.guid} finished adding {step_input.member.api_url} "
                 "without an instance for it"

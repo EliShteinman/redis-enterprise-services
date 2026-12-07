@@ -156,6 +156,10 @@ def local_instance_input(*, step_results: StepResults, address: ClusterAddress) 
     return FindLocalCrdbInstanceInput(cluster=address, guid=created_crdb_of(step_results=step_results).guid)
 
 
+def local_instance_id(*, step_results: StepResults, keys: SiteKeys) -> int:
+    return local_instance_of(step_results=step_results, keys=keys).instance_id
+
+
 def crdb_permissions_input(
     *,
     step_results: StepResults,
@@ -163,20 +167,27 @@ def crdb_permissions_input(
     resources_of_users_by_site: list[tuple[Site, list[UserResources]]],
     task_id: str,
 ) -> UpdateCrdbInstancesInput:
-    values_by_instance: dict[int, dict[str, JsonValue]] = {
-        local_instance_of(step_results=step_results, keys=site.keys).instance_id: roles_permissions_values(
+    return UpdateCrdbInstancesInput(
+        coordinator=coordinator,
+        guid=created_crdb_of(step_results=step_results).guid,
+        values_by_instance=permissions_by_instance(
+            step_results=step_results, resources_of_users_by_site=resources_of_users_by_site
+        ),
+        task_id=task_id,
+    )
+
+
+def permissions_by_instance(
+    *, step_results: StepResults, resources_of_users_by_site: list[tuple[Site, list[UserResources]]]
+) -> dict[int, dict[str, JsonValue]]:
+    return {
+        local_instance_id(step_results=step_results, keys=site.keys): roles_permissions_values(
             role_permissions=created_role_permissions(
                 step_results=step_results, resources_of_users=resources_of_users
             )
         )
         for site, resources_of_users in resources_of_users_by_site
     }
-    return UpdateCrdbInstancesInput(
-        coordinator=coordinator,
-        guid=created_crdb_of(step_results=step_results).guid,
-        values_by_instance=values_by_instance,
-        task_id=task_id,
-    )
 
 
 def read_crdb_input(

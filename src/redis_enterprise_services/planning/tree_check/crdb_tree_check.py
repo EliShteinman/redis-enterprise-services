@@ -3,8 +3,11 @@ from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
-from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
+from redis_enterprise_services.exceptions.base import (
+    RedisEnterpriseServicesError,
+    add_cluster_url_unless_known,
+)
+from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.tree_check.database_tree_check import (
     CrdbPresence,
     DatabaseTreeCheck,
@@ -13,7 +16,6 @@ from redis_enterprise_services.planning.tree_check.database_tree_check import (
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.urls.url_format import comparable_url
 
-type SiteCluster = tuple[SiteTree, ClusterAddress]
 type Member = tuple[int, str]
 
 
@@ -29,23 +31,21 @@ class CrdbTreeCheck:
 
     def ensure_exactly_the_tree(self, *, tree: CrdbTree, addresses: list[ClusterAddress]) -> None:
         guid: str = str(tree.crdb_guid)
-        sites: list[SiteCluster] = list(zip(tree.sites, addresses, strict=True))
-        crdbs: list[Crdb | None] = [self._read(address=address, guid=guid) for _, address in sites]
-        crdb_is_gone: bool = all(crdb is None for crdb in crdbs)
+        members: list[Member] = members_of(sites=tree.sites, addresses=addresses)
+        crdbs: list[Crdb | None] = [self._read(address=address, guid=guid) for address in addresses]
+        crdb_presence: CrdbPresence = CrdbPresence(guid=guid, is_gone=not any(crdbs))
         findings: TreeFindings = TreeFindings(database_name=tree.name, crdb_guid=guid)
-        if crdb_is_gone:
+        if crdb_presence.is_gone:
             findings.missing(
-                cluster_url=sites[0][1].api_url,
+                cluster_url=addresses[0].api_url,
                 resource_type=ClusterResourceKind.CRDB,
                 uid=None,
                 name=tree.name,
             )
-        crdb_presence: CrdbPresence = CrdbPresence(guid=guid, is_gone=crdb_is_gone)
-        members: list[Member] = [(site.instance_id, address.api_url) for site, address in sites]
-        for (site, address), crdb in zip(sites, crdbs, strict=True):
+        for site, address, crdb in zip(tree.sites, addresses, crdbs, strict=True):
             self._check_site(
                 findings=findings,
-                tree=tree,
+                database_name=tree.name,
                 site=site,
                 address=address,
                 crdb=crdb,
@@ -58,7 +58,7 @@ class CrdbTreeCheck:
         self,
         *,
         findings: TreeFindings,
-        tree: CrdbTree,
+        database_name: str,
         site: SiteTree,
         address: ClusterAddress,
         crdb: Crdb | None,
@@ -66,16 +66,22 @@ class CrdbTreeCheck:
         crdb_presence: CrdbPresence,
     ) -> None:
         cluster_url: str = address.api_url
-        if crdb is None and not crdb_presence.is_gone:
-            findings.members_mismatch(cluster_url=cluster_url, name=None)
-        elif crdb is not None:
+        if crdb:
             check_crdb(
-                findings=findings, tree=tree, site=site, cluster_url=cluster_url, crdb=crdb, members=members
+                findings=findings,
+                database_name=database_name,
+                db_uid=site.db_uid,
+                cluster_url=cluster_url,
+                crdb=crdb,
+                members=members,
+                permissions=site.permissions,
             )
+        elif not crdb_presence.is_gone:
+            findings.members_mismatch(cluster_url=cluster_url, name=None)
         self._database_tree_check.collect(
             findings=findings,
             address=address,
-            tree=site.database_tree(name=tree.name),
+            tree=site.database_tree(name=database_name),
             crdb_presence=crdb_presence,
         )
 
@@ -83,20 +89,21 @@ class CrdbTreeCheck:
         try:
             return none_if_not_found(call=lambda: self._crdbs.open(address=address).read(guid=guid))
         except RedisEnterpriseServicesError as error:
-            with_cluster_url(error=error, cluster_url=address.api_url)
+            add_cluster_url_unless_known(error=error, cluster_url=address.api_url)
             raise
 
 
 def check_crdb(
     *,
     findings: TreeFindings,
-    tree: CrdbTree,
-    site: SiteTree,
+    database_name: str,
+    db_uid: int,
     cluster_url: str,
     crdb: Crdb,
     members: list[Member],
+    permissions: list[UserTree],
 ) -> None:
-    if crdb.name != tree.name:
+    if crdb.name != database_name:
         findings.mismatch(
             cluster_url=cluster_url, resource_type=ClusterResourceKind.CRDB, uid=None, name=crdb.name
         )
@@ -104,22 +111,27 @@ def check_crdb(
         findings.members_mismatch(cluster_url=cluster_url, name=crdb.name)
         return
     local: CrdbInstance | None = crdb.instance_on(api_url=cluster_url)
-    if local is None or local.db_uid != str(site.db_uid):
+    if not local or local.db_uid != str(db_uid):
         findings.mismatch(
             cluster_url=cluster_url,
             resource_type=ClusterResourceKind.DATABASE,
-            uid=site.db_uid,
+            uid=db_uid,
             name=None,
         )
         return
     check_stored_role_permissions(
         findings=findings,
-        database_name=tree.name,
-        site=site,
+        database_name=database_name,
+        db_uid=db_uid,
         cluster_url=cluster_url,
         guid=crdb.guid,
         local=local,
+        permissions=permissions,
     )
+
+
+def members_of(*, sites: list[SiteTree], addresses: list[ClusterAddress]) -> list[Member]:
+    return [(site.instance_id, address.api_url) for site, address in zip(sites, addresses, strict=True)]
 
 
 def same_members(*, instances: list[CrdbInstance], members: list[Member]) -> bool:
@@ -132,20 +144,21 @@ def check_stored_role_permissions(
     *,
     findings: TreeFindings,
     database_name: str,
-    site: SiteTree,
+    db_uid: int,
     cluster_url: str,
     guid: str,
     local: CrdbInstance,
+    permissions: list[UserTree],
 ) -> None:
     stored: set[tuple[int, int]] = {
         (permission.role_uid, permission.redis_acl_uid)
         for permission in permissions_in(fields=local.db_config, subject=f"CRDB {guid} instance {local.id}")
     }
-    expected: set[tuple[int, int]] = {(user.role_uid, user.acl_uid) for user in site.permissions}
+    expected: set[tuple[int, int]] = {(user.role_uid, user.acl_uid) for user in permissions}
     if stored != expected:
         findings.mismatch(
             cluster_url=cluster_url,
             resource_type=ClusterResourceKind.DATABASE,
-            uid=site.db_uid,
+            uid=db_uid,
             name=database_name,
         )

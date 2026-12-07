@@ -46,6 +46,15 @@ from redis_enterprise_services.api.routes.accepted_operation import (
 from redis_enterprise_services.api.routes.command_route_tag import COMMAND_ROUTE_TAG
 from redis_enterprise_services.api.tracing import require_traceparent
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.consts.api_paths import (
+    CRDB_CREATION_PATH,
+    CRDB_DELETION_PATH,
+    CRDB_PERMISSIONS_UPDATE_PATH,
+    CRDB_SITE_ADDITION_PATH,
+    DATABASE_CREATION_PATH,
+    DATABASE_DELETION_PATH,
+    DATABASE_PERMISSIONS_UPDATE_PATH,
+)
 from redis_enterprise_services.creation.active_active_creation import ActiveActiveDatabaseCreation
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
@@ -162,31 +171,31 @@ def command_router(*, path: str, endpoint: Callable[..., AcceptedOperation]) -> 
 
 COMMAND_ROUTERS: list[APIRouter] = [
     command_router(
-        path="/v1/databases/create",
+        path=DATABASE_CREATION_PATH,
         endpoint=start_database_creation_once,
     ),
     command_router(
-        path="/v1/crdbs/create",
+        path=CRDB_CREATION_PATH,
         endpoint=start_crdb_creation_once,
     ),
     command_router(
-        path="/v1/databases/delete",
+        path=DATABASE_DELETION_PATH,
         endpoint=start_database_deletion_once,
     ),
     command_router(
-        path="/v1/crdbs/delete",
+        path=CRDB_DELETION_PATH,
         endpoint=start_crdb_deletion_once,
     ),
     command_router(
-        path="/v1/databases/permissions/update",
+        path=DATABASE_PERMISSIONS_UPDATE_PATH,
         endpoint=start_database_permissions_update_once,
     ),
     command_router(
-        path="/v1/crdbs/permissions/update",
+        path=CRDB_PERMISSIONS_UPDATE_PATH,
         endpoint=start_crdb_permissions_update_once,
     ),
     command_router(
-        path="/v1/crdbs/sites/add",
+        path=CRDB_SITE_ADDITION_PATH,
         endpoint=start_crdb_site_addition_once,
     ),
     command_router(

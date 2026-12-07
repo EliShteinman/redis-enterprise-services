@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.database_results import database_read, database_result
-from redis_enterprise_services.commands.read_results import read_cluster_result
+from redis_enterprise_services.commands.read_results import read_permissions
 from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
@@ -56,7 +56,8 @@ class PreparedPermissionsUpdate(BaseModel):
     tree: DatabaseTree
     users: list[DesiredUser]
 
-    def site_update(self) -> SiteUpdate:
+    @property
+    def update(self) -> SiteUpdate:
         return site_update(site=self.site, tree=self.tree, users=self.users)
 
 
@@ -99,7 +100,7 @@ class SingleSitePermissionsUpdate:
         return self._planner.plan(site=prepared.site, tree=prepared.tree, users=prepared.users)
 
     def check_before_start(self, *, prepared: PreparedPermissionsUpdate) -> None:
-        update: SiteUpdate = prepared.site_update()
+        update: SiteUpdate = prepared.update
         self._tree_check.ensure_exactly_the_tree(
             address=prepared.site.address,
             tree=prepared.tree,
@@ -136,15 +137,23 @@ class SingleSitePermissionsUpdate:
     def remaining_resources(
         self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord
     ) -> list[RemainingResource]:
-        update: SiteUpdate = prepared.site_update()
         if stopped_in_the_irreversible_part(record=record):
-            return remaining_not_done(
-                planned=[
-                    *self._planner.password_changes(update=update),
-                    *planned_resources_of(deletions=self._planner.removals(update=update)),
-                ],
-                record=record,
-            )
+            return self._changes_not_done(update=prepared.update, record=record)
+        return self._changes_not_undone(update=prepared.update, record=record)
+
+    def cluster_of_step(self, *, prepared: PreparedPermissionsUpdate, step_key: str) -> ConfiguredCluster:
+        return prepared.site.cluster
+
+    def _changes_not_done(self, *, update: SiteUpdate, record: SagaRecord) -> list[RemainingResource]:
+        return remaining_not_done(
+            planned=[
+                *self._planner.password_changes(update=update),
+                *planned_resources_of(deletions=self._planner.removals(update=update)),
+            ],
+            record=record,
+        )
+
+    def _changes_not_undone(self, *, update: SiteUpdate, record: SagaRecord) -> list[RemainingResource]:
         return remaining_not_undone(
             changes=[
                 *self._planner.reversible_changes(update=update),
@@ -154,24 +163,18 @@ class SingleSitePermissionsUpdate:
             record=record,
         )
 
-    def cluster_of_step(self, *, prepared: PreparedPermissionsUpdate, step_key: str) -> ConfiguredCluster:
-        return prepared.site.cluster
-
     def _database_result(self, *, prepared: PreparedPermissionsUpdate, record: SagaRecord) -> DatabaseResult:
-        update: SiteUpdate = prepared.site_update()
+        update: SiteUpdate = prepared.update
+        passwords_set: dict[str, str] = passwords_set_by_the_update(
+            users=prepared.users,
+            added_names={user.name for user in update.diff.added},
+            password_changes=self._planner.password_changes(update=update),
+            record=record,
+        )
         return database_result(
-            database=database_read(record=record, keys=update.site.keys),
-            cluster_result=read_cluster_result(
-                cluster=prepared.site.cluster,
-                record=record,
-                passwords=passwords_set_by_the_update(
-                    users=prepared.users,
-                    added_names={user.name for user in update.diff.added},
-                    password_changes=self._planner.password_changes(update=update),
-                    record=record,
-                ),
-                keys=update.site.keys,
-            ),
+            cluster=prepared.site.cluster,
+            database_fields=database_read(record=record, keys=update.site.keys),
+            permissions=read_permissions(record=record, keys=update.site.keys, passwords=passwords_set),
         )
 
 

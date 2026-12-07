@@ -63,7 +63,7 @@ class CrdbSiteRemoval:
         )
 
     def task_name(self, *, prepared: SiteRemoval) -> str:
-        return f"removing {prepared.leaving_site().cluster.fqdn} from Active-Active {prepared.tree.name}"
+        return f"removing {prepared.leaving_site.cluster.fqdn} from Active-Active {prepared.tree.name}"
 
     def plan(self, *, trace_id: str, prepared: SiteRemoval) -> SagaPlan:
         return self._planner.plan(saga_id=trace_id, removal=prepared)
@@ -72,7 +72,7 @@ class CrdbSiteRemoval:
         self._tree_check.ensure_exactly_the_tree(tree=prepared.tree, addresses=prepared.sites.addresses)
 
     def fallback_cluster_url(self, *, prepared: SiteRemoval) -> str:
-        return prepared.first_remaining_site().cluster.api_url
+        return prepared.first_remaining_site.cluster.api_url
 
     def succeeded_operation(self, *, trace_id: str, prepared: SiteRemoval, record: SagaRecord) -> Operation:
         return Operation(
@@ -102,20 +102,20 @@ class CrdbSiteRemoval:
         return self._remaining_tree(prepared=prepared, record=record)
 
     def cluster_of_step(self, *, prepared: SiteRemoval, step_key: str) -> ConfiguredCluster:
-        if prepared.leaving_site().keys.owns(step_key=step_key):
-            return prepared.leaving_site().cluster
-        return Sites(members=prepared.remaining_sites()).cluster_of_step(step_key=step_key)
+        if prepared.leaving_site.keys.owns(step_key=step_key):
+            return prepared.leaving_site.cluster
+        return Sites(members=prepared.remaining_sites).cluster_of_step(step_key=step_key)
 
     def _remaining_tree(self, *, prepared: SiteRemoval, record: SagaRecord) -> ActiveActiveDatabaseResult:
         return active_active_read_result(
             guid=prepared.tree.crdb_guid,
-            sites=[SitePasswords(site=site) for site in prepared.remaining_sites()],
+            sites=[SitePasswords(site=site) for site in prepared.remaining_sites],
             record=record,
         )
 
 
 def deleted_local_database(*, prepared: SiteRemoval, record: SagaRecord) -> DeletedObject:
-    site, site_tree = prepared.leaving()
+    site, site_tree = prepared.leaving
     removed: RemovedInstance = record.result_of(key=REMOVE_INSTANCE_STEP_KEY, result_type=RemovedInstance)
     return DeletedObject(
         cluster_url=site.cluster.api_url,
