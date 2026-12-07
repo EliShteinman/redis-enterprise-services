@@ -144,31 +144,34 @@ class SingleSitePermissionsPlanner:
         )
 
     def reversible_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
+        return [*self._added_user_changes(update=update), *self._kept_acl_changes(update=update)]
+
+    def _added_user_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
         return [
-            *(
-                PlannedChange(
-                    step_key=resource.step_key,
-                    cluster=update.cluster,
-                    resource_type=resource.kind,
-                    name=resource.name,
-                    uid=None,
-                )
-                for user in update.diff.added
-                for resource in self.user_resources(update=update, user_name=user.name).in_creation_order
-            ),
-            *(
-                PlannedChange(
-                    step_key=update.key_of(step_key=update_acl_step_key(user_name=user.held.user_name)),
-                    cluster=update.cluster,
-                    resource_type=ClusterResourceKind.ACL,
-                    name=self._resource_naming.acl_name(
-                        database_name=update.tree.name, user_name=user.held.user_name
-                    ),
-                    uid=user.held.acl_uid,
-                    new_acl_rule=user.desired.acl_rule,
-                )
-                for user in update.diff.kept
-            ),
+            PlannedChange(
+                step_key=resource.step_key,
+                cluster=update.cluster,
+                resource_type=resource.kind,
+                name=resource.name,
+                uid=None,
+            )
+            for user in update.diff.added
+            for resource in self.user_resources(update=update, user_name=user.name).in_creation_order
+        ]
+
+    def _kept_acl_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
+        return [
+            PlannedChange(
+                step_key=update.key_of(step_key=update_acl_step_key(user_name=user.held.user_name)),
+                cluster=update.cluster,
+                resource_type=ClusterResourceKind.ACL,
+                name=self._resource_naming.acl_name(
+                    database_name=update.tree.name, user_name=user.held.user_name
+                ),
+                uid=user.held.acl_uid,
+                new_acl_rule=user.desired.acl_rule,
+            )
+            for user in update.diff.kept
         ]
 
     def password_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
