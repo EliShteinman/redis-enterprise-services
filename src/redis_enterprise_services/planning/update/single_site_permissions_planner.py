@@ -152,7 +152,7 @@ class SingleSitePermissionsPlanner:
 
     def user_resources(self, *, update: SiteUpdate, user_name: str) -> UserResources:
         resources: UserResources = user_resources(
-            naming=self._resource_naming, database_name=update.tree.name, user_name=user_name
+            resource_naming=self._resource_naming, database_name=update.tree.name, user_name=user_name
         )
         return UserResources(
             acl=keyed(resource=resources.acl, key_of=update.key_of),
@@ -170,7 +170,7 @@ class SingleSitePermissionsPlanner:
                 address=update.address,
                 user=as_new_user(user=user),
                 resources=resources_by_name[user.name],
-                database_uid=partial(fixed_uid, uid=update.tree.db_uid),
+                database_uid_of=partial(fixed_uid, uid=update.tree.db_uid),
             )
         ]
 
@@ -184,8 +184,7 @@ class SingleSitePermissionsPlanner:
 
     def _removal_steps(self, *, update: SiteUpdate) -> list[AnyPlannedStep]:
         return [
-            self._deletion_planner.planned_step(planned_deletion=planned)
-            for planned in self.removals(update=update)
+            self._deletion_planner.planned_step(planned=planned) for planned in self.removals(update=update)
         ]
 
     def _acl_update(self, *, update: SiteUpdate, user: KeptUser) -> AnyPlannedStep:

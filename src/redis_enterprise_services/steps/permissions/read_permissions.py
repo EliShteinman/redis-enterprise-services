@@ -40,7 +40,7 @@ class ReadPermissionsStep(SagaStep[ReadPermissionsInput, PermissionsSnapshot]):
         kept_result: PermissionsSnapshot | None,
         keep_result_if_none_kept: KeepResult[PermissionsSnapshot],
     ) -> PermissionsSnapshot | None:
-        return kept_result or self._checked_permissions(step_input=step_input)
+        return kept_result if kept_result else self._checked_permissions(step_input=step_input)
 
     def compensate(self, *, step_input: ReadPermissionsInput, result: PermissionsSnapshot) -> None:
         logger.info(msg=f"nothing to undo for the read of {len(result.permissions)} permissions")

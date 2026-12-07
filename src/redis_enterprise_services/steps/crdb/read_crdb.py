@@ -44,10 +44,9 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
         kept_result: CrdbConfigSnapshot | None,
         keep_result_if_none_kept: KeepResult[CrdbConfigSnapshot],
     ) -> CrdbConfigSnapshot | None:
-        if kept_result is not None:
+        if kept_result:
             return kept_result
-        snapshot: CrdbConfigSnapshot = self._checked_config(step_input=step_input)
-        return snapshot
+        return self._checked_config(step_input=step_input)
 
     def compensate(self, *, step_input: ReadCrdbInput, result: CrdbConfigSnapshot) -> None:
         logger.info(msg=f"nothing to undo for the read of CRDB {step_input.guid}")
