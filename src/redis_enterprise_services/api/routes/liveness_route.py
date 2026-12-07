@@ -18,5 +18,5 @@ def liveness() -> LivenessStatus:
 
 def liveness_router(*, path: str) -> APIRouter:
     router: APIRouter = APIRouter()
-    router.get(path=path)(liveness)
+    router.add_api_route(path=path, endpoint=liveness, methods=["GET"])
     return router
