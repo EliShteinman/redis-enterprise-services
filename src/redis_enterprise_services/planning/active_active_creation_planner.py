@@ -60,18 +60,9 @@ class ActiveActiveCreationPlanner:
         settings: CrdbCreationSettings = self._database_defaults.crdb_settings(
             cluster=coordinator_cluster, requested=spec.crdb
         )
-        resources_of_users_by_fqdn: dict[str, list[UserResources]] = {
-            cluster.fqdn: [
-                site_user_resources(
-                    resource_naming=self._resource_naming,
-                    database_name=spec.database.name,
-                    user_name=user.name,
-                    cluster_fqdn=cluster.fqdn,
-                )
-                for user in spec.users
-            ]
-            for cluster in clusters
-        }
+        resources_of_users_by_fqdn: dict[str, list[UserResources]] = self._resources_of_users_by_fqdn(
+            clusters=clusters, spec=spec
+        )
         return [
             self._active_active_steps.creation_step(
                 saga_id=saga_id,
@@ -96,6 +87,22 @@ class ActiveActiveCreationPlanner:
                 coordinator=coordinator, database=database, settings=settings
             ),
         ]
+
+    def _resources_of_users_by_fqdn(
+        self, *, clusters: list[ConfiguredCluster], spec: ActiveActiveSpec
+    ) -> dict[str, list[UserResources]]:
+        return {
+            cluster.fqdn: [
+                site_user_resources(
+                    resource_naming=self._resource_naming,
+                    database_name=spec.database.name,
+                    user_name=user.name,
+                    cluster_fqdn=cluster.fqdn,
+                )
+                for user in spec.users
+            ]
+            for cluster in clusters
+        }
 
     def _user_steps(
         self,
