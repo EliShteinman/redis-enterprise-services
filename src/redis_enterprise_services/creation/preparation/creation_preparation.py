@@ -41,7 +41,7 @@ class CreationPreparation:
     def prepare(self, *, creation_request: CreateDatabaseRequest) -> PreparedCreation:
         requested_database: NewDatabase = creation_request.spec.database
         ensure_valid_name(name=requested_database.name, limit=self._database_name_limit)
-        ensure_valid_user_names(spec=creation_request.spec, naming=self._resource_naming)
+        ensure_valid_user_names(spec=creation_request.spec, resource_naming=self._resource_naming)
         ensure_valid_users(users=creation_request.spec.users)
         cluster: ConfiguredCluster = resolve_cluster(
             clusters=self._clusters, placement=creation_request.target.site

@@ -68,7 +68,7 @@ def created_permissions(
             record=record,
             user=user,
             resources=user_resources(
-                naming=resource_naming, database_name=spec.database.name, user_name=user.name
+                resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
             ),
         )
         for user in spec.users
