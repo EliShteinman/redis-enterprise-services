@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Iterator
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
@@ -70,36 +71,30 @@ class SingleSiteDeletion:
             trace_id=trace_id,
             status=OperationStatus.SUCCEEDED,
             deleted=[
-                deleted_object(
-                    cluster=prepared.cluster, planned=planned, step=record.step(key=planned.step_key)
-                )
-                for planned in self._planned(prepared=prepared)
+                deleted_object(cluster=prepared.cluster, planned=planned, step=step)
+                for planned, step in self._planned_with_steps(prepared=prepared, record=record)
             ],
         )
 
     def remaining_resources(
         self, *, prepared: PreparedDeletion, record: SagaRecord
     ) -> list[RemainingResource]:
-        remaining: list[RemainingResource] = []
-        for planned in self._planned(prepared=prepared):
-            step: StepRecord = record.step(key=planned.step_key)
-            if step.status is not StepStatus.DONE:
-                remaining.append(
-                    RemainingResource(
-                        cluster_url=prepared.cluster.api_url,
-                        resource_type=planned.resource_type,
-                        name=planned.deletion.name,
-                        uid=planned.deletion.uid,
-                        last_error=public_code_and_message(error=step.last_error()),
-                    )
-                )
-        return remaining
+        return [
+            not_deleted_resource(cluster=prepared.cluster, planned=planned, step=step)
+            for planned, step in self._planned_with_steps(prepared=prepared, record=record)
+            if step.status is not StepStatus.DONE
+        ]
 
     def cluster_of_step(self, *, prepared: PreparedDeletion, step_key: str) -> ConfiguredCluster:
         return prepared.cluster
 
-    def _planned(self, *, prepared: PreparedDeletion) -> list[PlannedDeletion]:
-        return self._planner.planned_deletions(cluster=prepared.cluster, tree=prepared.tree)
+    def _planned_with_steps(
+        self, *, prepared: PreparedDeletion, record: SagaRecord
+    ) -> Iterator[tuple[PlannedDeletion, StepRecord]]:
+        return (
+            (planned, record.step(key=planned.step_key))
+            for planned in self._planner.planned_deletions(cluster=prepared.cluster, tree=prepared.tree)
+        )
 
 
 def cluster_named(*, clusters: list[ConfiguredCluster], fqdn: str) -> ConfiguredCluster:
@@ -121,6 +116,18 @@ def deleted_object(
         uid=result.uid,
         name=result.name,
         already_gone=result.already_gone,
+    )
+
+
+def not_deleted_resource(
+    *, cluster: ConfiguredCluster, planned: PlannedDeletion, step: StepRecord
+) -> RemainingResource:
+    return RemainingResource(
+        cluster_url=cluster.api_url,
+        resource_type=planned.resource_type,
+        name=planned.deletion.name,
+        uid=planned.deletion.uid,
+        last_error=public_code_and_message(error=step.last_error()),
     )
 
 

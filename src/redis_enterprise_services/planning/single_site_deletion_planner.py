@@ -10,7 +10,7 @@ from redis_enterprise_services.planning.keys import DELETE_DATABASE_STEP_KEY, de
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
-from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
+from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
@@ -61,35 +61,62 @@ class SingleSiteDeletionPlanner:
 
     def planned_deletions(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> list[PlannedDeletion]:
         address: ClusterAddress = address_of(cluster=cluster)
-        deletions: list[PlannedDeletion] = [
-            planned(
-                step_key=DELETE_DATABASE_STEP_KEY,
-                resource_type=ClusterResourceKind.DATABASE,
-                address=address,
-                uid=tree.db_uid,
-                name=tree.name,
-            )
+        database_deletion: PlannedDeletion = planned_deletion(
+            step_key=DELETE_DATABASE_STEP_KEY,
+            resource_type=ClusterResourceKind.DATABASE,
+            address=address,
+            uid=tree.db_uid,
+            name=tree.name,
+        )
+        user_deletions: list[PlannedDeletion] = [
+            deletion
+            for user in tree.permissions
+            for deletion in self._deletions_of_user(address=address, database_name=tree.name, user=user)
         ]
-        for user in tree.permissions:
-            acl_name: str = self._resource_naming.acl_name(database_name=tree.name, user_name=user.user_name)
-            for resource_type, uid, name in (
-                (ClusterResourceKind.USER, user.user_uid, user.user_name),
-                (ClusterResourceKind.ROLE, user.role_uid, user.role_name),
-                (ClusterResourceKind.ACL, user.acl_uid, acl_name),
-            ):
-                deletions.append(
-                    planned(
-                        step_key=delete_step_key(resource_type=resource_type, user_name=user.user_name),
-                        resource_type=resource_type,
-                        address=address,
-                        uid=uid,
-                        name=name,
-                    )
-                )
-        return deletions
+        return [database_deletion, *user_deletions]
+
+    def _deletions_of_user(
+        self, *, address: ClusterAddress, database_name: str, user: UserTree
+    ) -> list[PlannedDeletion]:
+        acl_name: str = self._resource_naming.acl_name(database_name=database_name, user_name=user.user_name)
+        return [
+            user_resource_deletion(
+                address=address,
+                user_name=user.user_name,
+                resource_type=ClusterResourceKind.USER,
+                uid=user.user_uid,
+                name=user.user_name,
+            ),
+            user_resource_deletion(
+                address=address,
+                user_name=user.user_name,
+                resource_type=ClusterResourceKind.ROLE,
+                uid=user.role_uid,
+                name=user.role_name,
+            ),
+            user_resource_deletion(
+                address=address,
+                user_name=user.user_name,
+                resource_type=ClusterResourceKind.ACL,
+                uid=user.acl_uid,
+                name=acl_name,
+            ),
+        ]
 
 
-def planned(
+def user_resource_deletion(
+    *, address: ClusterAddress, user_name: str, resource_type: ClusterResourceKind, uid: int, name: str
+) -> PlannedDeletion:
+    return planned_deletion(
+        step_key=delete_step_key(resource_type=resource_type, user_name=user_name),
+        resource_type=resource_type,
+        address=address,
+        uid=uid,
+        name=name,
+    )
+
+
+def planned_deletion(
     *, step_key: str, resource_type: ClusterResourceKind, address: ClusterAddress, uid: int, name: str
 ) -> PlannedDeletion:
     return PlannedDeletion(
