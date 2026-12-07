@@ -59,6 +59,6 @@ def remaining_of(*, step_records: list[PlannedStepRecord], record: SagaRecord) -
 
 
 def uid_of(*, planned: PlannedResource, record: SagaRecord) -> int | None:
-    if planned.uid_step_key is None:
-        return planned.uid
-    return created_uid_or_none(record=record, step_key=planned.uid_step_key)
+    if planned.uid_step_key:
+        return created_uid_or_none(record=record, step_key=planned.uid_step_key)
+    return planned.uid
