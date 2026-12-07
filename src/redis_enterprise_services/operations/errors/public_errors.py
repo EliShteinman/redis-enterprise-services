@@ -9,6 +9,7 @@ from redis_enterprise_services.enums.errors import (
     PublicErrorCode,
     operation_error_code,
 )
+from redis_enterprise_services.exceptions.authentication import UnauthenticatedError
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
@@ -55,6 +56,7 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     NameTakenError.code: PublicErrorCode.NAME_TAKEN,
     InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,
     OperationNotFoundError.code: ApiErrorCode.OPERATION_NOT_FOUND,
+    UnauthenticatedError.code: ApiErrorCode.UNAUTHENTICATED,
     ConfigurationError.code: PublicErrorCode.CONFIGURATION_ERROR,
     ClusterRejectedRequestError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
     DatabaseCreationFailedError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
