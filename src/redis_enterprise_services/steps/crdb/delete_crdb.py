@@ -5,8 +5,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
-from redis_enterprise_services.databases.database_presence import database_gone_or_unknown
+from redis_enterprise_services.databases.database_presence import read_database_presence
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.enums.database import DatabasePresence
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
@@ -73,7 +74,7 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         kept_result: DeletedCrdb | None,
         keep_result_if_none_kept: KeepResult[DeletedCrdb],
     ) -> DeletedCrdb | None:
-        if kept_result is not None:
+        if kept_result:
             return kept_result
         if not self._crdb_deleter.crdb_is_gone(coordinator=step_input.coordinator, guid=step_input.guid):
             return None
@@ -85,20 +86,24 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         logger.info(msg=f"a deletion is not undone: CRDB {step_input.name} stays deleted")
 
     def _reject_a_partial_delete(self, *, step_input: DeleteCrdbInput) -> None:
-        not_known_to_exist: list[int] = [
-            local.db_uid for local in step_input.local_databases if not self._is_known_to_exist(local=local)
+        gone_or_unreadable_uids: list[int] = [
+            local.db_uid
+            for local in step_input.local_databases
+            if self._presence_of(local=local) is not DatabasePresence.EXISTS
         ]
-        if not_known_to_exist:
+        if gone_or_unreadable_uids:
             raise StepNeedsManualInterventionError(
                 message=f"the delete task of CRDB {step_input.guid} failed, and the local databases "
-                f"{not_known_to_exist} are gone or cannot be read, so the CRDB may be half deleted"
+                f"{gone_or_unreadable_uids} are gone or cannot be read, so the CRDB may be half deleted"
             )
 
     def _keep_what_the_delete_left(
         self, *, step_input: DeleteCrdbInput, already_gone: bool, keep: KeepResult[DeletedCrdb]
     ) -> DeletedCrdb:
         not_known_gone: list[LocalDatabase] = [
-            local for local in step_input.local_databases if not self._is_known_gone(local=local)
+            local
+            for local in step_input.local_databases
+            if self._presence_of(local=local) is not DatabasePresence.GONE
         ]
         result: DeletedCrdb = DeletedCrdb(
             guid=step_input.guid,
@@ -114,11 +119,5 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
             )
         return result
 
-    def _is_known_gone(self, *, local: LocalDatabase) -> bool:
-        return self._is_gone_or_none(local=local) is True
-
-    def _is_known_to_exist(self, *, local: LocalDatabase) -> bool:
-        return self._is_gone_or_none(local=local) is False
-
-    def _is_gone_or_none(self, *, local: LocalDatabase) -> bool | None:
-        return database_gone_or_unknown(databases=self._databases, cluster=local.cluster, uid=local.db_uid)
+    def _presence_of(self, *, local: LocalDatabase) -> DatabasePresence:
+        return read_database_presence(databases=self._databases, cluster=local.cluster, uid=local.db_uid)

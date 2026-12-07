@@ -49,7 +49,7 @@ def stopped_step_error[TPrepared](
     *, kind: CommandKind[Any, TPrepared], prepared: TPrepared, record: SagaRecord
 ) -> PublicError:
     stopped_step: StepRecord | None = record.stopped_step()
-    if stopped_step is None or stopped_step.error is None:
+    if not stopped_step or not stopped_step.error:
         interruption_error: PublicError = internal_error()
         logger.warning(
             msg=f"saga {record.saga_id} ended {record.status.value} and its stopped step has no error "

@@ -150,7 +150,15 @@ def read_database_input(
     return ReadDatabaseInput(
         cluster=address,
         uid=database_uid,
-        expected_values=planned_roles_permissions(step_results=step_results, sources=sources)
-        if role_permissions_planned or sources
-        else {},
+        expected_values=expected_role_permissions(
+            step_results=step_results, sources=sources, role_permissions_planned=role_permissions_planned
+        ),
     )
+
+
+def expected_role_permissions(
+    *, step_results: StepResults, sources: list[PermissionSource], role_permissions_planned: bool
+) -> dict[str, JsonValue]:
+    if role_permissions_planned or sources:
+        return planned_roles_permissions(step_results=step_results, sources=sources)
+    return {}

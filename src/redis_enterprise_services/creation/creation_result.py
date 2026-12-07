@@ -1,22 +1,24 @@
 import logging
+from operator import is_not_none
 from uuid import UUID
 
-from pydantic import JsonValue, ValidationError
+from pydantic import ValidationError
 
 from redis_enterprise_services.commands.database_results import (
     active_active_cluster_result,
     active_active_result,
     created_resource,
-    database_cluster_result,
     database_read,
     database_result,
+    site_cluster_result,
 )
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
-from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
+from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.results.active_active_database_result import (
+    ActiveActiveClusterResult,
     ActiveActiveDatabaseResult,
     AnyDatabaseResult,
 )
@@ -52,15 +54,11 @@ def created_database_result(
     record: SagaRecord,
     resource_naming: UserResourceNaming,
 ) -> DatabaseResult:
-    database: dict[str, JsonValue] = database_read(record=record, keys=site.keys)
     return database_result(
-        database=database,
-        cluster_result=database_cluster_result(
-            cluster=site.cluster,
-            database=database,
-            permissions=created_permissions(
-                record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
-            ),
+        cluster=site.cluster,
+        database_fields=database_read(record=record, keys=site.keys),
+        permissions=created_permissions(
+            record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
         ),
     )
 
@@ -71,7 +69,7 @@ def created_permissions(
     return [
         created_permission(record=record, user=user, resources=resources)
         for user, resources in zip(
-            spec.users, resources_of_users(naming=resource_naming, spec=spec, keys=keys), strict=True
+            spec.users, resources_of_users(resource_naming=resource_naming, spec=spec, keys=keys), strict=True
         )
     ]
 
@@ -105,27 +103,41 @@ def created_active_active_result(
     resource_naming: UserResourceNaming,
 ) -> ActiveActiveDatabaseResult:
     crdb: CrdbConfigSnapshot = record.result_of(key=READ_CRDB_STEP_KEY, result_type=CrdbConfigSnapshot)
-    databases: list[dict[str, JsonValue]] = [
-        database_read(record=record, keys=site.keys) for site in sites.members
-    ]
     return active_active_result(
         guid=UUID(created_crdb_guid(record=record)),
         crdb=crdb,
-        first_database=databases[0],
+        first_database_fields=database_read(record=record, keys=sites.coordinator.keys),
         clusters=[
-            active_active_cluster_result(
-                cluster=site.cluster,
+            created_cluster_result(
+                site=site,
                 instances=crdb.instances,
-                cluster_result=database_cluster_result(
-                    cluster=site.cluster,
-                    database=database,
-                    permissions=created_permissions(
-                        record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
-                    ),
-                ),
+                record=record,
+                spec=spec,
+                resource_naming=resource_naming,
             )
-            for site, database in zip(sites.members, databases, strict=True)
+            for site in sites.members
         ],
+    )
+
+
+def created_cluster_result(
+    *,
+    site: Site,
+    instances: list[CrdbInstanceSettings],
+    record: SagaRecord,
+    spec: ActiveActiveSpec,
+    resource_naming: UserResourceNaming,
+) -> ActiveActiveClusterResult:
+    return active_active_cluster_result(
+        cluster=site.cluster,
+        instances=instances,
+        cluster_result=site_cluster_result(
+            cluster=site.cluster,
+            database_fields=database_read(record=record, keys=site.keys),
+            permissions=created_permissions(
+                record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
+            ),
+        ),
     )
 
 
@@ -134,13 +146,21 @@ def created_crdb_guid(*, record: SagaRecord) -> str:
 
 
 def created_crdb_guid_or_none(*, record: SagaRecord) -> UUID | None:
+    guid: str | None = created_crdb_guid_unless_missing(record=record)
+    return crdb_guid_unless_malformed(guid=guid) if is_not_none(guid) else None
+
+
+def created_crdb_guid_unless_missing(*, record: SagaRecord) -> str | None:
     crdb_step: StepRecord | None = record.find_step(key=CRDB_STEP_KEY)
-    if crdb_step is None:
+    if not crdb_step:
         return None
     try:
-        guid: str = CreatedCrdb.model_validate(obj=crdb_step.result).guid
+        return CreatedCrdb.model_validate(obj=crdb_step.result).guid
     except ValidationError:
         return None
+
+
+def crdb_guid_unless_malformed(*, guid: str) -> UUID | None:
     try:
         return UUID(guid)
     except ValueError:

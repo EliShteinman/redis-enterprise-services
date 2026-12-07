@@ -35,16 +35,26 @@ class StateWiring:
         self.heartbeat_store: RedisHeartbeatStore = RedisHeartbeatStore(
             client=self.redis_client, keys=keys, heartbeat_ttl=liveness.heartbeat_ttl
         )
-        self.abandoned_sweep: AbandonedSweep = AbandonedSweep(
+        self.abandoned_sweep: AbandonedSweep = self._abandoned_sweep(keys=keys, state=state)
+        self.saga_executor: SagaExecutor = self._saga_executor(
+            keys=keys, state=state, deadline_polling=deadline_polling
+        )
+
+    def _abandoned_sweep(self, *, keys: RedisKeys, state: StateSettings) -> AbandonedSweep:
+        return AbandonedSweep(
             candidates=RedisAbandonedCandidates(client=self.redis_client, keys=keys),
             saga_reader=RedisStoredSagaReader(client=self.redis_client, keys=keys),
             finalizer=RedisAbandonedFinalizer(
                 client=self.redis_client, keys=keys, finished_record_ttl=state.finished_ttl
             ),
         )
+
+    def _saga_executor(
+        self, *, keys: RedisKeys, state: StateSettings, deadline_polling: DeadlinePolling
+    ) -> SagaExecutor:
         saga: SagaSettings = SagaSettings.load()
         classifier: ClusterFailureClassifier = ClusterFailureClassifier()
-        self.saga_executor: SagaExecutor = SagaExecutor(
+        return SagaExecutor(
             record_writer=RedisSagaRecordStore(
                 client=self.redis_client, keys=keys, finished_record_ttl=state.finished_ttl
             ),
