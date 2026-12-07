@@ -295,12 +295,12 @@ def test_under_the_lock_the_cluster_is_checked_to_hold_exactly_the_tree(
 
 
 def new_user_taken_on_every_cluster(
-    *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]
+    *, clusters: list[ConfiguredCluster], names: list[RequestedName]
 ) -> list[TakenName]:
     return [
         TakenName(kind=requested.kind, name=requested.name, cluster_fqdn=cluster.fqdn)
         for cluster in clusters
-        for requested in requested_names
+        for requested in names
         if requested.name == "new"
     ]
 
