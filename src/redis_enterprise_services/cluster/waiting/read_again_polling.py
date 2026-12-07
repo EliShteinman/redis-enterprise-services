@@ -25,7 +25,7 @@ class ReadAttempts:
         return done
 
     def error_to_report(self) -> RedisEnterpriseServicesError | None:
-        return None if self._any_read_succeeded else self._last_error
+        return self._last_error if not self._any_read_succeeded else None
 
     def _after_failed_read(self, *, error: RedisEnterpriseServicesError) -> bool:
         if not is_safe_to_read_again(error=error):
