@@ -1,10 +1,12 @@
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 
-SCRIPTS_PACKAGE: str = "redis_enterprise_services.state.scripts"
-LIBRARY_FOLDER: str = "library"
-LUA_SUFFIX: str = ".lua"
-CHUNK_SEPARATOR: str = "\n"
+from redis_enterprise_services.consts.lua_scripts import (
+    CHUNK_SEPARATOR,
+    LIBRARY_FOLDER,
+    LUA_SUFFIX,
+    SCRIPTS_PACKAGE,
+)
 
 
 def lua_script_source(*, script_name: str, library_names: tuple[str, ...]) -> str:
