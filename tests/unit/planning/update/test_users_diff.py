@@ -34,4 +34,4 @@ def test_only_a_kept_user_sent_with_a_password_gets_a_new_one() -> None:
         ],
     )
 
-    assert [new.held.user_name for new in kept_with_password.new_passwords()] == ["app"]
+    assert [new.held.user_name for new in kept_with_password.new_passwords] == ["app"]
