@@ -18,6 +18,7 @@ from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
+from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -51,9 +52,12 @@ class CreationExecution:
         self, *, trace_id: str, prepared_creation: PreparedCreation
     ) -> Operation:
         try:
+            plan: SagaPlan = self._planner.plan(
+                cluster=prepared_creation.cluster, spec=prepared_creation.spec
+            )
             record: SagaRecord = self._saga_executor.run(
                 saga_id=trace_id,
-                plan=self._planner.plan(cluster=prepared_creation.cluster, spec=prepared_creation.spec),
+                plan=plan,
                 check_before_start=partial(self._ensure_names_free, prepared_creation=prepared_creation),
             )
         except RedisEnterpriseServicesError as error:
