@@ -80,7 +80,7 @@ class CrdbSiteAddition:
         self._tree_check.ensure_exactly_the_tree(tree=prepared.tree, addresses=prepared.sites.addresses)
         self._name_availability.ensure_free(
             clusters=[prepared.new_site.cluster],
-            requested_names=[
+            names=[
                 RequestedName(kind=ClusterResourceKind.DATABASE, name=prepared.tree.name),
                 *requested_user_names(
                     database_name=prepared.tree.name,
