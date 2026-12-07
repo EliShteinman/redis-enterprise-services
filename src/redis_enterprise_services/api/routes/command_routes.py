@@ -46,6 +46,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_CREATION_PATH,
     CRDB_DELETION_PATH,
     CRDB_PERMISSIONS_UPDATE_PATH,
+    CRDB_SITE_ADDITION_PATH,
     DATABASE_CREATION_PATH,
     DATABASE_DELETION_PATH,
     DATABASE_PERMISSIONS_UPDATE_PATH,
@@ -181,7 +182,7 @@ COMMAND_ROUTERS: list[APIRouter] = [
         endpoint=start_crdb_permissions_update_once,
     ),
     command_router(
-        path="/v1/crdbs/sites/add",
+        path=CRDB_SITE_ADDITION_PATH,
         endpoint=start_crdb_site_addition_once,
     ),
 ]
