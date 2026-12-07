@@ -66,7 +66,7 @@ def reject_sharding_values_that_do_not_complete_sharding(*, sharding_values: dic
             message="database_defaults.sharding_values does not set sharding, it completes a sharded database"
         )
     missing: list[str] = sorted(
-        field for field in (SHARD_KEY_REGEX_FIELD, SHARDS_COUNT_FIELD) if sharding_values.get(field) is None
+        field for field in (SHARD_KEY_REGEX_FIELD, SHARDS_COUNT_FIELD) if field not in sharding_values
     )
     if missing:
         raise ConfigurationError(message=f"database_defaults.sharding_values needs {missing}")

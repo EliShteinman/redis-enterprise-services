@@ -1,3 +1,5 @@
+from operator import is_not_none
+
 from pydantic import JsonValue
 
 from redis_enterprise_services.databases.new_database import (
@@ -45,12 +47,14 @@ def is_sharding_only_value(*, name: str, value: JsonValue) -> bool:
 def with_sharding_completed(
     *, values: dict[str, JsonValue], sharding_values: dict[str, JsonValue]
 ) -> dict[str, JsonValue]:
-    sharding: JsonValue = values.get(SHARDING_FIELD)
-    if sharding is None:
-        sharding = asks_for_sharding(values=values)
-    if sharding is True:
+    if wants_sharding(values=values):
         return {**sharding_values, **values, SHARDING_FIELD: True}
     return {SHARDS_COUNT_FIELD: SINGLE_SHARD, **values, SHARDING_FIELD: False}
+
+
+def wants_sharding(*, values: dict[str, JsonValue]) -> bool:
+    sharding: JsonValue = values.get(SHARDING_FIELD)
+    return sharding is True if is_not_none(sharding) else asks_for_sharding(values=values)
 
 
 def asks_for_sharding(*, values: dict[str, JsonValue]) -> bool:
