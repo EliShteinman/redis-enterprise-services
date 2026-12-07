@@ -1,3 +1,5 @@
+from operator import is_not_none
+
 from redis_enterprise_services.config.defaults.database_defaults_settings import is_allowed_compression
 from redis_enterprise_services.consts.redis_rules import (
     ACL_RULE_REGEX,
@@ -29,8 +31,7 @@ def user_problems(*, index: int, user: DatabaseUserSpec) -> list[str]:
 
 
 def ensure_valid_crdb(*, crdb: CrdbSpec | None) -> None:
-    if crdb is None or crdb.compression is None or is_allowed_compression(compression=crdb.compression):
-        return
-    raise InvalidRequestValueError(
-        message=f"crdb.compression is outside {CRDB_COMPRESSION_MIN}..{CRDB_COMPRESSION_MAX}"
-    )
+    if crdb and is_not_none(crdb.compression) and not is_allowed_compression(compression=crdb.compression):
+        raise InvalidRequestValueError(
+            message=f"crdb.compression is outside {CRDB_COMPRESSION_MIN}..{CRDB_COMPRESSION_MAX}"
+        )

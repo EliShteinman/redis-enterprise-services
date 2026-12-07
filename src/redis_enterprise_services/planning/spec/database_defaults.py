@@ -111,7 +111,7 @@ def override_values_on_cluster(*, cluster: ConfiguredCluster, kind: DatabaseKind
 
 
 def values_sent_in(*, requested: CrdbSpec | None) -> dict[str, JsonValue]:
-    return requested.model_dump(mode="json", exclude_none=True) if requested is not None else {}
+    return requested.model_dump(mode="json", exclude_none=True) if requested else {}
 
 
 def crdb_settings_on_cluster(
@@ -126,10 +126,14 @@ def crdb_settings_on_cluster(
             }
         )
     except ValidationError as error:
-        raise ConfigurationError(
-            message=f"the request together with the database_defaults.active_active.crdb values of cluster "
-            f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
-        ) from error
+        raise invalid_crdb_settings_error(cluster=cluster, error=error) from error
+
+
+def invalid_crdb_settings_error(*, cluster: ConfiguredCluster, error: ValidationError) -> ConfigurationError:
+    return ConfigurationError(
+        message=f"the request together with the database_defaults.active_active.crdb values of cluster "
+        f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
+    )
 
 
 def with_persistence_settings_of_its_mode(
