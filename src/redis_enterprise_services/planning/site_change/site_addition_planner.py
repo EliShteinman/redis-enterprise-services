@@ -58,6 +58,7 @@ class SiteAddition(BaseModel):
     tree: CrdbTree
     users: list[DatabaseUserSpec]
 
+    @property
     def all_sites(self) -> Sites:
         return Sites(members=[*self.sites.members, self.new_site])
 
