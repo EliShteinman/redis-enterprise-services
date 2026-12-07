@@ -40,9 +40,10 @@ Create a database (the request is in `docs/contracts/service-api.md`), then ask 
 `trace_id`:
 
 ```bash
-curl -X POST localhost:8080/v1/databases/create -H 'content-type: application/json' \
+curl -X POST localhost:8080/v1/databases/create -u "$RES_AUTH__USERNAME:$RES_AUTH__PASSWORD" \
+  -H 'content-type: application/json' \
   -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' -d @request.json
-curl localhost:8080/v1/operations/4bf92f3577b34da6a3ce929d0e0e4736 \
+curl localhost:8080/v1/operations/4bf92f3577b34da6a3ce929d0e0e4736 -u "$RES_AUTH__USERNAME:$RES_AUTH__PASSWORD" \
   -H 'traceparent: 00-5c8a1e2f3b4d6e7f8091a2b3c4d5e6f7-1a2b3c4d5e6f7081-01'
 ```
 
