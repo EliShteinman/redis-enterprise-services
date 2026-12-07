@@ -1,3 +1,5 @@
+from operator import is_none, is_not_none
+
 from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.commands.database_results import created_uid_or_none
@@ -22,15 +24,12 @@ ROLLBACK_STEP_STATUSES: frozenset[StepStatus] = frozenset(
 def updated_permissions(
     *, record: SagaRecord, users: list[DesiredUser], passwords_set: dict[str, str], key_of: KeyOf
 ) -> list[DatabasePermissionResult]:
+    read_permissions: PermissionsSnapshot = record.result_of(
+        key=key_of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
+    )
     return [
         DatabasePermissionResult(**read.model_dump(), user_password=passwords_set.get(user.name))
-        for read, user in zip(
-            record.result_of(
-                key=key_of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
-            ).permissions,
-            users,
-            strict=True,
-        )
+        for read, user in zip(read_permissions.permissions, users, strict=True)
     ]
 
 
@@ -55,13 +54,13 @@ def passwords_set_by_the_update(
     return {
         user.name: user.password
         for user in users
-        if user.password is not None and (user.name in added_names or user.name in set_by_step)
+        if is_not_none(user.password) and (user.name in added_names or user.name in set_by_step)
     }
 
 
 def stopped_in_the_irreversible_part(*, record: SagaRecord) -> bool:
     stopped: StepRecord | None = record.stopped_step()
-    return stopped is not None and stopped.kind is StepKind.RETRIABLE and not a_rollback_ran(record=record)
+    return bool(stopped) and stopped.kind is StepKind.RETRIABLE and not a_rollback_ran(record=record)
 
 
 def a_rollback_ran(*, record: SagaRecord) -> bool:
@@ -91,13 +90,13 @@ def changes_not_done(*, changes: list[PlannedChange], record: SagaRecord) -> lis
 
 
 def uid_of(*, change: PlannedChange, record: SagaRecord) -> int | None:
-    if change.uid is not None:
+    if is_not_none(change.uid):
         return change.uid
     return created_uid_or_none(record=record, step_key=change.step_key)
 
 
 def has_changed(*, change: PlannedChange, step: StepRecord) -> bool:
-    if change.new_acl_rule is None:
+    if is_none(change.new_acl_rule):
         return True
     try:
         return AclRuleSnapshot.model_validate(obj=step.result).old_rule != change.new_acl_rule
