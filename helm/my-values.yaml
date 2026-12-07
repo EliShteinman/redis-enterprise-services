@@ -55,6 +55,9 @@ secret:
   RES_STATE__URL: rediss://FILL-IN-USER:FILL-IN-PASSWORD@state.prep.example.com:6379
   # The key prefix the Redis user of the service may write under.
   RES_STATE__KEY_PREFIX: "res:"
+  # The HTTP Basic credentials the adapter sends on every /v1/ request.
+  RES_AUTH__USERNAME: FILL-IN-ADAPTER-USERNAME
+  RES_AUTH__PASSWORD: FILL-IN-ADAPTER-PASSWORD
   # The password of collector.elasticsearch.username. Needed only when collector.enabled is true.
   ELASTIC_PASSWORD: FILL-IN-ELASTIC-PASSWORD
 
