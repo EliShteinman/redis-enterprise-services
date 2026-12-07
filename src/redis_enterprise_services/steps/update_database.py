@@ -66,26 +66,27 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
         current: DatabaseFieldsSnapshot = self._read_fields(
             cluster=step_input.cluster, uid=step_input.uid, field_names=list(step_input.values)
         )
-        match held_values(
+        database_holds: HeldValues = held_values(
             current=current.values, new_values=step_input.values, old_values=kept_result.values
-        ):
+        )
+        match database_holds:
             case HeldValues.NEW | HeldValues.BOTH:
                 self._activation_waiter.wait_until_active(cluster=step_input.cluster, uid=step_input.uid)
                 return kept_result
             case HeldValues.OLD:
                 return None
             case HeldValues.NEITHER:
-                raise UpdateOutcomeUnclearError(
-                    message=f"database {step_input.uid} holds neither the old nor the new values of "
-                    f"{sorted(step_input.values)}"
-                )
+                raise holds_neither_error(uid=step_input.uid, field_names=list(step_input.values))
 
     def compensate(self, *, step_input: UpdateDatabaseInput, result: DatabaseFieldsSnapshot) -> None:
         logger.info(msg=f"restoring {sorted(result.values)} of database {step_input.uid}")
         current: DatabaseFieldsSnapshot = self._read_fields(
             cluster=step_input.cluster, uid=step_input.uid, field_names=list(result.values)
         )
-        match held_values(current=current.values, new_values=step_input.values, old_values=result.values):
+        database_holds: HeldValues = held_values(
+            current=current.values, new_values=step_input.values, old_values=result.values
+        )
+        match database_holds:
             case HeldValues.OLD | HeldValues.BOTH:
                 logger.info(msg=f"database {step_input.uid} already has its old values")
             case HeldValues.NEW:
@@ -96,10 +97,7 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
                     cluster_state_id=current.cluster_state_id,
                 )
             case HeldValues.NEITHER:
-                raise UpdateOutcomeUnclearError(
-                    message=f"database {step_input.uid} changed after the update, "
-                    "not restored over that change"
-                )
+                raise changed_after_update_error(uid=step_input.uid)
 
     def _read_fields(
         self, *, cluster: ClusterAddress, uid: int, field_names: list[str]
@@ -113,3 +111,15 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
             uid=uid, values=values, cluster_state_id=cluster_state_id
         )
         self._activation_waiter.wait_until_active(cluster=cluster, uid=uid)
+
+
+def holds_neither_error(*, uid: int, field_names: list[str]) -> UpdateOutcomeUnclearError:
+    return UpdateOutcomeUnclearError(
+        message=f"database {uid} holds neither the old nor the new values of {sorted(field_names)}"
+    )
+
+
+def changed_after_update_error(*, uid: int) -> UpdateOutcomeUnclearError:
+    return UpdateOutcomeUnclearError(
+        message=f"database {uid} changed after the update, not restored over that change"
+    )

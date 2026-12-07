@@ -41,13 +41,11 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
         self, *, step_input: CreateResourceInput[TSpec], keep_result: KeepResult[CreatedResource]
     ) -> None:
         repository: RestResourceRepository[TSpec] = self._repositories.open(address=step_input.cluster)
-        created: CreatedResource = repository.start_creation(spec=step_input.spec)
-        self._keep_and_wait_until_complete(
-            repository=repository,
-            step_input=step_input,
-            created=created,
-            result=repository.without_secrets(created=created),
-            keep_result=keep_result,
+        created_with_secrets: CreatedResource = repository.start_creation(spec=step_input.spec)
+        keep_result(result=repository.without_secrets(created=created_with_secrets))
+        raise_if_incomplete(repository=repository, spec=step_input.spec, created=created_with_secrets)
+        self._completion_waiter.wait_for_pending_creation(
+            cluster=step_input.cluster, resource=created_with_secrets
         )
 
     def find_outcome(
@@ -58,20 +56,13 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
         keep_result_if_none_kept: KeepResult[CreatedResource],
     ) -> CreatedResource | None:
         repository: RestResourceRepository[TSpec] = self._repositories.open(address=step_input.cluster)
-        current: CreatedResource | None = read_current(
-            repository=repository, name=step_input.spec.name, kept_result=kept_result
+        if kept_result:
+            return self._outcome_of_kept(
+                repository=repository, step_input=step_input, kept_result=kept_result
+            )
+        return self._outcome_found_by_name(
+            repository=repository, step_input=step_input, keep_result=keep_result_if_none_kept
         )
-        if not current:
-            return None
-        result: CreatedResource = kept_result if kept_result else repository.without_secrets(created=current)
-        self._keep_and_wait_until_complete(
-            repository=repository,
-            step_input=step_input,
-            created=current,
-            result=result,
-            keep_result=keep_result_if_none_kept,
-        )
-        return result
 
     def compensate(self, *, step_input: CreateResourceInput[TSpec], result: CreatedResource) -> None:
         logger.info(msg=f"removing created {result.name}")
@@ -82,39 +73,57 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
                 cluster=step_input.cluster, uid=result.uid, action_uid=deletion.action_uid
             )
 
-    def _keep_and_wait_until_complete(
+    def _outcome_of_kept(
         self,
         *,
         repository: RestResourceRepository[TSpec],
         step_input: CreateResourceInput[TSpec],
-        created: CreatedResource,
-        result: CreatedResource,
+        kept_result: CreatedResource,
+    ) -> CreatedResource | None:
+        current_with_secrets: CreatedResource | None = read_unless_gone(
+            repository=repository, kept=kept_result
+        )
+        if not current_with_secrets:
+            return None
+        raise_if_incomplete(repository=repository, spec=step_input.spec, created=current_with_secrets)
+        self._completion_waiter.wait_for_pending_creation(cluster=step_input.cluster, resource=kept_result)
+        return kept_result
+
+    def _outcome_found_by_name(
+        self,
+        *,
+        repository: RestResourceRepository[TSpec],
+        step_input: CreateResourceInput[TSpec],
         keep_result: KeepResult[CreatedResource],
-    ) -> None:
-        missing: list[str] = repository.missing_fields(spec=step_input.spec, created=created)
-        keep_result(result=result)
-        raise_if_incomplete(created=created, missing=missing)
-        self._completion_waiter.wait_for_pending_creation(cluster=step_input.cluster, resource=result)
+    ) -> CreatedResource | None:
+        current_with_secrets: CreatedResource | None = read_by_name(
+            repository=repository, name=step_input.spec.name
+        )
+        if not current_with_secrets:
+            return None
+        result_to_keep: CreatedResource = repository.without_secrets(created=current_with_secrets)
+        keep_result(result=result_to_keep)
+        raise_if_incomplete(repository=repository, spec=step_input.spec, created=current_with_secrets)
+        self._completion_waiter.wait_for_pending_creation(cluster=step_input.cluster, resource=result_to_keep)
+        return result_to_keep
 
 
-def read_current[TSpec: NamedSpec](
-    *, repository: RestResourceRepository[TSpec], name: str, kept_result: CreatedResource | None
+def read_by_name[TSpec: NamedSpec](
+    *, repository: RestResourceRepository[TSpec], name: str
 ) -> CreatedResource | None:
-    if kept_result:
-        return read_unless_gone(repository=repository, kept_result=kept_result)
     found: NamedResource | None = only_one_named(found=repository.find_by_name(name=name), name=name)
     return repository.read(uid=found.uid) if found else None
 
 
 def read_unless_gone[TSpec: NamedSpec](
-    *, repository: RestResourceRepository[TSpec], kept_result: CreatedResource
+    *, repository: RestResourceRepository[TSpec], kept: CreatedResource
 ) -> CreatedResource | None:
     try:
-        return repository.read(uid=kept_result.uid)
+        return repository.read(uid=kept.uid)
     except ClusterRejectedRequestError as error:
         if not is_not_found(error=error):
             raise
-        logger.warning(msg=f"kept {kept_result.name} (uid {kept_result.uid}) is no longer on the cluster")
+        logger.warning(msg=f"kept {kept.name} (uid {kept.uid}) is no longer on the cluster")
         return None
 
 
@@ -130,7 +139,10 @@ def start_deletion_unless_gone[TSpec: NamedSpec](
         return None
 
 
-def raise_if_incomplete(*, created: CreatedResource, missing: list[str]) -> None:
+def raise_if_incomplete[TSpec: NamedSpec](
+    *, repository: RestResourceRepository[TSpec], spec: TSpec, created: CreatedResource
+) -> None:
+    missing: list[str] = repository.missing_fields(spec=spec, created=created)
     if missing:
         raise IncompleteClusterObjectError(
             message=f"created {created.name} (uid {created.uid}) came back without a value for {missing}"
