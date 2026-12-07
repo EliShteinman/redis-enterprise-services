@@ -4,7 +4,7 @@ from fastapi.security import HTTPBasicCredentials
 from pydantic import SecretStr
 
 from redis_enterprise_services.api.authentication.readable_basic_scheme import ReadableBasicScheme
-from redis_enterprise_services.consts.authentication import BASIC_CHALLENGE, BASIC_REALM
+from redis_enterprise_services.consts.authentication import BASIC_CHALLENGE, BASIC_REALM, BASIC_SCHEME_NAME
 from redis_enterprise_services.exceptions.authentication import UnauthenticatedError
 
 
@@ -12,7 +12,9 @@ class BasicCredentialsAuthenticator:
     def __init__(self, *, username: SecretStr, password: SecretStr) -> None:
         self._username: SecretStr = username
         self._password: SecretStr = password
-        self._scheme: ReadableBasicScheme = ReadableBasicScheme(realm=BASIC_REALM, auto_error=False)
+        self._scheme: ReadableBasicScheme = ReadableBasicScheme(
+            scheme_name=BASIC_SCHEME_NAME, realm=BASIC_REALM, auto_error=False
+        )
 
     @property
     def scheme(self) -> ReadableBasicScheme:
