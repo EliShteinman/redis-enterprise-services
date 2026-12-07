@@ -8,8 +8,8 @@
 |---|---|
 | בחירת קלאסטר | ב-`generic`, בחירה בין כמה קלאסטרים לפי מקום |
 | הזדהות בטוקן | טוקן קצר במקום שם משתמש וסיסמה. היום HTTP Basic |
-| Active-Active | עריכה של הגדרות CRDB (היצירה בנויה: `creation.md`, סעיף 5; המחיקה: `deletion.md`; עדכון ההרשאות: `permissions-update.md`; הוספה והסרה של אתר: `site-change.md`) |
-| עריכה | עריכת DB (עדכון היוזרים, הסיסמאות וכללי ה-ACL בנוי: `permissions-update.md`) |
+| Active-Active | עדכון ההגדרות של CRDB (היצירה בנויה: `creation.md`, סעיף 5; המחיקה: `deletion.md`; עדכון ההרשאות: `permissions-update.md`; הוספה והסרה של אתר: `site-change.md`; עדכון ההגדרות באתר אחד: `settings-update.md`) |
+| עריכה | שדרוג גרסה, ועריכה של `sharding` ו-`shard_key_regex` (עדכון ההרשאות בנוי: `permissions-update.md`; עדכון ההגדרות באתר אחד: `settings-update.md`) |
 | קריאה ישירה לקלאסטר | route שמעביר בקשה כמו שהיא, בלי rollback |
 | `Location` בתשובת `202` | כותרת שמפנה לראוט הסטטוס. החלק הראשון (בסיס הכתובת, כפי שהיא נראית מאחורי ה-gateway) מהקונפיג, והחלק השני (`/v1/operations/{trace_id}`) מהשירות. היום שירות הביניים בונה את הכתובת לבד מה-`trace_id`. אין לזה סעיף עיצוב: זה כל השינוי |
 
@@ -43,37 +43,26 @@
 
 ## 4. עריכה: היעד וגילוי
 
-**היעד:** כמו במחיקה (`deletion.md`): עץ הזהויות מהתוצאה האחרונה, וקלאסטר לפי ה-FQDN. בדיקת העץ של המחיקה
-(`DatabaseTreeCheck`, `CrdbTreeCheck`) נבדקת גם כאן, עם הקודים שלה (`resource_missing`, `resource_mismatch`,
-`foreign_resources`, `crdb_members_mismatch`, `local_database_missing`).
-
-FQDN שלא בקונפיג ⇐ `no_matching_cluster` מיד.
-
-**גילוי:** לפני שבונים תוכנית, השירות קורא את המצב הקיים מהקלאסטר. הקלאסטר הוא מקור האמת, לא התוצאה השמורה.
-קודים חדשים בסטטוס (`rejected`):
-
-| קוד | מתי |
-|---|---|
-| `database_not_found` | `db_uid` (או `crdb_guid`) לא נמצא |
-| `sites_diverged` | ב-AA, אתר שונה מהאחרים בשדה שבעריכה |
+בנוי לעדכון ההרשאות ולעדכון ההגדרות באתר אחד: עץ הזהויות מהתוצאה האחרונה, קלאסטר לפי ה-FQDN, ואותה בדיקת עץ של
+המחיקה. DB שנמחק ידנית ⇐ `resource_missing`. לפני השינוי השירות קורא את הערכים הנוכחיים מהקלאסטר
+(`settings-update.md`, סעיף 2).
 
 ## 5. עריכה
 
-**עריכת DB** (`POST /v1/databases/update`): כל שדה של ה-DB חוץ מ-`name`, לפחות אחד. ברירות מחדל לא מוחלות.
+**עדכון ההגדרות באתר אחד** בנוי (`POST /v1/databases/settings/update`): העיצוב ב-`settings-update.md`, והחוזה
+ב-`docs/contracts/service-api.md`, סעיף 3ה. מה שלא בנוי:
 
-| # | צעד | סוג |
-|---|---|---|
-| 1 | עדכון השדות ההפיכים | הפיך (`UpdateDatabaseStep`, כבר בנוי) |
-| 2 | עדכון שדות שאי אפשר להחזיר | pivot |
-
-- רשימת השדות שאי אפשר להחזיר תהיה ב-`consts/`. ידוע היום: הגדלת `shards_count`.
+- **AA** (`POST /v1/crdbs/settings/update`): `PATCH /v1/crdbs/{guid}` אחד עם `default_db_config`, וההגדרות של ה-CRDB
+  עצמו (`causal_consistency`, `encryption`, `compression`, שלושתן הפיכות לפי המעבדה). לפני כן קוראים את כל האתרים,
+  ואתר ששונה מהאחרים בשדה כלשהו ⇐ `sites_diverged`, שום דבר לא משתנה. תיקון כפוי של אתר שונה הוא route נפרד, שרק
+  אדם מפעיל.
+- **שדרוג גרסה:** route נפרד.
+- **`sharding` ו-`shard_key_regex`:** לא בעריכה עד שייבדקו במעבדה על DB עם נתונים.
 - **הסיסמה של `default_user`:** `/v1/bdbs/{uid}/passwords` מוסיף, מחליף או מוחק סיסמה, ואפשר להחזיק שתיים במקביל בזמן
   ההחלפה.
-- הקלאסטר דוחה שינויים שהוא לא תומך בהם (למשל הקטנת `shards_count`), והשגיאה שלו חוזרת.
 - `UpdateDatabaseStep` משווה את הערכים בקלאסטר לערכים שנשלחו בשוויון מלא (רק סדר ברשימות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS`
   לא משנה). שדה שהקלאסטר מנרמל, למשל `tags` שמקבל `isSystem: false`, לא ייראה כמו הערך החדש, ו-`find_outcome` יחזיר
-  `UpdateOutcomeUnclearError`. לפני שעורכים שדות כאלה צריך כלל השוואה ב-`consts/`. היום הצעד משמש רק ל-`roles_permissions`.
-- **AA:** `PATCH /v1/crdbs/{guid}` אחד עם `default_db_config`. לפני כן בודקים שאין override באתר לשדות האלה.
+  `UpdateOutcomeUnclearError`. לפני שעורכים שדות כאלה צריך כלל השוואה ב-`consts/`.
 
 **עריכת יוזרים** בנויה כעדכון הרשאות (`POST /v1/databases/permissions/update` ו-`POST /v1/crdbs/permissions/update`):
 העיצוב ב-`permissions-update.md`, והחוזה ב-`docs/contracts/service-api.md`, סעיף 3ג.
