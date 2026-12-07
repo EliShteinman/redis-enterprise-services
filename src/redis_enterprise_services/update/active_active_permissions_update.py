@@ -126,10 +126,7 @@ class ActiveActivePermissionsUpdate:
 
     def check_before_start(self, *, prepared: PreparedCrdbPermissionsUpdate) -> None:
         updates: list[SiteUpdate] = prepared.site_updates
-        self._tree_check.ensure_exactly_the_tree(
-            tree=prepared.tree,
-            addresses=prepared.sites.addresses,
-        )
+        self._tree_check.ensure_exactly_the_tree(tree=prepared.tree, addresses=prepared.sites.addresses)
         reject_taken_names(taken=self._taken_names(database_name=prepared.tree.name, updates=updates))
 
     def _taken_names(self, *, database_name: str, updates: list[SiteUpdate]) -> list[TakenName]:
@@ -192,7 +189,7 @@ class ActiveActivePermissionsUpdate:
             changes=[
                 *self._reversible_changes(updates=updates),
                 *self._planner.role_permissions_change(
-                    sites=prepared.sites, tree=prepared.tree, updates=updates
+                    coordinator=prepared.sites.coordinator.cluster, tree=prepared.tree, updates=updates
                 ),
             ],
             new_acl_rules=self._new_acl_rules(updates=updates),

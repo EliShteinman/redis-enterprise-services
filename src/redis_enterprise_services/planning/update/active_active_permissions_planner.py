@@ -3,6 +3,7 @@ from functools import partial
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
@@ -72,14 +73,14 @@ class ActiveActivePermissionsPlanner:
         )
 
     def role_permissions_change(
-        self, *, sites: Sites, tree: CrdbTree, updates: list[SiteUpdate]
+        self, *, coordinator: ConfiguredCluster, tree: CrdbTree, updates: list[SiteUpdate]
     ) -> list[PlannedResource]:
         if not any(update.diff.changes_the_role_permissions for update in updates):
             return []
         return [
             PlannedResource(
                 step_key=PERMISSIONS_STEP_KEY,
-                cluster_url=sites.coordinator.cluster.api_url,
+                cluster_url=coordinator.api_url,
                 resource_type=ClusterResourceKind.PERMISSIONS,
                 name=tree.name,
                 crdb_guid=tree.crdb_guid,
