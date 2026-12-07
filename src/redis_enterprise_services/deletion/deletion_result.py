@@ -1,3 +1,4 @@
+from redis_enterprise_services.commands.remaining_deletions import planned_with_steps
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.resources.models import DeletedResource
@@ -6,8 +7,8 @@ from redis_enterprise_services.saga.contract.saga_record import SagaRecord, Step
 
 def deleted_objects(*, planned_deletions: list[PlannedDeletion], record: SagaRecord) -> list[DeletedObject]:
     return [
-        deleted_object(planned=planned, step=record.step(key=planned.step_key))
-        for planned in planned_deletions
+        deleted_object(planned=planned, step=step)
+        for planned, step in planned_with_steps(planned_deletions=planned_deletions, record=record)
     ]
 
 
