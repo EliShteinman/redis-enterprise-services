@@ -1,4 +1,5 @@
 import logging
+from operator import is_not_none
 from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
@@ -8,7 +9,6 @@ from redis_enterprise_services.commands.database_results import (
     active_active_result,
     created_resource,
     created_uid_or_none,
-    database_cluster_result,
     database_result,
 )
 from redis_enterprise_services.commands.step_errors import public_code_and_message
@@ -59,17 +59,15 @@ def created_database_result(
     record: SagaRecord,
     resource_naming: UserResourceNaming,
 ) -> DatabaseResult:
-    database: dict[str, JsonValue] = record.result_of(
-        key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot
-    ).values
     return database_result(
-        database=database,
-        cluster_result=database_cluster_result(
-            cluster=cluster,
-            database=database,
-            permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
-        ),
+        cluster=cluster,
+        database_fields=read_database_fields(record=record),
+        permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
     )
+
+
+def read_database_fields(*, record: SagaRecord) -> dict[str, JsonValue]:
+    return record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values
 
 
 def created_permissions(
@@ -80,7 +78,7 @@ def created_permissions(
             record=record,
             user=user,
             resources=user_resources(
-                naming=resource_naming, database_name=spec.database.name, user_name=user.name
+                resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
             ),
         )
         for user in spec.users
@@ -121,7 +119,7 @@ def created_active_active_result(
         sites=[
             SiteDatabase(
                 cluster=cluster,
-                database=database_read_on(cluster=cluster, record=record),
+                database_fields=database_read_on(cluster=cluster, record=record),
                 permissions=created_site_permissions(
                     record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
                 ),
@@ -143,7 +141,7 @@ def created_site_permissions(
             record=record,
             user=user,
             resources=site_user_resources(
-                naming=resource_naming,
+                resource_naming=resource_naming,
                 database_name=spec.database.name,
                 user_name=user.name,
                 cluster_fqdn=cluster.fqdn,
@@ -165,10 +163,18 @@ def created_crdb_guid(*, record: SagaRecord) -> str:
 def created_crdb_guid_or_none(*, record: SagaRecord, planned: PlannedResource) -> UUID | None:
     if planned.uid_step_key != CRDB_STEP_KEY:
         return None
+    guid: str | None = created_crdb_guid_unless_missing(record=record)
+    return crdb_guid_unless_malformed(guid=guid) if is_not_none(guid) else None
+
+
+def created_crdb_guid_unless_missing(*, record: SagaRecord) -> str | None:
     try:
-        guid: str = created_crdb_guid(record=record)
+        return created_crdb_guid(record=record)
     except ValidationError:
         return None
+
+
+def crdb_guid_unless_malformed(*, guid: str) -> UUID | None:
     try:
         return UUID(guid)
     except ValueError:

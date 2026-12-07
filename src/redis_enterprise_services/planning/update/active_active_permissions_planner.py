@@ -91,7 +91,7 @@ class ActiveActivePermissionsPlanner:
         sources_by_instance: dict[int, list[PermissionSource]] = {
             site.instance_id: permissions.sources
             for (_, site), update, permissions in zip(sites, updates, planned, strict=True)
-            if update.diff.changes_the_role_permissions()
+            if update.diff.changes_the_role_permissions
         }
         if not sources_by_instance:
             return []

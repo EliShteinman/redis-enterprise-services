@@ -58,7 +58,8 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
     ) -> None:
         keep_result(result=self._current(step_input=step_input))
         self._apply(
-            step_input=step_input,
+            coordinator=step_input.coordinator,
+            guid=step_input.guid,
             values_by_instance=step_input.values_by_instance,
             task_id=step_input.task_id,
         )
@@ -70,37 +71,41 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
         kept_result: CrdbInstancesSnapshot | None,
         keep_result_if_none_kept: KeepResult[CrdbInstancesSnapshot],
     ) -> CrdbInstancesSnapshot | None:
-        if kept_result is None:
+        if not kept_result:
             return None
         self._crdb_tasks.finish_if_sent(cluster=step_input.coordinator, task_id=step_input.task_id)
-        match self._held(step_input=step_input, old=kept_result):
+        crdb_holds: HeldValues = self._held(step_input=step_input, old=kept_result)
+        match crdb_holds:
             case HeldValues.NEW | HeldValues.BOTH:
                 return kept_result
             case HeldValues.OLD:
                 return None
             case HeldValues.NEITHER:
-                raise UpdateOutcomeUnclearError(
-                    message=f"CRDB {step_input.guid} holds neither the old nor the new instance values"
-                )
+                raise holds_neither_error(guid=step_input.guid)
 
     def compensate(self, *, step_input: UpdateCrdbInstancesInput, result: CrdbInstancesSnapshot) -> None:
         logger.info(msg=f"restoring the instance values of CRDB {step_input.guid}")
         undo_id: str = undo_task_id(task_id=step_input.task_id)
-        for task_id in (step_input.task_id, undo_id):
-            self._crdb_tasks.settle(cluster=step_input.coordinator, task_id=task_id)
-        match self._held(step_input=step_input, old=result):
+        self._settle_update_and_undo(
+            coordinator=step_input.coordinator, task_id=step_input.task_id, undo_id=undo_id
+        )
+        crdb_holds: HeldValues = self._held(step_input=step_input, old=result)
+        match crdb_holds:
             case HeldValues.OLD | HeldValues.BOTH:
                 logger.info(msg=f"CRDB {step_input.guid} already has its old instance values")
             case HeldValues.NEW:
                 self._apply(
-                    step_input=step_input,
+                    coordinator=step_input.coordinator,
+                    guid=step_input.guid,
                     values_by_instance=result.values_by_instance,
                     task_id=undo_id,
                 )
             case HeldValues.NEITHER:
-                raise UpdateOutcomeUnclearError(
-                    message=f"CRDB {step_input.guid} changed after the update, not restored over that change"
-                )
+                raise changed_after_update_error(guid=step_input.guid)
+
+    def _settle_update_and_undo(self, *, coordinator: ClusterAddress, task_id: str, undo_id: str) -> None:
+        for sent_task_id in (task_id, undo_id):
+            self._crdb_tasks.settle(cluster=coordinator, task_id=sent_task_id)
 
     def _held(self, *, step_input: UpdateCrdbInstancesInput, old: CrdbInstancesSnapshot) -> HeldValues:
         current: CrdbInstancesSnapshot = self._current(step_input=step_input)
@@ -120,15 +125,23 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
         )
 
     def _apply(
-        self, *, step_input: UpdateCrdbInstancesInput, values_by_instance: InstanceValues, task_id: str
+        self, *, coordinator: ClusterAddress, guid: str, values_by_instance: InstanceValues, task_id: str
     ) -> None:
-        coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
+        repository: RestCrdbRepository = self._crdbs.open(address=coordinator)
         self._crdb_tasks.send_and_wait(
-            send=lambda: coordinator.start_instances_update(
-                guid=step_input.guid,
-                values_by_instance=values_by_instance,
-                task_id=task_id,
+            send=lambda: repository.start_instances_update(
+                guid=guid, values_by_instance=values_by_instance, task_id=task_id
             ),
-            cluster=step_input.coordinator,
+            cluster=coordinator,
             task_id=task_id,
         )
+
+
+def holds_neither_error(*, guid: str) -> UpdateOutcomeUnclearError:
+    return UpdateOutcomeUnclearError(message=f"CRDB {guid} holds neither the old nor the new instance values")
+
+
+def changed_after_update_error(*, guid: str) -> UpdateOutcomeUnclearError:
+    return UpdateOutcomeUnclearError(
+        message=f"CRDB {guid} changed after the update, not restored over that change"
+    )

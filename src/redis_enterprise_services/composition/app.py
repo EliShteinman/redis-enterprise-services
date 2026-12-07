@@ -44,14 +44,21 @@ def create_app() -> FastAPI:
     app.state.telemetry = telemetry
     app.state.wiring = ServiceWiring()
     app.openapi = openapi_with_contract_details(app=app)
-    app.add_middleware(middleware_class=UnexpectedErrorMiddleware)
     add_error_handlers(app=app)
     include_routes(app=app, liveness_path=api.liveness_path)
-    quiet_paths: frozenset[str] = frozenset({api.liveness_path})
+    add_middlewares(app=app, quiet_paths=frozenset({api.liveness_path}))
+    reject_contract_mismatch(app=app)
+    return app
+
+
+def add_middlewares(*, app: FastAPI, quiet_paths: frozenset[str]) -> None:
+    app.add_middleware(middleware_class=UnexpectedErrorMiddleware)
     FastAPIInstrumentor.instrument_app(app=app, excluded_urls=excluded_urls(paths=quiet_paths))
     app.add_middleware(middleware_class=QuietPathsMiddleware, paths=quiet_paths)
+
+
+def reject_contract_mismatch(*, app: FastAPI) -> None:
     app.openapi()
-    return app
 
 
 def add_error_handlers(*, app: FastAPI) -> None:

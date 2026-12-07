@@ -39,9 +39,9 @@ def is_cluster_refusal(*, error: ClusterClientRejectedResponseError) -> bool:
 def is_definite_refusal(*, error: RedisEnterpriseServicesError) -> bool:
     if isinstance(error, ClusterClientRejectedResponseError):
         return is_cluster_refusal(error=error)
-    return isinstance(error, (ClusterRejectedRequestError, ClusterClientRejectedRequestError)) and not (
-        is_safe_to_read_again(error=error)
-    )
+    if isinstance(error, (ClusterRejectedRequestError, ClusterClientRejectedRequestError)):
+        return not is_safe_to_read_again(error=error)
+    return False
 
 
 def is_safe_to_read_again(*, error: RedisEnterpriseServicesError) -> bool:
