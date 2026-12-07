@@ -19,8 +19,10 @@ class CrdbTask(BaseModel):
     errors: list[CrdbTaskError]
     crdb_guid: str | None
 
+    @property
     def is_finished(self) -> bool:
         return self.status == CRDB_TASK_COMPLETED_STATUS
 
+    @property
     def is_running(self) -> bool:
-        return not self.is_finished() and self.status not in CRDB_TASK_FAILED_STATUSES
+        return not self.is_finished and self.status not in CRDB_TASK_FAILED_STATUSES

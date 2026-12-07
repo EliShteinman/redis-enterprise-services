@@ -50,10 +50,7 @@ class CrdbTasks:
             add_cluster_url_unless_known(error=error, cluster_url=cluster.api_url)
             if not is_definite_refusal(error=error):
                 raise
-            raise CrdbTaskReadRefusedError(
-                message=f"CRDB task {task_id} could not be read, so its outcome is unknown: {error.message}",
-                cluster=error.cluster,
-            ) from error
+            raise read_refused_error(task_id=task_id, error=error) from error
 
     def wait_after_send(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
         try:
@@ -61,17 +58,7 @@ class CrdbTasks:
         except RedisEnterpriseServicesError as error:
             if not is_safe_to_read_again(error=error):
                 raise
-            raise CrdbTaskUnansweredError(
-                message=f"CRDB task {task_id} was sent but no read of it succeeded in its whole wait, so its "
-                f"outcome is unknown: {error.message}",
-                cluster=error.cluster,
-            ) from error
-
-    def _read_task(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
-        return crdb_task_of(
-            body=read_crdb_task(connection=self._connections.open(address=cluster), task_id=task_id),
-            subject="a CRDB task",
-        )
+            raise unanswered_error(task_id=task_id, error=error) from error
 
     def send_and_wait(self, *, send: Callable[[], None], cluster: ClusterAddress, task_id: str) -> CrdbTask:
         self.send_or_join(send=send, task_id=task_id)
@@ -86,12 +73,25 @@ class CrdbTasks:
             logger.info(msg=f"CRDB task {task_id} already reached the cluster, waiting for it")
 
     def finish_if_sent(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask | None:
-        task: CrdbTask | None = self._task_or_none(cluster=cluster, task_id=task_id)
-        if task is None:
+        task: CrdbTask | None = self._read_task_unless_unknown(cluster=cluster, task_id=task_id)
+        if not task:
             return None
         return self._finished_task(cluster=cluster, task=task, task_id=task_id)
 
-    def _task_or_none(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask | None:
+    def settle(self, *, cluster: ClusterAddress, task_id: str) -> None:
+        task: CrdbTask | None = self._read_task_unless_unknown(cluster=cluster, task_id=task_id)
+        if not task or not task.is_running:
+            return
+        logger.info(msg=f"waiting for CRDB task {task_id} to end before deciding")
+        self._wait_unless_failed(cluster=cluster, task_id=task_id)
+
+    def _read_task(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
+        return crdb_task_of(
+            body=read_crdb_task(connection=self._connections.open(address=cluster), task_id=task_id),
+            subject="a CRDB task",
+        )
+
+    def _read_task_unless_unknown(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask | None:
         try:
             return self._read_task(cluster=cluster, task_id=task_id)
         except ClusterRejectedRequestError as error:
@@ -101,21 +101,32 @@ class CrdbTasks:
             return None
 
     def _finished_task(self, *, cluster: ClusterAddress, task: CrdbTask, task_id: str) -> CrdbTask:
-        if task.is_finished():
+        if task.is_finished:
             return task
-        if task.is_running():
+        if task.is_running:
             logger.info(msg=f"CRDB task {task_id} is still {task.status}, waiting for it")
         return self.wait_until_finished(cluster=cluster, task_id=task_id)
 
-    def settle(self, *, cluster: ClusterAddress, task_id: str) -> None:
-        task: CrdbTask | None = self._task_or_none(cluster=cluster, task_id=task_id)
-        if task is None or not task.is_running():
-            return
-        logger.info(msg=f"waiting for CRDB task {task_id} to end before deciding")
+    def _wait_unless_failed(self, *, cluster: ClusterAddress, task_id: str) -> None:
         try:
             self.wait_until_finished(cluster=cluster, task_id=task_id)
         except CrdbTaskFailedError:
             logger.info(msg=f"CRDB task {task_id} ended without applying its change")
+
+
+def read_refused_error(*, task_id: str, error: RedisEnterpriseServicesError) -> CrdbTaskReadRefusedError:
+    return CrdbTaskReadRefusedError(
+        message=f"CRDB task {task_id} could not be read, so its outcome is unknown: {error.message}",
+        cluster=error.cluster,
+    )
+
+
+def unanswered_error(*, task_id: str, error: RedisEnterpriseServicesError) -> CrdbTaskUnansweredError:
+    return CrdbTaskUnansweredError(
+        message=f"CRDB task {task_id} was sent but no read of it succeeded in its whole wait, so its "
+        f"outcome is unknown: {error.message}",
+        cluster=error.cluster,
+    )
 
 
 def undo_task_id(*, task_id: str) -> str:
