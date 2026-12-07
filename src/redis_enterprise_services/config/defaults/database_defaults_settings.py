@@ -38,7 +38,7 @@ class DatabaseDefaultsSettings(TopicSettings):
     sharding_values: DatabaseValues = DEFAULT_SHARDING_VALUES
 
 
-def reject_a_shards_count_redis_does_not_allow(
+def reject_shards_count_above_redis_limit(
     *, database_defaults: DatabaseDefaultsSettings, clusters: list[ConfiguredCluster]
 ) -> None:
     levels: list[DatabaseValues] = [
