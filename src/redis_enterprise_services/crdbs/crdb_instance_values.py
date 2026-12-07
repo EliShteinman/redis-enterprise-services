@@ -25,9 +25,21 @@ def same_instance_values(*, current: InstanceValues, expected: InstanceValues) -
 
 
 def instance_values(*, crdb: Crdb, instance_id: int, names: list[str]) -> dict[str, JsonValue]:
-    instance: CrdbInstance | None = next((i for i in crdb.instances if i.id == instance_id), None)
-    if instance is None:
+    instance: CrdbInstance = instance_with_id(crdb=crdb, instance_id=instance_id)
+    raise_if_unrestorable(crdb_guid=crdb.guid, instance=instance, names=names)
+    return {name: instance.db_config.get(name, []) for name in names}
+
+
+def instance_with_id(*, crdb: Crdb, instance_id: int) -> CrdbInstance:
+    instance: CrdbInstance | None = next(
+        (instance for instance in crdb.instances if instance.id == instance_id), None
+    )
+    if not instance:
         raise IncompleteClusterObjectError(message=f"CRDB {crdb.guid} has no instance {instance_id}")
+    return instance
+
+
+def raise_if_unrestorable(*, crdb_guid: str, instance: CrdbInstance, names: list[str]) -> None:
     unrestorable: list[str] = [
         name
         for name in names
@@ -35,7 +47,6 @@ def instance_values(*, crdb: Crdb, instance_id: int, names: list[str]) -> dict[s
     ]
     if unrestorable:
         raise UnrestorableFieldsError(
-            message=f"CRDB {crdb.guid} instance {instance_id} has no {unrestorable}, so an undo could "
+            message=f"CRDB {crdb_guid} instance {instance.id} has no {unrestorable}, so an undo could "
             "not put them back"
         )
-    return {name: instance.db_config.get(name, []) for name in names}

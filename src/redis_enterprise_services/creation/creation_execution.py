@@ -16,6 +16,7 @@ from redis_enterprise_services.operations.operation_store import OperationStore
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
+from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -43,9 +44,10 @@ class CreationExecution[TPrepared]:
 
     def _run_saga_and_translate_outcome(self, *, trace_id: str, prepared_creation: TPrepared) -> Operation:
         try:
+            plan: SagaPlan = self._kind.plan(trace_id=trace_id, prepared_creation=prepared_creation)
             record: SagaRecord = self._saga_executor.run(
                 saga_id=trace_id,
-                plan=self._kind.plan(trace_id=trace_id, prepared_creation=prepared_creation),
+                plan=plan,
                 check_before_start=partial(self._kind.ensure_names_free, prepared_creation=prepared_creation),
             )
         except RedisEnterpriseServicesError as error:

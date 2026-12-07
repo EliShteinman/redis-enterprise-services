@@ -65,7 +65,7 @@ class CreationOutcomeTranslator[TPrepared]:
 
     def _stopped_step_error(self, *, prepared_creation: TPrepared, record: SagaRecord) -> PublicError:
         stopped_step: StepRecord | None = record.stopped_step()
-        if stopped_step is None or stopped_step.error is None:
+        if not stopped_step or not stopped_step.error:
             interruption_error: PublicError = internal_error()
             logger.warning(
                 msg=f"saga {record.saga_id} ended {record.status.value} and its stopped step has no error "
@@ -96,9 +96,7 @@ def remaining_resource(
 
 
 def public_code_and_message(*, error: StepError | None) -> str | None:
-    if error is None:
-        return None
-    return f"{public_code_of(internal_code=error.code)}: {error.message}"
+    return f"{public_code_of(internal_code=error.code)}: {error.message}" if error else None
 
 
 def succeeded_operation(*, trace_id: str, database: AnyDatabaseResult) -> Operation:
