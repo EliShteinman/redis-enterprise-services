@@ -183,11 +183,19 @@ class ActiveActivePermissionsUpdate:
     def remaining_resources(
         self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
     ) -> list[RemainingResource]:
-        updates: list[SiteUpdate] = prepared.site_updates
         if stopped_in_the_irreversible_part(record=record):
-            return changes_not_done(
-                changes=self._password_changes(updates=updates), record=record
-            ) + remaining_deletions(planned_deletions=self._removals(updates=updates), record=record)
+            return self._changes_not_done(updates=prepared.site_updates, record=record)
+        return self._changes_not_undone(prepared=prepared, record=record)
+
+    def _changes_not_done(self, *, updates: list[SiteUpdate], record: SagaRecord) -> list[RemainingResource]:
+        return changes_not_done(
+            changes=self._password_changes(updates=updates), record=record
+        ) + remaining_deletions(planned_deletions=self._removals(updates=updates), record=record)
+
+    def _changes_not_undone(
+        self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
+    ) -> list[RemainingResource]:
+        updates: list[SiteUpdate] = prepared.site_updates
         return changes_not_undone(
             changes=[
                 *self._reversible_changes(updates=updates),
