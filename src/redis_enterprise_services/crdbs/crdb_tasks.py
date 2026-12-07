@@ -18,7 +18,10 @@ from redis_enterprise_services.cluster.waiting.watched_crdb_task import (
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
 from redis_enterprise_services.consts.crdbs import EXISTING_CRDB_TASK_ERROR_CODE, UNDO_TASK_ID_NAMESPACE
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError, with_cluster_url
+from redis_enterprise_services.exceptions.base import (
+    RedisEnterpriseServicesError,
+    add_cluster_url_unless_known,
+)
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     CrdbTaskFailedError,
@@ -44,7 +47,7 @@ class CrdbTasks:
         try:
             return crdb_task_of(body=self._status_polling.wait_for(watched=watched), subject=watched.subject)
         except RedisEnterpriseServicesError as error:
-            with_cluster_url(error=error, cluster_url=cluster.api_url)
+            add_cluster_url_unless_known(error=error, cluster_url=cluster.api_url)
             if not is_definite_refusal(error=error):
                 raise
             raise CrdbTaskReadRefusedError(

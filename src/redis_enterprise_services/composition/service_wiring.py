@@ -40,6 +40,7 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
     DatabaseFieldsRepositoryOpener,
 )
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
 from redis_enterprise_services.models.name_limit import NameLimit
@@ -78,6 +79,7 @@ class ServiceWiring:
         self._clusters: list[ConfiguredCluster] = configured_clusters(tree=cluster_tree_from_files())
         reject_inconsistent_config(clusters=self._clusters)
         self._database_settings: DatabaseSettings = DatabaseSettings.load()
+        self._liveness: LivenessSettings = LivenessSettings.load()
         self._deadline_polling: DeadlinePolling = DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for)
         self._wire_state()
         self._wire_background()
@@ -97,21 +99,24 @@ class ServiceWiring:
 
     def _wire_state(self) -> None:
         state: StateSettings = StateSettings.load()
-        liveness: LivenessSettings = LivenessSettings.load()
-        saga: SagaSettings = SagaSettings.load()
-        self._redis_client: Redis = build_redis_client(settings=state)
-        classifier: ClusterFailureClassifier = ClusterFailureClassifier()
         keys: RedisKeys = RedisKeys(key_prefix=state.key_prefix)
+        self._redis_client: Redis = build_redis_client(settings=state)
         self.operation_store: RedisOperationStore = RedisOperationStore(
             client=self._redis_client,
             keys=keys,
             finished_record_ttl=state.finished_ttl,
-            heartbeat_ttl=liveness.heartbeat_ttl,
+            heartbeat_ttl=self._liveness.heartbeat_ttl,
         )
         self._heartbeat_store: RedisHeartbeatStore = RedisHeartbeatStore(
-            client=self._redis_client, keys=keys, heartbeat_ttl=liveness.heartbeat_ttl
+            client=self._redis_client, keys=keys, heartbeat_ttl=self._liveness.heartbeat_ttl
         )
-        self._saga_executor: SagaExecutor = SagaExecutor(
+        self._saga_executor: SagaExecutor = self._build_saga_executor(keys=keys, state=state)
+        self._abandoned_sweep: AbandonedSweep = self._build_abandoned_sweep(keys=keys, state=state)
+
+    def _build_saga_executor(self, *, keys: RedisKeys, state: StateSettings) -> SagaExecutor:
+        saga: SagaSettings = SagaSettings.load()
+        classifier: ClusterFailureClassifier = ClusterFailureClassifier()
+        return SagaExecutor(
             record_writer=RedisSagaRecordStore(
                 client=self._redis_client, keys=keys, finished_record_ttl=state.finished_ttl
             ),
@@ -121,18 +126,12 @@ class ServiceWiring:
                 settings=state.lock,
                 deadline_polling=self._deadline_polling,
             ),
-            runner=StepRunner(
-                settings=saga,
-                classifier=classifier,
-                sleep=sleep_for,
-            ),
-            compensator=Compensator(
-                settings=saga,
-                classifier=classifier,
-                sleep=sleep_for,
-            ),
+            runner=StepRunner(settings=saga, classifier=classifier, sleep=sleep_for),
+            compensator=Compensator(settings=saga, classifier=classifier, sleep=sleep_for),
         )
-        self._abandoned_sweep: AbandonedSweep = AbandonedSweep(
+
+    def _build_abandoned_sweep(self, *, keys: RedisKeys, state: StateSettings) -> AbandonedSweep:
+        return AbandonedSweep(
             candidates=RedisAbandonedCandidates(client=self._redis_client, keys=keys),
             saga_reader=RedisStoredSagaReader(client=self._redis_client, keys=keys),
             finalizer=RedisAbandonedFinalizer(
@@ -141,19 +140,18 @@ class ServiceWiring:
         )
 
     def _wire_background(self) -> None:
-        liveness: LivenessSettings = LivenessSettings.load()
         self._task_runner: ThreadPoolTaskRunner = ThreadPoolTaskRunner(settings=BackgroundSettings.load())
         self._operation_heartbeats: InProcessOperationHeartbeats = InProcessOperationHeartbeats(
             heartbeat_store=self._heartbeat_store
         )
         self._heartbeat_thread: PeriodicThread = PeriodicThread(
             name=OPERATION_HEARTBEAT_THREAD_NAME,
-            interval=liveness.heartbeat_interval,
+            interval=self._liveness.heartbeat_interval,
             task=self._operation_heartbeats.mark_tracked_alive,
         )
         self._abandoned_sweep_thread: PeriodicThread = PeriodicThread(
             name=ABANDONED_SWEEP_THREAD_NAME,
-            interval=liveness.abandoned_sweep_interval,
+            interval=self._liveness.abandoned_sweep_interval,
             task=self._abandoned_sweep.sweep,
         )
 
@@ -190,53 +188,69 @@ class ServiceWiring:
             connections=self._cluster_connections,
             kinds=ResourceKinds(default_tags=self._database_settings.default_tags),
         )
+        steps: CreationSteps = self._creation_steps(
+            repositories=repositories, role_management=user_resources.role_management
+        )
         self.database_creation: DatabaseCreation = DatabaseCreation(
-            preparation=CreationPreparation(
-                database_name_limit=NameLimit(
-                    pattern=DATABASE_NAME_LIMIT.pattern, max_length=NamingSettings.load().database.max_length
-                ),
-                resource_naming=resource_naming,
-                clusters=self._clusters,
-                database_defaults=DatabaseDefaults(settings=DatabaseDefaultsSettings.load()),
+            preparation=self._creation_preparation(resource_naming=resource_naming),
+            execution=self._creation_execution(
+                resource_naming=resource_naming, repositories=repositories, steps=steps
             ),
-            execution=CreationExecution(
-                name_availability=NameAvailability(
-                    repositories=repositories.by_cluster_resource_kind(),
-                ),
-                resource_naming=resource_naming,
-                planner=SingleSiteCreationPlanner(
-                    resource_naming=resource_naming,
-                    steps=CreationSteps(
-                        create_database=CreateResourceStep(
-                            repositories=repositories.database,
-                            completion_waiter=self._database_waiter,
-                        ),
-                        create_acl=CreateResourceStep(
-                            repositories=repositories.acl,
-                            completion_waiter=self._action_waiter,
-                        ),
-                        create_role=CreateResourceStep(
-                            repositories=repositories.role,
-                            completion_waiter=self._action_waiter,
-                        ),
-                        create_user=CreateResourceStep(
-                            repositories=repositories.user,
-                            completion_waiter=self._action_waiter,
-                        ),
-                        update_database=UpdateDatabaseStep(
-                            repositories=self._database_fields, activation_waiter=self._database_waiter
-                        ),
-                        read_database=ReadDatabaseStep(repositories=self._database_fields),
-                        role_management=user_resources.role_management,
-                    ),
-                ),
-                saga_executor=self._saga_executor,
-                outcome_translator=CreationOutcomeTranslator(resource_naming=resource_naming),
-                operation_store=self.operation_store,
+            operation_starter=self._operation_starter(),
+        )
+
+    def _creation_preparation(self, *, resource_naming: UserResourceNaming) -> CreationPreparation:
+        return CreationPreparation(
+            database_name_limit=NameLimit(
+                pattern=DATABASE_NAME_LIMIT.pattern, max_length=NamingSettings.load().database.max_length
             ),
-            operation_starter=OperationStarter(
-                store=self.operation_store,
-                task_runner=self._task_runner,
-                operation_heartbeats=self._operation_heartbeats,
+            resource_naming=resource_naming,
+            clusters=self._clusters,
+            database_defaults=DatabaseDefaults(settings=DatabaseDefaultsSettings.load()),
+        )
+
+    def _creation_steps(
+        self, *, repositories: ResourceRepositoryOpeners, role_management: RoleManagement
+    ) -> CreationSteps:
+        return CreationSteps(
+            create_database=CreateResourceStep(
+                repositories=repositories.database, completion_waiter=self._database_waiter
             ),
+            create_acl=CreateResourceStep(
+                repositories=repositories.acl, completion_waiter=self._action_waiter
+            ),
+            create_role=CreateResourceStep(
+                repositories=repositories.role, completion_waiter=self._action_waiter
+            ),
+            create_user=CreateResourceStep(
+                repositories=repositories.user, completion_waiter=self._action_waiter
+            ),
+            update_database=UpdateDatabaseStep(
+                repositories=self._database_fields, activation_waiter=self._database_waiter
+            ),
+            read_database=ReadDatabaseStep(repositories=self._database_fields),
+            role_management=role_management,
+        )
+
+    def _creation_execution(
+        self,
+        *,
+        resource_naming: UserResourceNaming,
+        repositories: ResourceRepositoryOpeners,
+        steps: CreationSteps,
+    ) -> CreationExecution:
+        return CreationExecution(
+            name_availability=NameAvailability(repositories=repositories.by_cluster_resource_kind),
+            resource_naming=resource_naming,
+            planner=SingleSiteCreationPlanner(resource_naming=resource_naming, steps=steps),
+            saga_executor=self._saga_executor,
+            outcome_translator=CreationOutcomeTranslator(resource_naming=resource_naming),
+            operation_store=self.operation_store,
+        )
+
+    def _operation_starter(self) -> OperationStarter:
+        return OperationStarter(
+            store=self.operation_store,
+            task_runner=self._task_runner,
+            operation_heartbeats=self._operation_heartbeats,
         )
