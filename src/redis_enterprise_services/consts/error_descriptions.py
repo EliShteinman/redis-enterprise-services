@@ -16,8 +16,13 @@ PUBLIC_KIND_DESCRIPTION: str = (
 REJECTION_KIND_DESCRIPTION: str = (
     "What to do with it: {kinds}. A kind added later should be read as needs_investigation."
 )
+UNAUTHENTICATED_DESCRIPTION: str = (
+    "unauthenticated: the Authorization header is missing, malformed or holds other credentials. "
+    "The answer does not say which part is wrong."
+)
 ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
     DATABASE_CREATION_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract or the traceparent header is missing or "
             "malformed (validation_error), a name breaks the naming rules (invalid_name), or the "
@@ -30,6 +35,7 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         ),
     },
     CRDB_CREATION_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract or the traceparent header is missing or "
             "malformed (validation_error), a name breaks the naming rules (invalid_name), a site "
@@ -46,6 +52,7 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         ),
     },
     DATABASE_DELETION_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract or the traceparent header is missing or "
             "malformed (validation_error), or no configured cluster has the FQDN of "
@@ -56,6 +63,7 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         ),
     },
     CRDB_DELETION_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract or the traceparent header is missing or "
             "malformed (validation_error), no configured cluster has the FQDN of a site's cluster "
@@ -66,6 +74,7 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         ),
     },
     OPERATION_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
         HTTPStatus.NOT_FOUND: "The trace_id is not known, or its result has expired (operation_not_found).",
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The traceparent header is missing or malformed, or the trace_id is not 32 lowercase "
