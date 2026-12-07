@@ -15,7 +15,7 @@ def user_problems(*, index: int, user: DatabaseUserSpec) -> list[str]:
     problems: list[str] = []
     if len(user.password) < PASSWORD_MIN_LENGTH:
         problems.append(f"users.{index}.password is shorter than {PASSWORD_MIN_LENGTH} characters")
-    if ACL_RULE_REGEX.fullmatch(user.acl_rule) is None:
+    if not ACL_RULE_REGEX.fullmatch(user.acl_rule):
         problems.append(
             f"users.{index}.acl_rule has a word that is not part of Redis's ACL syntax, or it sets a password"
         )
