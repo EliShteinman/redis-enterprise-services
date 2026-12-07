@@ -23,6 +23,8 @@ REQUIRED_VALUES: tuple[str, ...] = (
     CLUSTERS_FILE_VALUE,
     "secret.RES_STATE__URL",
     "secret.RES_STATE__KEY_PREFIX",
+    "secret.RES_AUTH__USERNAME",
+    "secret.RES_AUTH__PASSWORD",
     "secret.ELASTIC_PASSWORD",
 )
 
