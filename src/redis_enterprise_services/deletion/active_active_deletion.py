@@ -1,4 +1,5 @@
 import logging
+from operator import is_not_none
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
@@ -20,7 +21,7 @@ from redis_enterprise_services.planning.deletion.active_active_deletion_planner 
     PlacedSite,
 )
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, SITE_KEY_SEPARATOR
-from redis_enterprise_services.planning.placement import address_of, distinct_clusters_named
+from redis_enterprise_services.planning.placement import address_of, coordinator_of, distinct_clusters_named
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
@@ -37,11 +38,13 @@ class PreparedCrdbDeletion(BaseModel):
     clusters: list[ConfiguredCluster]
     tree: CrdbTree
 
+    @property
     def placed_sites(self) -> list[PlacedSite]:
         return list(zip(self.clusters, self.tree.sites, strict=True))
 
+    @property
     def coordinator(self) -> ConfiguredCluster:
-        return self.clusters[0]
+        return coordinator_of(clusters=self.clusters)
 
 
 class ActiveActiveDeletion:
@@ -61,7 +64,8 @@ class ActiveActiveDeletion:
             clusters=self._clusters, fqdns=[site.cluster for site in request.crdb.sites]
         )
         logger.info(
-            msg=f"deleting Active-Active {request.crdb.name} on {[c.fqdn for c in clusters]} is prepared"
+            msg=f"deleting Active-Active {request.crdb.name} on {[cluster.fqdn for cluster in clusters]} "
+            "is prepared"
         )
         return PreparedCrdbDeletion(clusters=clusters, tree=request.crdb)
 
@@ -69,7 +73,7 @@ class ActiveActiveDeletion:
         return f"deleting Active-Active {prepared.tree.name}"
 
     def plan(self, *, trace_id: str, prepared: PreparedCrdbDeletion) -> SagaPlan:
-        return self._planner.plan(saga_id=trace_id, sites=prepared.placed_sites(), tree=prepared.tree)
+        return self._planner.plan(saga_id=trace_id, sites=prepared.placed_sites, tree=prepared.tree)
 
     def check_before_start(self, *, prepared: PreparedCrdbDeletion) -> None:
         self._tree_check.ensure_exactly_the_tree(
@@ -78,7 +82,7 @@ class ActiveActiveDeletion:
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedCrdbDeletion) -> str:
-        return prepared.coordinator().api_url
+        return prepared.coordinator.api_url
 
     def succeeded_operation(
         self, *, trace_id: str, prepared: PreparedCrdbDeletion, record: SagaRecord
@@ -109,7 +113,7 @@ class ActiveActiveDeletion:
         if crdb_step.status is StepStatus.DONE:
             return []
         last_error: str | None = public_code_and_message(error=crdb_step.last_error())
-        if crdb_step.result is not None:
+        if is_not_none(crdb_step.result):
             return remaining_local_databases(
                 prepared=prepared, crdb=DeletedCrdb.model_validate(crdb_step.result), last_error=last_error
             )
@@ -119,10 +123,10 @@ class ActiveActiveDeletion:
         for cluster in prepared.clusters:
             if step_key.startswith(f"{cluster.fqdn}{SITE_KEY_SEPARATOR}"):
                 return cluster
-        return prepared.coordinator()
+        return prepared.coordinator
 
     def _children(self, *, prepared: PreparedCrdbDeletion) -> list[PlannedDeletion]:
-        return self._planner.child_deletions(sites=prepared.placed_sites(), tree=prepared.tree)
+        return self._planner.child_deletions(sites=prepared.placed_sites, tree=prepared.tree)
 
 
 def deleted_crdb_and_its_databases(
@@ -130,7 +134,7 @@ def deleted_crdb_and_its_databases(
 ) -> list[DeletedObject]:
     return [
         DeletedObject(
-            cluster_url=prepared.coordinator().api_url,
+            cluster_url=prepared.coordinator.api_url,
             resource_type=ClusterResourceKind.CRDB,
             uid=None,
             crdb_guid=prepared.tree.crdb_guid,
@@ -145,7 +149,7 @@ def deleted_crdb_and_its_databases(
                 name=crdb.name,
                 already_gone=crdb.already_gone,
             )
-            for cluster, site in prepared.placed_sites()
+            for cluster, site in prepared.placed_sites
         ),
     ]
 
@@ -170,7 +174,7 @@ def remaining_crdb_and_its_databases(
 ) -> list[RemainingResource]:
     return [
         RemainingResource(
-            cluster_url=prepared.coordinator().api_url,
+            cluster_url=prepared.coordinator.api_url,
             resource_type=ClusterResourceKind.CRDB,
             name=prepared.tree.name,
             uid=None,
@@ -185,7 +189,7 @@ def remaining_crdb_and_its_databases(
                 uid=site.db_uid,
                 last_error=None,
             )
-            for cluster, site in prepared.placed_sites()
+            for cluster, site in prepared.placed_sites
         ),
     ]
 

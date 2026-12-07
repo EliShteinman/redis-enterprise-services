@@ -16,6 +16,4 @@ class LuaScriptRunner[CallT: ScriptCall, ResultT]:
         self._result: TypeAdapter[ResultT] = result
 
     def run(self, *, call: CallT) -> ResultT:
-        return self._result.validate_python(
-            self._script(keys=call.script_keys(), args=call.script_arguments())
-        )
+        return self._result.validate_python(self._script(keys=call.script_keys, args=call.script_arguments))
