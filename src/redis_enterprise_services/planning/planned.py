@@ -40,6 +40,7 @@ class UserResources(BaseModel):
     role: UserResource
     user: UserResource
 
+    @property
     def in_creation_order(self) -> list[UserResource]:
         return [self.acl, self.role, self.user]
 
@@ -82,7 +83,7 @@ def planned_resources_by_step_key(
     for user in spec.users:
         for resource in user_resources(
             naming=resource_naming, database_name=database_name, user_name=user.name
-        ).in_creation_order():
+        ).in_creation_order:
             planned_by_step_key[resource.step_key] = PlannedResource(
                 resource_type=resource.kind, name=resource.name, uid_step_key=resource.step_key
             )
