@@ -79,13 +79,13 @@ class DatabaseDefaultsSettings(TopicSettings):
         return self.active_active if kind is DatabaseKind.ACTIVE_ACTIVE else self.single_site
 
 
-def reject_a_shards_count_redis_does_not_allow(
+def reject_shards_count_above_redis_limit(
     *, database_defaults: DatabaseDefaultsSettings, clusters: list[ConfiguredCluster]
 ) -> None:
     refused: list[int] = [
         level.shards_count
         for level in configured_database_levels(database_defaults=database_defaults, clusters=clusters)
-        if level.shards_count is not None and level.shards_count > SHARDS_COUNT_MAX
+        if level.shards_count and level.shards_count > SHARDS_COUNT_MAX
     ]
     if refused:
         raise ValueError(f"shards_count {refused} is above the Redis limit of {SHARDS_COUNT_MAX}")

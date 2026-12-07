@@ -99,9 +99,15 @@ def override_values_on_cluster(*, cluster: ConfiguredCluster, kind: DatabaseKind
 def with_persistence_settings_of_its_mode(
     *, values: dict[str, JsonValue], persistence_values: dict[str, dict[str, JsonValue]]
 ) -> dict[str, JsonValue]:
-    mode: JsonValue = values.get(DATA_PERSISTENCE_FIELD)
+    mode: str = str(values.get(DATA_PERSISTENCE_FIELD, ""))
     of_this_mode: dict[str, JsonValue] = {
-        field: value for field, value in values.items() if PERSISTENCE_MODE_BY_FIELD.get(field, mode) == mode
+        field: value for field, value in values.items() if applies_to_persistence(field=field, mode=mode)
     }
-    mode_defaults: dict[str, JsonValue] = persistence_values.get(mode, {}) if isinstance(mode, str) else {}
+    mode_defaults: dict[str, JsonValue] = persistence_values.get(mode, {})
     return {**mode_defaults, **of_this_mode}
+
+
+def applies_to_persistence(*, field: str, mode: JsonValue) -> bool:
+    if field not in PERSISTENCE_MODE_BY_FIELD:
+        return True
+    return PERSISTENCE_MODE_BY_FIELD[field] == mode
