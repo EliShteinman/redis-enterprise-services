@@ -34,20 +34,25 @@ class DatabaseDefaults:
     def fill_in(
         self, *, cluster: ConfiguredCluster, requested: NewDatabase, kind: DatabaseKind
     ) -> NewDatabase:
+        filled_values: dict[str, JsonValue] = filled_database_values(
+            defaults=self._settings.of_kind(kind=kind),
+            kind=kind,
+            cluster=cluster,
+            requested=requested.model_dump(exclude_none=True),
+        )
         try:
-            return NewDatabase.model_validate(
-                obj=filled_database_values(
-                    defaults=self._settings.of_kind(kind=kind),
-                    kind=kind,
-                    cluster=cluster,
-                    requested=requested.model_dump(exclude_none=True),
-                )
-            )
+            return NewDatabase.model_validate(obj=filled_values)
         except ValidationError as error:
-            raise ConfigurationError(
-                message=f"the request together with the database_defaults.{kind} values of cluster "
-                f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
-            ) from error
+            raise invalid_filled_database_error(kind=kind, cluster=cluster, error=error) from error
+
+
+def invalid_filled_database_error(
+    *, kind: DatabaseKind, cluster: ConfiguredCluster, error: ValidationError
+) -> ConfigurationError:
+    return ConfigurationError(
+        message=f"the request together with the database_defaults.{kind} values of cluster "
+        f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
+    )
 
 
 def filled_database_values(
