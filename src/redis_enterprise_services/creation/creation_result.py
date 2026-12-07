@@ -40,23 +40,32 @@ def created_database_result(
 ) -> DatabaseResult:
     return database_result(
         cluster=cluster,
-        database=record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values,
+        database_fields=read_database_fields(record=record),
         permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
     )
+
+
+def read_database_fields(*, record: SagaRecord) -> dict[str, JsonValue]:
+    return record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values
 
 
 def database_result(
     *,
     cluster: ConfiguredCluster,
-    database: dict[str, JsonValue],
+    database_fields: dict[str, JsonValue],
     permissions: list[DatabasePermissionResult],
 ) -> DatabaseResult:
-    read: ReadDatabase = ReadDatabase.model_validate(obj=database)
+    read_database: ReadDatabase = ReadDatabase.model_validate(obj=database_fields)
     return DatabaseResult(
         kind="single_site",
-        name=read.name,
-        memory_size=read.memory_size,
-        cluster=database_cluster_result(cluster=cluster, database=database, permissions=permissions),
+        name=read_database.name,
+        memory_size=read_database.memory_size,
+        cluster=database_cluster_result(
+            cluster=cluster,
+            read_database=read_database,
+            settings=stored_settings(database_fields=database_fields),
+            permissions=permissions,
+        ),
     )
 
 
@@ -68,7 +77,7 @@ def created_permissions(
             record=record,
             user=user,
             resources=user_resources(
-                naming=resource_naming, database_name=spec.database.name, user_name=user.name
+                resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
             ),
         )
         for user in spec.users
@@ -78,23 +87,23 @@ def created_permissions(
 def database_cluster_result(
     *,
     cluster: ConfiguredCluster,
-    database: dict[str, JsonValue],
+    read_database: ReadDatabase,
+    settings: dict[str, JsonValue],
     permissions: list[DatabasePermissionResult],
 ) -> DatabaseClusterResult:
-    read: ReadDatabase = ReadDatabase.model_validate(obj=database)
     return DatabaseClusterResult(
         cluster=cluster.fqdn,
         cluster_url=cluster.api_url,
         network=cluster.network,
         site=cluster.site,
         environment=cluster.environment,
-        access=DatabaseAccessResult(endpoints=read.endpoints),
-        db=ClusterDatabaseResult(
-            db_uid=read.uid,
-            settings={name: database[name] for name in NewDatabase.model_fields},
-            permissions=permissions,
-        ),
+        access=DatabaseAccessResult(endpoints=read_database.endpoints),
+        db=ClusterDatabaseResult(db_uid=read_database.uid, settings=settings, permissions=permissions),
     )
+
+
+def stored_settings(*, database_fields: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    return {name: database_fields[name] for name in NewDatabase.model_fields}
 
 
 def created_permission(
