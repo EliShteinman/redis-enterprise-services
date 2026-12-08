@@ -17,7 +17,6 @@ class CurrentSettings(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, hide_input_in_errors=True)
 
     data_persistence: str
-    sharding: bool
     shards_count: int
     values: dict[str, JsonValue]
 
@@ -69,7 +68,7 @@ def shards_count_out_of_reach(
     if not changes.shards_count:
         return []
     reason: str | None = shards_count_problem(
-        current_count=current.shards_count, requested_count=changes.shards_count, sharded=current.sharding
+        current_count=current.shards_count, requested_count=changes.shards_count
     )
     if not reason:
         return []
@@ -79,13 +78,11 @@ def shards_count_out_of_reach(
     return [UnreachableChange(change=change, reason=reason)]
 
 
-def shards_count_problem(*, current_count: int, requested_count: int, sharded: bool) -> str | None:
+def shards_count_problem(*, current_count: int, requested_count: int) -> str | None:
     if requested_count < current_count:
         return "Redis does not lower the shards count"
     if requested_count % current_count:
         return f"Redis grows the shards count only to a multiple of the current {current_count}"
-    if requested_count > current_count and not sharded:
-        return "the database is not sharded, and this update does not turn sharding on"
     return None
 
 
