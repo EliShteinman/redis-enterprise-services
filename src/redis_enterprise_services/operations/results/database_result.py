@@ -16,9 +16,10 @@ class DatabasePermissionResult(BaseModel):
     user_name: str = Field(examples=["app"])
     """The user name, as the cluster stored it."""
 
-    user_password: str = Field(examples=["S3cure-Passw0rd"])
-    """The user's password: the one the cluster accepted when it created the user (the cluster never
-    returns passwords)."""
+    user_password: str | None = Field(examples=["S3cure-Passw0rd"])
+    """The user's password, when this operation set it: the one the cluster accepted when the operation
+    created the user or changed its password (the cluster never returns passwords). A creation always
+    fills it. Null after a permissions update that kept the user's password."""
 
     acl_uid: int = Field(examples=[9])
     """The uid of the user's ACL on this cluster."""

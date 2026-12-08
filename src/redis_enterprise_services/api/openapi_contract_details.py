@@ -18,6 +18,7 @@ from redis_enterprise_services.consts.redis_rules import (
     ACL_RULE_REGEX,
     CRDB_COMPRESSION_MAX,
     CRDB_COMPRESSION_MIN,
+    PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
     SHARDS_COUNT_MAX,
 )
@@ -108,7 +109,9 @@ def declared_response(*, operation: OpenApiSchema, status: HTTPStatus, path: str
 
 
 def add_redis_rules(*, schema: OpenApiSchema) -> None:
-    field_schema(schema=schema, model=DatabaseUserSpec, field="password")["minLength"] = PASSWORD_MIN_LENGTH
+    password: OpenApiSchema = field_schema(schema=schema, model=DatabaseUserSpec, field="password")
+    password["minLength"] = PASSWORD_MIN_LENGTH
+    password["maxLength"] = PASSWORD_MAX_LENGTH
     field_schema(schema=schema, model=DatabaseUserSpec, field="acl_rule")["pattern"] = ACL_RULE_REGEX.pattern
     compression: OpenApiSchema = integer_schema(schema=schema, model=CrdbSpec, field="compression")
     compression["minimum"] = CRDB_COMPRESSION_MIN

@@ -5,6 +5,7 @@ from typing import ClassVar, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
@@ -37,6 +38,7 @@ from redis_enterprise_services.planning.update.permissions_steps import (
     read_database_input,
     update_role_permissions_input,
 )
+from redis_enterprise_services.planning.update.planned_change import PlannedChange
 from redis_enterprise_services.planning.update.users_diff import KeptUser, UsersDiff, as_new_user, users_diff
 from redis_enterprise_services.resources.held_permission import WantedPermission
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
@@ -140,6 +142,62 @@ class SingleSitePermissionsPlanner:
             passwords=self._passwords(update=update),
             removals=self._removal_steps(update=update),
         )
+
+    def reversible_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
+        return [*self._added_user_changes(update=update), *self._kept_acl_changes(update=update)]
+
+    def _added_user_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
+        return [
+            PlannedChange(
+                step_key=resource.step_key,
+                cluster=update.cluster,
+                resource_type=resource.kind,
+                name=resource.name,
+                uid=None,
+            )
+            for user in update.diff.added
+            for resource in self.user_resources(update=update, user_name=user.name).in_creation_order
+        ]
+
+    def _kept_acl_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
+        return [
+            PlannedChange(
+                step_key=update.key_of(step_key=update_acl_step_key(user_name=user.held.user_name)),
+                cluster=update.cluster,
+                resource_type=ClusterResourceKind.ACL,
+                name=self._resource_naming.acl_name(
+                    database_name=update.tree.name, user_name=user.held.user_name
+                ),
+                uid=user.held.acl_uid,
+                new_acl_rule=user.desired.acl_rule,
+            )
+            for user in update.diff.kept
+        ]
+
+    def password_changes(self, *, update: SiteUpdate) -> list[PlannedChange]:
+        return [
+            PlannedChange(
+                step_key=update.key_of(step_key=password_step_key(user_name=new.held.user_name)),
+                cluster=update.cluster,
+                resource_type=ClusterResourceKind.USER,
+                name=new.held.user_name,
+                uid=new.held.user_uid,
+            )
+            for new in update.diff.new_passwords
+        ]
+
+    def role_permissions_change(self, *, update: SiteUpdate) -> list[PlannedChange]:
+        if not update.diff.changes_the_role_permissions:
+            return []
+        return [
+            PlannedChange(
+                step_key=PERMISSIONS_STEP_KEY,
+                cluster=update.cluster,
+                resource_type=ClusterResourceKind.PERMISSIONS,
+                name=update.tree.name,
+                uid=update.tree.db_uid,
+            )
+        ]
 
     def removals(self, *, update: SiteUpdate) -> list[PlannedDeletion]:
         return [
