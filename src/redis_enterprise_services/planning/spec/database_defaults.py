@@ -47,6 +47,16 @@ class DatabaseDefaults:
         except ValidationError as error:
             raise invalid_filled_database_error(kind=kind, cluster=cluster, error=error) from error
 
+    def fill_in_changes(
+        self, *, cluster: ConfiguredCluster, requested: dict[str, JsonValue], kind: DatabaseKind
+    ) -> dict[str, JsonValue]:
+        if DATA_PERSISTENCE_FIELD not in requested:
+            return requested
+        filled_values: dict[str, JsonValue] = filled_database_values(
+            defaults=self._settings.of_kind(kind=kind), kind=kind, cluster=cluster, requested=requested
+        )
+        return {**persistence_settings_of_its_mode(values=filled_values), **requested}
+
     def crdb_settings(
         self, *, cluster: ConfiguredCluster, requested: CrdbSpec | None
     ) -> CrdbCreationSettings:
@@ -145,6 +155,15 @@ def with_persistence_settings_of_its_mode(
     }
     mode_defaults: dict[str, JsonValue] = persistence_values.get(mode, {})
     return {**mode_defaults, **of_this_mode}
+
+
+def persistence_settings_of_its_mode(*, values: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    mode: JsonValue = values.get(DATA_PERSISTENCE_FIELD)
+    return {
+        field: values[field]
+        for field, mode_of_field in PERSISTENCE_MODE_BY_FIELD.items()
+        if mode_of_field == mode and field in values
+    }
 
 
 def applies_to_persistence(*, field: str, mode: JsonValue) -> bool:
