@@ -8,6 +8,7 @@ from redis_enterprise_services.composition.config_checks import reject_inconsist
 from redis_enterprise_services.composition.creation_wiring import CreationWiring
 from redis_enterprise_services.composition.deletion_wiring import DeletionWiring
 from redis_enterprise_services.composition.permissions_update_wiring import PermissionsUpdateWiring
+from redis_enterprise_services.composition.site_change_wiring import SiteChangeWiring
 from redis_enterprise_services.composition.state_wiring import StateWiring
 from redis_enterprise_services.config.clusters.cluster_tree import (
     cluster_tree_from_files,
@@ -58,6 +59,7 @@ class ServiceWiring:
         self.permissions_update: PermissionsUpdateWiring = PermissionsUpdateWiring(
             parts=parts, starters=starters
         )
+        self.site_change: SiteChangeWiring = SiteChangeWiring(parts=parts, starters=starters)
 
     def start(self) -> None:
         self._background.start()

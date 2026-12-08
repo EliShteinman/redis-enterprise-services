@@ -8,11 +8,15 @@ from redis_enterprise_services.api.app_state_dependencies import (
     crdb_creation_from_app_state,
     crdb_deletion_from_app_state,
     crdb_permissions_update_from_app_state,
+    crdb_site_addition_from_app_state,
     database_creation_from_app_state,
     database_deletion_from_app_state,
     database_permissions_update_from_app_state,
 )
 from redis_enterprise_services.api.rejections.rejection_openapi_responses import COMMAND_REJECTION_RESPONSES
+from redis_enterprise_services.api.request_examples.add_crdb_site_request_examples import (
+    ADD_CRDB_SITE_REQUEST_EXAMPLES,
+)
 from redis_enterprise_services.api.request_examples.create_crdb_request_examples import (
     CREATE_CRDB_REQUEST_EXAMPLES,
 )
@@ -42,6 +46,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_CREATION_PATH,
     CRDB_DELETION_PATH,
     CRDB_PERMISSIONS_UPDATE_PATH,
+    CRDB_SITE_ADDITION_PATH,
     DATABASE_CREATION_PATH,
     DATABASE_DELETION_PATH,
     DATABASE_PERMISSIONS_UPDATE_PATH,
@@ -54,6 +59,8 @@ from redis_enterprise_services.deletion.active_active_deletion import ActiveActi
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.deletion.single_site_deletion import SingleSiteDatabaseDeletion
+from redis_enterprise_services.site_change.crdb_site_addition import CrdbSiteAdditionStarter
+from redis_enterprise_services.site_change.requests.add_crdb_site_request import AddCrdbSiteRequest
 from redis_enterprise_services.telemetry.trace_id import current_trace_id
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
@@ -125,6 +132,13 @@ def start_crdb_permissions_update_once(
     return start_once(starter=starter, request=request)
 
 
+def start_crdb_site_addition_once(
+    request: Annotated[AddCrdbSiteRequest, Body(openapi_examples=ADD_CRDB_SITE_REQUEST_EXAMPLES)],
+    starter: Annotated[CrdbSiteAdditionStarter, Depends(dependency=crdb_site_addition_from_app_state)],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
 def command_router(*, path: str, endpoint: Callable[..., AcceptedOperation]) -> APIRouter:
     router: APIRouter = APIRouter(
         tags=[COMMAND_ROUTE_TAG],
@@ -166,5 +180,9 @@ COMMAND_ROUTERS: list[APIRouter] = [
     command_router(
         path=CRDB_PERMISSIONS_UPDATE_PATH,
         endpoint=start_crdb_permissions_update_once,
+    ),
+    command_router(
+        path=CRDB_SITE_ADDITION_PATH,
+        endpoint=start_crdb_site_addition_once,
     ),
 ]

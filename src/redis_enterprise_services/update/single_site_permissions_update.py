@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.database_results import database_read, database_result
+from redis_enterprise_services.commands.read_results import read_permissions
 from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
@@ -40,7 +41,6 @@ from redis_enterprise_services.update.permissions_update_result import (
     passwords_set_by_the_update,
     remaining_not_undone,
     stopped_in_the_irreversible_part,
-    updated_permissions,
 )
 from redis_enterprise_services.update.requests.update_database_permissions_request import (
     UpdateDatabasePermissionsRequest,
@@ -174,9 +174,7 @@ class SingleSitePermissionsUpdate:
         return database_result(
             cluster=prepared.site.cluster,
             database_fields=database_read(record=record, keys=update.site.keys),
-            permissions=updated_permissions(
-                record=record, users=prepared.users, passwords_set=passwords_set, keys=update.site.keys
-            ),
+            permissions=read_permissions(record=record, keys=update.site.keys, passwords=passwords_set),
         )
 
 

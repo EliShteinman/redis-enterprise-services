@@ -7,6 +7,7 @@ from redis_enterprise_services.creation.single_site_creation import SingleSiteDa
 from redis_enterprise_services.deletion.active_active_deletion import ActiveActiveDatabaseDeletion
 from redis_enterprise_services.deletion.single_site_deletion import SingleSiteDatabaseDeletion
 from redis_enterprise_services.operations.operation_store import OperationStore
+from redis_enterprise_services.site_change.crdb_site_addition import CrdbSiteAdditionStarter
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
 )
@@ -43,6 +44,10 @@ def crdb_permissions_update_from_app_state(request: Request) -> ActiveActiveData
         ActiveActiveDatabasePermissionsUpdate,
         request.app.state.wiring.permissions_update.crdb_permissions_update,
     )
+
+
+def crdb_site_addition_from_app_state(request: Request) -> CrdbSiteAdditionStarter:
+    return cast(CrdbSiteAdditionStarter, request.app.state.wiring.site_change.crdb_site_addition)
 
 
 def operation_store_from_app_state(request: Request) -> OperationStore:

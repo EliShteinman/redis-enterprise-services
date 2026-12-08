@@ -21,6 +21,7 @@ from redis_enterprise_services.planning.keys import (
     READ_PERMISSIONS_STEP_KEY,
     crdb_task_id,
     lock_keys,
+    locked_user_names,
 )
 from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.role_permissions import (
@@ -33,7 +34,6 @@ from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSp
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.planning.update.permissions_steps import CreatedPermission, PermissionsSteps
-from redis_enterprise_services.planning.update.single_site_permissions_planner import locked_user_names
 from redis_enterprise_services.planning.user_resources import (
     UserResourceNaming,
     UserResources,
@@ -57,6 +57,10 @@ class SiteAddition(BaseModel):
     new_site: Site
     tree: CrdbTree
     users: list[DatabaseUserSpec]
+
+    @property
+    def all_sites(self) -> Sites:
+        return Sites(members=[*self.sites.members, self.new_site])
 
 
 class SiteAdditionPlanner:
