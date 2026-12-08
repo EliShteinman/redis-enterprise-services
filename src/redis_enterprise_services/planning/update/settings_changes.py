@@ -82,6 +82,8 @@ def shards_count_out_of_reach(
 def shards_count_problem(*, current_count: int, requested_count: int, sharded: bool) -> str | None:
     if requested_count < current_count:
         return "Redis does not lower the shards count"
+    if requested_count % current_count:
+        return f"Redis grows the shards count only to a multiple of the current {current_count}"
     if requested_count > current_count and not sharded:
         return "the database is not sharded, and this update does not turn sharding on"
     return None
