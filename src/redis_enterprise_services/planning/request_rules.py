@@ -8,7 +8,10 @@ from redis_enterprise_services.consts.redis_rules import (
     PASSWORD_MIN_LENGTH,
 )
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
-from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
+from redis_enterprise_services.models.name_limit import NameLimit
+from redis_enterprise_services.planning.name_rules import ensure_valid_name, ensure_valid_user_names
+from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseSpec, DatabaseUserSpec
 
 
 def ensure_valid_users(*, users: list[DatabaseUserSpec]) -> None:
@@ -35,3 +38,14 @@ def ensure_valid_crdb(*, crdb: CrdbSpec | None) -> None:
         raise InvalidRequestValueError(
             message=f"crdb.compression is outside {CRDB_COMPRESSION_MIN}..{CRDB_COMPRESSION_MAX}"
         )
+
+
+class SpecRules:
+    def __init__(self, *, database_name_limit: NameLimit, resource_naming: UserResourceNaming) -> None:
+        self._database_name_limit: NameLimit = database_name_limit
+        self._resource_naming: UserResourceNaming = resource_naming
+
+    def ensure_valid(self, *, spec: DatabaseSpec) -> None:
+        ensure_valid_name(name=spec.database.name, limit=self._database_name_limit)
+        ensure_valid_user_names(spec=spec, resource_naming=self._resource_naming)
+        ensure_valid_users(users=spec.users)

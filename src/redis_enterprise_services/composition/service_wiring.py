@@ -24,6 +24,8 @@ from redis_enterprise_services.config.defaults.naming_settings import NamingSett
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import (
     ActionSettings,
+    CrdbSettings,
+    CrdbTaskSettings,
     DatabaseSettings,
 )
 from redis_enterprise_services.config.service.background_settings import BackgroundSettings
@@ -32,26 +34,44 @@ from redis_enterprise_services.config.service.liveness_settings import LivenessS
 from redis_enterprise_services.config.service.saga_settings import SagaSettings
 from redis_enterprise_services.config.service.state_settings import StateSettings
 from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
+from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
+from redis_enterprise_services.creation.active_active_creation import (
+    ActiveActiveCreation,
+    ActiveActiveDatabaseCreation,
+)
 from redis_enterprise_services.creation.creation_execution import CreationExecution
+from redis_enterprise_services.creation.creation_kind import CreationKind
 from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
 from redis_enterprise_services.creation.database_creation import DatabaseCreation
-from redis_enterprise_services.creation.preparation.creation_preparation import CreationPreparation
+from redis_enterprise_services.creation.single_site_creation import (
+    SingleSiteCreation,
+    SingleSiteDatabaseCreation,
+)
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
 from redis_enterprise_services.models.name_limit import NameLimit
 from redis_enterprise_services.operations.operation_starter import OperationStarter
+from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
+from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation_steps import CreationSteps
-from redis_enterprise_services.planning.name_availability import NameAvailability, name_lister_of
+from redis_enterprise_services.planning.name_availability import (
+    NameAvailability,
+    name_listers_counting_crdb_names,
+)
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.request_rules import SpecRules
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
+from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
 from redis_enterprise_services.saga.engine.step_runner import StepRunner
@@ -64,6 +84,10 @@ from redis_enterprise_services.state.redis_keys import RedisKeys
 from redis_enterprise_services.state.redis_operation_store import RedisOperationStore
 from redis_enterprise_services.state.redis_saga_lock import RedisSagaLock
 from redis_enterprise_services.state.redis_saga_record_store import RedisSagaRecordStore
+from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
+from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceStep
+from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbStep
+from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesStep
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
 from redis_enterprise_services.steps.read_database import ReadDatabaseStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseStep
@@ -79,6 +103,7 @@ class ServiceWiring:
         self._clusters: list[ConfiguredCluster] = configured_clusters(tree=cluster_tree_from_files())
         reject_inconsistent_config(clusters=self._clusters)
         self._database_settings: DatabaseSettings = DatabaseSettings.load()
+        self._crdb_task_settings: CrdbTaskSettings = CrdbSettings.load().task
         self._liveness: LivenessSettings = LivenessSettings.load()
         self._deadline_polling: DeadlinePolling = DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for)
         self._wire_state()
@@ -180,33 +205,71 @@ class ServiceWiring:
             action_waiter=PollingActionWaiter(status_polling=status_polling, settings=ActionSettings.load()),
             connections=self._cluster_connections,
         )
+        self._crdb_tasks: CrdbTasks = CrdbTasks(
+            status_polling=status_polling,
+            settings=self._crdb_task_settings,
+            connections=self._cluster_connections,
+        )
 
     def _wire_database_creation(self) -> None:
         user_resources: UserResourcesSettings = UserResourcesSettings.load()
         resource_naming: UserResourceNaming = UserResourceNaming(settings=user_resources)
+        resource_kinds: ResourceKinds = ResourceKinds(default_tags=self._database_settings.default_tags)
         repositories: ResourceRepositoryOpeners = ResourceRepositoryOpeners(
+            connections=self._cluster_connections, kinds=resource_kinds
+        )
+        crdbs: CrdbRepositoryOpener = CrdbRepositoryOpener(
             connections=self._cluster_connections,
-            kinds=ResourceKinds(default_tags=self._database_settings.default_tags),
+            database_body_builder=resource_kinds.database.build_body,
+            task_settings=self._crdb_task_settings,
+        )
+        database_defaults: DatabaseDefaults = DatabaseDefaults(settings=DatabaseDefaultsSettings.load())
+        spec_rules: SpecRules = self._spec_rules(resource_naming=resource_naming)
+        name_availability: NameAvailability = NameAvailability(
+            list_names_by_kind=name_listers_counting_crdb_names(
+                repositories=repositories.by_cluster_resource_kind, crdbs=crdbs
+            ),
         )
         steps: CreationSteps = self._creation_steps(
             repositories=repositories, role_management=user_resources.role_management
         )
-        self.database_creation: DatabaseCreation = DatabaseCreation(
-            preparation=self._creation_preparation(resource_naming=resource_naming),
-            execution=self._creation_execution(
-                resource_naming=resource_naming, repositories=repositories, steps=steps
+        single_site: SingleSiteCreation = SingleSiteCreation(
+            spec_rules=spec_rules,
+            resource_naming=resource_naming,
+            clusters=self._clusters,
+            database_defaults=database_defaults,
+            name_availability=name_availability,
+            planner=SingleSiteCreationPlanner(resource_naming=resource_naming, steps=steps),
+        )
+        active_active: ActiveActiveCreation = ActiveActiveCreation(
+            spec_rules=spec_rules,
+            resource_naming=resource_naming,
+            clusters=self._clusters,
+            database_defaults=database_defaults,
+            name_availability=name_availability,
+            planner=ActiveActiveCreationPlanner(
+                resource_naming=resource_naming,
+                database_defaults=database_defaults,
+                steps=steps,
+                active_active_steps=self._active_active_steps(
+                    crdbs=crdbs, database_body_builder=resource_kinds.database.build_body
+                ),
             ),
-            operation_starter=self._operation_starter(),
+        )
+        operation_starter: OperationStarter = self._operation_starter()
+        self.database_creation: SingleSiteDatabaseCreation = self._database_creation_of(
+            kind=single_site, operation_starter=operation_starter
+        )
+        self.crdb_creation: ActiveActiveDatabaseCreation = self._database_creation_of(
+            kind=active_active, operation_starter=operation_starter
         )
 
-    def _creation_preparation(self, *, resource_naming: UserResourceNaming) -> CreationPreparation:
-        return CreationPreparation(
+    def _spec_rules(self, *, resource_naming: UserResourceNaming) -> SpecRules:
+        return SpecRules(
             database_name_limit=NameLimit(
                 pattern=DATABASE_NAME_LIMIT.pattern, max_length=NamingSettings.load().database.max_length
             ),
             resource_naming=resource_naming,
-            clusters=self._clusters,
-            database_defaults=DatabaseDefaults(settings=DatabaseDefaultsSettings.load()),
         )
 
     def _creation_steps(
@@ -232,25 +295,31 @@ class ServiceWiring:
             role_management=role_management,
         )
 
-    def _creation_execution(
-        self,
-        *,
-        resource_naming: UserResourceNaming,
-        repositories: ResourceRepositoryOpeners,
-        steps: CreationSteps,
-    ) -> CreationExecution:
-        return CreationExecution(
-            name_availability=NameAvailability(
-                list_names_by_kind={
-                    kind: name_lister_of(repositories=repository_opener)
-                    for kind, repository_opener in repositories.by_cluster_resource_kind.items()
-                },
+    def _active_active_steps(
+        self, *, crdbs: CrdbRepositoryOpener, database_body_builder: CreationBodyBuilder[DatabaseToCreate]
+    ) -> ActiveActiveSteps:
+        return ActiveActiveSteps(
+            create_crdb=CreateCrdbStep(crdbs=crdbs, crdb_tasks=self._crdb_tasks),
+            find_local_instance=FindLocalCrdbInstanceStep(
+                crdbs=crdbs, activation_waiter=self._database_waiter
             ),
-            resource_naming=resource_naming,
-            planner=SingleSiteCreationPlanner(resource_naming=resource_naming, steps=steps),
-            saga_executor=self._saga_executor,
-            outcome_translator=CreationOutcomeTranslator(resource_naming=resource_naming),
-            operation_store=self.operation_store,
+            update_instances=UpdateCrdbInstancesStep(crdbs=crdbs, crdb_tasks=self._crdb_tasks),
+            read_crdb=ReadCrdbStep(crdbs=crdbs),
+            database_body_builder=database_body_builder,
+        )
+
+    def _database_creation_of[TRequest, TPrepared](
+        self, *, kind: CreationKind[TRequest, TPrepared], operation_starter: OperationStarter
+    ) -> DatabaseCreation[TRequest, TPrepared]:
+        return DatabaseCreation(
+            kind=kind,
+            execution=CreationExecution(
+                kind=kind,
+                saga_executor=self._saga_executor,
+                outcome_translator=CreationOutcomeTranslator(kind=kind),
+                operation_store=self.operation_store,
+            ),
+            operation_starter=operation_starter,
         )
 
     def _operation_starter(self) -> OperationStarter:
