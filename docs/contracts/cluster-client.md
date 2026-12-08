@@ -52,7 +52,7 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | C2 | ה-body מועבר כמו שהוא | |
 | C3 | `traceparent` ממשיך לקלאסטר | מעקב מקצה לקצה. ה-trace הוא של הבקשה שהגיעה אלינו |
 | C4 | `x-target-cluster-state-id` מועבר לקלאסטר כ-`cluster-state-id`, אם נשלח | עדכון מותנה של DB. היום: עדכון ההרשאות על ה-DB |
-| C5 | `x-target-x-task-id` ו-`x-target-x-result-ttl` מועברים לקלאסטר כ-`x-task-id` ו-`x-result-ttl`, אם נשלחו | מתוכנן ל-Active-Active: מזהה task של CRDB שאנחנו קובעים. השירות שלנו עוד לא שולח אותם |
+| C5 | `x-target-x-task-id` ו-`x-target-x-result-ttl` מועברים לקלאסטר כ-`x-task-id` ו-`x-result-ttl`, אם נשלחו | ב-Active-Active: מזהה task של CRDB שאנחנו קובעים, וזמן שמירת התוצאה. השירות שולח אותם בכל שינוי של CRDB |
 | C15 | ה-timeout של cluster-client מול הקלאסטר קצר מה-timeout של ה-NGINX וה-DataPower, וזה קצר מה-timeout שלנו מולם (שלנו: 35 שניות לקריאה, `cluster_client.request_timeout`, ו-5 שניות להתחברות, `cluster_client.connect_timeout`) | cluster-client עונה ראשון, עם קוד משלו. אחרת ה-`504` של ה-NGINX מסתיר את הקוד של ה-cluster-client, וכל קריאה איטית הופכת לתוצאה לא ידועה. התחברות שלא מצליחה (חומת אש שזורקת בשקט) נכשלת מהר |
 | C16 | תשובה של הקלאסטר שאינה JSON מוחזרת כ-`response_rejected` | השירות שלנו מתייחס לגוף שאינו JSON בלי `x-edge-error` כתוצאה לא ידועה |
 
@@ -107,6 +107,8 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | `/v1/roles[/{uid}]` | GET, POST, DELETE | role או רשימה. ב-DELETE: `{action_uid}` |
 | `/v1/users[/{uid}]` | GET, POST, DELETE | user או רשימה. ב-DELETE: `{action_uid}` |
 | `/v1/actions/{uid}` | GET | action |
+| `/v1/crdbs`, `/v1/crdbs/{guid}` | GET, POST, PATCH, DELETE | CRDB, או `{"crdbs": [...]}`. ב-POST, PATCH ו-DELETE: task |
+| `/v1/crdb_tasks/{id}` | GET | task, או `404` אחרי שהתוצאה פגה |
 | כל endpoint | כל שיטה | גוף שגיאה של הקלאסטר: `{error_code, description}` |
 
 **נדרש לתכונות המתוכננות:**
@@ -114,9 +116,7 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | endpoint | לשם מה |
 |---|---|
 | `/v1/bdbs` עם `dry_run`, `/v1/cluster/stats/last` | בחירת קלאסטר לפי מקום |
-| `/v1/crdbs[/{guid}]`, `/v1/crdb_tasks/{id}` | Active-Active |
 | PUT על `/v1/redis_acls`, `/v1/roles`, `/v1/users`, ו-`/v1/users/password` | עריכה |
-| `/v1/cluster` | Active-Active (FQDN של הקלאסטר) |
 | כל endpoint, כל תשובה | קריאה ישירה לקלאסטר |
 
 ---
@@ -126,7 +126,7 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | # | דרישה | למה |
 |---|---|---|
 | C12 | cluster-client לא רושם ללוג את `x-target-authorization` | |
-| C13 | cluster-client לא רושם ללוג סודות מתוך גוף התשובה, גם ב-failure log | תשובות bdb ו-crdb כוללות `authentication_admin_pass` ו-`authentication_redis_pass` בטקסט גלוי |
-| C14 | cluster-client לא רושם ללוג את גוף הבקשה של `POST /v1/bdbs` ו-`POST /v1/users`, ובהמשך גם `POST /v1/crdbs`, `PUT /v1/users` ו-`/v1/users/password` | הם כוללים סיסמאות. ב-`POST /v1/bdbs`: הסיסמה של `default_user` (`authentication_redis_pass`) |
+| C13 | cluster-client לא רושם ללוג סודות מתוך גוף התשובה, גם ב-failure log | תשובות bdb ו-crdb כוללות `authentication_admin_pass` ו-`authentication_redis_pass` בטקסט גלוי. תשובת crdb כוללת גם `instances[].cluster.credentials.password` (בבדיקה ריק, אבל נמחק כמו סוד) |
+| C14 | cluster-client לא רושם ללוג את גוף הבקשה של `POST /v1/bdbs`, `POST /v1/users` ו-`POST /v1/crdbs`, ובהמשך גם של `PUT /v1/users` ו-`/v1/users/password` | הם כוללים סיסמאות. ב-`POST /v1/bdbs`: הסיסמה של `default_user` (`authentication_redis_pass`). ב-`POST /v1/crdbs`: אותה סיסמה, ופרטי הגישה של admin לכל קלאסטר |
 
 הדרישות חלות על כל רמות הלוג חוץ מ-DEBUG.

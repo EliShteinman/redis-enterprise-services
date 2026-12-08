@@ -32,11 +32,8 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 - **השירות לעולם לא פונה ישירות לקלאסטר.** כל קריאה עוברת דרך NGINX ו-cluster-client של הרשת, וברשתות B ו-C
   גם דרך DataPower (`contracts/cluster-client.md`). מזהה ה-trace (`traceparent`) עובר לאורך כל השרשרת.
 - **השירות לא בודק הרשאות עסקיות.** הבקשה כבר אושרה ב-UI.
-- **בקונפיג רק מה שמשתנה בין סביבות או שמכוונים אותו.** עובדות על Redis, על ה-cluster-client ועל החוזה (נתיבי REST, שמות
-  שדות, headers, קודי שגיאה, הכללים של Redis, קטלוג השגיאות, תבניות המפתחות, פורמטי הלוג) כתובות ב-`consts/`, במקום
-  אחד. `enums/` מחזיקה קבוצות ערכים סגורות, `dtos/` את הגופים שיוצאים לקלאסטר ול-cluster-client וחוזרים מהם (`dtos/cluster/`),
-  ו-`models/` את המודלים הנמוכים שהקונפיג והקוד שמעליו חולקים (ערכי DB, טיפוסי "לא ריק", המודלים של העובדות ב-`consts`).
-  מה בכל קובץ קונפיג, ומה בלי ברירת מחדל: `README.md`.
+- **כל ערך שיכול להשתנות נמצא בקונפיג.** עובדות על Redis ועל ה-cluster-client והחוזה שלנו בארבעת הקבצים של `helm/files/`, כך
+  שגרסה חדשה של Redis או של ה-cluster-client היא שינוי קונפיג ולא שינוי קוד. מה בכל קובץ, ומה בלי ברירת מחדל: `README.md`.
 - **כל נושא בקונפיג נטען בעצמו** (`config/topic_settings.py`): הקטע שלו ב-YAML ומשתני הסביבה שלו. אין אובייקט אחד
   שמחזיק את כל הקונפיג, וכל חלק בקוד מקבל רק את הנושאים שהוא צריך. התיקיות ב-`config/` הן לפי ארבעת הקבצים:
   `service/`, `defaults/`, `redis_api/` ו-`clusters/`.
@@ -45,26 +42,29 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ## 2. מה בנוי
 
-**יצירת DB באתר אחד, מקצה לקצה.**
+**יצירת DB, באתר אחד או Active-Active על כמה אתרים, מקצה לקצה.**
 
-- **ממשק** (`contracts/service-api.md`): `POST /v1/databases/create` מחזיר `202` והריצה ברקע; `GET /v1/operations/{trace_id}`
-  מחזיר את המצב. ה-trace id של `traceparent` מזהה את הפעולה, ואותו trace פעמיים לא מריץ פעמיים.
-  שני ה-routes דורשים HTTP Basic של שירות הביניים (`contracts/service-api.md` סעיף 8).
-- **הכנה, צעדים ותוצאה** (`design/creation.md`): בדיקות בלי הקלאסטר, הקלאסטר מהקונפיג, ברירות מחדל לפי מקום; DB,
-  יוזרים, הרשאות וקריאה אחרונה של ה-DB; עץ ה-DB שכל ערך בו נקרא מהקלאסטר, או קוד שגיאה ומה שלא בוטל.
+- **ממשק** (`contracts/service-api.md`): `POST /v1/databases/create` לאתר אחד ו-`POST /v1/crdbs/create` ל-Active-Active
+  מחזירים `202` והריצה ברקע; `GET /v1/operations/{trace_id}` מחזיר את המצב. ה-trace id של `traceparent` מזהה את
+  הפעולה, ואותו trace פעמיים לא מריץ פעמיים. כל ה-routes של `/v1/` דורשים HTTP Basic של שירות הביניים
+  (`contracts/service-api.md` סעיף 8).
+- **הכנה, צעדים ותוצאה** (`design/creation.md`): בדיקות בלי הקלאסטר, הקלאסטר מהקונפיג, ברירות מחדל לפי מקום ולפי
+  סוג; DB (או CRDB אחד), יוזרים בכל אתר, הרשאות וקריאה אחרונה; עץ ה-DB (`single_site` או `active_active`) שכל ערך
+  בו נקרא מהקלאסטר, או קוד שגיאה ומה שלא בוטל.
 - **בטיחות** (`design/saga-engine-and-state.md`): נעילה ובדיקת שמות פנויים תחתיה, בדיקה בקלאסטר אחרי תוצאה לא ידועה,
   ביטול רק אחרי כישלון ודאי, heartbeat וסריקה שמסמנת פעולות של pod שנפל.
 - **תצפית** (`README.md`): traces ו-metrics ב-OpenTelemetry, לוג לקונסול ולקובץ JSON, `/health` בשקט.
 
 **נבדק מול קלאסטר אמיתי** (2026-11): הצלחה עם הרשאות שנבדקו בחיבור ל-DB, כשל בחמישה מששת הצעדים (הקריאה האחרונה
-רק בטסטים) שהסתיים בביטול מלא, בקשות במקביל, אותו trace, וקריסה באמצע ריצה.
+רק בטסטים) שהסתיים בביטול מלא, בקשות במקביל, אותו trace, וקריסה באמצע ריצה. Active-Active על שני אתרים ועל אתר
+אחד, ו-ACL שנדחה שביטל הכל כולל ה-CRDB.
 
 ---
 
 ## 3. מה חסר
 
-בחירת קלאסטר, הזדהות בטוקן, Active-Active, מחיקה, עריכה, קריאה ישירה לקלאסטר, `Location` בתשובת `202` וכלי לטיפול ידני:
-הטבלה והעיצוב ב-`design/planned.md`.
+בחירת קלאסטר, הזדהות בטוקן, עריכה ומחיקה (גם של CRDB), הוספה והסרה של אתר, קריאה ישירה לקלאסטר, `Location` בתשובת `202`
+וכלי לטיפול ידני: הטבלה והעיצוב ב-`design/planned.md`.
 
 ---
 
@@ -82,11 +82,11 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | פקודות | `creation` | הכנה, ריצה ברקע, תרגום התוצאה |
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
 | צעדים, מצב וזיהוי קריסה | `steps`, `state`, `recovery` | צעדי ה-Saga מול הקלאסטר; המימושים ב-Redis; זיהוי קריסה |
-| משאבים | `databases`, `resources` | ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי ה-`ResourceApi` של המשאב ב-`consts/resource_apis.py` |
+| משאבים | `crdbs`, `databases`, `resources` | ה-CRDB; ה-DB; repository אחד (`RestResourceRepository`) לכל סוגי המשאבים, לפי ה-`ResourceApi` של המשאב ב-`consts/resource_apis.py` |
 | תעבורה | `cluster_failures`, `cluster`, `cluster_client` | קריאה ל-REST של הקלאסטר דרך cluster-client; מיון שגיאות הקלאסטר ל-Saga |
 | מנוע ופעולות | `saga`, `operations` | מנוע ה-Saga, רשומת הפעולה |
 | תשתית | `logger`, `telemetry`, `timing`, `background`, `liveness`, `config`, `exceptions` | |
-| בסיס | `dtos`, `consts`, `inventory`, `urls`, `sequences`, `models`, `enums` | הגופים מול הקלאסטר וה-cluster-client (`dtos`), עובדות שמנוהלות במקום אחד (`consts`), הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`), המודלים הנמוכים וה-enums |
+| בסיס | `inventory`, `urls`, `sequences`, `enums` | הקלאסטר מהקונפיג (`ConfiguredCluster`), כתובות, פונקציות טהורות על רשימות (`repeated_values`) וה-enums |
 
 - המנוע (`saga/`) גנרי: הוא לא מכיר קלאסטר, DB או cluster-client.
 - המשאבים והתעבורה לא מכירים את ה-Saga. את שגיאות הקלאסטר ממיין ל-Saga `ClusterFailureClassifier`
