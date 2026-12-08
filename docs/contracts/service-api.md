@@ -312,7 +312,8 @@ instance שייך לאחד הענפים.
 | `known_failure` | התמיכה מבינה את הסיבה מהקוד, למשל קלאסטר לא זמין. ב-`cluster_unavailable` וב-`cluster_timeout` אחרי ביטול מלא, אפשר לנסות שוב מאוחר יותר |
 | `needs_investigation` | צריך לעקוב אחרי ה-trace לאורך השרשרת: השירות, ה-cluster-client והקלאסטר |
 
-`requires_manual_intervention` הוא תמיד `needs_investigation`, בלי קשר לקוד. לכל קוד יש סוג קבוע ב-`consts/errors.py`. קורא שמקבל סוג שהוא לא מכיר (סוג שיתווסף בעתיד) צריך לקרוא אותו כ-`needs_investigation`. הסוג
+`requires_manual_intervention` הוא תמיד `needs_investigation`, בלי קשר לקוד. קורא שמקבל סוג שהוא לא מכיר (סוג
+שיתווסף בעתיד) צריך לקרוא אותו כ-`needs_investigation`. הסוג
 של כל קוד בטבלה שבסעיף 6.
 
 **`error.message`:** טקסט של השירות, לא גוף גולמי ממי שמתחת, ובלי ערכים: הודעה שאומרת מה נכשל ואיפה, למשל

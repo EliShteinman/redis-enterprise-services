@@ -53,6 +53,10 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
 )
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.deletion.single_site_deletion import (
+    SingleSiteDatabaseDeletion,
+    SingleSiteDeletion,
+)
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
@@ -61,6 +65,7 @@ from redis_enterprise_services.operations.operation_starter import OperationStar
 from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
 from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation_steps import CreationSteps
+from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.name_availability import (
     NameAvailability,
     name_listers_counting_crdb_names,
@@ -68,6 +73,7 @@ from redis_enterprise_services.planning.name_availability import (
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.request_rules import SpecRules
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
+from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
@@ -89,6 +95,8 @@ from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLo
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbStep
 from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesStep
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
+from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
+from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
 from redis_enterprise_services.steps.read_database import ReadDatabaseStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseStep
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
@@ -263,6 +271,11 @@ class ServiceWiring:
         self.crdb_creation: ActiveActiveDatabaseCreation = self._command_starter_of(
             kind=active_active, operation_starter=operation_starter
         )
+        self._wire_database_deletion(
+            resource_naming=resource_naming,
+            repositories=repositories,
+            operation_starter=operation_starter,
+        )
 
     def _spec_rules(self, *, resource_naming: UserResourceNaming) -> SpecRules:
         return SpecRules(
@@ -327,4 +340,40 @@ class ServiceWiring:
             store=self.operation_store,
             task_runner=self._task_runner,
             operation_heartbeats=self._operation_heartbeats,
+        )
+
+    def _wire_database_deletion(
+        self,
+        *,
+        resource_naming: UserResourceNaming,
+        repositories: ResourceRepositoryOpeners,
+        operation_starter: OperationStarter,
+    ) -> None:
+        single_site: SingleSiteDeletion = SingleSiteDeletion(
+            clusters=self._clusters,
+            tree_check=DatabaseTreeCheck(
+                databases=repositories.database,
+                acls=repositories.acl,
+                roles=repositories.role,
+                users=repositories.user,
+                resource_naming=resource_naming,
+            ),
+            planner=SingleSiteDeletionPlanner(
+                delete_database=DeleteDatabaseStep(
+                    repositories=repositories.database, deletion_waiter=self._database_waiter
+                ),
+                delete_user=DeleteResourceStep(
+                    repositories=repositories.user, completion_waiter=self._action_waiter
+                ),
+                delete_role=DeleteResourceStep(
+                    repositories=repositories.role, completion_waiter=self._action_waiter
+                ),
+                delete_acl=DeleteResourceStep(
+                    repositories=repositories.acl, completion_waiter=self._action_waiter
+                ),
+                resource_naming=resource_naming,
+            ),
+        )
+        self.database_deletion: SingleSiteDatabaseDeletion = self._command_starter_of(
+            kind=single_site, operation_starter=operation_starter
         )

@@ -22,7 +22,12 @@ from redis_enterprise_services.api.rejections.error_handlers import (
     handle_unauthenticated,
     handle_validation_error,
 )
-from redis_enterprise_services.api.routes import crdb_creation_route, creation_route, operation_route
+from redis_enterprise_services.api.routes import (
+    crdb_creation_route,
+    creation_route,
+    deletion_route,
+    operation_route,
+)
 from redis_enterprise_services.api.routes.liveness_route import liveness_router
 from redis_enterprise_services.composition.service_wiring import ServiceWiring
 from redis_enterprise_services.config.service.api_settings import ApiSettings
@@ -91,6 +96,7 @@ def include_routes(*, app: FastAPI, liveness_path: str, authentication: params.D
     app.include_router(router=liveness_router(path=liveness_path))
     app.include_router(router=creation_route.router, dependencies=[authentication])
     app.include_router(router=crdb_creation_route.router, dependencies=[authentication])
+    app.include_router(router=deletion_route.router, dependencies=[authentication])
     app.include_router(router=operation_route.router, dependencies=[authentication])
 
 

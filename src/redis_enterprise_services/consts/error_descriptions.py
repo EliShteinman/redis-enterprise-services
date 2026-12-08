@@ -3,6 +3,7 @@ from http import HTTPStatus
 from redis_enterprise_services.consts.api_paths import (
     CRDB_CREATION_PATH,
     DATABASE_CREATION_PATH,
+    DATABASE_DELETION_PATH,
     OPERATION_PATH,
 )
 
@@ -47,6 +48,17 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
             "whose defaults differ between the sites, usually because the request mixes "
             "environments, sending those fields in the request avoids it) or internal_error (a "
             "fixed message; the details are in the service log, by trace_id)."
+        ),
+    },
+    DATABASE_DELETION_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
+        HTTPStatus.UNPROCESSABLE_CONTENT: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error), or no configured cluster has the FQDN of "
+            "target.cluster (no_matching_cluster)."
+        ),
+        HTTPStatus.INTERNAL_SERVER_ERROR: (
+            "internal_error (a fixed message; the details are in the service log, by trace_id)."
         ),
     },
     OPERATION_PATH: {
