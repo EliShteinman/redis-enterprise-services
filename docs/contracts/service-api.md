@@ -361,14 +361,16 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - **לא מותר לערוך:** `name`, `version` (שדרוג גרסה הוא route נפרד, לא בנוי), `sharding` ו-`shard_key_regex`.
 - **מצב שמירה:** `aof_policy` רק עם `aof` ו-`snapshot_policy` רק עם `snapshot`, כמו ביצירה. בקשה שמשנה את
   `data_persistence` ולא שולחת את המדיניות של המצב החדש מקבלת אותה מהקונפיג, כמו ביצירה.
-- **`shards_count`** רק עולה, ורק ב-DB עם Sharding. ההעלאה לא חוזרת: היא רצה אחרונה, אחרי שכל שאר השינויים הצליחו.
+- **`shards_count`** רק עולה, ורק לכפולה של המספר הנוכחי (כלל של Redis): מ-1 לכל מספר, מ-2 ל-4, 6, 8…, מ-3 ל-6, 9,
+  12…. ב-DB בלי Sharding, Redis מדליק Sharding בעצמו עם ה-`shard_key_regex` הרגיל. ההעלאה לא חוזרת: היא רצה אחרונה,
+  אחרי שכל שאר השינויים הצליחו.
 - **נדחה מיד (`422`):** `changes` ריק, שדה שלא מותר לערוך או לא מוכר, `aof_policy` או `snapshot_policy` עם
   `data_persistence` של מצב אחר באותה בקשה ⇐ `validation_error`. FQDN שלא בקונפיג ⇐ `no_matching_cluster`. יוזר פעמיים
   ⇐ `validation_error`, כמו במחיקה.
 - **נדחה, שום דבר לא השתנה** (`rejected`): אותה בדיקת עץ של המחיקה (`resource_missing`, `resource_mismatch`,
   `foreign_resources`, עם האובייקטים ב-`error.resources[]`), ואז מול הערכים בקלאסטר, עם השדות ב-`error.fields[]`:
-  - `invalid_change`: ערך שאי אפשר להגיע אליו מהערך הנוכחי: `shards_count` קטן מהנוכחי, `shards_count` גדול מהנוכחי
-    ב-DB בלי Sharding, או `aof_policy` / `snapshot_policy` בלי שינוי של `data_persistence` כשה-DB במצב שמירה אחר.
+  - `invalid_change`: ערך שאי אפשר להגיע אליו מהערך הנוכחי: `shards_count` קטן מהנוכחי או לא כפולה שלו, או
+    `aof_policy` / `snapshot_policy` בלי שינוי של `data_persistence` כשה-DB במצב שמירה אחר.
   - `already_held`: שדה שב-`changes` כבר מחזיק בקלאסטר את הערך המבוקש. כל שדה כזה נדחה, גם כששדות אחרים בבקשה
     משתנים.
 - **שדה ששונה ידנית ולא נשלח** לא נבדק: התוצאה מחזירה את הערך האמיתי שלו.
