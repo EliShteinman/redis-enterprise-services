@@ -20,3 +20,13 @@ class RedisEnterpriseServicesError(Exception):
 
     def coded_message(self) -> str:
         return f"{self.code}: {self.message}"
+
+
+def add_cluster_url_unless_known[TError: RedisEnterpriseServicesError](
+    *, error: TError, cluster_url: str
+) -> TError:
+    if error.cluster and error.cluster.url:
+        return error
+    known_details: ClusterErrorDetails = error.cluster if error.cluster else ClusterErrorDetails()
+    error.cluster = known_details.model_copy(update={"url": cluster_url})
+    return error

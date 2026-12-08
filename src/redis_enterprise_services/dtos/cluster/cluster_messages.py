@@ -15,6 +15,8 @@ class ClusterCall(BaseModel):
     query_string: str | None = None
     body: JsonValue | None = None
     cluster_state_id: int | None = None
+    crdb_task_id: str | None = None
+    result_ttl: timedelta | None = None
 
 
 class ClusterRequest(BaseModel):
