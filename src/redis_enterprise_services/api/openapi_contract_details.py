@@ -14,7 +14,13 @@ from redis_enterprise_services.consts.error_descriptions import (
 )
 from redis_enterprise_services.consts.errors import ERROR_CODE_RULES, ERROR_KIND_MEANINGS
 from redis_enterprise_services.consts.openapi import INTEGER_TYPE
-from redis_enterprise_services.consts.redis_rules import ACL_RULE_REGEX, PASSWORD_MIN_LENGTH, SHARDS_COUNT_MAX
+from redis_enterprise_services.consts.redis_rules import (
+    ACL_RULE_REGEX,
+    CRDB_COMPRESSION_MAX,
+    CRDB_COMPRESSION_MIN,
+    PASSWORD_MIN_LENGTH,
+    SHARDS_COUNT_MAX,
+)
 from redis_enterprise_services.consts.trace_formats import (
     TRACE_ID_LOCATION,
     TRACE_ID_PATTERN,
@@ -25,7 +31,7 @@ from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, PublicErrorCode
 from redis_enterprise_services.exceptions.contract import OpenApiContractMismatchError
 from redis_enterprise_services.operations.errors.public_error import PublicError
-from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
+from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
 
 type OpenApiSchema = dict[str, Any]
 
@@ -104,6 +110,9 @@ def declared_response(*, operation: OpenApiSchema, status: HTTPStatus, path: str
 def add_redis_rules(*, schema: OpenApiSchema) -> None:
     field_schema(schema=schema, model=DatabaseUserSpec, field="password")["minLength"] = PASSWORD_MIN_LENGTH
     field_schema(schema=schema, model=DatabaseUserSpec, field="acl_rule")["pattern"] = ACL_RULE_REGEX.pattern
+    compression: OpenApiSchema = integer_schema(schema=schema, model=CrdbSpec, field="compression")
+    compression["minimum"] = CRDB_COMPRESSION_MIN
+    compression["maximum"] = CRDB_COMPRESSION_MAX
     integer_schema(schema=schema, model=NewDatabase, field="shards_count")["maximum"] = SHARDS_COUNT_MAX
 
 

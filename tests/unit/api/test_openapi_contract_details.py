@@ -13,7 +13,7 @@ from redis_enterprise_services.consts.redis_rules import SHARDS_COUNT_MAX
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.exceptions.contract import OpenApiContractMismatchError
 from redis_enterprise_services.operations.errors.public_error import PublicError
-from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
+from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
 
 
 def complete_schema() -> OpenApiSchema:
@@ -21,6 +21,9 @@ def complete_schema() -> OpenApiSchema:
         "components": {
             "schemas": {
                 DatabaseUserSpec.__name__: {"properties": {"password": {}, "acl_rule": {}}},
+                CrdbSpec.__name__: {
+                    "properties": {"compression": {"anyOf": [{"type": "integer"}, {"type": "null"}]}}
+                },
                 NewDatabase.__name__: {
                     "properties": {"shards_count": {"anyOf": [{"type": "integer"}, {"type": "null"}]}}
                 },
@@ -45,6 +48,7 @@ def errors_described(schema: OpenApiSchema) -> None:
     argvalues=[
         pytest.param(redis_rules_shown, DatabaseUserSpec, id="database-user"),
         pytest.param(redis_rules_shown, NewDatabase, id="new-database"),
+        pytest.param(redis_rules_shown, CrdbSpec, id="crdb"),
         pytest.param(errors_described, PublicError, id="public-error"),
         pytest.param(errors_described, RejectionError, id="rejection-error"),
     ],
