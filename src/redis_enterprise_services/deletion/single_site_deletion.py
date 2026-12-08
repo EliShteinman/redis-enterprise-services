@@ -1,26 +1,21 @@
 import logging
-from collections.abc import Iterator
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.step_errors import public_code_and_message
+from redis_enterprise_services.deletion.deletion_result import deleted_objects, remaining_deletions
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.enums.saga import StepStatus
-from redis_enterprise_services.exceptions.planning import NoMatchingClusterError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
-from redis_enterprise_services.operations.results.deleted_object import DeletedObject
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
-from redis_enterprise_services.planning.placement import address_of
+from redis_enterprise_services.planning.placement import address_of, cluster_named
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
-from redis_enterprise_services.resources.models import DeletedResource
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -70,65 +65,23 @@ class SingleSiteDeletion:
         return Operation(
             trace_id=trace_id,
             status=OperationStatus.SUCCEEDED,
-            deleted=[
-                deleted_object(cluster=prepared.cluster, planned=planned, step=step)
-                for planned, step in self._planned_with_steps(prepared=prepared, record=record)
-            ],
+            deleted=deleted_objects(
+                planned_deletions=self._planned_deletions(prepared=prepared), record=record
+            ),
         )
 
     def remaining_resources(
         self, *, prepared: PreparedDeletion, record: SagaRecord
     ) -> list[RemainingResource]:
-        return [
-            not_deleted_resource(cluster=prepared.cluster, planned=planned, step=step)
-            for planned, step in self._planned_with_steps(prepared=prepared, record=record)
-            if step.status is not StepStatus.DONE
-        ]
+        return remaining_deletions(
+            planned_deletions=self._planned_deletions(prepared=prepared), record=record
+        )
 
     def cluster_of_step(self, *, prepared: PreparedDeletion, step_key: str) -> ConfiguredCluster:
         return prepared.cluster
 
-    def _planned_with_steps(
-        self, *, prepared: PreparedDeletion, record: SagaRecord
-    ) -> Iterator[tuple[PlannedDeletion, StepRecord]]:
-        return (
-            (planned, record.step(key=planned.step_key))
-            for planned in self._planner.planned_deletions(cluster=prepared.cluster, tree=prepared.tree)
-        )
-
-
-def cluster_named(*, clusters: list[ConfiguredCluster], fqdn: str) -> ConfiguredCluster:
-    for cluster in clusters:
-        if cluster.fqdn.lower() == fqdn.lower():
-            return cluster
-    message: str = f"no cluster with FQDN {fqdn} is configured"
-    logger.warning(msg=message)
-    raise NoMatchingClusterError(message=message)
-
-
-def deleted_object(
-    *, cluster: ConfiguredCluster, planned: PlannedDeletion, step: StepRecord
-) -> DeletedObject:
-    result: DeletedResource = DeletedResource.model_validate(step.result)
-    return DeletedObject(
-        cluster_url=cluster.api_url,
-        resource_type=planned.resource_type,
-        uid=result.uid,
-        name=result.name,
-        already_gone=result.already_gone,
-    )
-
-
-def not_deleted_resource(
-    *, cluster: ConfiguredCluster, planned: PlannedDeletion, step: StepRecord
-) -> RemainingResource:
-    return RemainingResource(
-        cluster_url=cluster.api_url,
-        resource_type=planned.resource_type,
-        name=planned.deletion.name,
-        uid=planned.deletion.uid,
-        last_error=public_code_and_message(error=step.last_error()),
-    )
+    def _planned_deletions(self, *, prepared: PreparedDeletion) -> list[PlannedDeletion]:
+        return self._planner.planned_deletions(cluster=prepared.cluster, tree=prepared.tree)
 
 
 type SingleSiteDatabaseDeletion = CommandStarter[DeleteDatabaseRequest, PreparedDeletion]

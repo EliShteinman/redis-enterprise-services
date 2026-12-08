@@ -2,6 +2,7 @@ from http import HTTPStatus
 
 from redis_enterprise_services.consts.api_paths import (
     CRDB_CREATION_PATH,
+    CRDB_DELETION_PATH,
     DATABASE_CREATION_PATH,
     DATABASE_DELETION_PATH,
     OPERATION_PATH,
@@ -56,6 +57,17 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
             "The request does not match the contract or the traceparent header is missing or "
             "malformed (validation_error), or no configured cluster has the FQDN of "
             "target.cluster (no_matching_cluster)."
+        ),
+        HTTPStatus.INTERNAL_SERVER_ERROR: (
+            "internal_error (a fixed message; the details are in the service log, by trace_id)."
+        ),
+    },
+    CRDB_DELETION_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
+        HTTPStatus.UNPROCESSABLE_CONTENT: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error), no configured cluster has the FQDN of a site's cluster "
+            "(no_matching_cluster), or two sites name the same cluster (duplicate_sites)."
         ),
         HTTPStatus.INTERNAL_SERVER_ERROR: (
             "internal_error (a fixed message; the details are in the service log, by trace_id)."
