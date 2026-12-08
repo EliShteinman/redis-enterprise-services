@@ -33,7 +33,7 @@
 
 1. **בדיקת העץ** (`DatabaseTreeCheck.ensure_exactly_the_tree`): אותה בדיקה של המחיקה ועדכון ההרשאות. DB שנמחק ידנית
    ⇐ `resource_missing`; uid עם שם אחר ⇐ `resource_mismatch`; משתמש, role או ACL זר על ה-DB ⇐ `foreign_resources`.
-2. **קריאת הערכים הנוכחיים:** `GET /v1/bdbs/{db_uid}`, השדות שבבקשה ועוד `data_persistence`, `sharding` ו-
+2. **קריאת הערכים הנוכחיים:** `GET /v1/bdbs/{db_uid}`, השדות שבבקשה ועוד `data_persistence` ו-
    `shards_count` (`DatabaseSettingsCheck`, `planning/update/database_settings_check.py`).
 3. **הכללים על המיזוג** (`planning/update/settings_changes.py`), לפי הסדר. רק הממצא הראשון חוזר:
 
@@ -41,7 +41,7 @@
 |---|---|
 | `aof_policy` או `snapshot_policy` בלי שהבקשה משנה את `data_persistence`, וה-DB במצב שמירה אחר (אותו כלל של היצירה, על המיזוג) | `invalid_change` |
 | `shards_count` קטן מהנוכחי: Redis לא מוריד shards (`406 requires asm_scaling`) | `invalid_change` |
-| `shards_count` גדול מהנוכחי ב-DB בלי Sharding: העדכון לא מדליק Sharding | `invalid_change` |
+| `shards_count` שאינו כפולה של הנוכחי: Redis מגדיל רק לכפולה (3 ⇐ 4 ⇐ `406 invalid_sharding`) | `invalid_change` |
 | שדה שבבקשה כבר מחזיק את הערך המבוקש | `already_held` |
 
 - **`error.fields[]`** מונה כל שדה שנמצא: `field`, `current` (הערך בקלאסטר) ו-`requested`. ההודעה אומרת למה.
@@ -94,6 +94,9 @@
 
 נבדק (`redis-rest-api-behaviour.md`, "הפיכות של שדות"): `memory_size`, `eviction_policy`, `data_persistence`,
 `replication` הפיכים; `shards_count` 1 ⇐ 2 עובר ולא חוזר; 2 ⇐ 1 ⇐ `406`.
+במעבדה 2026-12-08 (8.2.0): 1 ⇐ 3 ו-3 ⇐ 6 עוברים, 3 ⇐ 4 ⇐ `406 invalid_sharding`, 6 ⇐ 3 ⇐ `406`. ב-DB בלי Sharding,
+`PUT {"shards_count": 2}` עובר ו-Redis מדליק Sharding עם `shard_key_regex` הרגיל (`.*\{(?<tag>.*)\}.*`, `(?<tag>.*)`).
+`sharding: true` בלי `shard_key_regex` נדחה ב-`406`.
 
 | הנחה | למה חשוב |
 |---|---|
