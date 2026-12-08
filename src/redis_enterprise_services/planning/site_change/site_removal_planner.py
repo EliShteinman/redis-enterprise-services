@@ -5,17 +5,20 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
-from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
-    PlannedDeletion,
-    SingleSiteDeletionPlanner,
-)
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.keys import (
     REMOVE_INSTANCE_STEP_KEY,
     crdb_task_id,
     lock_keys,
     locked_user_names,
+)
+from redis_enterprise_services.planning.planned_resource import (
+    PlannedDeletion,
+    PlannedResource,
+    planned_resources_of,
 )
 from redis_enterprise_services.planning.site import PlacedSite, Site, Sites
 from redis_enterprise_services.planning.site_change.site_reads import unchanged_site_reads
@@ -115,6 +118,12 @@ class SiteRemovalPlanner:
             )
         ]
 
+    def planned_resources(self, *, removal: SiteRemoval) -> list[PlannedResource]:
+        return [
+            removed_instance_resource(removal=removal),
+            *planned_resources_of(deletions=self.user_deletions(removal=removal)),
+        ]
+
     def _remove_instance_step(self, *, saga_id: str, removal: SiteRemoval) -> AnyPlannedStep:
         site, site_tree = removal.leaving
         return PlannedStep(
@@ -131,6 +140,18 @@ class SiteRemovalPlanner:
                 ),
             ),
         )
+
+
+def removed_instance_resource(*, removal: SiteRemoval) -> PlannedResource:
+    site, site_tree = removal.leaving
+    return PlannedResource(
+        step_key=REMOVE_INSTANCE_STEP_KEY,
+        cluster_url=site.cluster.api_url,
+        resource_type=ClusterResourceKind.DATABASE,
+        name=removal.tree.name,
+        uid=site_tree.db_uid,
+        crdb_guid=removal.tree.crdb_guid,
+    )
 
 
 def removal_lock_keys(*, removal: SiteRemoval) -> list[str]:

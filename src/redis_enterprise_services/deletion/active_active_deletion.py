@@ -5,9 +5,9 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.deleted_objects import deleted_objects
 from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.commands.step_errors import public_code_and_message
-from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.operation import OperationStatus

@@ -9,6 +9,7 @@ from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.planning import (
     DuplicateSitesError,
+    InvalidRequestValueError,
     MixedNetworksError,
     NoMatchingClusterError,
 )
@@ -126,3 +127,10 @@ def reject_different_default_user_passwords(*, clusters: list[ConfiguredCluster]
             message="the clusters of one Active-Active database must have the same default_user_password, "
             f"and {[cluster.fqdn for cluster in clusters]} do not"
         )
+
+
+def index_of_site(*, clusters: list[ConfiguredCluster], cluster: ConfiguredCluster) -> int:
+    for index, site_cluster in enumerate(clusters):
+        if site_cluster.api_url == cluster.api_url:
+            return index
+    raise InvalidRequestValueError(message=f"{cluster.fqdn} is not a site of this CRDB")
