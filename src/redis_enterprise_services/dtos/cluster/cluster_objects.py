@@ -18,5 +18,9 @@ class CreatedResource(ClusterObject):
     action_uid: str | None
 
 
-class DeletionStarted(BaseModel):
+class ActionStarted(BaseModel):
     action_uid: str | None
+
+
+class AclRule(BaseModel):
+    acl: str

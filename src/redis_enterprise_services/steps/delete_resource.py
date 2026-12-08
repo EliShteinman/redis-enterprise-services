@@ -1,7 +1,7 @@
 import logging
 
 from redis_enterprise_services.cluster.rejection_kind import is_gone, none_if_not_found
-from redis_enterprise_services.dtos.cluster.cluster_objects import DeletionStarted
+from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.resources.deleted_resource import deleted_resource
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput, NamedSpec
@@ -29,7 +29,7 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
 
     def execute(self, *, step_input: DeleteResourceInput, keep_result: KeepResult[DeletedResource]) -> None:
         repository: RestResourceRepository[TSpec] = self._repositories.open(address=step_input.cluster)
-        deletion: DeletionStarted | None = none_if_not_found(
+        deletion: ActionStarted | None = none_if_not_found(
             call=lambda: repository.start_deletion(uid=step_input.uid)
         )
         if not deletion:

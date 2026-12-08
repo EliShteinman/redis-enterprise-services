@@ -2,8 +2,8 @@ import logging
 
 from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
+    ActionStarted,
     CreatedResource,
-    DeletionStarted,
     NamedResource,
 )
 from redis_enterprise_services.enums.saga import StepKind
@@ -66,7 +66,7 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
     def compensate(self, *, step_input: CreateResourceInput[TSpec], result: CreatedResource) -> None:
         logger.info(msg=f"removing created {result.name}")
         repository: RestResourceRepository[TSpec] = self._repositories.open(address=step_input.cluster)
-        deletion: DeletionStarted | None = start_deletion_unless_gone(repository=repository, resource=result)
+        deletion: ActionStarted | None = start_deletion_unless_gone(repository=repository, resource=result)
         if deletion:
             self._completion_waiter.wait_for_pending_deletion(
                 cluster=step_input.cluster, uid=result.uid, action_uid=deletion.action_uid
@@ -125,8 +125,8 @@ def read_unless_gone[TSpec: NamedSpec](
 
 def start_deletion_unless_gone[TSpec: NamedSpec](
     *, repository: RestResourceRepository[TSpec], resource: CreatedResource
-) -> DeletionStarted | None:
-    deletion: DeletionStarted | None = none_if_not_found(
+) -> ActionStarted | None:
+    deletion: ActionStarted | None = none_if_not_found(
         call=lambda: repository.start_deletion(uid=resource.uid)
     )
     if not deletion:

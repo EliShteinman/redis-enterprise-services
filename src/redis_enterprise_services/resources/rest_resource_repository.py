@@ -8,9 +8,9 @@ from redis_enterprise_services.cluster.cluster_connection import ClusterConnecti
 from redis_enterprise_services.consts.cluster_api import ACTION_UID_FIELD, NAME_FIELD
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
+    ActionStarted,
     ClusterObject,
     CreatedResource,
-    DeletionStarted,
     NamedResource,
 )
 from redis_enterprise_services.exceptions.cluster import DuplicateResourceNameError
@@ -45,13 +45,21 @@ class RestResourceRepository[TSpec: NamedSpec]:
             action_uid=string_field(body=response_body, name=ACTION_UID_FIELD),
         )
 
-    def start_deletion(self, *, uid: int) -> DeletionStarted:
+    def start_deletion(self, *, uid: int) -> ActionStarted:
         path: str = self._api.item_path.format(uid=uid)
         logger.info(msg=f"deleting {path}")
         response_body: JsonValue = self._connection.send(
             call=ClusterCall(method=HTTPMethod.DELETE, path=path)
         ).body
-        return DeletionStarted(action_uid=string_field(body=response_body, name=ACTION_UID_FIELD))
+        return ActionStarted(action_uid=string_field(body=response_body, name=ACTION_UID_FIELD))
+
+    def start_update(self, *, uid: int, values: dict[str, JsonValue]) -> ActionStarted:
+        path: str = self._api.item_path.format(uid=uid)
+        logger.info(msg=f"updating {sorted(values)} of {path}")
+        response_body: JsonValue = self._connection.send(
+            call=ClusterCall(method=HTTPMethod.PUT, path=path, body=values)
+        ).body
+        return ActionStarted(action_uid=string_field(body=response_body, name=ACTION_UID_FIELD))
 
     def read(self, *, uid: int) -> CreatedResource:
         path: str = self._api.item_path.format(uid=uid)

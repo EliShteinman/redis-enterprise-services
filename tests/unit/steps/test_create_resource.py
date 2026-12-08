@@ -4,8 +4,8 @@ import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
+    ActionStarted,
     CreatedResource,
-    DeletionStarted,
     NamedResource,
 )
 from redis_enterprise_services.exceptions.cluster import (
@@ -46,7 +46,7 @@ def repository() -> MagicMock:
     repository.read.return_value = READ_BACK
     repository.missing_fields.return_value = []
     repository.without_secrets.side_effect = unchanged
-    repository.start_deletion.return_value = DeletionStarted(action_uid=DELETE_ACTION_UID)
+    repository.start_deletion.return_value = ActionStarted(action_uid=DELETE_ACTION_UID)
     return repository
 
 
