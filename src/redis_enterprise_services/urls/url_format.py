@@ -30,3 +30,7 @@ def comparable_url(*, url: str) -> str:
     parts: SplitResult = urlsplit(url)
     port: int = parts.port or DEFAULT_PORT_BY_SCHEME[parts.scheme]
     return f"{parts.scheme}://{(parts.hostname or '').lower()}:{port}{parts.path}"
+
+
+def is_same_url(*, url: str, other_url: str) -> bool:
+    return comparable_url(url=url) == comparable_url(url=other_url)
