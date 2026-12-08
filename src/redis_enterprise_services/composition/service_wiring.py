@@ -12,6 +12,10 @@ from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAga
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.cluster_client.client import ClusterClient, session_without_cookies
 from redis_enterprise_services.cluster_failures.cluster_failure_classifier import ClusterFailureClassifier
+from redis_enterprise_services.commands.command_execution import CommandExecution
+from redis_enterprise_services.commands.command_kind import CommandKind
+from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
 from redis_enterprise_services.composition.config_checks import reject_inconsistent_config
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.composition.resource_repository_openers import ResourceRepositoryOpeners
@@ -40,10 +44,6 @@ from redis_enterprise_services.creation.active_active_creation import (
     ActiveActiveCreation,
     ActiveActiveDatabaseCreation,
 )
-from redis_enterprise_services.creation.creation_execution import CreationExecution
-from redis_enterprise_services.creation.creation_kind import CreationKind
-from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
-from redis_enterprise_services.creation.database_creation import DatabaseCreation
 from redis_enterprise_services.creation.single_site_creation import (
     SingleSiteCreation,
     SingleSiteDatabaseCreation,
@@ -257,10 +257,10 @@ class ServiceWiring:
             ),
         )
         operation_starter: OperationStarter = self._operation_starter()
-        self.database_creation: SingleSiteDatabaseCreation = self._database_creation_of(
+        self.database_creation: SingleSiteDatabaseCreation = self._command_starter_of(
             kind=single_site, operation_starter=operation_starter
         )
-        self.crdb_creation: ActiveActiveDatabaseCreation = self._database_creation_of(
+        self.crdb_creation: ActiveActiveDatabaseCreation = self._command_starter_of(
             kind=active_active, operation_starter=operation_starter
         )
 
@@ -308,15 +308,15 @@ class ServiceWiring:
             database_body_builder=database_body_builder,
         )
 
-    def _database_creation_of[TRequest, TPrepared](
-        self, *, kind: CreationKind[TRequest, TPrepared], operation_starter: OperationStarter
-    ) -> DatabaseCreation[TRequest, TPrepared]:
-        return DatabaseCreation(
+    def _command_starter_of[TRequest, TPrepared](
+        self, *, kind: CommandKind[TRequest, TPrepared], operation_starter: OperationStarter
+    ) -> CommandStarter[TRequest, TPrepared]:
+        return CommandStarter(
             kind=kind,
-            execution=CreationExecution(
+            execution=CommandExecution(
                 kind=kind,
                 saga_executor=self._saga_executor,
-                outcome_translator=CreationOutcomeTranslator(kind=kind),
+                outcome_translator=OutcomeTranslator(kind=kind),
                 operation_store=self.operation_store,
             ),
             operation_starter=operation_starter,
