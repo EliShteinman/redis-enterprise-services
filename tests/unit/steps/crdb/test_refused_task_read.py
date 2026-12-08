@@ -1,6 +1,8 @@
+from typing import Any
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
+from pydantic import BaseModel
 from tests.unit.crdbs.test_crdb_tasks import connection_failing_with, tasks
 from tests.unit.saga.test_saga_executor import (
     SETTINGS,
@@ -11,17 +13,25 @@ from tests.unit.saga.test_saga_executor import (
 from tests.unit.steps.crdb.conftest import crdbs_returning
 from tests.unit.steps.crdb.test_create_crdb import STEP_INPUT
 
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster_failures.cluster_failure_classifier import ClusterFailureClassifier
+from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
+from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
 from redis_enterprise_services.saga.engine.step_runner import StepRunner
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
+from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbInput, DeleteCrdbStep, LocalDatabase
+
+type AnyStep = SagaStep[Any, Any]
 
 
 def run_creation_with_refused_task_read(
@@ -34,9 +44,17 @@ def run_creation_with_refused_task_read(
             message="m", cluster_status_code=status, cluster_error_code=error_code
         )
     )
+    crdbs: MagicMock = crdbs_returning(repository)
+    crdb_tasks: CrdbTasks = tasks(connection=failing_connection)
     step: CreateCrdbStep = CreateCrdbStep(
-        crdbs=crdbs_returning(repository), crdb_tasks=tasks(connection=failing_connection)
+        crdbs=crdbs,
+        crdb_tasks=crdb_tasks,
+        crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=crdb_tasks),
     )
+    return run_saga(step=step, step_input=STEP_INPUT, lock=lock)
+
+
+def run_saga(*, step: AnyStep, step_input: BaseModel, lock: InMemorySagaLock) -> SagaRecord:
     classifier: ClusterFailureClassifier = ClusterFailureClassifier()
     sleeper: RecordingSleeper = RecordingSleeper()
     return SagaExecutor(
@@ -47,7 +65,7 @@ def run_creation_with_refused_task_read(
     ).run(
         saga_id="trace-1",
         plan=SagaPlan(
-            steps=[PlannedStep(key="crdb", step=step, build_input=lambda step_results: STEP_INPUT)],
+            steps=[PlannedStep(key="crdb", step=step, build_input=lambda step_results: step_input)],
             lock_keys=["cluster-a/orders"],
         ),
         check_before_start=lambda: None,
@@ -73,3 +91,28 @@ def test_a_creation_whose_task_read_is_refused_keeps_the_lock() -> None:
     run_creation_with_refused_task_read(status=403, error_code="forbidden", lock=lock)
 
     assert lock.held_by == "trace-1"
+
+
+def test_a_crdb_delete_whose_task_read_is_refused_does_not_end_rolled_back() -> None:
+    coordinator: ClusterAddress = STEP_INPUT.coordinator
+    failing_connection: MagicMock = connection_failing_with(
+        error=ClusterRejectedRequestError(
+            message="m", cluster_status_code=403, cluster_error_code="forbidden"
+        )
+    )
+    crdbs: MagicMock = crdbs_returning(create_autospec(spec=RestCrdbRepository, instance=True))
+    step: DeleteCrdbStep = DeleteCrdbStep(
+        crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=tasks(connection=failing_connection)),
+        databases=create_autospec(spec=ResourceRepositoryOpener, instance=True),
+    )
+    delete_input: DeleteCrdbInput = DeleteCrdbInput(
+        coordinator=coordinator,
+        guid="d71cefce-4e31-41fd-b654-37cbb2f39a01",
+        name="orders",
+        task_id="t1",
+        local_databases=[LocalDatabase(cluster=coordinator, db_uid=3)],
+    )
+
+    record: SagaRecord = run_saga(step=step, step_input=delete_input, lock=InMemorySagaLock())
+
+    assert record.status is SagaStatus.REQUIRES_MANUAL_INTERVENTION

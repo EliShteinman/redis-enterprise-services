@@ -6,6 +6,8 @@ from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
@@ -39,9 +41,12 @@ class StepHarness:
         self.repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
         self.task_reads: MagicMock = MagicMock()
         self.kept: list[CreatedCrdb] = []
+        crdbs: MagicMock = crdbs_returning(self.repository)
+        crdb_tasks: CrdbTasks = crdb_tasks_over(self.task_reads)
         self.step: CreateCrdbStep = CreateCrdbStep(
-            crdbs=crdbs_returning(self.repository),
-            crdb_tasks=crdb_tasks_over(self.task_reads),
+            crdbs=crdbs,
+            crdb_tasks=crdb_tasks,
+            crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=crdb_tasks),
         )
 
     def find_outcome_with_task(self, *, task: JsonValue | Exception) -> CreatedCrdb | None:
@@ -129,14 +134,6 @@ def test_a_creation_whose_task_outlives_the_wait_is_not_cancelled_but_left_unkno
 
     with pytest.raises(expected_exception=CrdbTaskTimeoutError):
         harness.find_outcome_with_task(task={"status": "started"})
-
-
-def test_deleting_a_crdb_that_is_already_gone_is_done(harness: StepHarness) -> None:
-    harness.repository.start_deletion.side_effect = NOT_FOUND
-
-    harness.step.compensate(step_input=STEP_INPUT, result=CreatedCrdb(guid=GUID))
-
-    harness.task_reads.wait_until_finished.assert_not_called()
 
 
 def test_a_creation_sent_again_joins_the_task_that_already_reached_the_cluster(harness: StepHarness) -> None:
