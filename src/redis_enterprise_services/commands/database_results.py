@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
@@ -22,6 +23,8 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabasePermissionResult,
     DatabaseResult,
 )
+from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY
+from redis_enterprise_services.planning.site import SiteKeys
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.urls.url_format import is_same_url
 
@@ -149,3 +152,9 @@ def crdb_instance_of_cluster(
         if is_same_url(url=instance.cluster_url, other_url=cluster.api_url):
             return instance
     raise IncompleteClusterObjectError(message=f"the CRDB has no instance on cluster {cluster.api_url}")
+
+
+def database_read(*, record: SagaRecord, keys: SiteKeys) -> dict[str, JsonValue]:
+    return record.result_of(
+        key=keys.of(step_key=READ_DATABASE_STEP_KEY), result_type=DatabaseFieldsSnapshot
+    ).values

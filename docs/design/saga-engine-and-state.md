@@ -197,7 +197,7 @@
 **הרצה ברקע:** `ThreadPoolTaskRunner`, בגודל `background.max_workers`. מעביר את ה-context (ה-trace ממשיך בלוגים ובקריאות
 ל-cluster-client), ורושם `CRITICAL` על כל שגיאה שיצאה ממשימה. בכיבוי מחכה לריצות שהתחילו ומבטל את אלה שבתור. משימה
 שבוטלה לפני שהתחילה מפעילה את ה-`on_cancelled` ש-`OperationStarter` מסר איתה: הפעולה נשמרת מיד `rejected` עם
-`internal_error`, וה-heartbeat שלה נעצר. את סדר הכיבוי מחזיק `ServiceWiring.stop`: הסריקה נעצרת, ההרצה ברקע מחכה לריצות שהתחילו,
+`internal_error`, וה-heartbeat שלה נעצר. את סדר הכיבוי מחזיקים `ServiceWiring.stop` ו-`BackgroundWiring.stop`: הסריקה נעצרת, ההרצה ברקע מחכה לריצות שהתחילו,
 ורק אז ה-heartbeat נעצר והחיבור ל-Redis נסגר, כדי שריצה שעוד רצה לא תיראה כמו pod שמת.
 
 ---

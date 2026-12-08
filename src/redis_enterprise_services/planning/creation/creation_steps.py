@@ -1,5 +1,5 @@
 from functools import partial
-from typing import Any, Protocol
+from typing import Protocol
 
 from pydantic import JsonValue
 
@@ -9,21 +9,20 @@ from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResour
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.planning.keys import DATABASE_STEP_KEY, PERMISSIONS_STEP_KEY
-from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.planning.role_permissions import (
     created_role_permissions,
     roles_permissions_values,
 )
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.step_inputs import fixed_input, uid_created_by_step
+from redis_enterprise_services.planning.user_resources import UserResources
 from redis_enterprise_services.resources.models import CreateResourceInput, NewAcl, NewRole, NewUser
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.read_database import ReadDatabaseInput
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput
-
-type AnyPlannedStep = PlannedStep[Any, Any]
 
 
 class UidFromStepResults(Protocol):

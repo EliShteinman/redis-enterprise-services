@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError, CrdbTaskFailedError
 from redis_enterprise_services.exceptions.cluster_client import ClusterClientUnreachableError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
@@ -31,7 +31,7 @@ NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
 
 @pytest.fixture
 def deletion() -> MagicMock:
-    return create_autospec(spec=CrdbDeletion, instance=True)
+    return create_autospec(spec=CrdbDeleter, instance=True)
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def databases() -> MagicMock:
 def step(deletion: MagicMock, databases: MagicMock) -> DeleteCrdbStep:
     repositories: MagicMock = create_autospec(spec=ResourceRepositoryOpener, instance=True)
     repositories.open.return_value = databases
-    return DeleteCrdbStep(crdb_deletion=deletion, databases=repositories)
+    return DeleteCrdbStep(crdb_deleter=deletion, databases=repositories)
 
 
 @pytest.mark.parametrize(argnames="already_gone", argvalues=[True, False])

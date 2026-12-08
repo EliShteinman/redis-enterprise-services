@@ -20,9 +20,10 @@ from redis_enterprise_services.planning.deletion.active_active_deletion_planner 
     ActiveActiveDeletionPlanner,
 )
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.delete_crdb import DeleteCrdbStep
@@ -69,7 +70,7 @@ TREE: CrdbTree = CrdbTree(
         ),
     ],
 )
-PREPARED: PreparedCrdbDeletion = PreparedCrdbDeletion(clusters=CLUSTERS, tree=TREE)
+PREPARED: PreparedCrdbDeletion = PreparedCrdbDeletion(sites=Sites.of_crdb(clusters=CLUSTERS), tree=TREE)
 
 
 @pytest.fixture

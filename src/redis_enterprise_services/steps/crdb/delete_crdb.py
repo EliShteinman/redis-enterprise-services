@@ -4,7 +4,7 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.databases.database_presence import read_database_presence
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.enums.database import DatabasePresence
@@ -45,10 +45,10 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
     def __init__(
         self,
         *,
-        crdb_deletion: CrdbDeletion,
+        crdb_deleter: CrdbDeleter,
         databases: ResourceRepositoryOpener[DatabaseToCreate],
     ) -> None:
-        self._crdb_deletion: CrdbDeletion = crdb_deletion
+        self._crdb_deleter: CrdbDeleter = crdb_deleter
         self._databases: ResourceRepositoryOpener[DatabaseToCreate] = databases
 
     @property
@@ -57,7 +57,7 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
 
     def execute(self, *, step_input: DeleteCrdbInput, keep_result: KeepResult[DeletedCrdb]) -> None:
         try:
-            already_gone: bool = self._crdb_deletion.delete(
+            already_gone: bool = self._crdb_deleter.delete(
                 coordinator=step_input.coordinator,
                 guid=step_input.guid,
                 task_id=step_input.task_id,
@@ -76,7 +76,7 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
     ) -> DeletedCrdb | None:
         if kept_result:
             return kept_result
-        if not self._crdb_deletion.crdb_is_gone(coordinator=step_input.coordinator, guid=step_input.guid):
+        if not self._crdb_deleter.crdb_is_gone(coordinator=step_input.coordinator, guid=step_input.guid):
             return None
         return self._keep_what_the_delete_left(
             step_input=step_input, already_gone=False, keep=keep_result_if_none_kept

@@ -15,9 +15,9 @@ from redis_enterprise_services.planning.creation.name_rules import (
     ensure_valid_name,
     ensure_valid_spec_user_names,
 )
-from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseSpec, DatabaseUserSpec
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 
 
 def ensure_valid_users(*, users: list[DatabaseUserSpec]) -> None:

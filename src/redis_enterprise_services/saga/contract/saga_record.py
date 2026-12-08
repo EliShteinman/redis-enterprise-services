@@ -78,11 +78,14 @@ class SagaRecord(BaseModel):
                 return step
         raise MissingStepRecordError(message=f"saga {self.saga_id} has no step {key}")
 
+    def find_step(self, *, key: str | None) -> StepRecord | None:
+        return next((step for step in self.steps if step.key == key), None)
+
     def result_of[Result: BaseModel](self, *, key: str, result_type: type[Result]) -> Result:
         return result_type.model_validate(obj=self.step(key=key).result)
 
     def stopped_step(self) -> StepRecord | None:
-        return next((step for step in self.steps if step.key == self.stopped_at), None)
+        return self.find_step(key=self.stopped_at)
 
     def not_rolled_back_steps(self) -> list[StepRecord]:
         return [step for step in self.steps if step.status in NOT_ROLLED_BACK_STEP_STATUSES]
