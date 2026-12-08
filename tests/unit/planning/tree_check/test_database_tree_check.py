@@ -118,7 +118,7 @@ def test_the_tree_the_creation_made_passes(check_of: CheckOf) -> None:
         pytest.param({"users": []}, [("user", 12, "app")], id="user"),
     ],
 )
-def test_an_object_the_request_names_that_is_gone_refuses_the_delete(
+def test_an_object_the_request_names_that_is_gone_is_refused(
     check_of: CheckOf, changes: dict[str, object], missing: list[tuple[str, int, str]]
 ) -> None:
     with pytest.raises(expected_exception=ResourceMissingError) as refusal:
@@ -243,7 +243,7 @@ def test_a_permission_list_that_cannot_be_read_refuses_the_delete(
         ),
     ],
 )
-def test_anything_outside_the_tree_refuses_the_delete(
+def test_anything_the_request_does_not_say_is_refused(
     check_of: CheckOf, changes: dict[str, object], error: type[RedisEnterpriseServicesError]
 ) -> None:
     with pytest.raises(expected_exception=error) as refusal:
