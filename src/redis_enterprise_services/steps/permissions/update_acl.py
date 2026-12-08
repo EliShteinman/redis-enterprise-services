@@ -10,7 +10,7 @@ from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapsh
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
-from redis_enterprise_services.resources.acl_rule_body import acl_rule_of
+from redis_enterprise_services.resources.cluster_object_fields import acl_rule_of
 from redis_enterprise_services.resources.models import NewAcl
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter

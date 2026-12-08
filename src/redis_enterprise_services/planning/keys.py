@@ -12,6 +12,7 @@ CRDB_STEP_KEY: str = "crdb"
 LOCAL_DATABASE_STEP_KEY: str = "local-database"
 DELETE_DATABASE_STEP_KEY: str = "delete-database"
 READ_CRDB_STEP_KEY: str = "read-crdb"
+READ_PERMISSIONS_STEP_KEY: str = "read-permissions"
 SITE_KEY_SEPARATOR: str = "/"
 DELETE_CRDB_STEP_KEY: str = "delete-crdb"
 
