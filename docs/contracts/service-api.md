@@ -3,7 +3,8 @@
 ה-API ש-redis-enterprise-services חושף לשירות הביניים: מה נשלח לכל route ומה חוזר. אותו חוזה מתואר גם ב-OpenAPI של
 השירות (`/docs`), עם תיאור ודוגמה לכל שדה.
 
-**בנוי היום:** יצירת DB באתר אחד, יצירת DB ב-Active-Active (route נפרד, סעיף 3א) ושאילתת סטטוס. **מתוכנן:** סעיף 7.
+**בנוי היום:** יצירת DB באתר אחד, יצירת DB ב-Active-Active (route נפרד, סעיף 3א), מחיקה של שניהם (סעיף 3ב) ושאילתת
+סטטוס. **מתוכנן:** סעיף 7.
 
 ---
 
@@ -14,7 +15,7 @@
 | פורמט | JSON. שדה לא מוכר בגוף הבקשה ⇐ `422 validation_error` |
 | מזהה בקשה | header `traceparent` בפורמט W3C, חובה ב-routes של `/v1/`. חסר או לא תקין ⇐ `422 validation_error` על `header.traceparent`. ה-`trace_id` של הפעולה הוא ה-trace id שבו (32 תווי hex) |
 | אסינכרוני | פקודה מחזירה מיד `202` עם `trace_id` בלבד. המצב והתוצאה רק בשאילתת הסטטוס (סעיף 5) |
-| IDs | ביצירה לא שולחים IDs. הם חוזרים בתוצאה |
+| IDs | ביצירה לא שולחים IDs. הם חוזרים בתוצאה, ובמחיקה שולחים אותם מהתוצאה הזו |
 | סיסמאות | סיסמה של יוזר נשלחת בבקשה וחוזרת בתוצאה (הקלאסטר לא מחזיר סיסמאות, ולכן חוזרת זו שהוא קיבל). סיסמאות פנימיות של ה-DB ושל הקלאסטר לא חוזרות ולא נשמרות |
 | הזדהות | `Authorization: Basic` עם שם המשתמש והסיסמה של שירות הביניים, חובה ב-routes של `/v1/`. חסר, לא קריא או שגוי ⇐ `401 unauthenticated` עם `WWW-Authenticate: Basic realm="redis-enterprise-services"` (סעיף 8). ההזדהות נבדקת לפני `traceparent` ולפני הגוף. `/health`, `/openapi.json` ו-`/docs` פתוחים |
 
@@ -22,7 +23,9 @@
 |---|---|
 | `POST /v1/databases/create` | יצירת DB באתר אחד |
 | `POST /v1/crdbs/create` | יצירת DB ב-Active-Active (סעיף 3א) |
-| `GET /v1/operations/{trace_id}` | סטטוס ותוצאה של פעולה, משני הסוגים |
+| `POST /v1/databases/delete` | מחיקת DB באתר אחד (סעיף 3ב) |
+| `POST /v1/crdbs/delete` | מחיקת DB ב-Active-Active (סעיף 3ב) |
+| `GET /v1/operations/{trace_id}` | סטטוס ותוצאה של כל פעולה |
 | `GET /health` | `200 {"status": "ok"}`. בלי `traceparent` ובלי הזדהות |
 
 ---
@@ -156,7 +159,7 @@ route נפרד ליצירת DB אחד על כמה אתרים (CRDB). אין שד
   וההודעה מונה את השדות השונים (במצב שמירה שונה: `data_persistence`, לא `aof_policy` ו-`snapshot_policy`). זה קורה בעיקר
   כשהבקשה מערבבת סביבות; שליחת השדות שבהודעה במפורש בבקשה עוקפת את זה.
 
-`mixed_networks` ו-`duplicate_sites` חוזרים רק מה-route הזה.
+`mixed_networks` חוזר רק מה-route הזה. `duplicate_sites` חוזר גם מ-`POST /v1/crdbs/delete` (סעיף 3ב).
 
 ### `spec.crdb`
 
@@ -179,6 +182,56 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 שלו), וכשיש יוזרים, PATCH אחד ל-CRDB שקושר בכל אתר כל role ל-ACL שלו. ל-`default_user` אותה סיסמה בכל האתרים.
 
 בדיקת השמות הפנויים, הביטול וההתערבות הידנית כמו בסעיף 3, על כל הקלאסטרים של הבקשה.
+
+---
+
+## 3ב. מחיקה: `POST /v1/databases/delete` ו-`POST /v1/crdbs/delete`
+
+מוחקת בדיוק את מה שהיצירה יצרה. הגוף הוא עץ הזהויות מתוצאת היצירה, והמחיקה נדחית אם בקלאסטר יש משהו אחר עליו.
+הריצה, הקבלה, הסטטוסים והשגיאות זהים ליצירה, חוץ ממה שכתוב כאן. `500` מיידי הוא רק `internal_error`: שום דבר
+לפני ה-`202` לא מחזיר `configuration_error`. העיצוב: `docs/design/deletion.md`.
+
+באתר אחד:
+
+```json
+{
+  "target": {"cluster": "cluster-a.net-a"},
+  "database": {
+    "db_uid": 7,
+    "name": "orders",
+    "permissions": [
+      {"user_uid": 12, "user_name": "app", "role_uid": 4, "role_name": "orders-app-role", "acl_uid": 9}
+    ]
+  }
+}
+```
+
+ב-Active-Active, כל אתר נוכחי של ה-CRDB. האתר הראשון שולח את מחיקת ה-CRDB:
+
+```json
+{
+  "crdb": {
+    "crdb_guid": "d71cefce-4e31-41fd-b654-37cbb2f39a01",
+    "name": "orders",
+    "sites": [
+      {"cluster": "cluster-a.net-a", "instance_id": 1, "db_uid": 3, "permissions": [{"user_uid": 12, "user_name": "app", "role_uid": 4, "role_name": "orders-app-role", "acl_uid": 9}]},
+      {"cluster": "cluster-b.net-a", "instance_id": 2, "db_uid": 5, "permissions": [{"user_uid": 8, "user_name": "app", "role_uid": 3, "role_name": "orders-app-role", "acl_uid": 6}]}
+    ]
+  }
+}
+```
+
+- `cluster` הוא ה-FQDN מהשדה `cluster` של התוצאה. כל שאר הערכים מאותה תוצאה.
+- **יוזר פעמיים:** שם יוזר שמופיע פעמיים ב-`permissions` של אותו DB או אותו אתר ⇐ `422 validation_error` מיד, על
+  `body.database.permissions` (ב-AA `body.crdb.sites.<n>.permissions`). אותו שם יוזר בשני אתרים תקין.
+- **אתר פעמיים (AA):** שני אתרים שה-FQDN שלהם מוביל לאותו קלאסטר ⇐ `422 duplicate_sites` מיד.
+- **כבר נמחק:** DB, CRDB או ילד של הבקשה שכבר לא קיים הוא שגיאה: `resource_missing`, ו-`error.resources[]` מונה
+  כל אובייקט שחסר. כל הבדל בין הבקשה לקלאסטר נדחה לפני ששום דבר משתנה.
+- **נדחה, שום דבר לא השתנה** (`rejected`, עם האובייקטים ב-`error.resources[]`): `resource_missing`,
+  `resource_mismatch`, `foreign_resources`, `crdb_members_mismatch`, `local_database_missing` (סעיף 6). קריאה של הבדיקה שנכשלת:
+  קלאסטר שלא עונה ⇐ `cluster_unavailable`, קלאסטר שדוחה אותה ⇐ `cluster_request_failed`. בשני המקרים `rejected`, ושום
+  דבר לא השתנה. ב-AA כל אתר חייב לענות.
+- **הצלחה:** `database` הוא `null`, ו-`deleted[]` מונה כל אובייקט שנמחק (סעיף 4).
 
 ---
 
@@ -261,9 +314,30 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 השירות מתאים instance לענף לפי `cluster_url`, כשהוא משווה בלי רישיות ועם הפורט ברירת המחדל של הסכמה, ובודק שכל
 instance שייך לאחד הענפים.
 
-**איזה סוג חזר:** `GET /v1/operations/{trace_id}` מחזיר פעולה משני ה-routes. בהצלחה, `database.kind` אומר איזה מבנה
-חזר: `single_site` עם `cluster`, או `active_active` עם `crdb` ו-`clusters[]`. כל עוד אין הצלחה `database` הוא `null`,
-ושאר הגוף זהה בשני הסוגים.
+### הצלחה של מחיקה
+
+```json
+{
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "status": "succeeded",
+  "database": null,
+  "deleted": [
+    {"cluster_url": "https://cluster-a.net-a:9443", "resource_type": "database", "uid": 7, "name": "orders", "already_gone": false},
+    {"cluster_url": "https://cluster-a.net-a:9443", "resource_type": "user", "uid": 12, "name": "app", "already_gone": false},
+    {"cluster_url": "https://cluster-a.net-a:9443", "resource_type": "role", "uid": 4, "name": "orders-app-role", "already_gone": false},
+    {"cluster_url": "https://cluster-a.net-a:9443", "resource_type": "acl", "uid": 9, "name": "orders-app-acl", "already_gone": false}
+  ]
+}
+```
+
+ב-AA הפריט הראשון הוא ה-CRDB: `resource_type: crdb`, `uid: null` ו-`crdb_guid`, באתר ששלח את המחיקה. אחריו פריט
+`database` לכל אתר, עם ה-`db_uid` של הבקשה (מחיקת ה-CRDB מוחקת אותו), ואז היוזר, ה-role וה-ACL של כל אתר. `deleted` מופיע רק בהצלחה של מחיקה.
+`already_gone: true` כשהאובייקט כבר לא היה בקלאסטר כשהצעד הגיע אליו: מישהו מחק אותו ידנית בין בדיקת העץ לצעד, או
+שניסיון חוזר של הצעד מצא כבר נמחק את מה שהמחיקה הזו מחקה. בדיקת העץ עצמה דוחה אובייקט שחסר (`resource_missing`).
+
+**איזה סוג חזר:** `GET /v1/operations/{trace_id}` מחזיר פעולה מכל route. בהצלחה של יצירה, `database.kind` אומר איזה
+מבנה חזר: `single_site` עם `cluster`, או `active_active` עם `crdb` ו-`clusters[]`. בהצלחה של מחיקה `database` הוא
+`null` ויש `deleted[]`. כל עוד אין הצלחה `database` הוא `null`, ושאר הגוף זהה בכל הסוגים.
 
 **מאיפה הערכים:** כל אובייקט חייב לחזור מלא כבר בתשובה ליצירה שלו: כל שדה שנשלח חוזר עם ערך. השדות שהקלאסטר אף
 פעם לא מחזיר קבועים בקוד (`unreturned_fields` ב-`consts/resource_apis.py`, היום רק סיסמת היוזר). אחרי עדכון ההרשאות, צעד אחרון קורא את ה-DB
@@ -298,11 +372,14 @@ instance שייך לאחד הענפים.
 | `rolled_back` | נכשל, והכל בוטל. שום דבר לא השתנה |
 | `requires_manual_intervention` | נכשל, ולא הכל בוטל, או שלא ידוע מה נשאר. דורש טיפול ידני |
 
-**שדות שתמיד קיימים** (חובה בסכמה): `trace_id`, `status` ו-`database`, שהוא `null` כל עוד אין הצלחה. `error` ו-`not_rolled_back`
+**שדות שתמיד קיימים** (חובה בסכמה): `trace_id`, `status` ו-`database`, שהוא `null` כל עוד אין הצלחה. `error`, `not_rolled_back` ו-`deleted`
 מופיעים רק כשיש להם ערך.
 
 **`error`:** השגיאה של הצעד שעצר את הפעולה. `cluster_url` ו-`cluster_error_code` מופיעים רק ב-`cluster_request_failed`,
 `cluster_unavailable` ו-`cluster_timeout`. `cluster_error_code` מופיע רק כשהקלאסטר החזיר קוד שגיאה משלו.
+
+**`error.resources[]`:** רק בשגיאה על אובייקטים מסוימים (היום בבדיקת העץ של מחיקה): לכל אובייקט `cluster_url`,
+`resource_type`, `uid` ו-`name` (השם כפי שנקרא בקלאסטר, כשנקרא).
 
 **`error.kind`:** מה עושים עם השגיאה. כל קוד ממופה לסוג אחד (`ERROR_CODE_RULES` ב-`consts/errors.py`):
 
@@ -327,6 +404,9 @@ instance שייך לאחד הענפים.
   אפשר לבנות ממנו את התוצאה, השדה מופיע עם כל מה שה-record מראה שנוצר (גם אחרי ריצה שהצליחה). הקוד הוא `internal_error`, חוץ ממקרה
   שבו ה-record לא נקרא: אז הקוד הוא של השגיאה שקטעה את הריצה.
 - ב-`rejected`: לא מופיע.
+- **במחיקה:** כל אובייקט שהצעד שלו לא הסתיים, כלומר מה שעוד לא נמחק. ב-AA, כל עוד מחיקת ה-CRDB לא הסתיימה:
+  ה-CRDB, ופריט `database` לכל DB מקומי. אם ה-CRDB נמחק אבל DB מקומי עדיין קיים או לא נקרא: אין פריט CRDB, ומופיע
+  רק פריט `database` לכל DB מקומי כזה, עם השגיאה של הצעד.
 
 ---
 
@@ -343,7 +423,8 @@ instance שייך לאחד הענפים.
 - `rejected` עם `internal_error`, אם הריצה עוד לא התחילה (לא נוצר כלום);
 - `rolled_back` עם `internal_error`, אם הריצה כבר הסתיימה בביטול מלא ורק שמירת הפעולה אבדה;
 - אחרת `requires_manual_intervention` עם `internal_error`, גם אם בפועל עוד לא נוצר כלום, וגם אם הריצה הצליחה ורק שמירת
-  הפעולה אבדה (ה-DB קיים, אבל `database` הוא `null`).
+  הפעולה אבדה (ביצירה ה-DB קיים, אבל `database` הוא `null`; במחיקה האובייקטים נמחקו, אבל אין `deleted`). אחרי קריסה
+  כזו `not_rolled_back` לא מופיע, גם במחיקה.
 
 **נעילה אחרי `requires_manual_intervention`:** בדרך כלל הנעילה על ה-DB ועל היוזרים נשארת, גם אחרי קריסה. עד שמטפלים
 בפעולה ידנית, כל פקודה על אותם שמות באותו קלאסטר מסתיימת ב-`resources_locked`. יוצא מן הכלל: הריצה עצמה הסתיימה
@@ -356,7 +437,7 @@ instance שייך לאחד הענפים.
 ## 6. שגיאות
 
 תשובה מיידית עם שגיאה:
-- **בפקודה** (`POST /v1/databases/create` או `POST /v1/crdbs/create`): בנויה כמו כישלון בסטטוס, `{"trace_id", "status": "rejected", "database": null, "error"}`,
+- **בפקודה** (היצירה והמחיקה, סעיפים 3 עד 3ב): בנויה כמו כישלון בסטטוס, `{"trace_id", "status": "rejected", "database": null, "error"}`,
   כי הפקודה נדחתה ושום דבר לא השתנה.
 - **בכל השאר** (שאילתת הסטטוס, כתובת לא קיימת, method שגוי): `{"trace_id", "error"}`, בלי `status`, כי אין פעולה שנדחתה.
   `trace_id` הוא של הבקשה עצמה: מה-`traceparent`, או, בלי `traceparent` תקין, של ה-trace שהשירות פתח לבקשה.
@@ -372,9 +453,9 @@ instance שייך לאחד הענפים.
 | `validation_error` | `customer_fixable` | מיד, `422` | הבקשה לא עומדת בחוזה, או בכללים של Redis (`consts/redis_rules.py`) |
 | `unauthenticated` | `known_failure` | מיד, `401` | אין `Authorization: Basic`, הוא לא קריא, או ששם המשתמש או הסיסמה שגויים. התשובה לא אומרת מה מהם, וה-`message` קבוע: `the credentials are missing or wrong` |
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB לא עומד בכללי השמות |
-| `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד |
+| `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד, או במחיקה: אין קלאסטר עם ה-FQDN |
 | `mixed_networks` | `customer_fixable` | מיד, `422` | רק ב-`POST /v1/crdbs/create`: אתרים ביותר מרשת אחת |
-| `duplicate_sites` | `customer_fixable` | מיד, `422` | רק ב-`POST /v1/crdbs/create`: שני אתרים שמתורגמים לאותו קלאסטר |
+| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create` וב-`POST /v1/crdbs/delete`: שני אתרים שמתורגמים לאותו קלאסטר |
 | `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת |
 | `operation_not_found` | `known_failure` | מיד, `404` | `trace_id` לא מוכר, או שהתוצאה שלו כבר פגה |
 | `method_not_allowed` | `needs_investigation` | מיד, `405` | method שהכתובת לא מקבלת |
@@ -383,6 +464,11 @@ instance שייך לאחד הענפים.
 | `internal_error` | `needs_investigation` | מיד `500`, או בסטטוס | שגיאה לא צפויה, או שגיאה פנימית בלי קוד ציבורי משלה (ההודעות מתחת לטבלה). הפרטים בלוג לפי `trace_id` |
 | `name_taken` | `customer_fixable` | בסטטוס, `rejected` | שם של DB, יוזר, ACL או role תפוס באחד הקלאסטרים, או שם ה-DB תפוס על ידי CRDB |
 | `resources_locked` | `known_failure` | בסטטוס, `rejected` | פעולה אחרת על אותו DB או אותם יוזרים, באחד הקלאסטרים של הבקשה, לא הסתיימה תוך 30 שניות |
+| `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר |
+| `resource_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה: אובייקט של הבקשה (DB, CRDB, user, role או ACL) כבר לא בקלאסטר. `error.resources[]` מונה בדיוק מה חסר |
+| `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו |
+| `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
+| `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקת AA: ה-DB המקומי של אתר חסר, ומחיקת ה-CRDB הייתה נתקעת |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`) |
 | `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או cluster-client לא זמינים, או שהתשובה לא קריאה |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active`, או task של CRDB שעוד רץ (הוא עוד עלול להסתיים) |
