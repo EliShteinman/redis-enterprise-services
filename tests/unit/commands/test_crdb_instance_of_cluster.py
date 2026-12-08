@@ -1,6 +1,6 @@
 from pydantic import SecretStr
 
-from redis_enterprise_services.creation.creation_result import crdb_instance_of_cluster
+from redis_enterprise_services.commands.database_results import crdb_instance_of_cluster
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbInstanceSettings
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster

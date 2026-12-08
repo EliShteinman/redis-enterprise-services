@@ -18,10 +18,14 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
 from redis_enterprise_services.planning.deletion.active_active_deletion_planner import (
     ActiveActiveDeletionPlanner,
-    PlacedSite,
 )
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, SITE_KEY_SEPARATOR
-from redis_enterprise_services.planning.placement import address_of, coordinator_of, distinct_clusters_named
+from redis_enterprise_services.planning.placement import (
+    PlacedSite,
+    address_of,
+    coordinator_of,
+    distinct_clusters_named,
+)
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
