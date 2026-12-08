@@ -32,6 +32,7 @@ def changes(**values: JsonValue) -> DatabaseChanges:
     argnames=("current", "requested"),
     argvalues=[
         pytest.param(current_settings(), changes(shards_count=1), id="shards_count_down"),
+        pytest.param(current_settings(), changes(shards_count=3), id="shards_count_not_a_multiple"),
         pytest.param(
             current_settings(sharding=False, shards_count=1), changes(shards_count=2), id="not_sharded"
         ),
