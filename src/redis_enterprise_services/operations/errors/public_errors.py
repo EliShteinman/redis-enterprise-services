@@ -10,7 +10,7 @@ from redis_enterprise_services.enums.errors import (
     operation_error_code,
 )
 from redis_enterprise_services.exceptions.authentication import UnauthenticatedError
-from redis_enterprise_services.exceptions.base import ErrorResource, RedisEnterpriseServicesError
+from redis_enterprise_services.exceptions.base import ErrorField, ErrorResource, RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     ClusterActionTimeoutError,
@@ -39,6 +39,7 @@ from redis_enterprise_services.exceptions.planning import (
     CrdbMembersMismatchError,
     DuplicateSitesError,
     ForeignResourcesError,
+    InvalidChangeError,
     InvalidNameError,
     InvalidRequestValueError,
     LocalDatabaseMissingError,
@@ -47,6 +48,7 @@ from redis_enterprise_services.exceptions.planning import (
     NoMatchingClusterError,
     ResourceMismatchError,
     ResourceMissingError,
+    ValueAlreadyHeldError,
 )
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
 from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
@@ -62,6 +64,8 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     ForeignResourcesError.code: PublicErrorCode.FOREIGN_RESOURCES,
     CrdbMembersMismatchError.code: PublicErrorCode.CRDB_MEMBERS_MISMATCH,
     LocalDatabaseMissingError.code: PublicErrorCode.LOCAL_DATABASE_MISSING,
+    InvalidChangeError.code: PublicErrorCode.INVALID_CHANGE,
+    ValueAlreadyHeldError.code: PublicErrorCode.ALREADY_HELD,
     InvalidNameError.code: PublicErrorCode.INVALID_NAME,
     NameTakenError.code: PublicErrorCode.NAME_TAKEN,
     InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,
@@ -96,10 +100,11 @@ def public_error(
     cluster_url: str | None = None,
     cluster_error_code: str | None = None,
     resources: list[ErrorResource] | None = None,
+    fields: list[ErrorField] | None = None,
 ) -> PublicError:
     rule: ErrorCodeRule = ERROR_CODE_RULES[code]
     if not rule.shows_cluster_details:
-        return PublicError(code=code, kind=rule.kind, message=message, resources=resources)
+        return PublicError(code=code, kind=rule.kind, message=message, resources=resources, fields=fields)
     return PublicError(
         code=code,
         kind=rule.kind,
@@ -107,6 +112,7 @@ def public_error(
         cluster_url=cluster_url,
         cluster_error_code=cluster_error_code,
         resources=resources,
+        fields=fields,
     )
 
 
@@ -123,6 +129,7 @@ def public_error_of(
         cluster_url=reported_cluster_url(error=error, fallback_cluster_url=fallback_cluster_url),
         cluster_error_code=error.cluster.error_code if error.cluster else None,
         resources=error.resources,
+        fields=error.fields,
     )
 
 

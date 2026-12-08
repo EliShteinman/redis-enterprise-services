@@ -20,6 +20,9 @@ type EvictionPolicy = Literal[
     "allkeys-lrm",
     "volatile-lrm",
 ]
+type AofPolicy = Literal["appendfsync-every-sec", "appendfsync-always"]
+type ShardsPlacement = Literal["dense", "sparse"]
+type ProxyPolicy = Literal["single", "all-master-shards", "all-nodes"]
 
 UNSET_MEANS_DEFAULT_DESCRIPTION: str = (
     " When omitted or null, the service's configured default for the target applies,"
@@ -87,9 +90,9 @@ class DatabaseValues(BaseModel):
     """How the data survives a restart: not at all, periodic snapshots, or an append-only file of every
     write."""
 
-    aof_policy: Annotated[
-        Literal["appendfsync-every-sec", "appendfsync-always"] | None, UNSET_MEANS_DEFAULT
-    ] = Field(default=None, examples=["appendfsync-every-sec"])
+    aof_policy: Annotated[AofPolicy | None, UNSET_MEANS_DEFAULT] = Field(
+        default=None, examples=["appendfsync-every-sec"]
+    )
     """Sent only together with data_persistence aof: write to disk every second, or on every write."""
 
     snapshot_policy: Annotated[list[SnapshotRule] | None, UNSET_MEANS_DEFAULT] = Field(
@@ -102,14 +105,14 @@ class DatabaseValues(BaseModel):
     )
     """Which keys are removed when the database is full; noeviction refuses writes instead."""
 
-    shards_placement: Annotated[Literal["dense", "sparse"] | None, UNSET_MEANS_DEFAULT] = Field(
+    shards_placement: Annotated[ShardsPlacement | None, UNSET_MEANS_DEFAULT] = Field(
         default=None, examples=["dense"]
     )
     """dense: shards on as few nodes as possible. sparse: spread across the nodes."""
 
-    proxy_policy: Annotated[
-        Literal["single", "all-master-shards", "all-nodes"] | None, UNSET_MEANS_DEFAULT
-    ] = Field(default=None, examples=["all-master-shards"])
+    proxy_policy: Annotated[ProxyPolicy | None, UNSET_MEANS_DEFAULT] = Field(
+        default=None, examples=["all-master-shards"]
+    )
     """Which nodes serve the database endpoint."""
 
     slave_ha: Annotated[bool | None, UNSET_MEANS_DEFAULT] = Field(default=None, examples=[True])

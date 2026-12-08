@@ -1,7 +1,7 @@
 from operator import is_none
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 
@@ -36,6 +36,19 @@ class ErrorResource(BaseModel):
     """Only for a crdb: its guid, since a crdb has no uid."""
 
 
+class ErrorField(BaseModel):
+    model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
+
+    field: str = Field(examples=["shards_count"])
+    """The field, by its name in the request."""
+
+    current: JsonValue = Field(examples=[4])
+    """The value the cluster holds."""
+
+    requested: JsonValue = Field(examples=[2])
+    """The value the request asks for."""
+
+
 class RedisEnterpriseServicesError(Exception):
     code: ClassVar[str] = "internal_error"
 
@@ -45,11 +58,13 @@ class RedisEnterpriseServicesError(Exception):
         message: str,
         cluster: ClusterErrorDetails | None = None,
         resources: list[ErrorResource] | None = None,
+        fields: list[ErrorField] | None = None,
     ) -> None:
         super().__init__(message)
         self.message: str = message
         self.cluster: ClusterErrorDetails | None = cluster
         self.resources: list[ErrorResource] | None = resources
+        self.fields: list[ErrorField] | None = fields
 
     def coded_message(self) -> str:
         return f"{self.code}: {self.message}"
