@@ -11,6 +11,8 @@ class PublicErrorCode(StrEnum):
     RESOURCE_MISMATCH = "resource_mismatch"
     RESOURCE_MISSING = "resource_missing"
     FOREIGN_RESOURCES = "foreign_resources"
+    CRDB_MEMBERS_MISMATCH = "crdb_members_mismatch"
+    LOCAL_DATABASE_MISSING = "local_database_missing"
     CLUSTER_UNAVAILABLE = "cluster_unavailable"
     CLUSTER_REQUEST_FAILED = "cluster_request_failed"
     CLUSTER_TIMEOUT = "cluster_timeout"

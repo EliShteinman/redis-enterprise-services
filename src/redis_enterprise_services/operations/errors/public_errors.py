@@ -36,10 +36,12 @@ from redis_enterprise_services.exceptions.cluster_client import (
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.operation import OperationNotFoundError
 from redis_enterprise_services.exceptions.planning import (
+    CrdbMembersMismatchError,
     DuplicateSitesError,
     ForeignResourcesError,
     InvalidNameError,
     InvalidRequestValueError,
+    LocalDatabaseMissingError,
     MixedNetworksError,
     NameTakenError,
     NoMatchingClusterError,
@@ -58,6 +60,8 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     ResourceMismatchError.code: PublicErrorCode.RESOURCE_MISMATCH,
     ResourceMissingError.code: PublicErrorCode.RESOURCE_MISSING,
     ForeignResourcesError.code: PublicErrorCode.FOREIGN_RESOURCES,
+    CrdbMembersMismatchError.code: PublicErrorCode.CRDB_MEMBERS_MISMATCH,
+    LocalDatabaseMissingError.code: PublicErrorCode.LOCAL_DATABASE_MISSING,
     InvalidNameError.code: PublicErrorCode.INVALID_NAME,
     NameTakenError.code: PublicErrorCode.NAME_TAKEN,
     InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,
