@@ -98,17 +98,29 @@ def public_code_of(*, internal_code: str) -> ErrorCode:
     return PUBLIC_CODE_BY_INTERNAL_CODE.get(internal_code, PublicErrorCode.INTERNAL_ERROR)
 
 
-def public_error_of(*, error: RedisEnterpriseServicesError, cluster_url: str | None = None) -> PublicError:
+def public_error_of(
+    *, error: RedisEnterpriseServicesError, fallback_cluster_url: str | None = None
+) -> PublicError:
     return public_error(
         code=operation_error_code(public_code_of(internal_code=error.code)),
         message=error.message,
-        cluster_url=cluster_url,
+        cluster_url=reported_cluster_url(error=error, fallback_cluster_url=fallback_cluster_url),
         cluster_error_code=error.cluster.error_code if error.cluster else None,
     )
 
 
-def rejection_error_of(*, error: RedisEnterpriseServicesError, cluster_url: str | None = None) -> PublicError:
-    published: PublicError = public_error_of(error=error, cluster_url=cluster_url)
+def reported_cluster_url(
+    *, error: RedisEnterpriseServicesError, fallback_cluster_url: str | None
+) -> str | None:
+    if error.cluster and error.cluster.url:
+        return error.cluster.url
+    return fallback_cluster_url
+
+
+def rejection_error_of(
+    *, error: RedisEnterpriseServicesError, fallback_cluster_url: str | None = None
+) -> PublicError:
+    published: PublicError = public_error_of(error=error, fallback_cluster_url=fallback_cluster_url)
     return internal_error() if published.code is PublicErrorCode.INTERNAL_ERROR else published
 
 
