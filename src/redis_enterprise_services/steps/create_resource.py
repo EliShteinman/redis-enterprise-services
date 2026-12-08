@@ -1,6 +1,6 @@
 import logging
 
-from redis_enterprise_services.cluster.rejection_kind import is_not_found
+from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
     CreatedResource,
     DeletionStarted,
@@ -8,7 +8,6 @@ from redis_enterprise_services.dtos.cluster.cluster_objects import (
 )
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import (
-    ClusterRejectedRequestError,
     IncompleteClusterObjectError,
 )
 from redis_enterprise_services.resources.models import CreateResourceInput, NamedSpec
@@ -118,25 +117,21 @@ def read_by_name[TSpec: NamedSpec](
 def read_unless_gone[TSpec: NamedSpec](
     *, repository: RestResourceRepository[TSpec], kept: CreatedResource
 ) -> CreatedResource | None:
-    try:
-        return repository.read(uid=kept.uid)
-    except ClusterRejectedRequestError as error:
-        if not is_not_found(error=error):
-            raise
+    current: CreatedResource | None = none_if_not_found(call=lambda: repository.read(uid=kept.uid))
+    if not current:
         logger.warning(msg=f"kept {kept.name} (uid {kept.uid}) is no longer on the cluster")
-        return None
+    return current
 
 
 def start_deletion_unless_gone[TSpec: NamedSpec](
     *, repository: RestResourceRepository[TSpec], resource: CreatedResource
 ) -> DeletionStarted | None:
-    try:
-        return repository.start_deletion(uid=resource.uid)
-    except ClusterRejectedRequestError as error:
-        if not is_not_found(error=error):
-            raise
+    deletion: DeletionStarted | None = none_if_not_found(
+        call=lambda: repository.start_deletion(uid=resource.uid)
+    )
+    if not deletion:
         logger.info(msg=f"{resource.name} is already gone")
-        return None
+    return deletion
 
 
 def raise_if_incomplete[TSpec: NamedSpec](

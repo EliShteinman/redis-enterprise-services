@@ -4,7 +4,7 @@ from typing import ClassVar, Self
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.rejection_kind import is_not_found
+from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.consts.crdbs import CRDB_GUID_FIELD
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
@@ -14,11 +14,7 @@ from redis_enterprise_services.databases.database_to_create import DatabaseToCre
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.cluster import (
-    ClusterRejectedRequestError,
-    CrdbTaskFailedError,
-    UnreadableClusterResponseError,
-)
+from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, UnreadableClusterResponseError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
@@ -111,15 +107,13 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
 
     def _delete_unless_gone(self, *, coordinator: ClusterAddress, guid: str, task_id: str) -> None:
         repository: RestCrdbRepository = self._crdbs.open(address=coordinator)
-        try:
-            self._crdb_tasks.send_and_wait(
+        if is_gone(
+            call=lambda: self._crdb_tasks.send_and_wait(
                 send=lambda: repository.start_deletion(guid=guid, task_id=task_id),
                 cluster=coordinator,
                 task_id=task_id,
             )
-        except ClusterRejectedRequestError as error:
-            if not is_not_found(error=error):
-                raise
+        ):
             logger.info(msg=f"CRDB {guid} is already gone")
 
     def _reject_a_crdb_left_behind(self, *, step_input: CreateCrdbInput, why: str) -> None:
@@ -128,13 +122,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
             raise left_behind_error(task_id=step_input.task_id, why=why, name=name)
 
     def _exists(self, *, coordinator: ClusterAddress, guid: str) -> bool:
-        try:
-            self._crdbs.open(address=coordinator).read(guid=guid)
-        except ClusterRejectedRequestError as error:
-            if not is_not_found(error=error):
-                raise
-            return False
-        return True
+        return not is_gone(call=lambda: self._crdbs.open(address=coordinator).read(guid=guid))
 
 
 def created_crdb(*, task: CrdbTask, task_id: str) -> CreatedCrdb:

@@ -6,8 +6,8 @@ from redis_enterprise_services.cluster.cluster_connections import ClusterConnect
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import (
     is_definite_refusal,
-    is_not_found,
     is_safe_to_read_again,
+    none_if_not_found,
 )
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.cluster.waiting.watched_crdb_task import (
@@ -92,13 +92,12 @@ class CrdbTasks:
         )
 
     def _read_task_unless_unknown(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask | None:
-        try:
-            return self._read_task(cluster=cluster, task_id=task_id)
-        except ClusterRejectedRequestError as error:
-            if not is_not_found(error=error):
-                raise
+        task: CrdbTask | None = none_if_not_found(
+            call=lambda: self._read_task(cluster=cluster, task_id=task_id)
+        )
+        if not task:
             logger.info(msg=f"CRDB task {task_id} is unknown to the cluster")
-            return None
+        return task
 
     def _finished_task(self, *, cluster: ClusterAddress, task: CrdbTask, task_id: str) -> CrdbTask:
         if task.is_finished:
