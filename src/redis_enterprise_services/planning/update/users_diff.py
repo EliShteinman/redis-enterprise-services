@@ -1,3 +1,4 @@
+import logging
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -6,6 +7,8 @@ from redis_enterprise_services.exceptions.planning import InvalidRequestValueErr
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.database_tree import UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
+
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class KeptUser(BaseModel):
@@ -59,8 +62,12 @@ def users_diff(*, held: list[UserTree], desired: list[DesiredUser]) -> UsersDiff
     )
 
 
-def added_without_password(*, diff: UsersDiff) -> list[str]:
-    return [user.name for user in diff.added if not user.password]
+def reject_added_users_without_a_password(*, diff: UsersDiff) -> None:
+    missing: list[str] = [user.name for user in diff.added if not user.password]
+    if missing:
+        message: str = f"users {missing} are added and have no password"
+        logger.warning(msg=message)
+        raise InvalidRequestValueError(message=message)
 
 
 def as_new_user(*, user: DesiredUser) -> DatabaseUserSpec:

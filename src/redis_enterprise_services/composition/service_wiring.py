@@ -86,6 +86,9 @@ from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.update.active_active_permissions_planner import (
+    ActiveActivePermissionsPlanner,
+)
 from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
@@ -121,6 +124,10 @@ from redis_enterprise_services.steps.read_database import ReadDatabaseStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseStep
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 from redis_enterprise_services.timing.sleep import sleep_for
+from redis_enterprise_services.update.active_active_permissions_update import (
+    ActiveActiveDatabasePermissionsUpdate,
+    ActiveActivePermissionsUpdate,
+)
 from redis_enterprise_services.update.single_site_permissions_update import (
     SingleSiteDatabasePermissionsUpdate,
     SingleSitePermissionsUpdate,
@@ -141,7 +148,7 @@ class ServiceWiring:
         self._wire_state()
         self._wire_background()
         self._wire_cluster_access()
-        self._wire_database_creation()
+        self._wire_commands()
 
     def start(self) -> None:
         self._heartbeat_thread.start()
@@ -243,7 +250,7 @@ class ServiceWiring:
             connections=self._cluster_connections,
         )
 
-    def _wire_database_creation(self) -> None:
+    def _wire_commands(self) -> None:
         user_resources: UserResourcesSettings = UserResourcesSettings.load()
         resource_naming: UserResourceNaming = UserResourceNaming(settings=user_resources)
         resource_kinds: ResourceKinds = ResourceKinds(default_tags=self._database_settings.default_tags)
@@ -265,6 +272,9 @@ class ServiceWiring:
         steps: CreationSteps = self._creation_steps(
             repositories=repositories, role_management=user_resources.role_management
         )
+        active_active_steps: ActiveActiveSteps = self._active_active_steps(
+            crdbs=crdbs, database_body_builder=resource_kinds.database.build_body
+        )
         single_site: SingleSiteCreation = SingleSiteCreation(
             spec_rules=spec_rules,
             resource_naming=resource_naming,
@@ -283,9 +293,7 @@ class ServiceWiring:
                 resource_naming=resource_naming,
                 database_defaults=database_defaults,
                 steps=steps,
-                active_active_steps=self._active_active_steps(
-                    crdbs=crdbs, database_body_builder=resource_kinds.database.build_body
-                ),
+                active_active_steps=active_active_steps,
             ),
         )
         operation_starter: OperationStarter = self._operation_starter()
@@ -301,6 +309,8 @@ class ServiceWiring:
             operation_starter=operation_starter,
             creation_steps=steps,
             name_availability=name_availability,
+            active_active_steps=active_active_steps,
+            crdbs=crdbs,
         )
         self._wire_database_deletion(
             resource_naming=resource_naming,
@@ -386,10 +396,10 @@ class ServiceWiring:
         crdbs: CrdbRepositoryOpener,
         operation_starter: OperationStarter,
     ) -> None:
-        tree_check: DatabaseTreeCheck = self._tree_check(
+        tree_check: DatabaseTreeCheck = self._database_tree_check(
             resource_naming=resource_naming, repositories=repositories
         )
-        site_planner: SingleSiteDeletionPlanner = self._deletion_planner(
+        site_planner: SingleSiteDeletionPlanner = self._single_site_deletion_planner(
             resource_naming=resource_naming, repositories=repositories
         )
         single_site: SingleSiteDeletion = SingleSiteDeletion(
@@ -421,24 +431,45 @@ class ServiceWiring:
         operation_starter: OperationStarter,
         creation_steps: CreationSteps,
         name_availability: NameAvailability,
+        active_active_steps: ActiveActiveSteps,
+        crdbs: CrdbRepositoryOpener,
     ) -> None:
+        users_rules: DesiredUsersRules = DesiredUsersRules(resource_naming=resource_naming)
+        tree_check: DatabaseTreeCheck = self._database_tree_check(
+            resource_naming=resource_naming, repositories=repositories
+        )
+        site_planner: SingleSitePermissionsPlanner = SingleSitePermissionsPlanner(
+            resource_naming=resource_naming,
+            creation_steps=creation_steps,
+            permissions_steps=self._permissions_steps(repositories=repositories),
+            deletion_planner=self._single_site_deletion_planner(
+                resource_naming=resource_naming, repositories=repositories
+            ),
+        )
         single_site: SingleSitePermissionsUpdate = SingleSitePermissionsUpdate(
             clusters=self._clusters,
-            users_rules=DesiredUsersRules(resource_naming=resource_naming),
-            tree_check=self._tree_check(resource_naming=resource_naming, repositories=repositories),
+            users_rules=users_rules,
+            tree_check=tree_check,
             name_availability=name_availability,
             resource_naming=resource_naming,
-            planner=SingleSitePermissionsPlanner(
-                resource_naming=resource_naming,
-                creation_steps=creation_steps,
-                permissions_steps=self._permissions_steps(repositories=repositories),
-                deletion_planner=self._deletion_planner(
-                    resource_naming=resource_naming, repositories=repositories
-                ),
+            planner=site_planner,
+        )
+        active_active: ActiveActivePermissionsUpdate = ActiveActivePermissionsUpdate(
+            clusters=self._clusters,
+            users_rules=users_rules,
+            tree_check=CrdbTreeCheck(crdbs=crdbs, database_tree_check=tree_check),
+            name_availability=name_availability,
+            resource_naming=resource_naming,
+            site_planner=site_planner,
+            planner=ActiveActivePermissionsPlanner(
+                site_planner=site_planner, active_active_steps=active_active_steps
             ),
         )
         self.database_permissions_update: SingleSiteDatabasePermissionsUpdate = self._command_starter_of(
             kind=single_site, operation_starter=operation_starter
+        )
+        self.crdb_permissions_update: ActiveActiveDatabasePermissionsUpdate = self._command_starter_of(
+            kind=active_active, operation_starter=operation_starter
         )
 
     def _permissions_steps(self, *, repositories: ResourceRepositoryOpeners) -> PermissionsSteps:
@@ -454,7 +485,7 @@ class ServiceWiring:
             ),
         )
 
-    def _tree_check(
+    def _database_tree_check(
         self, *, resource_naming: UserResourceNaming, repositories: ResourceRepositoryOpeners
     ) -> DatabaseTreeCheck:
         return DatabaseTreeCheck(
@@ -465,7 +496,7 @@ class ServiceWiring:
             resource_naming=resource_naming,
         )
 
-    def _deletion_planner(
+    def _single_site_deletion_planner(
         self, *, resource_naming: UserResourceNaming, repositories: ResourceRepositoryOpeners
     ) -> SingleSiteDeletionPlanner:
         return SingleSiteDeletionPlanner(

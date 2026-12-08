@@ -5,22 +5,24 @@ from uuid import UUID
 from pydantic import JsonValue, ValidationError
 
 from redis_enterprise_services.commands.database_results import (
-    SiteDatabase,
+    active_active_cluster_result,
     active_active_result,
     created_resource,
     created_uid_or_none,
     database_result,
+    site_cluster_result,
 )
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
-from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
+from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
+    ActiveActiveClusterResult,
     ActiveActiveDatabaseResult,
     AnyDatabaseResult,
 )
@@ -113,19 +115,42 @@ def created_active_active_result(
     record: SagaRecord,
     resource_naming: UserResourceNaming,
 ) -> ActiveActiveDatabaseResult:
+    crdb: CrdbConfigSnapshot = record.result_of(key=READ_CRDB_STEP_KEY, result_type=CrdbConfigSnapshot)
     return active_active_result(
         guid=UUID(created_crdb_guid(record=record)),
-        crdb=record.result_of(key=READ_CRDB_STEP_KEY, result_type=CrdbConfigSnapshot),
-        sites=[
-            SiteDatabase(
+        crdb=crdb,
+        first_database_fields=database_read_on(cluster=clusters[0], record=record),
+        clusters=[
+            created_cluster_result(
                 cluster=cluster,
-                database_fields=database_read_on(cluster=cluster, record=record),
-                permissions=created_site_permissions(
-                    record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
-                ),
+                instances=crdb.instances,
+                record=record,
+                spec=spec,
+                resource_naming=resource_naming,
             )
             for cluster in clusters
         ],
+    )
+
+
+def created_cluster_result(
+    *,
+    cluster: ConfiguredCluster,
+    instances: list[CrdbInstanceSettings],
+    record: SagaRecord,
+    spec: ActiveActiveSpec,
+    resource_naming: UserResourceNaming,
+) -> ActiveActiveClusterResult:
+    return active_active_cluster_result(
+        cluster=cluster,
+        instances=instances,
+        cluster_result=site_cluster_result(
+            cluster=cluster,
+            database_fields=database_read_on(cluster=cluster, record=record),
+            permissions=created_site_permissions(
+                record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
+            ),
+        ),
     )
 
 
