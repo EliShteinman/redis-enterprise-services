@@ -102,7 +102,7 @@ class SingleSitePermissionsPlanner:
             lock_keys=lock_keys(
                 clusters=[site.cluster],
                 database_name=tree.name,
-                user_names=locked_user_names(trees=[tree], users=users),
+                user_names=locked_user_names(trees=[tree], user_names=[user.name for user in users]),
             ),
         )
 
@@ -316,10 +316,9 @@ def fixed_uid(*, step_results: StepResults, uid: int) -> int:
     return uid
 
 
-def locked_user_names(*, trees: list[DatabaseTree], users: list[DesiredUser]) -> list[str]:
+def locked_user_names(*, trees: list[DatabaseTree], user_names: list[str]) -> list[str]:
     held_names: list[str] = [user.user_name for tree in trees for user in tree.permissions]
-    desired_names: list[str] = [user.name for user in users]
-    return list(dict.fromkeys([*held_names, *desired_names]))
+    return list(dict.fromkeys([*held_names, *user_names]))
 
 
 def update_acl_key(*, update: SiteUpdate, user_name: str) -> str:
