@@ -31,6 +31,7 @@ dev = [
     "pre-commit>=4.7.0",
     "pytest>=9.1.1",
     "ruff>=0.17.2",
+    "schemathesis>=4.34.4,<4.35",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -47,6 +48,7 @@ select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "RUF", "BLE", "S", "ANN"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]
 "src/redis_enterprise_services/background/periodic_thread.py" = ["BLE001"]
+"src/redis_enterprise_services/api/middleware/unexpected_error_middleware.py" = ["BLE001"]
 "src/redis_enterprise_services/creation/creation_execution.py" = ["BLE001"]
 "src/redis_enterprise_services/config/service/server_settings.py" = ["S104"]
 
@@ -58,3 +60,107 @@ addopts = ["--import-mode=importlib"]
 include = ["src", "tests"]
 typeCheckingMode = "strict"
 reportUnnecessaryTypeIgnoreComment = "error"
+
+[tool.importlinter]
+root_package = "redis_enterprise_services"
+
+[[tool.importlinter.contracts]]
+name = "top-level packages and modules import only downward in this order; every one must be listed; those joined by | do not import each other"
+type = "layers"
+containers = ["redis_enterprise_services"]
+exhaustive = true
+layers = [
+    "composition",
+    "api",
+    "creation",
+    "planning",
+    "steps | state",
+    "recovery",
+    "databases",
+    "resources",
+    "cluster_failures",
+    "cluster",
+    "cluster_client",
+    "saga | operations",
+    "logger | telemetry | timing | background | liveness",
+    "config | exceptions | dtos",
+    "consts | inventory | urls | sequences",
+    "models",
+    "enums",
+]
+
+[[tool.importlinter.contracts]]
+name = "saga subpackages import only downward: engine, then plan, then contract"
+type = "layers"
+layers = [
+    "redis_enterprise_services.saga.engine",
+    "redis_enterprise_services.saga.plan",
+    "redis_enterprise_services.saga.contract",
+]
+
+[[tool.importlinter.contracts]]
+name = "the cluster client, the cluster API and the repositories do not import the saga, not even indirectly"
+type = "forbidden"
+source_modules = [
+    "redis_enterprise_services.cluster_client",
+    "redis_enterprise_services.cluster",
+    "redis_enterprise_services.resources",
+    "redis_enterprise_services.databases",
+]
+forbidden_modules = ["redis_enterprise_services.saga"]
+
+[[tool.importlinter.contracts]]
+name = "steps and the cluster failure classifier import from the saga only its contract, never the engine or plan"
+type = "forbidden"
+source_modules = ["redis_enterprise_services.steps", "redis_enterprise_services.cluster_failures"]
+forbidden_modules = ["redis_enterprise_services.saga.engine", "redis_enterprise_services.saga.plan"]
+
+[[tool.importlinter.contracts]]
+name = "state does not import the saga engine or plan, or the cluster client, the cluster API or the repositories, not even indirectly"
+type = "forbidden"
+source_modules = ["redis_enterprise_services.state"]
+forbidden_modules = [
+    "redis_enterprise_services.saga.engine",
+    "redis_enterprise_services.saga.plan",
+    "redis_enterprise_services.cluster_client",
+    "redis_enterprise_services.cluster",
+    "redis_enterprise_services.resources",
+    "redis_enterprise_services.databases",
+]
+
+[[tool.importlinter.contracts]]
+name = "the listed packages do not import the cluster client directly; of the layers above the cluster API, only app and the composition may"
+type = "forbidden"
+source_modules = [
+    "redis_enterprise_services.resources",
+    "redis_enterprise_services.databases",
+    "redis_enterprise_services.steps",
+    "redis_enterprise_services.api",
+    "redis_enterprise_services.creation",
+    "redis_enterprise_services.planning",
+    "redis_enterprise_services.recovery",
+]
+forbidden_modules = ["redis_enterprise_services.cluster_client"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "the layers above state reach the saga-state Redis only through its interfaces: the Redis client, lock and stores are wired in by the composition"
+type = "forbidden"
+source_modules = [
+    "redis_enterprise_services.steps",
+    "redis_enterprise_services.api",
+    "redis_enterprise_services.creation",
+    "redis_enterprise_services.planning",
+    "redis_enterprise_services.recovery",
+    "redis_enterprise_services.liveness",
+    "redis_enterprise_services.operations",
+]
+forbidden_modules = [
+    "redis_enterprise_services.state.redis_client",
+    "redis_enterprise_services.state.redis_operation_store",
+    "redis_enterprise_services.state.redis_saga_record_store",
+    "redis_enterprise_services.state.redis_saga_lock",
+    "redis_enterprise_services.state.redis_heartbeat_store",
+    "redis_enterprise_services.state.abandoned",
+]
+allow_indirect_imports = true
