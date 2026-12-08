@@ -76,7 +76,7 @@ from redis_enterprise_services.planning.creation.name_availability import (
     NameAvailability,
     name_listers_counting_crdb_names,
 )
-from redis_enterprise_services.planning.creation.request_rules import SpecRules
+from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules, SpecRules
 from redis_enterprise_services.planning.creation.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.deletion.active_active_deletion_planner import (
     ActiveActiveDeletionPlanner,
@@ -86,9 +86,14 @@ from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
+from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.single_site_permissions_planner import (
+    SingleSitePermissionsPlanner,
+)
 from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
 from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
+from redis_enterprise_services.resources.permission_reader import PermissionReader
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
 from redis_enterprise_services.saga.engine.step_runner import StepRunner
@@ -109,10 +114,17 @@ from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrd
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
 from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
+from redis_enterprise_services.steps.permissions.read_permissions import ReadPermissionsStep
+from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordStep
+from redis_enterprise_services.steps.permissions.update_acl import UpdateAclStep
 from redis_enterprise_services.steps.read_database import ReadDatabaseStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseStep
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 from redis_enterprise_services.timing.sleep import sleep_for
+from redis_enterprise_services.update.single_site_permissions_update import (
+    SingleSiteDatabasePermissionsUpdate,
+    SingleSitePermissionsUpdate,
+)
 
 OPERATION_HEARTBEAT_THREAD_NAME: str = "operation heartbeat"
 ABANDONED_SWEEP_THREAD_NAME: str = "abandoned operations sweep"
@@ -283,6 +295,13 @@ class ServiceWiring:
         self.crdb_creation: ActiveActiveDatabaseCreation = self._command_starter_of(
             kind=active_active, operation_starter=operation_starter
         )
+        self._wire_permissions_update(
+            resource_naming=resource_naming,
+            repositories=repositories,
+            operation_starter=operation_starter,
+            creation_steps=steps,
+            name_availability=name_availability,
+        )
         self._wire_database_deletion(
             resource_naming=resource_naming,
             repositories=repositories,
@@ -367,27 +386,11 @@ class ServiceWiring:
         crdbs: CrdbRepositoryOpener,
         operation_starter: OperationStarter,
     ) -> None:
-        tree_check: DatabaseTreeCheck = DatabaseTreeCheck(
-            databases=repositories.database,
-            acls=repositories.acl,
-            roles=repositories.role,
-            users=repositories.user,
-            resource_naming=resource_naming,
+        tree_check: DatabaseTreeCheck = self._tree_check(
+            resource_naming=resource_naming, repositories=repositories
         )
-        site_planner: SingleSiteDeletionPlanner = SingleSiteDeletionPlanner(
-            delete_database=DeleteDatabaseStep(
-                repositories=repositories.database, deletion_waiter=self._database_waiter
-            ),
-            delete_user=DeleteResourceStep(
-                repositories=repositories.user, completion_waiter=self._action_waiter
-            ),
-            delete_role=DeleteResourceStep(
-                repositories=repositories.role, completion_waiter=self._action_waiter
-            ),
-            delete_acl=DeleteResourceStep(
-                repositories=repositories.acl, completion_waiter=self._action_waiter
-            ),
-            resource_naming=resource_naming,
+        site_planner: SingleSiteDeletionPlanner = self._deletion_planner(
+            resource_naming=resource_naming, repositories=repositories
         )
         single_site: SingleSiteDeletion = SingleSiteDeletion(
             clusters=self._clusters, tree_check=tree_check, planner=site_planner
@@ -408,4 +411,75 @@ class ServiceWiring:
         )
         self.crdb_deletion: ActiveActiveDatabaseDeletion = self._command_starter_of(
             kind=active_active, operation_starter=operation_starter
+        )
+
+    def _wire_permissions_update(
+        self,
+        *,
+        resource_naming: UserResourceNaming,
+        repositories: ResourceRepositoryOpeners,
+        operation_starter: OperationStarter,
+        creation_steps: CreationSteps,
+        name_availability: NameAvailability,
+    ) -> None:
+        single_site: SingleSitePermissionsUpdate = SingleSitePermissionsUpdate(
+            clusters=self._clusters,
+            users_rules=DesiredUsersRules(resource_naming=resource_naming),
+            tree_check=self._tree_check(resource_naming=resource_naming, repositories=repositories),
+            name_availability=name_availability,
+            resource_naming=resource_naming,
+            planner=SingleSitePermissionsPlanner(
+                resource_naming=resource_naming,
+                creation_steps=creation_steps,
+                permissions_steps=self._permissions_steps(repositories=repositories),
+                deletion_planner=self._deletion_planner(
+                    resource_naming=resource_naming, repositories=repositories
+                ),
+            ),
+        )
+        self.database_permissions_update: SingleSiteDatabasePermissionsUpdate = self._command_starter_of(
+            kind=single_site, operation_starter=operation_starter
+        )
+
+    def _permissions_steps(self, *, repositories: ResourceRepositoryOpeners) -> PermissionsSteps:
+        return PermissionsSteps(
+            update_acl=UpdateAclStep(repositories=repositories.acl, update_waiter=self._action_waiter),
+            read_permissions=ReadPermissionsStep(
+                reader=PermissionReader(
+                    users=repositories.user, roles=repositories.role, acls=repositories.acl
+                )
+            ),
+            set_password=SetUserPasswordStep(
+                repositories=repositories.user, update_waiter=self._action_waiter
+            ),
+        )
+
+    def _tree_check(
+        self, *, resource_naming: UserResourceNaming, repositories: ResourceRepositoryOpeners
+    ) -> DatabaseTreeCheck:
+        return DatabaseTreeCheck(
+            databases=repositories.database,
+            acls=repositories.acl,
+            roles=repositories.role,
+            users=repositories.user,
+            resource_naming=resource_naming,
+        )
+
+    def _deletion_planner(
+        self, *, resource_naming: UserResourceNaming, repositories: ResourceRepositoryOpeners
+    ) -> SingleSiteDeletionPlanner:
+        return SingleSiteDeletionPlanner(
+            delete_database=DeleteDatabaseStep(
+                repositories=repositories.database, deletion_waiter=self._database_waiter
+            ),
+            delete_user=DeleteResourceStep(
+                repositories=repositories.user, completion_waiter=self._action_waiter
+            ),
+            delete_role=DeleteResourceStep(
+                repositories=repositories.role, completion_waiter=self._action_waiter
+            ),
+            delete_acl=DeleteResourceStep(
+                repositories=repositories.acl, completion_waiter=self._action_waiter
+            ),
+            resource_naming=resource_naming,
         )

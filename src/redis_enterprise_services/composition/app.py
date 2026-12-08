@@ -28,6 +28,7 @@ from redis_enterprise_services.api.routes import (
     creation_route,
     deletion_route,
     operation_route,
+    permissions_update_route,
 )
 from redis_enterprise_services.api.routes.liveness_route import liveness_router
 from redis_enterprise_services.composition.service_wiring import ServiceWiring
@@ -99,6 +100,7 @@ def include_routes(*, app: FastAPI, liveness_path: str, authentication: params.D
     app.include_router(router=crdb_creation_route.router, dependencies=[authentication])
     app.include_router(router=deletion_route.router, dependencies=[authentication])
     app.include_router(router=crdb_deletion_route.router, dependencies=[authentication])
+    app.include_router(router=permissions_update_route.router, dependencies=[authentication])
     app.include_router(router=operation_route.router, dependencies=[authentication])
 
 

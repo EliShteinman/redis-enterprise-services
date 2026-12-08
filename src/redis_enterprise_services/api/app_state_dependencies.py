@@ -7,6 +7,9 @@ from redis_enterprise_services.creation.single_site_creation import SingleSiteDa
 from redis_enterprise_services.deletion.active_active_deletion import ActiveActiveDatabaseDeletion
 from redis_enterprise_services.deletion.single_site_deletion import SingleSiteDatabaseDeletion
 from redis_enterprise_services.operations.operation_store import OperationStore
+from redis_enterprise_services.update.single_site_permissions_update import (
+    SingleSiteDatabasePermissionsUpdate,
+)
 
 
 def database_creation_from_app_state(request: Request) -> SingleSiteDatabaseCreation:
@@ -23,6 +26,10 @@ def database_deletion_from_app_state(request: Request) -> SingleSiteDatabaseDele
 
 def crdb_deletion_from_app_state(request: Request) -> ActiveActiveDatabaseDeletion:
     return cast(ActiveActiveDatabaseDeletion, request.app.state.wiring.crdb_deletion)
+
+
+def database_permissions_update_from_app_state(request: Request) -> SingleSiteDatabasePermissionsUpdate:
+    return cast(SingleSiteDatabasePermissionsUpdate, request.app.state.wiring.database_permissions_update)
 
 
 def operation_store_from_app_state(request: Request) -> OperationStore:
