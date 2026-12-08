@@ -5,8 +5,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
+from redis_enterprise_services.commands.database_results import (
+    ReadDatabase,
+    database_cluster_result,
+    stored_settings,
+)
 from redis_enterprise_services.commands.step_errors import public_code_and_message
-from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
@@ -14,7 +18,6 @@ from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.models.non_empty import NonEmptyList
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
@@ -24,10 +27,6 @@ from redis_enterprise_services.operations.results.active_active_database_result 
     CrdbResult,
 )
 from redis_enterprise_services.operations.results.database_result import (
-    ClusterDatabaseResult,
-    DatabaseAccessResult,
-    DatabaseClusterResult,
-    DatabaseEndpointResult,
     DatabasePermissionResult,
     DatabaseResult,
 )
@@ -54,15 +53,6 @@ from redis_enterprise_services.saga.contract.saga_record import SagaRecord, Step
 from redis_enterprise_services.urls.url_format import is_same_url
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-
-class ReadDatabase(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(hide_input_in_errors=True)
-
-    uid: int
-    name: str
-    memory_size: int
-    endpoints: NonEmptyList[DatabaseEndpointResult]
 
 
 def created_database_result(
@@ -116,28 +106,6 @@ def created_permissions(
         )
         for user in spec.users
     ]
-
-
-def database_cluster_result(
-    *,
-    cluster: ConfiguredCluster,
-    read_database: ReadDatabase,
-    settings: dict[str, JsonValue],
-    permissions: list[DatabasePermissionResult],
-) -> DatabaseClusterResult:
-    return DatabaseClusterResult(
-        cluster=cluster.fqdn,
-        cluster_url=cluster.api_url,
-        network=cluster.network,
-        site=cluster.site,
-        environment=cluster.environment,
-        access=DatabaseAccessResult(endpoints=read_database.endpoints),
-        db=ClusterDatabaseResult(db_uid=read_database.uid, settings=settings, permissions=permissions),
-    )
-
-
-def stored_settings(*, database_fields: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    return {name: database_fields[name] for name in NewDatabase.model_fields}
 
 
 def created_permission(

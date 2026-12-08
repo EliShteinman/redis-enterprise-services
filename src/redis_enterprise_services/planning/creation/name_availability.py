@@ -46,18 +46,18 @@ class NameAvailability:
     ) -> None:
         self._list_names_by_kind: dict[ClusterResourceKind, ListNames] = list_names_by_kind
 
-    def ensure_free(self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]) -> None:
-        taken: list[TakenName] = self.find_taken_names(clusters=clusters, requested_names=requested_names)
+    def ensure_free(self, *, clusters: list[ConfiguredCluster], names: list[RequestedName]) -> None:
+        taken: list[TakenName] = self.find_taken_names(clusters=clusters, names=names)
         if taken:
             message: str = "; ".join(taken_name.describe() for taken_name in taken)
             logger.warning(msg=message)
             raise NameTakenError(message=message)
-        logger.info(msg=f"{len(requested_names)} names are free on {[cluster.fqdn for cluster in clusters]}")
+        logger.info(msg=f"{len(names)} names are free on {[cluster.fqdn for cluster in clusters]}")
 
     def find_taken_names(
-        self, *, clusters: list[ConfiguredCluster], requested_names: list[RequestedName]
+        self, *, clusters: list[ConfiguredCluster], names: list[RequestedName]
     ) -> list[TakenName]:
-        names_by_kind: dict[ClusterResourceKind, set[str]] = grouped_by_kind(requested_names=requested_names)
+        names_by_kind: dict[ClusterResourceKind, set[str]] = grouped_by_kind(names=names)
         return [
             taken
             for cluster in clusters
@@ -82,9 +82,9 @@ class NameAvailability:
             raise
 
 
-def grouped_by_kind(*, requested_names: list[RequestedName]) -> dict[ClusterResourceKind, set[str]]:
+def grouped_by_kind(*, names: list[RequestedName]) -> dict[ClusterResourceKind, set[str]]:
     names_by_kind: dict[ClusterResourceKind, set[str]] = {}
-    for requested in requested_names:
+    for requested in names:
         names_by_kind.setdefault(requested.kind, set()).add(requested.name)
     return names_by_kind
 
@@ -92,13 +92,23 @@ def grouped_by_kind(*, requested_names: list[RequestedName]) -> dict[ClusterReso
 def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:
     return [
         RequestedName(kind=ClusterResourceKind.DATABASE, name=spec.database.name),
-        *(
-            RequestedName(kind=resource.kind, name=resource.name)
-            for user in spec.users
-            for resource in user_resources(
-                resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
-            ).in_creation_order
+        *requested_user_names(
+            database_name=spec.database.name,
+            user_names=[user.name for user in spec.users],
+            resource_naming=resource_naming,
         ),
+    ]
+
+
+def requested_user_names(
+    *, database_name: str, user_names: list[str], resource_naming: UserResourceNaming
+) -> list[RequestedName]:
+    return [
+        RequestedName(kind=resource.kind, name=resource.name)
+        for user_name in user_names
+        for resource in user_resources(
+            resource_naming=resource_naming, database_name=database_name, user_name=user_name
+        ).in_creation_order
     ]
 
 

@@ -1,7 +1,7 @@
 import pytest
 
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
-from redis_enterprise_services.planning.request_rules import ensure_valid_crdb, ensure_valid_users
+from redis_enterprise_services.planning.creation.request_rules import ensure_valid_crdb, ensure_valid_users
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
 
 ACCEPTED_BY_REDIS: list[str] = [

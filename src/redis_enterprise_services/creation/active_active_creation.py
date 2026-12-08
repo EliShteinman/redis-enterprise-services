@@ -21,21 +21,27 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
-from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
+from redis_enterprise_services.planning.creation.active_active_creation_planner import (
+    ActiveActiveCreationPlanner,
+)
+from redis_enterprise_services.planning.creation.name_availability import NameAvailability, requested_names
+from redis_enterprise_services.planning.creation.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.keys import LOCAL_DATABASE_STEP_KEY, READ_DATABASE_STEP_KEY, on_site
-from redis_enterprise_services.planning.name_availability import NameAvailability, requested_names
-from redis_enterprise_services.planning.placement import SitePlacement, coordinator_of, resolve_cluster
+from redis_enterprise_services.planning.placement import (
+    SitePlacement,
+    coordinator_of,
+    repeated_api_urls,
+    resolve_cluster,
+)
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
     active_active_planned_resources,
 )
-from redis_enterprise_services.planning.request_rules import SpecRules, ensure_valid_crdb
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
-from redis_enterprise_services.sequences.repeated_values import repeated_values
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -93,7 +99,7 @@ class ActiveActiveCreation:
     def check_before_start(self, *, prepared: PreparedActiveActiveCreation) -> None:
         self._name_availability.ensure_free(
             clusters=prepared.clusters,
-            requested_names=requested_names(spec=prepared.spec, resource_naming=self._resource_naming),
+            names=requested_names(spec=prepared.spec, resource_naming=self._resource_naming),
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedActiveActiveCreation) -> str:
@@ -190,7 +196,7 @@ def reject_mixed_networks(*, clusters: list[ConfiguredCluster]) -> None:
 
 
 def reject_repeated_clusters(*, clusters: list[ConfiguredCluster]) -> None:
-    repeated: set[str] = repeated_values(values=[cluster.api_url for cluster in clusters])
+    repeated: set[str] = repeated_api_urls(clusters=clusters)
     if repeated:
         raise DuplicateSitesError(
             message=f"more than one site resolves to the same cluster: {sorted(repeated)}"

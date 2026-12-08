@@ -7,9 +7,9 @@ from redis_enterprise_services.exceptions.base import (
     RedisEnterpriseServicesError,
     add_cluster_url_unless_known,
 )
-from redis_enterprise_services.planning.database_tree_check import CrdbPresence, DatabaseTreeCheck
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
-from redis_enterprise_services.planning.tree_findings import TreeFindings
+from redis_enterprise_services.planning.tree_check.database_tree_check import CrdbPresence, DatabaseTreeCheck
+from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.urls.url_format import comparable_url
 
 type Member = tuple[int, str]
