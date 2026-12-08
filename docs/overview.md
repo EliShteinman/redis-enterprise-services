@@ -48,13 +48,17 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   מחזירים `202` והריצה ברקע; `GET /v1/operations/{trace_id}` מחזיר את המצב. ה-trace id של `traceparent` מזהה את
   הפעולה, ואותו trace פעמיים לא מריץ פעמיים. `POST /v1/databases/delete` ו-`POST /v1/crdbs/delete` מוחקים בדיוק את
   מה שהיצירה יצרה, לפי עץ הזהויות מהתוצאה האחרונה. `POST /v1/databases/permissions/update` ו-
-  `POST /v1/crdbs/permissions/update` מביאים את היוזרים לרשימה המלאה שבבקשה, לפי העץ מהתוצאה האחרונה. כל
+  `POST /v1/crdbs/permissions/update` מביאים את היוזרים לרשימה המלאה שבבקשה, לפי העץ מהתוצאה האחרונה.
+  `POST /v1/crdbs/sites/add` ו-`POST /v1/crdbs/sites/remove` מוסיפים קלאסטר ל-CRDB או מסירים ממנו, לפי אותו עץ. כל
   ה-routes של `/v1/` דורשים HTTP Basic של שירות הביניים (`contracts/service-api.md` סעיף 8).
 - **מחיקה** (`design/deletion.md`): בדיקה שבקלאסטר יש בדיוק את העץ של הבקשה ושום דבר זר, ואז ה-DB או ה-CRDB
   (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. אובייקט של הבקשה שכבר לא קיים ⇐ `resource_missing`, לפני
   ששום דבר משתנה.
 - **עדכון הרשאות** (`design/permissions-update.md`): בדיקה שבקלאסטר יש בדיוק את כל העץ, ואז יוזרים חדשים, כללי ACL,
-  הזוגות של ה-DB (ב-AA `PATCH` אחד ל-CRDB) וקריאה חוזרת, הכל הפיך; ורק אחריהן סיסמאות והסרת יוזרים.
+  הזוגות של ה-DB (ב-AA `PATCH` אחד ל-CRDB) וקריאה חוזרת, הכל הפיך; ורק אחריהם סיסמאות והסרת יוזרים.
+- **הוספה והסרה של אתר** (`design/site-change.md`): בדיקה של כל העץ. הוספה: ה-instance, ה-DB המקומי שה-CRDB פותח,
+  היוזרים באתר החדש וה-`roles_permissions` שלו, הכל הפיך. הסרה: קריאה של האתרים שנשארים, ה-instance יוצא (pivot),
+  ואחריו נמחקים היוזרים, ה-roles וה-ACLs של האתר שיצא.
 - **הכנה, צעדים ותוצאה** (`design/creation.md`): בדיקות בלי הקלאסטר, הקלאסטר מהקונפיג, ברירות מחדל לפי מקום ולפי
   סוג; DB (או CRDB אחד), יוזרים בכל אתר, הרשאות וקריאה אחרונה; עץ ה-DB (`single_site` או `active_active`) שכל ערך
   בו נקרא מהקלאסטר, או קוד שגיאה ומה שלא בוטל.
@@ -70,8 +74,24 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ## 3. מה חסר
 
-בחירת קלאסטר, הזדהות בטוקן, עריכת DB (גם של הגדרות CRDB), הוספה והסרה של אתר, קריאה ישירה לקלאסטר, `Location`
-בתשובת `202` וכלי לטיפול ידני: הטבלה והעיצוב ב-`design/planned.md`.
+בחירת קלאסטר, הזדהות בטוקן, עריכת DB (גם של הגדרות CRDB), קריאה ישירה לקלאסטר, `Location` בתשובת `202` וכלי
+לטיפול ידני: הטבלה והעיצוב ב-`design/planned.md`.
+
+---
+
+## 3א. איך פקודה רצה
+
+כל פקודה עוברת באותו מסלול, ורק ה-kind שונה. בתרשימים של הפקודות, צבע סגול מסמן אבן בניין שמשמשת כמה פקודות.
+
+![המסלול של כל פקודה](diagrams/03-command-flow.drawio.svg)
+
+![יצירה](diagrams/04-creation-flow.drawio.svg)
+
+![מחיקה](diagrams/05-deletion-flow.drawio.svg)
+
+![עדכון הרשאות](diagrams/06-permissions-update-flow.drawio.svg)
+
+![הוספה והסרה של אתר](diagrams/07-site-change-flow.drawio.svg)
 
 ---
 
