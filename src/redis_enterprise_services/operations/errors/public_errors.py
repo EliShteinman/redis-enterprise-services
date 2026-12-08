@@ -10,7 +10,7 @@ from redis_enterprise_services.enums.errors import (
     operation_error_code,
 )
 from redis_enterprise_services.exceptions.authentication import UnauthenticatedError
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
+from redis_enterprise_services.exceptions.base import ErrorResource, RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     ClusterActionTimeoutError,
@@ -37,11 +37,14 @@ from redis_enterprise_services.exceptions.configuration import ConfigurationErro
 from redis_enterprise_services.exceptions.operation import OperationNotFoundError
 from redis_enterprise_services.exceptions.planning import (
     DuplicateSitesError,
+    ForeignResourcesError,
     InvalidNameError,
     InvalidRequestValueError,
     MixedNetworksError,
     NameTakenError,
     NoMatchingClusterError,
+    ResourceMismatchError,
+    ResourceMissingError,
 )
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
 from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
@@ -52,6 +55,9 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     NoMatchingClusterError.code: PublicErrorCode.NO_MATCHING_CLUSTER,
     MixedNetworksError.code: PublicErrorCode.MIXED_NETWORKS,
     DuplicateSitesError.code: PublicErrorCode.DUPLICATE_SITES,
+    ResourceMismatchError.code: PublicErrorCode.RESOURCE_MISMATCH,
+    ResourceMissingError.code: PublicErrorCode.RESOURCE_MISSING,
+    ForeignResourcesError.code: PublicErrorCode.FOREIGN_RESOURCES,
     InvalidNameError.code: PublicErrorCode.INVALID_NAME,
     NameTakenError.code: PublicErrorCode.NAME_TAKEN,
     InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,
@@ -85,16 +91,18 @@ def public_error(
     message: str,
     cluster_url: str | None = None,
     cluster_error_code: str | None = None,
+    resources: list[ErrorResource] | None = None,
 ) -> PublicError:
     rule: ErrorCodeRule = ERROR_CODE_RULES[code]
     if not rule.shows_cluster_details:
-        return PublicError(code=code, kind=rule.kind, message=message)
+        return PublicError(code=code, kind=rule.kind, message=message, resources=resources)
     return PublicError(
         code=code,
         kind=rule.kind,
         message=message,
         cluster_url=cluster_url,
         cluster_error_code=cluster_error_code,
+        resources=resources,
     )
 
 
@@ -110,6 +118,7 @@ def public_error_of(
         message=error.message,
         cluster_url=reported_cluster_url(error=error, fallback_cluster_url=fallback_cluster_url),
         cluster_error_code=error.cluster.error_code if error.cluster else None,
+        resources=error.resources,
     )
 
 

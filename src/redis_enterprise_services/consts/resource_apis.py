@@ -8,6 +8,7 @@ ROLE_API: ResourceApi = ResourceApi(collection_path="/v1/roles", item_path="/v1/
 DATABASE_API: ResourceApi = ResourceApi(
     collection_path="/v1/bdbs",
     item_path="/v1/bdbs/{uid}",
+    list_fields=("uid", "name", "roles_permissions"),
     secret_fields=frozenset(
         {"authentication_redis_pass", "authentication_admin_pass", "authentication_sasl_pass"}
     ),
