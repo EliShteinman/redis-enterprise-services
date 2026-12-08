@@ -64,5 +64,9 @@ def fits_placement(*, cluster: ConfiguredCluster, placement: SitePlacement) -> b
     return at_site and cluster.type is not ClusterType.GENERIC and cluster.fqdn == placement.cluster
 
 
+def coordinator_of(*, clusters: list[ConfiguredCluster]) -> ConfiguredCluster:
+    return clusters[0]
+
+
 def address_of(*, cluster: ConfiguredCluster) -> ClusterAddress:
     return ClusterAddress(network=cluster.network, api_url=cluster.api_url)

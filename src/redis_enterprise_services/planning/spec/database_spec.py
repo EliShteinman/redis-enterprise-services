@@ -1,6 +1,6 @@
 # The field docstrings below are the field descriptions in the OpenAPI contract.
 import re
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
@@ -61,5 +61,30 @@ class DatabaseSpec(BaseModel):
     """Users to create with the database, each with its own role and ACL limited to this database. Each
     name once."""
 
-    def with_database(self, *, database: NewDatabase) -> DatabaseSpec:
+    def with_database(self, *, database: NewDatabase) -> Self:
         return self.model_copy(update={"database": database})
+
+
+class CrdbSpec(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
+
+    causal_consistency: bool | None = Field(default=None, examples=[False])
+    """Whether the Active-Active database keeps causal consistency between its sites. Not sent: the value
+    configured for the environment and network."""
+
+    encryption: bool | None = Field(default=None, examples=[True])
+    """Whether the traffic between the sites of the Active-Active database is encrypted. Not sent: the
+    value configured for the environment and network."""
+
+    compression: int | None = Field(default=None, examples=[3])
+    """The compression level of the traffic between the sites, from 0 (none) to 6 (highest), one value for
+    every site.
+    Not sent: the value configured for the environment and network."""
+
+
+class ActiveActiveSpec(DatabaseSpec):
+    model_config: ClassVar[ConfigDict] = ConfigDict(use_attribute_docstrings=True)
+
+    crdb: CrdbSpec | None = None
+    """The settings of the Active-Active database itself. A field not sent, or the whole object not sent,
+    takes the values configured for the environment and network."""

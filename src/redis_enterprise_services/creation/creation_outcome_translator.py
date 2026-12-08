@@ -58,7 +58,9 @@ class CreationOutcomeTranslator:
         self, *, prepared_creation: PreparedCreation, record: SagaRecord
     ) -> list[RemainingResource]:
         planned_by_step_key: dict[str, PlannedResource] = planned_resources_by_step_key(
-            spec=prepared_creation.spec, resource_naming=self._resource_naming
+            spec=prepared_creation.spec,
+            resource_naming=self._resource_naming,
+            cluster=prepared_creation.cluster,
         )
         return [
             remaining_resource(

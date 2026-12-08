@@ -16,6 +16,7 @@ from redis_enterprise_services.inventory.configured_cluster import ConfiguredClu
 from redis_enterprise_services.planning.spec.database_defaults import (
     DATA_PERSISTENCE_FIELD,
     applies_to_persistence,
+    crdb_settings_on_cluster,
     filled_database_values,
     override_values_on_cluster,
 )
@@ -35,6 +36,14 @@ def reject_invalid_defaults_on_any_cluster(
         reject_invalid_default_values_of_kind(defaults=defaults, kind=kind)
         for cluster in clusters:
             reject_invalid_values_on_cluster(defaults=defaults, kind=kind, cluster=cluster)
+    reject_invalid_crdb_settings_on_any_cluster(settings=settings, clusters=clusters)
+
+
+def reject_invalid_crdb_settings_on_any_cluster(
+    *, settings: DatabaseDefaultsSettings, clusters: list[ConfiguredCluster]
+) -> None:
+    for cluster in clusters:
+        crdb_settings_on_cluster(settings=settings, cluster=cluster, requested_values={})
 
 
 def reject_invalid_default_values_of_kind(*, defaults: DatabaseKindDefaults, kind: DatabaseKind) -> None:

@@ -12,3 +12,4 @@ EXISTING_CRDB_TASK_ERROR_CODE: str = "job_exists"
 CRDB_GUID_FIELD: str = "crdb_guid"
 CRDB_CLUSTER_ADDED_ITEM_FIELDS: frozenset[str] = frozenset({"isSystem"})
 UNDO_TASK_ID_NAMESPACE: str = "redis-enterprise-services/crdb-undo-task"
+TASK_ID_NAMESPACE: str = "redis-enterprise-services/crdb-task"
