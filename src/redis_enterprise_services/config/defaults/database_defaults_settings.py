@@ -1,6 +1,8 @@
 from typing import ClassVar
 
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
+from redis_enterprise_services.consts.redis_rules import SHARDS_COUNT_MAX
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.models.database_values import (
     DatabaseValues,
     DataPersistence,
@@ -34,3 +36,18 @@ class DatabaseDefaultsSettings(TopicSettings):
     database: DatabaseValues = DEFAULT_DATABASE_VALUES
     persistence_values: ValuesByPersistence = DEFAULT_PERSISTENCE_VALUES
     sharding_values: DatabaseValues = DEFAULT_SHARDING_VALUES
+
+
+def reject_shards_count_above_redis_limit(
+    *, database_defaults: DatabaseDefaultsSettings, clusters: list[ConfiguredCluster]
+) -> None:
+    levels: list[DatabaseValues] = [
+        database_defaults.database,
+        database_defaults.sharding_values,
+        *(level for cluster in clusters for level in cluster.database_override_levels),
+    ]
+    refused: list[int] = [
+        level.shards_count for level in levels if level.shards_count and level.shards_count > SHARDS_COUNT_MAX
+    ]
+    if refused:
+        raise ValueError(f"shards_count {refused} is above the Redis limit of {SHARDS_COUNT_MAX}")

@@ -32,6 +32,7 @@ from redis_enterprise_services.exceptions.configuration import ConfigurationErro
 from redis_enterprise_services.exceptions.operation import OperationNotFoundError
 from redis_enterprise_services.exceptions.planning import (
     InvalidNameError,
+    InvalidRequestValueError,
     NameTakenError,
     NoMatchingClusterError,
 )
@@ -44,6 +45,7 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     NoMatchingClusterError.code: PublicErrorCode.NO_MATCHING_CLUSTER,
     InvalidNameError.code: PublicErrorCode.INVALID_NAME,
     NameTakenError.code: PublicErrorCode.NAME_TAKEN,
+    InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,
     OperationNotFoundError.code: ApiErrorCode.OPERATION_NOT_FOUND,
     ConfigurationError.code: PublicErrorCode.CONFIGURATION_ERROR,
     ClusterRejectedRequestError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
