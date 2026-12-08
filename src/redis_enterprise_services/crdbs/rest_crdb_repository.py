@@ -6,6 +6,8 @@ from pydantic import ConfigDict, JsonValue, TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import parse_cluster_body, required_string_field
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
 from redis_enterprise_services.consts.crdbs import (
@@ -37,17 +39,19 @@ class RestCrdbRepository:
         self,
         *,
         connection: ClusterConnection,
+        connections: ClusterConnections,
         database_body_builder: CreationBodyBuilder[DatabaseToCreate],
         task_settings: CrdbTaskSettings,
     ) -> None:
         self._connection: ClusterConnection = connection
+        self._connections: ClusterConnections = connections
         self._database_body_builder: CreationBodyBuilder[DatabaseToCreate] = database_body_builder
         self._task_settings: CrdbTaskSettings = task_settings
 
     def start_creation(
         self,
         *,
-        members: list[ClusterConnection],
+        members: list[ClusterAddress],
         database: DatabaseToCreate,
         settings: CrdbCreationSettings,
         task_id: str,
@@ -58,7 +62,7 @@ class RestCrdbRepository:
             body=crdb_creation_body(
                 name=database.name,
                 default_db_config=self._database_body_builder(spec=database),
-                members=[member.target for member in members],
+                members=[self._connections.open(address=member).target for member in members],
                 settings=settings,
             ).model_dump(mode="json"),
             task_id=task_id,

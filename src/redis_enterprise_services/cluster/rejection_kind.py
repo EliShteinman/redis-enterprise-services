@@ -6,6 +6,7 @@ from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestE
 from redis_enterprise_services.exceptions.cluster_client import (
     ClusterClientConnectionFailedError,
     ClusterClientOutcomeUnknownError,
+    ClusterClientRejectedRequestError,
     ClusterClientRejectedResponseError,
     ClusterClientUnreachableError,
 )
@@ -32,6 +33,14 @@ def has_transient_error_code(*, error: ClusterRejectedRequestError) -> bool:
 def is_cluster_refusal(*, error: ClusterClientRejectedResponseError) -> bool:
     status: int | None = error.cluster_status_code
     return status is not None and HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+def is_definite_refusal(*, error: RedisEnterpriseServicesError) -> bool:
+    if isinstance(error, ClusterClientRejectedResponseError):
+        return is_cluster_refusal(error=error)
+    if isinstance(error, (ClusterRejectedRequestError, ClusterClientRejectedRequestError)):
+        return not is_safe_to_read_again(error=error)
+    return False
 
 
 def is_safe_to_read_again(*, error: RedisEnterpriseServicesError) -> bool:

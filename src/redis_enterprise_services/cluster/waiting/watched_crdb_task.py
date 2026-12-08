@@ -9,6 +9,7 @@ from redis_enterprise_services.cluster.cluster_connection import ClusterConnecti
 from redis_enterprise_services.config.redis_api.redis_api_settings import WaitSettings
 from redis_enterprise_services.consts.cluster_api import STATUS_FIELD
 from redis_enterprise_services.consts.crdbs import (
+    CRDB_GUID_FIELD,
     CRDB_TASK_COMPLETED_STATUS,
     CRDB_TASK_ERROR_CLUSTER_FIELD,
     CRDB_TASK_ERROR_CODE_FIELD,
@@ -77,6 +78,7 @@ def crdb_task_of(*, body: JsonValue, subject: str) -> CrdbTask:
             )
             for error in list_field(body=body, name=CRDB_TASK_ERRORS_FIELD)
         ],
+        crdb_guid=string_field(body=body, name=CRDB_GUID_FIELD),
     )
 
 

@@ -9,8 +9,13 @@ from redis_enterprise_services.enums.database import HeldValues
 def held_values(
     *, current: dict[str, JsonValue], new_values: dict[str, JsonValue], old_values: dict[str, JsonValue]
 ) -> HeldValues:
-    holds_new: bool = same_values(current=current, expected=new_values)
-    holds_old: bool = same_values(current=current, expected=old_values)
+    return held_values_of(
+        holds_new=same_values(current=current, expected=new_values),
+        holds_old=same_values(current=current, expected=old_values),
+    )
+
+
+def held_values_of(*, holds_new: bool, holds_old: bool) -> HeldValues:
     match (holds_new, holds_old):
         case (True, True):
             return HeldValues.BOTH
