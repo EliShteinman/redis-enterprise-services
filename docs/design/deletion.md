@@ -6,7 +6,7 @@
 
 ## 1. הבקשה: עץ הזהויות
 
-הבקשה מביאה את מה שתוצאת היצירה החזירה, ולא יותר: הקלאסטר לפי ה-FQDN (השדה `cluster` של התוצאה), ה-uid והשם של
+הבקשה מביאה את מה שהתוצאה האחרונה (של היצירה או של עדכון הרשאות, `permissions-update.md`) החזירה, ולא יותר: הקלאסטר לפי ה-FQDN (השדה `cluster` של התוצאה), ה-uid והשם של
 ה-DB, ולכל יוזר את ה-uid והשם של ה-user וה-role ואת ה-uid של ה-ACL. ב-AA: ה-guid והשם של ה-CRDB, ולכל אתר את
 הקלאסטר, ה-`instance_id`, ה-`db_uid` וההרשאות שלו. האתר הראשון ברשימה שולח את מחיקת ה-CRDB.
 
@@ -50,6 +50,7 @@
 | `GET /v1/crdbs/{guid}` בכל אתר | אותו שם | `resource_mismatch` |
 | אותו גוף, `instances` | האתרים וה-instance ids הם בדיוק אלה של הבקשה | `crdb_members_mismatch` |
 | אותו גוף | ה-`db_uid` של ה-instance המקומי הוא של הבקשה | `resource_mismatch` |
+| אותו גוף, `instances[].db_config.roles_permissions` של ה-instance המקומי | שווה בדיוק לזוגות (role, ACL) של עץ האתר | `resource_mismatch` |
 | `GET /v1/bdbs/{db_uid}` בכל אתר | ה-DB המקומי קיים כל עוד ה-CRDB קיים | `local_database_missing` |
 
 - **`local_database_missing`** דוחה, כי מחיקת CRDB אחרי שה-DB המקומי שלו נמחק ישירות נתקעת ונועלת את ה-CRDB בכל

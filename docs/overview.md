@@ -42,16 +42,19 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ## 2. מה בנוי
 
-**יצירה ומחיקה של DB, באתר אחד או Active-Active על כמה אתרים, מקצה לקצה.**
+**יצירה, מחיקה ועדכון הרשאות של DB, באתר אחד או Active-Active על כמה אתרים, מקצה לקצה.**
 
 - **ממשק** (`contracts/service-api.md`): `POST /v1/databases/create` לאתר אחד ו-`POST /v1/crdbs/create` ל-Active-Active
   מחזירים `202` והריצה ברקע; `GET /v1/operations/{trace_id}` מחזיר את המצב. ה-trace id של `traceparent` מזהה את
   הפעולה, ואותו trace פעמיים לא מריץ פעמיים. `POST /v1/databases/delete` ו-`POST /v1/crdbs/delete` מוחקים בדיוק את
-  מה שהיצירה יצרה, לפי עץ הזהויות מתוצאת היצירה. כל ה-routes של `/v1/` דורשים HTTP Basic של שירות הביניים
-  (`contracts/service-api.md` סעיף 8).
+  מה שהיצירה יצרה, לפי עץ הזהויות מהתוצאה האחרונה. `POST /v1/databases/permissions/update` ו-
+  `POST /v1/crdbs/permissions/update` מביאים את היוזרים לרשימה המלאה שבבקשה, לפי העץ מהתוצאה האחרונה. כל
+  ה-routes של `/v1/` דורשים HTTP Basic של שירות הביניים (`contracts/service-api.md` סעיף 8).
 - **מחיקה** (`design/deletion.md`): בדיקה שבקלאסטר יש בדיוק את העץ של הבקשה ושום דבר זר, ואז ה-DB או ה-CRDB
   (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. אובייקט של הבקשה שכבר לא קיים ⇐ `resource_missing`, לפני
   ששום דבר משתנה.
+- **עדכון הרשאות** (`design/permissions-update.md`): בדיקה שבקלאסטר יש בדיוק את כל העץ, ואז יוזרים חדשים, כללי ACL,
+  הזוגות של ה-DB (ב-AA `PATCH` אחד ל-CRDB) וקריאה חוזרת, הכל הפיך; ורק אחריהן סיסמאות והסרת יוזרים.
 - **הכנה, צעדים ותוצאה** (`design/creation.md`): בדיקות בלי הקלאסטר, הקלאסטר מהקונפיג, ברירות מחדל לפי מקום ולפי
   סוג; DB (או CRDB אחד), יוזרים בכל אתר, הרשאות וקריאה אחרונה; עץ ה-DB (`single_site` או `active_active`) שכל ערך
   בו נקרא מהקלאסטר, או קוד שגיאה ומה שלא בוטל.
@@ -67,8 +70,8 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ## 3. מה חסר
 
-בחירת קלאסטר, הזדהות בטוקן, עריכה (גם של CRDB), הוספה והסרה של אתר, קריאה ישירה לקלאסטר, `Location` בתשובת `202`
-וכלי לטיפול ידני: הטבלה והעיצוב ב-`design/planned.md`.
+בחירת קלאסטר, הזדהות בטוקן, עריכת DB (גם של הגדרות CRDB), הוספה והסרה של אתר, קריאה ישירה לקלאסטר, `Location`
+בתשובת `202` וכלי לטיפול ידני: הטבלה והעיצוב ב-`design/planned.md`.
 
 ---
 
@@ -83,7 +86,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 |---|---|---|
 | הרכבה | `composition` | הרצת השרת (`server`), בניית האפליקציה (`app`), כל המחלקות הקונקרטיות ובדיקות הקונפיג בעלייה (`config_checks`) |
 | כניסה | `api` | routes, `traceparent`, טיפול בשגיאות |
-| פקודות | `creation`, `deletion` | הסוגים של היצירה ושל המחיקה: הכנה, תוכנית, תוצאה |
+| פקודות | `creation`, `deletion`, `update` | הסוגים של היצירה, המחיקה ועדכון ההרשאות: הכנה, תוכנית, תוצאה |
 | פקודה כללית | `commands` | המסלול המשותף לכל פקודה: התחלה פעם אחת, ריצה ברקע, תרגום התוצאה |
 | תכנון | `planning` | בקשה ⇐ קלאסטר, ברירות מחדל, תוכנית צעדים, בדיקת שמות |
 | צעדים, מצב וזיהוי קריסה | `steps`, `state`, `recovery` | צעדי ה-Saga מול הקלאסטר; המימושים ב-Redis; זיהוי קריסה |
@@ -110,6 +113,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 | `contracts/cluster-client.md` | מה השירות דורש מ-cluster-client |
 | `design/creation.md` | איך בקשת יצירה רצה |
 | `design/deletion.md` | איך בקשת מחיקה רצה |
+| `design/permissions-update.md` | איך עדכון הרשאות רץ |
 | `design/saga-engine-and-state.md` | המנוע, Redis, heartbeat וזיהוי קריסה, טיפול ידני |
 | `design/redis-rest-api-behaviour.md` | התנהגויות של ה-REST API של הקלאסטר שהעיצוב נשען עליהן |
 | `design/planned.md` | כל מה שלא בנוי, ושאלות פתוחות |
