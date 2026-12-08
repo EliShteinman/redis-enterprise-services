@@ -1,5 +1,7 @@
 DATABASE_ACTIVE_STATUS: str = "active"
 DATABASE_CREATION_FAILED_STATUS: str = "creation-failed"
+DATABASE_DELETING_STATUS: str = "delete-pending"
+DATABASE_BUSY_ERROR_CODE: str = "db_busy"
 DATABASE_REQUIRED_FIELDS: tuple[str, ...] = ("uid", "status", "endpoints")
 DATABASE_ENDPOINTS_FIELD: str = "endpoints"
 DATABASE_ENDPOINT_FIELDS: tuple[str, ...] = ("dns_name", "port", "addr")
