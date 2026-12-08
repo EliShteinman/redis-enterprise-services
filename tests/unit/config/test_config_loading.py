@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from redis_enterprise_services.composition.config_checks import CONFIG_TOPICS
+from redis_enterprise_services.composition.config_checks import CONFIG_TOPICS, reject_inconsistent_config
 from redis_enterprise_services.config.clusters.cluster_tree import (
     cluster_tree_from_files,
     configured_clusters,
@@ -59,3 +59,14 @@ def test_a_misspelled_section_is_refused(editable_config_dir: Path) -> None:
 
     with pytest.raises(expected_exception=ValueError, match="unknown config sections"):
         reject_unknown_sections(known=KNOWN_SECTIONS)
+
+
+def test_a_crdb_compression_outside_the_redis_rules_is_refused(editable_config_dir: Path) -> None:
+    defaults_file: Path = editable_config_dir / "defaults.yaml"
+    defaults_file.write_text(
+        data=defaults_file.read_text(encoding="utf-8").replace("compression: 3", "compression: 7"),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(expected_exception=ValueError, match="outside the Redis range"):
+        reject_inconsistent_config(clusters=[])

@@ -17,6 +17,8 @@ ACL_SELECTOR_WORDS: tuple[str, ...] = (
     "resetchannels",
 )
 ACL_USER_FLAGS: tuple[str, ...] = ("on", "off")
+CRDB_COMPRESSION_MIN: int = 0
+CRDB_COMPRESSION_MAX: int = 6
 SELECTOR_WORD: str = "(?:" + "|".join(ACL_SELECTOR_WORDS) + ")"
 RULE_WORD: str = f"(?:{SELECTOR_WORD}|(?:{'|'.join(ACL_USER_FLAGS)}))"
 SELECTOR: str = rf"\(\s*{SELECTOR_WORD}(?:\s+{SELECTOR_WORD})*\s*\)"
