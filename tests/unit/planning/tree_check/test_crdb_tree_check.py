@@ -17,7 +17,8 @@ from redis_enterprise_services.exceptions.planning import (
     ResourceMismatchError,
     ResourceMissingError,
 )
-from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
+from redis_enterprise_services.planning.role_permissions import RolePermission
+from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck, same_members
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 
@@ -38,7 +39,12 @@ NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
 )
 
 
-def crdb(*, name: str = "orders", instances: list[tuple[int, str, str]] | None = None) -> Crdb:
+def crdb(
+    *,
+    name: str = "orders",
+    instances: list[tuple[int, str, str]] | None = None,
+    stored_role_permissions: list[RolePermission] | None = None,
+) -> Crdb:
     listed: list[tuple[int, str, str]] = instances or [(1, "a", "3"), (2, "b", "5")]
     return Crdb(
         guid=GUID,
@@ -49,6 +55,11 @@ def crdb(*, name: str = "orders", instances: list[tuple[int, str, str]] | None =
                 id=instance_id,
                 cluster=CrdbInstanceCluster(url=f"https://cluster-{site}.net-a:9443"),
                 db_uid=uid,
+                db_config={
+                    "roles_permissions": [
+                        permission.model_dump() for permission in stored_role_permissions or []
+                    ]
+                },
             )
             for instance_id, site, uid in listed
         ],
@@ -59,14 +70,16 @@ def local_tree_check() -> MagicMock:
     return create_autospec(spec=DatabaseTreeCheck, instance=True)
 
 
-def checked(*reads: Crdb | Exception, database_tree_check: MagicMock | None = None) -> MagicMock:
+def checked(
+    *reads: Crdb | Exception, tree: CrdbTree = TREE, database_tree_check: MagicMock | None = None
+) -> MagicMock:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.side_effect = list(reads)
     database_tree_check = database_tree_check or local_tree_check()
     CrdbTreeCheck(
         crdbs=crdbs_returning(repository),
         database_tree_check=database_tree_check,
-    ).ensure_exactly_the_tree(tree=TREE, addresses=ADDRESSES)
+    ).ensure_exactly_the_tree(tree=tree, addresses=ADDRESSES)
     return database_tree_check
 
 
@@ -117,7 +130,7 @@ def test_a_crdb_gone_on_every_site_still_has_every_local_tree_checked_as_gone() 
         ),
     ],
 )
-def test_a_crdb_that_differs_from_the_request_refuses_the_delete(
+def test_a_crdb_that_differs_from_the_request_is_refused(
     reads: tuple[Crdb | Exception, ...], error: type[RedisEnterpriseServicesError]
 ) -> None:
     with pytest.raises(expected_exception=error):
@@ -143,3 +156,28 @@ def test_a_site_named_twice_does_not_stand_for_two_members() -> None:
     member_a: tuple[int, str] = (site_a.instance_id, ADDRESSES[0].api_url)
 
     assert not same_members(instances=crdb().instances, members=[member_a, member_a])
+
+
+USERS: list[UserTree] = [
+    UserTree(user_uid=uid, user_name=name, role_uid=uid + 10, role_name=f"{name}-role", acl_uid=uid + 20)
+    for uid, name in ((1, "app"), (2, "old"))
+]
+TREE_WITH_USERS: CrdbTree = TREE.model_copy(
+    update={"sites": [site.model_copy(update={"permissions": USERS}) for site in TREE.sites]}
+)
+ONLY_APP_STORED: list[RolePermission] = [RolePermission(role_uid=11, redis_acl_uid=21)]
+
+
+def test_role_permissions_the_crdb_stores_that_the_site_tree_does_not_hold_are_refused() -> None:
+    stored: list[RolePermission] = [RolePermission(role_uid=4, redis_acl_uid=9)]
+    with pytest.raises(expected_exception=ResourceMismatchError):
+        checked(crdb(stored_role_permissions=stored), crdb(stored_role_permissions=stored))
+
+
+def test_a_crdb_that_no_longer_stores_the_role_permission_of_a_user_in_the_request_is_refused() -> None:
+    with pytest.raises(expected_exception=ResourceMismatchError):
+        checked(
+            crdb(stored_role_permissions=ONLY_APP_STORED),
+            crdb(stored_role_permissions=ONLY_APP_STORED),
+            tree=TREE_WITH_USERS,
+        )

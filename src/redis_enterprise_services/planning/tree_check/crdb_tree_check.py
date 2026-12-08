@@ -7,8 +7,12 @@ from redis_enterprise_services.exceptions.base import (
     RedisEnterpriseServicesError,
     add_cluster_url_unless_known,
 )
-from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
-from redis_enterprise_services.planning.tree_check.database_tree_check import CrdbPresence, DatabaseTreeCheck
+from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
+from redis_enterprise_services.planning.tree_check.database_tree_check import (
+    CrdbPresence,
+    DatabaseTreeCheck,
+    permissions_in,
+)
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.urls.url_format import comparable_url
 
@@ -70,6 +74,7 @@ class CrdbTreeCheck:
                 cluster_url=cluster_url,
                 crdb=crdb,
                 members=members,
+                permissions=site.permissions,
             )
         elif not crdb_presence.is_gone:
             findings.members_mismatch(cluster_url=cluster_url, name=None)
@@ -96,6 +101,7 @@ def check_crdb(
     cluster_url: str,
     crdb: Crdb,
     members: list[Member],
+    permissions: list[UserTree],
 ) -> None:
     if crdb.name != database_name:
         findings.mismatch(
@@ -112,6 +118,16 @@ def check_crdb(
             uid=db_uid,
             name=None,
         )
+        return
+    check_stored_role_permissions(
+        findings=findings,
+        database_name=database_name,
+        db_uid=db_uid,
+        cluster_url=cluster_url,
+        guid=crdb.guid,
+        local=local,
+        permissions=permissions,
+    )
 
 
 def members_of(*, sites: list[SiteTree], addresses: list[ClusterAddress]) -> list[Member]:
@@ -122,3 +138,27 @@ def same_members(*, instances: list[CrdbInstance], members: list[Member]) -> boo
     return sorted(
         (instance.id, comparable_url(url=instance.cluster.url)) for instance in instances
     ) == sorted((instance_id, comparable_url(url=api_url)) for instance_id, api_url in members)
+
+
+def check_stored_role_permissions(
+    *,
+    findings: TreeFindings,
+    database_name: str,
+    db_uid: int,
+    cluster_url: str,
+    guid: str,
+    local: CrdbInstance,
+    permissions: list[UserTree],
+) -> None:
+    stored: set[tuple[int, int]] = {
+        (permission.role_uid, permission.redis_acl_uid)
+        for permission in permissions_in(fields=local.db_config, subject=f"CRDB {guid} instance {local.id}")
+    }
+    expected: set[tuple[int, int]] = {(user.role_uid, user.acl_uid) for user in permissions}
+    if stored != expected:
+        findings.mismatch(
+            cluster_url=cluster_url,
+            resource_type=ClusterResourceKind.DATABASE,
+            uid=db_uid,
+            name=database_name,
+        )
