@@ -24,7 +24,7 @@ from redis_enterprise_services.planning.planned import (
     UserResourceNaming,
     active_active_planned_resources,
 )
-from redis_enterprise_services.planning.request_rules import SpecRules, ensure_valid_crdb
+from redis_enterprise_services.planning.request_rules import SpecRules
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
@@ -63,7 +63,6 @@ class ActiveActiveCreation:
 
     def prepare(self, *, creation_request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
         self._spec_rules.ensure_valid(spec=creation_request.spec)
-        ensure_valid_crdb(crdb=creation_request.spec.crdb)
         clusters: list[ConfiguredCluster] = self._clusters_of(sites=creation_request.target.sites)
         reject_clusters_that_cannot_share_a_crdb(clusters=clusters)
         filled_database: NewDatabase = self._same_database_on_every_site(
