@@ -1,10 +1,10 @@
-from typing import ClassVar
+from typing import Annotated, ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
 from redis_enterprise_services.enums.database import DatabaseKind
-from redis_enterprise_services.models.crdb_values import CrdbCompression
+from redis_enterprise_services.models.crdb_values import CRDB_COMPRESSION_RANGE
 from redis_enterprise_services.models.database_values import (
     DatabaseValues,
     EvictionPolicy,
@@ -64,7 +64,7 @@ class CrdbCreationSettings(BaseModel):
 
     causal_consistency: bool = False
     encryption: bool = False
-    compression: CrdbCompression = 3
+    compression: Annotated[int, CRDB_COMPRESSION_RANGE] = 3
 
 
 class ActiveActiveDefaults(DatabaseKindDefaults):
