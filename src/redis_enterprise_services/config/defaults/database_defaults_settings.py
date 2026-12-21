@@ -13,18 +13,11 @@ from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.models.database_values import (
     DatabaseValues,
-    DataPersistence,
     EvictionPolicy,
     ShardKeyRegex,
     SnapshotRule,
 )
 
-type ValuesByPersistence = dict[DataPersistence, DatabaseValues]
-
-DEFAULT_PERSISTENCE_VALUES: ValuesByPersistence = {
-    "aof": DatabaseValues(aof_policy="appendfsync-every-sec"),
-    "snapshot": DatabaseValues(snapshot_policy=[SnapshotRule(secs=3600, writes=1)]),
-}
 DEFAULT_SHARDING_VALUES: DatabaseValues = DatabaseValues(
     shard_key_regex=[ShardKeyRegex(regex=".*\\{(?<tag>.*)\\}.*"), ShardKeyRegex(regex="(?<tag>.*)")],
     shards_count=2,
@@ -44,11 +37,27 @@ def default_database_values(*, eviction_policy: EvictionPolicy) -> DatabaseValue
     )
 
 
+class PersistenceValues(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aof: DatabaseValues = DatabaseValues(aof_policy="appendfsync-every-sec")
+    snapshot: DatabaseValues = DatabaseValues(snapshot_policy=[SnapshotRule(secs=3600, writes=1)])
+
+    def of_mode(self, *, mode: str) -> DatabaseValues:
+        match mode:
+            case "aof":
+                return self.aof
+            case "snapshot":
+                return self.snapshot
+            case _:
+                return DatabaseValues()
+
+
 class DatabaseKindDefaults(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     database: DatabaseValues
-    persistence_values: ValuesByPersistence = DEFAULT_PERSISTENCE_VALUES
+    persistence_values: PersistenceValues = PersistenceValues()
     sharding_values: DatabaseValues = DEFAULT_SHARDING_VALUES
 
 
