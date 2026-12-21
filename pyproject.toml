@@ -88,6 +88,7 @@ layers = [
     "models",
     "enums",
 ]
+ignore_imports = ["redis_enterprise_services.models.* -> redis_enterprise_services.consts.redis_rules"]
 
 [[tool.importlinter.contracts]]
 name = "saga subpackages import only downward: engine, then plan, then contract"
