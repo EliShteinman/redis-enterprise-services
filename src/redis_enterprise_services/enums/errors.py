@@ -15,6 +15,7 @@ class PublicErrorCode(StrEnum):
 
 class ApiErrorCode(StrEnum):
     VALIDATION_ERROR = "validation_error"
+    UNAUTHENTICATED = "unauthenticated"
     NOT_FOUND = "not_found"
     OPERATION_NOT_FOUND = "operation_not_found"
     METHOD_NOT_ALLOWED = "method_not_allowed"

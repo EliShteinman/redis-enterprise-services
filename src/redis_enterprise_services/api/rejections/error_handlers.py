@@ -14,14 +14,17 @@ from redis_enterprise_services.api.rejections.rejection_response import (
     rejection_for,
     rejection_response,
 )
+from redis_enterprise_services.consts.authentication import WWW_AUTHENTICATE_HEADER
 from redis_enterprise_services.consts.errors import (
     API_ERROR_CODE_BY_HTTP_STATUS,
     ERROR_CODE_RULES,
     INTERNAL_ERROR_MESSAGE,
     LOCATION_SEPARATOR,
+    UNAUTHENTICATED_MESSAGE,
     VALIDATION_ERROR_MESSAGE,
 )
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, PublicErrorCode
+from redis_enterprise_services.exceptions.authentication import UnauthenticatedError
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.operations.errors.public_errors import public_code_of
 
@@ -33,6 +36,16 @@ async def handle_service_error(request: Request, error: RedisEnterpriseServicesE
     message: str = INTERNAL_ERROR_MESSAGE if code is PublicErrorCode.INTERNAL_ERROR else error.message
     log_service_error(error=error, status_code=ERROR_CODE_RULES[code].http_status)
     return rejection_for(request=request, code=code, message=message)
+
+
+async def handle_unauthenticated(request: Request, error: UnauthenticatedError) -> Response:
+    logger.warning(msg=f"{error.coded_message()}: {request.method} {request.url.path}")
+    return rejection_response(
+        request=request,
+        status_code=ERROR_CODE_RULES[ApiErrorCode.UNAUTHENTICATED].http_status,
+        error=rejection_error(code=ApiErrorCode.UNAUTHENTICATED, message=UNAUTHENTICATED_MESSAGE),
+        headers={WWW_AUTHENTICATE_HEADER: error.challenge},
+    )
 
 
 async def handle_validation_error(request: Request, error: RequestValidationError) -> Response:

@@ -49,6 +49,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 - **ממשק** (`contracts/service-api.md`): `POST /v1/databases/create` מחזיר `202` והריצה ברקע; `GET /v1/operations/{trace_id}`
   מחזיר את המצב. ה-trace id של `traceparent` מזהה את הפעולה, ואותו trace פעמיים לא מריץ פעמיים.
+  שני ה-routes דורשים HTTP Basic של שירות הביניים (`contracts/service-api.md` סעיף 8).
 - **הכנה, צעדים ותוצאה** (`design/creation.md`): בדיקות בלי הקלאסטר, הקלאסטר מהקונפיג, ברירות מחדל לפי מקום; DB,
   יוזרים, הרשאות וקריאה אחרונה של ה-DB; עץ ה-DB שכל ערך בו נקרא מהקלאסטר, או קוד שגיאה ומה שלא בוטל.
 - **בטיחות** (`design/saga-engine-and-state.md`): נעילה ובדיקת שמות פנויים תחתיה, בדיקה בקלאסטר אחרי תוצאה לא ידועה,
@@ -62,7 +63,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ## 3. מה חסר
 
-בחירת קלאסטר, הזדהות, Active-Active, מחיקה, עריכה, קריאה ישירה לקלאסטר, `Location` בתשובת `202` וכלי לטיפול ידני:
+בחירת קלאסטר, הזדהות בטוקן, Active-Active, מחיקה, עריכה, קריאה ישירה לקלאסטר, `Location` בתשובת `202` וכלי לטיפול ידני:
 הטבלה והעיצוב ב-`design/planned.md`.
 
 ---

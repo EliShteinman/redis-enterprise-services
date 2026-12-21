@@ -69,6 +69,11 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
         meaning="the request does not match",
     ),
+    ApiErrorCode.UNAUTHENTICATED: ErrorCodeRule(
+        kind=ErrorKind.KNOWN_FAILURE,
+        http_status=HTTPStatus.UNAUTHORIZED,
+        meaning="the credentials are missing or wrong",
+    ),
     ApiErrorCode.NOT_FOUND: ErrorCodeRule(
         kind=ErrorKind.NEEDS_INVESTIGATION, http_status=HTTPStatus.NOT_FOUND, meaning="unknown path"
     ),
@@ -89,5 +94,6 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
 INTERNAL_ERROR_MESSAGE: str = "internal error"
 UNEXPECTED_ERROR_MESSAGE: str = "internal error: unexpected {error_type}"
 VALIDATION_ERROR_MESSAGE: str = "the request does not match the contract"
+UNAUTHENTICATED_MESSAGE: str = "the credentials are missing or wrong"
 TRACEPARENT_ERROR_MESSAGE: str = "the traceparent header is not in the W3C format"
 TRACE_ID_ERROR_MESSAGE: str = "the trace_id is not 32 lowercase hex characters, or it is all zeros"
