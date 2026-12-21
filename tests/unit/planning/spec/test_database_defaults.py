@@ -29,6 +29,7 @@ SHARDING_VALUES: dict[str, JsonValue] = {
     "shard_key_regex": [{"regex": ".*\\{(?<tag>.*)\\}.*"}],
     "shards_count": 2,
 }
+NO_PERSISTENCE_VALUES: dict[str, dict[str, JsonValue]] = {"aof": {}, "snapshot": {}}
 CRDB: CrdbCreationSettings = CrdbCreationSettings(causal_consistency=False, encryption=False, compression=3)
 REQUESTED: NewDatabase = NewDatabase(name="orders", memory_size=104857600)
 
@@ -266,7 +267,7 @@ SHARDED: dict[str, JsonValue] = {
 
 def filled(*, request: dict[str, JsonValue], database: dict[str, JsonValue] | None = None) -> NewDatabase:
     defaults: DatabaseDefaults = DatabaseDefaults(
-        settings=defaults_settings(database=database or {}, persistence_values={})
+        settings=defaults_settings(database=database or {}, persistence_values=NO_PERSISTENCE_VALUES)
     )
     requested: NewDatabase = NewDatabase.model_validate(
         obj={"name": "orders", "memory_size": 104857600, **request}
