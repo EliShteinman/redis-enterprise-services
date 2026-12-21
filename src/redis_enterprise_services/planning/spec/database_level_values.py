@@ -1,6 +1,5 @@
 from pydantic import JsonValue
 
-from redis_enterprise_services.config.defaults.database_defaults_settings import ValuesByPersistence
 from redis_enterprise_services.databases.new_database import (
     SHARD_KEY_REGEX_FIELD,
     SHARDING_FIELD,
@@ -20,10 +19,6 @@ def checked_level_values(*, level: DatabaseValues) -> dict[str, JsonValue]:
     values: dict[str, JsonValue] = explicit_values(values=level)
     reject_sharding_off_with_sharding_values(values=values)
     return values
-
-
-def explicit_values_by_mode(*, values_by_mode: ValuesByPersistence) -> dict[str, dict[str, JsonValue]]:
-    return {mode: explicit_values(values=values) for mode, values in values_by_mode.items()}
 
 
 def reject_sharding_off_with_sharding_values(*, values: dict[str, JsonValue]) -> None:
