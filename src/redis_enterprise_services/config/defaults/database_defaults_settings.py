@@ -38,13 +38,7 @@ class PersistenceValues(BaseModel):
     snapshot: DatabaseValues = DatabaseValues(snapshot_policy=[SnapshotRule(secs=3600, writes=1)])
 
     def of_mode(self, *, mode: str) -> DatabaseValues:
-        match mode:
-            case "aof":
-                return self.aof
-            case "snapshot":
-                return self.snapshot
-            case _:
-                return DatabaseValues()
+        return getattr(self, mode, DatabaseValues())
 
 
 class DatabaseKindDefaults(BaseModel):
