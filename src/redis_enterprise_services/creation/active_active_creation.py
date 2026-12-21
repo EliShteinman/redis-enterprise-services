@@ -192,9 +192,12 @@ def reject_clusters_that_cannot_share_a_crdb(*, clusters: list[ConfiguredCluster
 
 
 def reject_mixed_networks(*, clusters: list[ConfiguredCluster]) -> None:
-    networks: set[str] = {cluster.network for cluster in clusters}
-    if len(networks) > 1:
-        raise MixedNetworksError(message=f"the sites are on more than one network: {sorted(networks)}")
+    networks: list[str] = sorted({cluster.network for cluster in clusters})
+    match networks:
+        case [] | [_]:
+            return
+        case _:
+            raise MixedNetworksError(message=f"the sites are on more than one network: {networks}")
 
 
 def reject_repeated_clusters(*, clusters: list[ConfiguredCluster]) -> None:
@@ -206,11 +209,15 @@ def reject_repeated_clusters(*, clusters: list[ConfiguredCluster]) -> None:
 
 
 def reject_different_default_user_passwords(*, clusters: list[ConfiguredCluster]) -> None:
-    if len({cluster.default_user_password.get_secret_value() for cluster in clusters}) > 1:
-        raise ConfigurationError(
-            message="the clusters of one Active-Active database must have the same default_user_password, "
-            f"and {[cluster.fqdn for cluster in clusters]} do not"
-        )
+    passwords: list[str] = list({cluster.default_user_password.get_secret_value() for cluster in clusters})
+    match passwords:
+        case [] | [_]:
+            return
+        case _:
+            raise ConfigurationError(
+                message="the clusters of one Active-Active database must have the same "
+                f"default_user_password, and {[cluster.fqdn for cluster in clusters]} do not"
+            )
 
 
 def differing_defaults_error(
