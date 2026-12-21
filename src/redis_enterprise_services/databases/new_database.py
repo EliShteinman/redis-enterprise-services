@@ -1,9 +1,8 @@
 # The field docstrings below are the field descriptions in the OpenAPI contract.
 from typing import ClassVar, Self
 
-from pydantic import ConfigDict, Field, PositiveInt, field_validator, model_validator
+from pydantic import ConfigDict, Field, PositiveInt, model_validator
 
-from redis_enterprise_services.consts.redis_rules import SHARDS_COUNT_MAX
 from redis_enterprise_services.models.database_values import DatabaseValues, DataPersistence
 from redis_enterprise_services.resources.models import NamedSpec
 
@@ -20,13 +19,6 @@ SHARDING_OFF_CONTRADICTION: str = (
 
 class DatabaseOptions(DatabaseValues):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=False)
-
-    @field_validator(SHARDS_COUNT_FIELD)
-    @classmethod
-    def reject_more_shards_than_redis_allows(cls, shards_count: int | None) -> int | None:
-        if shards_count is not None and shards_count > SHARDS_COUNT_MAX:
-            raise ValueError(f"shards_count is at most {SHARDS_COUNT_MAX}")
-        return shards_count
 
     @model_validator(mode="after")
     def reject_sharding_settings_with_sharding_off(self) -> Self:
