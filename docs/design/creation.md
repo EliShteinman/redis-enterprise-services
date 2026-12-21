@@ -35,7 +35,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 `SingleSiteCreation.prepare` באתר אחד, `ActiveActiveCreation.prepare` ב-Active-Active (שלב 4).
 
 1. **שם ה-DB** לפי `DATABASE_NAME_LIMIT` ב-`consts/redis_names.py`, ועד `naming.database.max_length` ב-`helm/files/defaults.yaml` (אחרת `invalid_name`), והכללים של Redis ב-`consts/redis_rules.py` (אורך
-   הסיסמה, המילים של כלל ה-ACL, `SHARDS_COUNT_MAX`; אחרת `422 validation_error`).
+   הסיסמה, המילים של כלל ה-ACL; אחרת `422 validation_error`). `SHARDS_COUNT_MAX` הוא גבול על השדה, ונבדק עוד קודם, בקריאת הבקשה.
 2. **הקלאסטר** (`resolve_cluster`) מתוך `helm/files/clusters.yaml`, שבו המפתח של קלאסטר הוא ה-FQDN שלו, וכתובת ה-API
    נבנית ממנו. FQDN או כתובת API שחוזרים בקובץ עוצרים את השירות בעלייה. לפי `target.site`:
    - FQDN: הקלאסטר מסוג `dedicated` עם אותם סביבה, רשת, אתר ו-FQDN.
@@ -60,7 +60,8 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
    - **שדות של מצב שמירה:** `aof_policy` שייך ל-`aof` ו-`snapshot_policy` ל-`snapshot`. אחרי המיזוג נקבע
      `data_persistence`. שדות של מצב אחר יוצאים, והשדות של המצב שנבחר מקבלים את `persistence_values` של הסט של אותו סוג אם הבקשה
      לא שלחה אותם. ב-`disabled` אין אף אחד מהם. בקשה שולחת `aof_policy` או `snapshot_policy` רק יחד עם ה-`data_persistence`
-     שלהם, אחרת `422 validation_error`.
+     שלהם, אחרת `422 validation_error`. ב-`persistence_values` יש שדה לכל מצב (`aof`, `snapshot`): קונפיג שכותב רק אחד
+     מהם משאיר לשני את ברירת המחדל שלו.
    - **שדות של Sharding** (`planning/spec/sharding_resolution.py`): `shard_key_regex` ו-`shards_count` מעל 1 שייכים
      ל-Sharding בלבד. כל רמה (ברירות המחדל, הסביבה, הרשת, האתר, הקלאסטר, הבקשה) נכנסת למיזוג בנפרד, לפי הסדר. רמה
      שכותבת `sharding: false` מוציאה אותם מהרמות שמתחתיה, ורמה ששולחת אחד מהם בלי `sharding` מוציאה את `sharding: false`
@@ -71,15 +72,16 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
      `shard_key_regex` או `shards_count` מעל 1 באותה רמה ⇐ `422` בבקשה, ועצירה בעלייה בקונפיג. `sharding_values` חייב
      לכלול `shard_key_regex` ו-`shards_count`, ולא `sharding`, אחרת השירות לא עולה.
    - כל רמה בקונפיג עוברת קודם את סוגי השדות של ה-DB, לפני המיזוג ולפני כל בדיקה: `null` נחשב לא נכתב (גם בערכי `crdb` של `active_active`), ו-`"false"` הוא
-     false.
+     false. באותה טעינה כל רמה עוברת גם את הגבולות של Redis שעל השדות עצמם: `shards_count` עד `SHARDS_COUNT_MAX`, ו-`compression`
+     בין `CRDB_COMPRESSION_MIN` ל-`CRDB_COMPRESSION_MAX`.
    - בעלייה: ערך שלא עובר את `DatabaseOptions` או את הגדרות ה-CRDB עוצר את השירות. כך גם הערכים שחלים יחד על כל
      קלאסטר בקונפיג, בכל אחד משני הסוגים: שתי רמות שכל אחת תקינה לבד ויחד לא, עוצרות את השירות.
 
 4. **ב-Active-Active** (`POST /v1/crdbs/create`, `target.sites`, `ActiveActiveCreation.prepare`): כל אתר עובר את שלב 2 לבד. אחר כך, לפני ברירות המחדל: כל האתרים באותה רשת (אחרת
    `mixed_networks`), כל אתר על קלאסטר אחר (אחרת `duplicate_sites`), וכל הקלאסטרים עם אותה
    `default_user_password` (אחרת `configuration_error`: הקונפיג של הקלאסטרים, לא הבקשה). FQDN או כתובת API כפולים
-   כבר עוצרים את השירות בעלייה. `spec.crdb.compression` נבדק מול `CRDB_COMPRESSION_MIN` ו-`CRDB_COMPRESSION_MAX` ב-`consts/redis_rules.py`
-   (אחרת `422 validation_error`). רק אז כל אתר עובר את שלב 3,
+   כבר עוצרים את השירות בעלייה. `spec.crdb.compression` כבר נבדק בקריאת הבקשה מול `CRDB_COMPRESSION_MIN` ו-`CRDB_COMPRESSION_MAX`
+   ב-`consts/redis_rules.py` (אחרת `422 validation_error`). רק אז כל אתר עובר את שלב 3,
    וכל האתרים חייבים לצאת עם אותן הגדרות, של ה-DB ושל ה-CRDB (אחרת `configuration_error`, עם שמות השדות השונים). סעיף 5.
 
 כל מה שבשלב הזה לא נוגע בקלאסטר, ולכן כשל בו הוא תשובה מיידית, ושום דבר לא נשמר.
