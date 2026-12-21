@@ -13,15 +13,13 @@ from redis_enterprise_services.consts.error_descriptions import (
     ROUTE_REJECTION_DESCRIPTIONS,
 )
 from redis_enterprise_services.consts.errors import ERROR_CODE_RULES, ERROR_KIND_MEANINGS
-from redis_enterprise_services.consts.openapi import INTEGER_TYPE
-from redis_enterprise_services.consts.redis_rules import ACL_RULE_REGEX, PASSWORD_MIN_LENGTH, SHARDS_COUNT_MAX
+from redis_enterprise_services.consts.redis_rules import ACL_RULE_REGEX, PASSWORD_MIN_LENGTH
 from redis_enterprise_services.consts.trace_formats import (
     TRACE_ID_LOCATION,
     TRACE_ID_PATTERN,
     TRACEPARENT_LOCATION,
     TRACEPARENT_PATTERN,
 )
-from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, PublicErrorCode
 from redis_enterprise_services.exceptions.contract import OpenApiContractMismatchError
 from redis_enterprise_services.operations.errors.public_error import PublicError
@@ -104,7 +102,6 @@ def declared_response(*, operation: OpenApiSchema, status: HTTPStatus, path: str
 def add_redis_rules(*, schema: OpenApiSchema) -> None:
     field_schema(schema=schema, model=DatabaseUserSpec, field="password")["minLength"] = PASSWORD_MIN_LENGTH
     field_schema(schema=schema, model=DatabaseUserSpec, field="acl_rule")["pattern"] = ACL_RULE_REGEX.pattern
-    integer_schema(schema=schema, model=NewDatabase, field="shards_count")["maximum"] = SHARDS_COUNT_MAX
 
 
 def add_parameter_patterns(*, schema: OpenApiSchema) -> None:
@@ -139,16 +136,6 @@ def field_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -
             message=f"the OpenAPI schema of {model.__name__} has no field {field}"
         )
     return properties[field]
-
-
-def integer_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -> OpenApiSchema:
-    found: OpenApiSchema = field_schema(schema=schema, model=model, field=field)
-    for candidate in (found, *found.get("anyOf", [])):
-        if candidate.get("type") == INTEGER_TYPE:
-            return candidate
-    raise OpenApiContractMismatchError(
-        message=f"the OpenAPI schema of {model.__name__}.{field} is not an integer"
-    )
 
 
 def meanings_description(*, codes: Iterable[ErrorCode]) -> str:
