@@ -83,10 +83,12 @@ def crdb_task_of(*, body: JsonValue, subject: str) -> CrdbTask:
 
 
 def error_code_of_the_polled_cluster(*, polled_api_url: str, errors: list[CrdbTaskError]) -> str | None:
-    polled_host: str | None = urlsplit(polled_api_url).hostname
-    codes: set[str | None] = {
-        error.error_code
-        for error in errors
-        if error.cluster_name and error.cluster_name.lower() == polled_host
+    polled_cluster: str | None = urlsplit(polled_api_url).hostname
+    codes_on_polled_cluster: set[str | None] = {
+        error.error_code for error in errors if error.happened_on(cluster=polled_cluster)
     }
-    return codes.pop() if len(codes) == 1 else None
+    match list(codes_on_polled_cluster):
+        case [only_code]:
+            return only_code
+        case _:
+            return None
