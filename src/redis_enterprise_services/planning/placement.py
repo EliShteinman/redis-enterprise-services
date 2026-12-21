@@ -40,17 +40,19 @@ def resolve_cluster(*, clusters: list[ConfiguredCluster], placement: SitePlaceme
     candidates: list[ConfiguredCluster] = [
         cluster for cluster in clusters if fits_placement(cluster=cluster, placement=placement)
     ]
-    if not candidates:
-        message: str = f"no cluster is configured for {placement.describe()}"
-        logger.warning(msg=message)
-        raise NoMatchingClusterError(message=message)
-    if len(candidates) > 1:
-        fqdns: list[str] = [candidate.fqdn for candidate in candidates]
-        message = f"{placement.describe()} has several generic clusters {fqdns}, and no way to choose"
-        logger.error(msg=message)
-        raise ConfigurationError(message=message)
-    logger.info(msg=f"{placement.describe()} resolves to cluster {candidates[0].fqdn}")
-    return candidates[0]
+    match candidates:
+        case []:
+            message: str = f"no cluster is configured for {placement.describe()}"
+            logger.warning(msg=message)
+            raise NoMatchingClusterError(message=message)
+        case [only_cluster]:
+            logger.info(msg=f"{placement.describe()} resolves to cluster {only_cluster.fqdn}")
+            return only_cluster
+        case _:
+            fqdns: list[str] = [candidate.fqdn for candidate in candidates]
+            message = f"{placement.describe()} has several generic clusters {fqdns}, and no way to choose"
+            logger.error(msg=message)
+            raise ConfigurationError(message=message)
 
 
 def fits_placement(*, cluster: ConfiguredCluster, placement: SitePlacement) -> bool:
