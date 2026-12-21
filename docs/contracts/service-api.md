@@ -87,7 +87,9 @@
 **כללים:** כל שדה עומד קודם בכללים של Redis עצמו (מהסכמה של הקלאסטר, `/v1/jsonschema`, ומבדיקה מול קלאסטר אמיתי), ועליהם
 הכללים של Redis ב-`consts/`: `redis_names.py` לשמות, ו-`redis_rules.py` לאורך הסיסמה, למילים של כלל ה-ACL
 ול-`SHARDS_COUNT_MAX` (וב-Active-Active גם לטווח של `compression`). השירות יכול להחמיר את אורך שם ה-DB בקונפיג, ולא מעבר לכלל של Redis. ערך שלא עומד בהם נדחה
-מיד, לפני שמתחילה ריצה: שם ⇐ `422 invalid_name`; `SHARDS_COUNT_MAX` נבדק כבר בקריאת הבקשה (התשובה מפרטת את השדה ב-`details`), ושאר הכללים של `redis_rules.py` נבדקים בהכנה; שניהם ⇐ `422 validation_error`.
+מיד, לפני שמתחילה ריצה: שם ⇐ `422 invalid_name`; `SHARDS_COUNT_MAX` והטווח של `compression` הם גבולות על השדות עצמם,
+ונבדקים כבר בקריאת הבקשה (התשובה מפרטת את השדה ב-`details`); אורך הסיסמה והמילים של כלל ה-ACL נבדקים בהכנה; שניהם
+⇐ `422 validation_error`.
 
 **שם ה-DB:** הכלל של Redis: אותיות באנגלית, ספרות ו-`-`, לא מתחיל ולא נגמר ב-`-`, עד 64 תווים
 השירות מחמיר לעד 20 תווים (`naming.database.max_length`). אחרת ⇐ `422 invalid_name`, והכללים שהופרו
@@ -165,7 +167,7 @@ route נפרד ליצירת DB אחד על כמה אתרים (CRDB). אין שד
 
 ההגדרות של ה-CRDB עצמו. האובייקט לא חובה, וכל שדה בו לא חובה.
 
-`compression` מחוץ לטווח של `consts/redis_rules.py` ⇐ `422 validation_error` בהכנה.
+`compression` מחוץ לטווח של `consts/redis_rules.py` ⇐ `422 validation_error`, כבר בקריאת הבקשה.
 
 שדה שלא נשלח, או נשלח כ-`null`, מקבל את ברירת המחדל של השירות: `database_defaults.active_active.crdb`
 ב-`helm/files/defaults.yaml`, ורק סביבה או רשת ב-`helm/files/clusters.yaml` יכולות לדרוס אותה (לא אתר ולא קלאסטר, כי CRDB

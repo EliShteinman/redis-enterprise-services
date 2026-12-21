@@ -1,10 +1,7 @@
-from operator import is_none, is_not_none
+from operator import is_none
 
-from redis_enterprise_services.config.defaults.database_defaults_settings import is_allowed_compression
 from redis_enterprise_services.consts.redis_rules import (
     ACL_RULE_REGEX,
-    CRDB_COMPRESSION_MAX,
-    CRDB_COMPRESSION_MIN,
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
 )
@@ -16,7 +13,7 @@ from redis_enterprise_services.planning.creation.name_rules import (
     ensure_valid_spec_user_names,
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
-from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 
 
@@ -66,13 +63,6 @@ def desired_user_problems(*, index: int, user: DesiredUser) -> list[str]:
     if is_none(user.password):
         return problems
     return problems + password_problems(index=index, password=user.password)
-
-
-def ensure_valid_crdb(*, crdb: CrdbSpec | None) -> None:
-    if crdb and is_not_none(crdb.compression) and not is_allowed_compression(compression=crdb.compression):
-        raise InvalidRequestValueError(
-            message=f"crdb.compression is outside {CRDB_COMPRESSION_MIN}..{CRDB_COMPRESSION_MAX}"
-        )
 
 
 class SpecRules:
