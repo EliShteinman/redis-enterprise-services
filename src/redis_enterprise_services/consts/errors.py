@@ -3,6 +3,13 @@ from http import HTTPStatus
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, ErrorKind, PublicErrorCode
 from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
 
+LOCATION_SEPARATOR: str = "."
+API_ERROR_CODE_BY_HTTP_STATUS: dict[int, ApiErrorCode] = {
+    HTTPStatus.BAD_REQUEST: ApiErrorCode.VALIDATION_ERROR,
+    HTTPStatus.NOT_FOUND: ApiErrorCode.NOT_FOUND,
+    HTTPStatus.METHOD_NOT_ALLOWED: ApiErrorCode.METHOD_NOT_ALLOWED,
+}
+
 ERROR_KIND_MEANINGS: dict[ErrorKind, str] = {
     ErrorKind.CUSTOMER_FIXABLE: "the customer can understand and fix it alone",
     ErrorKind.KNOWN_FAILURE: "support knows the cause from the code",
@@ -81,3 +88,6 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
 }
 INTERNAL_ERROR_MESSAGE: str = "internal error"
 UNEXPECTED_ERROR_MESSAGE: str = "internal error: unexpected {error_type}"
+VALIDATION_ERROR_MESSAGE: str = "the request does not match the contract"
+TRACEPARENT_ERROR_MESSAGE: str = "the traceparent header is not in the W3C format"
+TRACE_ID_ERROR_MESSAGE: str = "the trace_id is not 32 lowercase hex characters, or it is all zeros"

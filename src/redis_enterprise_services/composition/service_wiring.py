@@ -1,0 +1,256 @@
+import time
+
+import requests
+from redis import Redis
+
+from redis_enterprise_services.background.periodic_thread import PeriodicThread
+from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
+from redis_enterprise_services.cluster.cluster_client_api_caller import ClusterClientApiCaller
+from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
+from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
+from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
+from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
+from redis_enterprise_services.cluster_client.client import ClusterClient, session_without_cookies
+from redis_enterprise_services.cluster_failures.cluster_failure_classifier import ClusterFailureClassifier
+from redis_enterprise_services.composition.config_checks import reject_inconsistent_config
+from redis_enterprise_services.composition.resource_kinds import ResourceKinds
+from redis_enterprise_services.composition.resource_repository_openers import ResourceRepositoryOpeners
+from redis_enterprise_services.config.clusters.cluster_tree import (
+    cluster_tree_from_files,
+    configured_clusters,
+)
+from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
+from redis_enterprise_services.config.defaults.naming_settings import NamingSettings
+from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import (
+    ActionSettings,
+    DatabaseSettings,
+)
+from redis_enterprise_services.config.service.background_settings import BackgroundSettings
+from redis_enterprise_services.config.service.cluster_client_settings import ClusterClientSettings
+from redis_enterprise_services.config.service.liveness_settings import LivenessSettings
+from redis_enterprise_services.config.service.saga_settings import SagaSettings
+from redis_enterprise_services.config.service.state_settings import StateSettings
+from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
+from redis_enterprise_services.creation.creation_execution import CreationExecution
+from redis_enterprise_services.creation.creation_outcome_translator import CreationOutcomeTranslator
+from redis_enterprise_services.creation.database_creation import DatabaseCreation
+from redis_enterprise_services.creation.preparation.creation_preparation import CreationPreparation
+from redis_enterprise_services.databases.database_fields_repository_opener import (
+    DatabaseFieldsRepositoryOpener,
+)
+from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.enums.cluster import RoleManagement
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.liveness.in_process_operation_heartbeats import InProcessOperationHeartbeats
+from redis_enterprise_services.models.name_limit import NameLimit
+from redis_enterprise_services.operations.operation_starter import OperationStarter
+from redis_enterprise_services.planning.creation_steps import CreationSteps
+from redis_enterprise_services.planning.name_availability import NameAvailability
+from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
+from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
+from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
+from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
+from redis_enterprise_services.saga.engine.compensator import Compensator
+from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
+from redis_enterprise_services.saga.engine.step_runner import StepRunner
+from redis_enterprise_services.state.abandoned.redis_abandoned_candidates import RedisAbandonedCandidates
+from redis_enterprise_services.state.abandoned.redis_abandoned_finalizer import RedisAbandonedFinalizer
+from redis_enterprise_services.state.abandoned.redis_stored_saga_reader import RedisStoredSagaReader
+from redis_enterprise_services.state.redis_client import build_redis_client
+from redis_enterprise_services.state.redis_heartbeat_store import RedisHeartbeatStore
+from redis_enterprise_services.state.redis_keys import RedisKeys
+from redis_enterprise_services.state.redis_operation_store import RedisOperationStore
+from redis_enterprise_services.state.redis_saga_lock import RedisSagaLock
+from redis_enterprise_services.state.redis_saga_record_store import RedisSagaRecordStore
+from redis_enterprise_services.steps.create_resource import CreateResourceStep
+from redis_enterprise_services.steps.read_database import ReadDatabaseStep
+from redis_enterprise_services.steps.update_database import UpdateDatabaseStep
+from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
+from redis_enterprise_services.timing.sleep import sleep_for
+
+OPERATION_HEARTBEAT_THREAD_NAME: str = "operation heartbeat"
+ABANDONED_SWEEP_THREAD_NAME: str = "abandoned operations sweep"
+
+
+class ServiceWiring:
+    def __init__(self) -> None:
+        self._clusters: list[ConfiguredCluster] = configured_clusters(tree=cluster_tree_from_files())
+        reject_inconsistent_config(clusters=self._clusters)
+        self._database_settings: DatabaseSettings = DatabaseSettings.load()
+        self._liveness: LivenessSettings = LivenessSettings.load()
+        self._deadline_polling: DeadlinePolling = DeadlinePolling(monotonic=time.monotonic, sleep=sleep_for)
+        self._wire_state()
+        self._wire_background()
+        self._wire_cluster_access()
+        self._wire_database_creation()
+
+    def start(self) -> None:
+        self._heartbeat_thread.start()
+        self._abandoned_sweep_thread.start()
+
+    def stop(self) -> None:
+        self._abandoned_sweep_thread.stop()
+        self._task_runner.close()
+        self._heartbeat_thread.stop()
+        self._cluster_client_session.close()
+        self._redis_client.close()
+
+    def _wire_state(self) -> None:
+        state: StateSettings = StateSettings.load()
+        keys: RedisKeys = RedisKeys(key_prefix=state.key_prefix)
+        self._redis_client: Redis = build_redis_client(settings=state)
+        self.operation_store: RedisOperationStore = RedisOperationStore(
+            client=self._redis_client,
+            keys=keys,
+            finished_record_ttl=state.finished_ttl,
+            heartbeat_ttl=self._liveness.heartbeat_ttl,
+        )
+        self._heartbeat_store: RedisHeartbeatStore = RedisHeartbeatStore(
+            client=self._redis_client, keys=keys, heartbeat_ttl=self._liveness.heartbeat_ttl
+        )
+        self._saga_executor: SagaExecutor = self._build_saga_executor(keys=keys, state=state)
+        self._abandoned_sweep: AbandonedSweep = self._build_abandoned_sweep(keys=keys, state=state)
+
+    def _build_saga_executor(self, *, keys: RedisKeys, state: StateSettings) -> SagaExecutor:
+        saga: SagaSettings = SagaSettings.load()
+        classifier: ClusterFailureClassifier = ClusterFailureClassifier()
+        return SagaExecutor(
+            record_writer=RedisSagaRecordStore(
+                client=self._redis_client, keys=keys, finished_record_ttl=state.finished_ttl
+            ),
+            lock=RedisSagaLock(
+                client=self._redis_client,
+                keys=keys,
+                settings=state.lock,
+                deadline_polling=self._deadline_polling,
+            ),
+            runner=StepRunner(settings=saga, classifier=classifier, sleep=sleep_for),
+            compensator=Compensator(settings=saga, classifier=classifier, sleep=sleep_for),
+        )
+
+    def _build_abandoned_sweep(self, *, keys: RedisKeys, state: StateSettings) -> AbandonedSweep:
+        return AbandonedSweep(
+            candidates=RedisAbandonedCandidates(client=self._redis_client, keys=keys),
+            saga_reader=RedisStoredSagaReader(client=self._redis_client, keys=keys),
+            finalizer=RedisAbandonedFinalizer(
+                client=self._redis_client, keys=keys, finished_record_ttl=state.finished_ttl
+            ),
+        )
+
+    def _wire_background(self) -> None:
+        self._task_runner: ThreadPoolTaskRunner = ThreadPoolTaskRunner(settings=BackgroundSettings.load())
+        self._operation_heartbeats: InProcessOperationHeartbeats = InProcessOperationHeartbeats(
+            heartbeat_store=self._heartbeat_store
+        )
+        self._heartbeat_thread: PeriodicThread = PeriodicThread(
+            name=OPERATION_HEARTBEAT_THREAD_NAME,
+            interval=self._liveness.heartbeat_interval,
+            task=self._operation_heartbeats.mark_tracked_alive,
+        )
+        self._abandoned_sweep_thread: PeriodicThread = PeriodicThread(
+            name=ABANDONED_SWEEP_THREAD_NAME,
+            interval=self._liveness.abandoned_sweep_interval,
+            task=self._abandoned_sweep.sweep,
+        )
+
+    def _wire_cluster_access(self) -> None:
+        self._cluster_client_session: requests.Session = session_without_cookies()
+        self._cluster_connections: ClusterConnections = ClusterConnections(
+            credentials_by_api_url={cluster.api_url: cluster.credentials for cluster in self._clusters},
+            cluster_api_caller=ClusterClientApiCaller(
+                cluster_client=ClusterClient(
+                    settings=ClusterClientSettings.load(), session=self._cluster_client_session
+                )
+            ),
+        )
+        self._database_fields: DatabaseFieldsRepositoryOpener = DatabaseFieldsRepositoryOpener(
+            connections=self._cluster_connections
+        )
+        read_again_polling: ReadAgainPolling = ReadAgainPolling(deadline_polling=self._deadline_polling)
+        status_polling: StatusPolling = StatusPolling(read_again_polling=read_again_polling)
+        self._database_waiter: PollingDatabaseWaiter = PollingDatabaseWaiter(
+            read_again_polling=read_again_polling,
+            status_polling=status_polling,
+            settings=self._database_settings,
+            fields_repositories=self._database_fields,
+        )
+        self._action_waiter: ActionCompletionWaiter = ActionCompletionWaiter(
+            action_waiter=PollingActionWaiter(status_polling=status_polling, settings=ActionSettings.load()),
+            connections=self._cluster_connections,
+        )
+
+    def _wire_database_creation(self) -> None:
+        user_resources: UserResourcesSettings = UserResourcesSettings.load()
+        resource_naming: UserResourceNaming = UserResourceNaming(settings=user_resources)
+        repositories: ResourceRepositoryOpeners = ResourceRepositoryOpeners(
+            connections=self._cluster_connections,
+            kinds=ResourceKinds(default_tags=self._database_settings.default_tags),
+        )
+        steps: CreationSteps = self._creation_steps(
+            repositories=repositories, role_management=user_resources.role_management
+        )
+        self.database_creation: DatabaseCreation = DatabaseCreation(
+            preparation=self._creation_preparation(resource_naming=resource_naming),
+            execution=self._creation_execution(
+                resource_naming=resource_naming, repositories=repositories, steps=steps
+            ),
+            operation_starter=self._operation_starter(),
+        )
+
+    def _creation_preparation(self, *, resource_naming: UserResourceNaming) -> CreationPreparation:
+        return CreationPreparation(
+            database_name_limit=NameLimit(
+                pattern=DATABASE_NAME_LIMIT.pattern, max_length=NamingSettings.load().database.max_length
+            ),
+            resource_naming=resource_naming,
+            clusters=self._clusters,
+            database_defaults=DatabaseDefaults(settings=DatabaseDefaultsSettings.load()),
+        )
+
+    def _creation_steps(
+        self, *, repositories: ResourceRepositoryOpeners, role_management: RoleManagement
+    ) -> CreationSteps:
+        return CreationSteps(
+            create_database=CreateResourceStep(
+                repositories=repositories.database, completion_waiter=self._database_waiter
+            ),
+            create_acl=CreateResourceStep(
+                repositories=repositories.acl, completion_waiter=self._action_waiter
+            ),
+            create_role=CreateResourceStep(
+                repositories=repositories.role, completion_waiter=self._action_waiter
+            ),
+            create_user=CreateResourceStep(
+                repositories=repositories.user, completion_waiter=self._action_waiter
+            ),
+            update_database=UpdateDatabaseStep(
+                repositories=self._database_fields, activation_waiter=self._database_waiter
+            ),
+            read_database=ReadDatabaseStep(repositories=self._database_fields),
+            role_management=role_management,
+        )
+
+    def _creation_execution(
+        self,
+        *,
+        resource_naming: UserResourceNaming,
+        repositories: ResourceRepositoryOpeners,
+        steps: CreationSteps,
+    ) -> CreationExecution:
+        return CreationExecution(
+            name_availability=NameAvailability(repositories=repositories.by_cluster_resource_kind),
+            resource_naming=resource_naming,
+            planner=SingleSiteCreationPlanner(resource_naming=resource_naming, steps=steps),
+            saga_executor=self._saga_executor,
+            outcome_translator=CreationOutcomeTranslator(resource_naming=resource_naming),
+            operation_store=self.operation_store,
+        )
+
+    def _operation_starter(self) -> OperationStarter:
+        return OperationStarter(
+            store=self.operation_store,
+            task_runner=self._task_runner,
+            operation_heartbeats=self._operation_heartbeats,
+        )

@@ -83,7 +83,7 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | `invalid_request` | חסר header או header לא תקין | לא | שגיאה שלנו (`cluster_client_rejected_request`). לא מנסים שוב | `internal_error` |
 | `unauthorized` (`401`) | חסר או שגוי ה-`authorization` של הגישה ל-cluster-client, שהפרוקסי מוסיף (C0b) | לא | שגיאה בהגדרות הפרוקסי (`cluster_client_rejected_request`). לא מנסים שוב | `internal_error` |
 | `connection_failed` | לא נפתח חיבור לקלאסטר | לא (לא סומכים על זה) | תוצאה לא ידועה: בדיקה בקלאסטר לפני שממשיכים (`cluster_client_connection_failed`) | `cluster_unavailable` |
-| `response_rejected` | הקלאסטר ענה, והתשובה לא עמדה ב-schema | כן | תוצאה לא ידועה (`cluster_client_rejected_response`) | `cluster_unavailable` |
+| `response_rejected` | הקלאסטר ענה, והתשובה לא עמדה ב-schema | כן | 4xx ב-`x-edge-target-status` ⇐ כישלון ודאי, כי הקלאסטר סירב, וביטול. בלי status או 5xx ⇐ תוצאה לא ידועה (`cluster_client_rejected_response`) | `cluster_unavailable` |
 | כל קוד אחר (למשל `timeout`, `504`) | | לא ידוע | תוצאה לא ידועה (`cluster_client_outcome_unknown`) | `cluster_unavailable` |
 
 **הגוף של תשובת שגיאה:** השירות לא קורא אותו להחלטה ולא מעתיק אותו להודעה. ההודעה היא ה-status והקוד, למשל
@@ -91,17 +91,8 @@ x-target-cluster-state-id: 155          (אופציונלי)
 גם בתשובת שגיאה של הקלאסטר: ההודעה היא הבקשה (בלי query string), ה-status וה-`error_code`, והגוף בלוג (INFO).
 תשובה בלי `x-edge-error` שהגוף שלה אינו JSON (למשל דף HTML של proxy) היא תוצאה לא ידועה, והגוף נרשם בלוג (WARNING).
 
-**תוצאה לא ידועה:** הצעד בודק בקלאסטר אם הפעולה בוצעה.
-- **יצירה:** אם ה-uid כבר נשמר מהתשובה, המשאב נחשב קיים, והצעד רק מחכה לסיום הפעולה בקלאסטר. אחרת מחפשים לפי השם.
-- **עדכון (ההרשאות על ה-DB):** משווים את הערכים הנוכחיים לחדשים. לא שווים אחרי שה-snapshot כבר נשמר ⇐
-  `requires_manual_intervention`.
-
-נמצא ⇐ ממשיכים. לא נמצא ⇐ ניסיון חוזר אחד, כשהצעד לא שמר תוצאה. כשהצעד כבר שמר תוצאה (uid) והמשאב לא נמצא ⇐
-`requires_manual_intervention`. הבדיקה מסתיימת בכישלון ודאי (DB ב-`creation-failed`, action שנכשל, אובייקט שחזר בלי ערך, DB שלא מחזיק את מה שנקבע) ⇐
-ביטול, כמו בכל כישלון ודאי. הבדיקה נכשלה בשגיאה זמנית (`busy`, 5xx, cluster-client שלא התחבר או לא ענה) ⇐ היא רצה שוב,
-עד `saga.step_retry.attempts` פעמים. כל מקרה אחר (בדיקה שנכשלה בכל הניסיונות, או כל כישלון אחרי הניסיון החוזר של
-הצעד) ⇐ `requires_manual_intervention`, בלי ביטול.
-`x-edge-target-status` לא משמש להחלטה.
+**תוצאה לא ידועה:** הצעד בודק בקלאסטר אם הפעולה בוצעה, לפני שהוא ממשיך, מנסה שוב או עוצר להתערבות ידנית. הכללים:
+`design/saga-engine-and-state.md` סעיף 5.
 
 ---
 
@@ -116,7 +107,6 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | `/v1/roles[/{uid}]` | GET, POST, DELETE | role או רשימה. ב-DELETE: `{action_uid}` |
 | `/v1/users[/{uid}]` | GET, POST, DELETE | user או רשימה. ב-DELETE: `{action_uid}` |
 | `/v1/actions/{uid}` | GET | action |
-| `/v1/bootstrap`, `/v1/bootstrap/create_cluster`, `/v1/bootstrap/join_cluster`, `PUT /v1/license` | GET, POST, PUT | רק ה-bootstrap של הדוקר המקומי |
 | כל endpoint | כל שיטה | גוף שגיאה של הקלאסטר: `{error_code, description}` |
 
 **נדרש לתכונות המתוכננות:**
