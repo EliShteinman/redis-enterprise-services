@@ -3,8 +3,10 @@ from pydantic import JsonValue, ValidationError
 from redis_enterprise_services.config.defaults.database_defaults_settings import (
     DatabaseDefaultsSettings,
     DatabaseKindDefaults,
+    PersistenceValues,
 )
 from redis_enterprise_services.databases.new_database import (
+    PERSISTENCE_MODE_BY_FIELD,
     SHARD_KEY_REGEX_FIELD,
     SHARDING_FIELD,
     SHARDS_COUNT_FIELD,
@@ -23,7 +25,6 @@ from redis_enterprise_services.planning.spec.database_defaults import (
 from redis_enterprise_services.planning.spec.database_level_values import (
     checked_level_values,
     explicit_values,
-    explicit_values_by_mode,
 )
 from redis_enterprise_services.planning.spec.validation_issues import issues_text
 
@@ -88,9 +89,10 @@ def default_value_sets(*, defaults: DatabaseKindDefaults) -> list[dict[str, Json
 
 
 def persistence_defaults(*, defaults: DatabaseKindDefaults) -> list[dict[str, JsonValue]]:
+    persistence_values: PersistenceValues = defaults.persistence_values
     return [
-        {DATA_PERSISTENCE_FIELD: mode, **values}
-        for mode, values in explicit_values_by_mode(values_by_mode=defaults.persistence_values).items()
+        {DATA_PERSISTENCE_FIELD: mode, **explicit_values(values=persistence_values.of_mode(mode=mode))}
+        for mode in PERSISTENCE_MODE_BY_FIELD.values()
     ]
 
 
