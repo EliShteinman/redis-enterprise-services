@@ -13,14 +13,11 @@ from redis_enterprise_services.consts.error_descriptions import (
     ROUTE_REJECTION_DESCRIPTIONS,
 )
 from redis_enterprise_services.consts.errors import ERROR_CODE_RULES, ERROR_KIND_MEANINGS
-from redis_enterprise_services.consts.openapi import INTEGER_TYPE, STRING_TYPE
+from redis_enterprise_services.consts.openapi import STRING_TYPE
 from redis_enterprise_services.consts.redis_rules import (
     ACL_RULE_REGEX,
-    CRDB_COMPRESSION_MAX,
-    CRDB_COMPRESSION_MIN,
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
-    SHARDS_COUNT_MAX,
 )
 from redis_enterprise_services.consts.trace_formats import (
     TRACE_ID_LOCATION,
@@ -28,11 +25,10 @@ from redis_enterprise_services.consts.trace_formats import (
     TRACEPARENT_LOCATION,
     TRACEPARENT_PATTERN,
 )
-from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, PublicErrorCode
 from redis_enterprise_services.exceptions.contract import OpenApiContractMismatchError
 from redis_enterprise_services.operations.errors.public_error import PublicError
-from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 
 type OpenApiSchema = dict[str, Any]
@@ -116,10 +112,6 @@ def add_redis_rules(*, schema: OpenApiSchema) -> None:
         password=typed_schema(schema=schema, model=DesiredUser, field="password", json_type=STRING_TYPE)
     )
     field_schema(schema=schema, model=DesiredUser, field="acl_rule")["pattern"] = ACL_RULE_REGEX.pattern
-    compression: OpenApiSchema = integer_schema(schema=schema, model=CrdbSpec, field="compression")
-    compression["minimum"] = CRDB_COMPRESSION_MIN
-    compression["maximum"] = CRDB_COMPRESSION_MAX
-    integer_schema(schema=schema, model=NewDatabase, field="shards_count")["maximum"] = SHARDS_COUNT_MAX
 
 
 def add_password_lengths(*, password: OpenApiSchema) -> None:
@@ -159,10 +151,6 @@ def field_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -
             message=f"the OpenAPI schema of {model.__name__} has no field {field}"
         )
     return properties[field]
-
-
-def integer_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -> OpenApiSchema:
-    return typed_schema(schema=schema, model=model, field=field, json_type=INTEGER_TYPE)
 
 
 def typed_schema(

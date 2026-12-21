@@ -27,7 +27,7 @@ from redis_enterprise_services.planning.creation.active_active_creation_planner 
 )
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability, requested_names
 from redis_enterprise_services.planning.creation.planned_creation import planned_active_active_creation
-from redis_enterprise_services.planning.creation.request_rules import SpecRules, ensure_valid_crdb
+from redis_enterprise_services.planning.creation.request_rules import SpecRules
 from redis_enterprise_services.planning.placement import SitePlacement, repeated_api_urls, resolve_cluster
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
@@ -66,7 +66,6 @@ class ActiveActiveCreation:
 
     def prepare(self, *, request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
         self._spec_rules.ensure_valid(spec=request.spec)
-        ensure_valid_crdb(crdb=request.spec.crdb)
         clusters: list[ConfiguredCluster] = self._clusters_of(sites=request.target.sites)
         reject_clusters_that_cannot_share_a_crdb(clusters=clusters)
         filled_database: NewDatabase = self._same_database_on_every_site(
