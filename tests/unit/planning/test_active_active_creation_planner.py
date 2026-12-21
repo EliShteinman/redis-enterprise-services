@@ -4,6 +4,7 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
     ActiveActiveDefaults,
     CrdbCreationSettings,
     DatabaseDefaultsSettings,
+    PersistenceValues,
     SingleSiteDefaults,
 )
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
@@ -58,6 +59,7 @@ def body_with_secret(*, spec: DatabaseToCreate) -> dict[str, JsonValue]:
     return {"name": spec.name, "memory_size": spec.memory_size, "authentication_redis_pass": "secret"}
 
 
+NO_PERSISTENCE_VALUES: PersistenceValues = PersistenceValues(aof=DatabaseValues(), snapshot=DatabaseValues())
 USER_RESOURCES: UserResourcesSettings = UserResourcesSettings(
     acl_name_template="{database}-{user}-acl",
     role_name_template="{database}-{user}-role",
@@ -68,11 +70,13 @@ PLANNER: ActiveActiveCreationPlanner = ActiveActiveCreationPlanner(
     database_defaults=DatabaseDefaults(
         settings=DatabaseDefaultsSettings(
             single_site=SingleSiteDefaults(
-                database=DatabaseValues(), persistence_values={}, sharding_values=DatabaseValues()
+                database=DatabaseValues(),
+                persistence_values=NO_PERSISTENCE_VALUES,
+                sharding_values=DatabaseValues(),
             ),
             active_active=ActiveActiveDefaults(
                 database=DatabaseValues(),
-                persistence_values={},
+                persistence_values=NO_PERSISTENCE_VALUES,
                 sharding_values=DatabaseValues(),
                 crdb=CrdbCreationSettings(causal_consistency=False, encryption=False, compression=3),
             ),

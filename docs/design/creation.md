@@ -34,7 +34,7 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 `SingleSiteCreation.prepare` באתר אחד, `ActiveActiveCreation.prepare` ב-Active-Active (שלב 4).
 
 1. **שם ה-DB** לפי `helm/files/defaults.yaml` (אחרת `invalid_name`), והכללים של Redis ב-`consts/redis_rules.py` (אורך
-   הסיסמה, המילים של כלל ה-ACL, `SHARDS_COUNT_MAX`; אחרת `422 validation_error`).
+   הסיסמה, המילים של כלל ה-ACL; אחרת `422 validation_error`). `SHARDS_COUNT_MAX` הוא גבול על השדה, ונבדק עוד קודם, בקריאת הבקשה.
 2. **הקלאסטר** (`resolve_cluster`) מתוך `helm/files/clusters.yaml`, שבו המפתח של קלאסטר הוא ה-FQDN שלו, וכתובת ה-API
    נבנית ממנו. FQDN או כתובת API שחוזרים בקובץ עוצרים את השירות בעלייה. לפי `target.site`:
    - FQDN: הקלאסטר מסוג `dedicated` עם אותם סביבה, רשת, אתר ו-FQDN.
@@ -79,8 +79,8 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 4. **ב-Active-Active** (`POST /v1/crdbs/create`, `target.sites`, `ActiveActiveCreation.prepare`): כל אתר עובר את שלב 2 לבד. אחר כך, לפני ברירות המחדל: כל האתרים באותה רשת (אחרת
    `mixed_networks`), כל אתר על קלאסטר אחר (אחרת `duplicate_sites`), וכל הקלאסטרים עם אותה
    `default_user_password` (אחרת `configuration_error`: הקונפיג של הקלאסטרים, לא הבקשה). FQDN או כתובת API כפולים
-   כבר עוצרים את השירות בעלייה. `spec.crdb.compression` נבדק מול `CRDB_COMPRESSION_MIN` ו-`CRDB_COMPRESSION_MAX` ב-`consts/redis_rules.py`
-   (אחרת `422 validation_error`). רק אז כל אתר עובר את שלב 3,
+   כבר עוצרים את השירות בעלייה. `spec.crdb.compression` כבר נבדק בקריאת הבקשה מול `CRDB_COMPRESSION_MIN` ו-`CRDB_COMPRESSION_MAX`
+   ב-`consts/redis_rules.py` (אחרת `422 validation_error`). רק אז כל אתר עובר את שלב 3,
    וכל האתרים חייבים לצאת עם אותן הגדרות, של ה-DB ושל ה-CRDB (אחרת `configuration_error`, עם שמות השדות השונים). סעיף 5.
 
 כל מה שבשלב הזה לא נוגע בקלאסטר, ולכן כשל בו הוא תשובה מיידית, ושום דבר לא נשמר.
