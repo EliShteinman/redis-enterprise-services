@@ -8,7 +8,7 @@ from redis_enterprise_services.databases.new_database import (
     contradicts_sharding_off,
 )
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
-from redis_enterprise_services.models.database_values import DatabaseValues, DataPersistence
+from redis_enterprise_services.models.database_values import DatabaseValues
 
 
 def explicit_values(*, values: DatabaseValues) -> dict[str, JsonValue]:
@@ -19,12 +19,6 @@ def checked_level_values(*, level: DatabaseValues) -> dict[str, JsonValue]:
     values: dict[str, JsonValue] = explicit_values(values=level)
     reject_sharding_off_with_sharding_values(values=values)
     return values
-
-
-def explicit_values_by_mode(
-    *, values_by_mode: dict[DataPersistence, DatabaseValues]
-) -> dict[str, dict[str, JsonValue]]:
-    return {mode: explicit_values(values=values) for mode, values in values_by_mode.items()}
 
 
 def reject_sharding_off_with_sharding_values(*, values: dict[str, JsonValue]) -> None:

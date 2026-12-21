@@ -1,6 +1,7 @@
 from pydantic import BaseModel, ConfigDict, SecretStr
 
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
+from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.models.database_values import DatabaseValues
 from redis_enterprise_services.models.non_empty import NonEmptySecret, NonEmptyStr
 
@@ -24,3 +25,5 @@ class ConfiguredCluster(BaseModel):
     credentials: ClusterCredentials
     default_user_password: SecretStr
     database_override_levels: list[DatabaseValues]
+    active_active_database_override_levels: list[DatabaseValues] = []
+    crdb_overrides: CrdbValues = CrdbValues()

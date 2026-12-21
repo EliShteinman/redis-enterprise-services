@@ -6,6 +6,8 @@ class PublicErrorCode(StrEnum):
     RESOURCES_LOCKED = "resources_locked"
     INVALID_NAME = "invalid_name"
     NO_MATCHING_CLUSTER = "no_matching_cluster"
+    MIXED_NETWORKS = "mixed_networks"
+    DUPLICATE_SITES = "duplicate_sites"
     CLUSTER_UNAVAILABLE = "cluster_unavailable"
     CLUSTER_REQUEST_FAILED = "cluster_request_failed"
     CLUSTER_TIMEOUT = "cluster_timeout"

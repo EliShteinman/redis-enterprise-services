@@ -8,3 +8,10 @@ database:
   wait:
     poll_interval: 1s
     timeout: 120s
+
+crdb:
+  task:
+    result_ttl: 1d
+    wait:
+      poll_interval: 2s
+      timeout: 600s

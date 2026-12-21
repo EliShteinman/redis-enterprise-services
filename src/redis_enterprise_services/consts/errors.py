@@ -36,6 +36,16 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
         meaning="no configured cluster for the target",
     ),
+    PublicErrorCode.MIXED_NETWORKS: ErrorCodeRule(
+        kind=ErrorKind.CUSTOMER_FIXABLE,
+        http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
+        meaning="the sites of an Active-Active database are not all on one network",
+    ),
+    PublicErrorCode.DUPLICATE_SITES: ErrorCodeRule(
+        kind=ErrorKind.CUSTOMER_FIXABLE,
+        http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
+        meaning="two sites of an Active-Active database resolve to the same cluster",
+    ),
     PublicErrorCode.CLUSTER_UNAVAILABLE: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
