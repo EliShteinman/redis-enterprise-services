@@ -45,17 +45,19 @@ def resolve_cluster(*, clusters: list[ConfiguredCluster], placement: SitePlaceme
     candidates: list[ConfiguredCluster] = [
         cluster for cluster in clusters if fits_placement(cluster=cluster, placement=placement)
     ]
-    if not candidates:
-        message: str = f"no cluster is configured for {placement.describe()}"
-        logger.warning(msg=message)
-        raise NoMatchingClusterError(message=message)
-    if len(candidates) > 1:
-        fqdns: list[str] = [candidate.fqdn for candidate in candidates]
-        message = f"{placement.describe()} has several generic clusters {fqdns}, and no way to choose"
-        logger.error(msg=message)
-        raise ConfigurationError(message=message)
-    logger.info(msg=f"{placement.describe()} resolves to cluster {candidates[0].fqdn}")
-    return candidates[0]
+    match candidates:
+        case []:
+            message: str = f"no cluster is configured for {placement.describe()}"
+            logger.warning(msg=message)
+            raise NoMatchingClusterError(message=message)
+        case [only_cluster]:
+            logger.info(msg=f"{placement.describe()} resolves to cluster {only_cluster.fqdn}")
+            return only_cluster
+        case _:
+            fqdns: list[str] = [candidate.fqdn for candidate in candidates]
+            message = f"{placement.describe()} has several generic clusters {fqdns}, and no way to choose"
+            logger.error(msg=message)
+            raise ConfigurationError(message=message)
 
 
 def fits_placement(*, cluster: ConfiguredCluster, placement: SitePlacement) -> bool:
@@ -107,9 +109,12 @@ def reject_clusters_that_cannot_share_a_crdb(*, clusters: list[ConfiguredCluster
 
 
 def reject_mixed_networks(*, clusters: list[ConfiguredCluster]) -> None:
-    networks: set[str] = {cluster.network for cluster in clusters}
-    if len(networks) > 1:
-        raise MixedNetworksError(message=f"the sites are on more than one network: {sorted(networks)}")
+    networks: list[str] = sorted({cluster.network for cluster in clusters})
+    match networks:
+        case [] | [_]:
+            return
+        case _:
+            raise MixedNetworksError(message=f"the sites are on more than one network: {networks}")
 
 
 def reject_repeated_clusters(*, clusters: list[ConfiguredCluster]) -> None:
@@ -121,8 +126,12 @@ def reject_repeated_clusters(*, clusters: list[ConfiguredCluster]) -> None:
 
 
 def reject_different_default_user_passwords(*, clusters: list[ConfiguredCluster]) -> None:
-    if len({cluster.default_user_password.get_secret_value() for cluster in clusters}) > 1:
-        raise ConfigurationError(
-            message="the clusters of one Active-Active database must have the same default_user_password, "
-            f"and {[cluster.fqdn for cluster in clusters]} do not"
-        )
+    passwords: list[str] = list({cluster.default_user_password.get_secret_value() for cluster in clusters})
+    match passwords:
+        case [] | [_]:
+            return
+        case _:
+            raise ConfigurationError(
+                message="the clusters of one Active-Active database must have the same "
+                f"default_user_password, and {[cluster.fqdn for cluster in clusters]} do not"
+            )
