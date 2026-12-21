@@ -13,14 +13,10 @@ from redis_enterprise_services.consts.error_descriptions import (
     ROUTE_REJECTION_DESCRIPTIONS,
 )
 from redis_enterprise_services.consts.errors import ERROR_CODE_RULES, ERROR_KIND_MEANINGS
-from redis_enterprise_services.consts.openapi import INTEGER_TYPE
 from redis_enterprise_services.consts.redis_rules import (
     ACL_RULE_REGEX,
-    CRDB_COMPRESSION_MAX,
-    CRDB_COMPRESSION_MIN,
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
-    SHARDS_COUNT_MAX,
 )
 from redis_enterprise_services.consts.trace_formats import (
     TRACE_ID_LOCATION,
@@ -28,11 +24,10 @@ from redis_enterprise_services.consts.trace_formats import (
     TRACEPARENT_LOCATION,
     TRACEPARENT_PATTERN,
 )
-from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, PublicErrorCode
 from redis_enterprise_services.exceptions.contract import OpenApiContractMismatchError
 from redis_enterprise_services.operations.errors.public_error import PublicError
-from redis_enterprise_services.planning.spec.database_spec import CrdbSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 
 type OpenApiSchema = dict[str, Any]
 
@@ -113,10 +108,6 @@ def add_redis_rules(*, schema: OpenApiSchema) -> None:
     password["minLength"] = PASSWORD_MIN_LENGTH
     password["maxLength"] = PASSWORD_MAX_LENGTH
     field_schema(schema=schema, model=DatabaseUserSpec, field="acl_rule")["pattern"] = ACL_RULE_REGEX.pattern
-    compression: OpenApiSchema = integer_schema(schema=schema, model=CrdbSpec, field="compression")
-    compression["minimum"] = CRDB_COMPRESSION_MIN
-    compression["maximum"] = CRDB_COMPRESSION_MAX
-    integer_schema(schema=schema, model=NewDatabase, field="shards_count")["maximum"] = SHARDS_COUNT_MAX
 
 
 def add_parameter_patterns(*, schema: OpenApiSchema) -> None:
@@ -151,16 +142,6 @@ def field_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -
             message=f"the OpenAPI schema of {model.__name__} has no field {field}"
         )
     return properties[field]
-
-
-def integer_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -> OpenApiSchema:
-    found: OpenApiSchema = field_schema(schema=schema, model=model, field=field)
-    for candidate in (found, *found.get("anyOf", [])):
-        if candidate.get("type") == INTEGER_TYPE:
-            return candidate
-    raise OpenApiContractMismatchError(
-        message=f"the OpenAPI schema of {model.__name__}.{field} is not an integer"
-    )
 
 
 def meanings_description(*, codes: Iterable[ErrorCode]) -> str:
