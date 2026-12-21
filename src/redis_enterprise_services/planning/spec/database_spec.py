@@ -6,6 +6,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.consts.redis_rules import NAME_SEPARATOR
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.models.crdb_values import CrdbCompression
 from redis_enterprise_services.models.non_empty import NonEmptyStr
 from redis_enterprise_services.sequences.repeated_values import reject_repeated
 
@@ -76,7 +77,7 @@ class CrdbSpec(BaseModel):
     """Whether the traffic between the sites of the Active-Active database is encrypted. Not sent: the
     value configured for the environment and network."""
 
-    compression: int | None = Field(default=None, examples=[3])
+    compression: CrdbCompression | None = Field(default=None, examples=[3])
     """The compression level of the traffic between the sites, from 0 (none) to 6 (highest), one value for
     every site.
     Not sent: the value configured for the environment and network."""
