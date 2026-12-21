@@ -1,9 +1,8 @@
 # The field docstrings below are the field descriptions in the OpenAPI contract.
-from typing import Annotated, ClassVar, Literal
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 from pydantic.config import JsonDict
-from pydantic.fields import FieldInfo
 
 from redis_enterprise_services.consts.redis_rules import SHARDS_COUNT_MAX
 from redis_enterprise_services.models.non_empty import NonEmptyList
@@ -32,9 +31,6 @@ def with_unset_means_default(schema: JsonDict) -> None:
     schema["description"] = f"{schema['description']}{UNSET_MEANS_DEFAULT_DESCRIPTION}"
 
 
-UNSET_MEANS_DEFAULT: FieldInfo = Field(json_schema_extra=with_unset_means_default)
-
-
 class ShardKeyRegex(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(
         extra="forbid", frozen=True, use_attribute_docstrings=True
@@ -61,13 +57,15 @@ class DatabaseValues(BaseModel):
         extra="forbid", frozen=True, use_attribute_docstrings=True
     )
 
-    version: Annotated[str | None, UNSET_MEANS_DEFAULT] = Field(default=None, examples=["8.4"])
+    version: str | None = Field(default=None, examples=["8.4"], json_schema_extra=with_unset_means_default)
     """The Redis version of the database."""
 
-    replication: Annotated[bool | None, UNSET_MEANS_DEFAULT] = Field(default=None, examples=[True])
+    replication: bool | None = Field(
+        default=None, examples=[True], json_schema_extra=with_unset_means_default
+    )
     """Keep a replica of every shard on another node."""
 
-    sharding: Annotated[bool | None, UNSET_MEANS_DEFAULT] = Field(default=None, examples=[False])
+    sharding: bool | None = Field(default=None, examples=[False], json_schema_extra=with_unset_means_default)
     """Split the data across several shards. When omitted, shards_count above 1 or shard_key_regex turn it
     on; false is refused together with either of them."""
 
@@ -82,36 +80,36 @@ class DatabaseValues(BaseModel):
     """How a key picks its shard, first match wins. Sending it turns sharding on. When the database is
     sharded and this is omitted, the service's configured rules apply."""
 
-    data_persistence: Annotated[DataPersistence | None, UNSET_MEANS_DEFAULT] = Field(
-        default=None, examples=["aof"]
+    data_persistence: DataPersistence | None = Field(
+        default=None, examples=["aof"], json_schema_extra=with_unset_means_default
     )
     """How the data survives a restart: not at all, periodic snapshots, or an append-only file of every
     write."""
 
-    aof_policy: Annotated[
-        Literal["appendfsync-every-sec", "appendfsync-always"] | None, UNSET_MEANS_DEFAULT
-    ] = Field(default=None, examples=["appendfsync-every-sec"])
+    aof_policy: Literal["appendfsync-every-sec", "appendfsync-always"] | None = Field(
+        default=None, examples=["appendfsync-every-sec"], json_schema_extra=with_unset_means_default
+    )
     """Sent only together with data_persistence aof: write to disk every second, or on every write."""
 
-    snapshot_policy: Annotated[list[SnapshotRule] | None, UNSET_MEANS_DEFAULT] = Field(
-        default=None, examples=[[{"secs": 3600, "writes": 1}]]
+    snapshot_policy: list[SnapshotRule] | None = Field(
+        default=None, examples=[[{"secs": 3600, "writes": 1}]], json_schema_extra=with_unset_means_default
     )
     """Sent only together with data_persistence snapshot: take a snapshot when any rule matches."""
 
-    eviction_policy: Annotated[EvictionPolicy | None, UNSET_MEANS_DEFAULT] = Field(
-        default=None, examples=["volatile-lru"]
+    eviction_policy: EvictionPolicy | None = Field(
+        default=None, examples=["volatile-lru"], json_schema_extra=with_unset_means_default
     )
     """Which keys are removed when the database is full; noeviction refuses writes instead."""
 
-    shards_placement: Annotated[Literal["dense", "sparse"] | None, UNSET_MEANS_DEFAULT] = Field(
-        default=None, examples=["dense"]
+    shards_placement: Literal["dense", "sparse"] | None = Field(
+        default=None, examples=["dense"], json_schema_extra=with_unset_means_default
     )
     """dense: shards on as few nodes as possible. sparse: spread across the nodes."""
 
-    proxy_policy: Annotated[
-        Literal["single", "all-master-shards", "all-nodes"] | None, UNSET_MEANS_DEFAULT
-    ] = Field(default=None, examples=["all-master-shards"])
+    proxy_policy: Literal["single", "all-master-shards", "all-nodes"] | None = Field(
+        default=None, examples=["all-master-shards"], json_schema_extra=with_unset_means_default
+    )
     """Which nodes serve the database endpoint."""
 
-    slave_ha: Annotated[bool | None, UNSET_MEANS_DEFAULT] = Field(default=None, examples=[True])
+    slave_ha: bool | None = Field(default=None, examples=[True], json_schema_extra=with_unset_means_default)
     """Move a replica to a healthy node when its node fails."""
