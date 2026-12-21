@@ -23,6 +23,7 @@ class RoleManagement(StrEnum):
 
 
 class ClusterResourceKind(StrEnum):
+    CRDB = "crdb"
     DATABASE = "database"
     ACL = "acl"
     ROLE = "role"
