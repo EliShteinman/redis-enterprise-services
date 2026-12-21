@@ -5,6 +5,7 @@ from pydantic import JsonValue, ValidationError
 from redis_enterprise_services.config.defaults.database_defaults_settings import (
     DatabaseDefaultsSettings,
     DatabaseKindDefaults,
+    PersistenceValues,
 )
 from redis_enterprise_services.databases.new_database import PERSISTENCE_MODE_BY_FIELD, NewDatabase
 from redis_enterprise_services.enums.database import DatabaseKind
@@ -14,7 +15,6 @@ from redis_enterprise_services.models.database_values import DatabaseValues
 from redis_enterprise_services.planning.spec.database_level_values import (
     checked_level_values,
     explicit_values,
-    explicit_values_by_mode,
 )
 from redis_enterprise_services.planning.spec.sharding_resolution import (
     layered_database_values,
@@ -72,7 +72,7 @@ def filled_database_values(
     )
     return with_persistence_settings_of_its_mode(
         values=completed,
-        persistence_values=explicit_values_by_mode(values_by_mode=defaults.persistence_values),
+        persistence_values=defaults.persistence_values,
     )
 
 
@@ -102,13 +102,13 @@ def override_values_on_cluster(*, cluster: ConfiguredCluster, kind: DatabaseKind
 
 
 def with_persistence_settings_of_its_mode(
-    *, values: dict[str, JsonValue], persistence_values: dict[str, dict[str, JsonValue]]
+    *, values: dict[str, JsonValue], persistence_values: PersistenceValues
 ) -> dict[str, JsonValue]:
     mode: str = str(values.get(DATA_PERSISTENCE_FIELD, ""))
     of_this_mode: dict[str, JsonValue] = {
         field: value for field, value in values.items() if applies_to_persistence(field=field, mode=mode)
     }
-    mode_defaults: dict[str, JsonValue] = persistence_values.get(mode, {})
+    mode_defaults: dict[str, JsonValue] = explicit_values(values=persistence_values.of_mode(mode=mode))
     return {**mode_defaults, **of_this_mode}
 
 
