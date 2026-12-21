@@ -53,7 +53,7 @@ class CrdbSiteRemoval:
         )
         leaving: ConfiguredCluster = cluster_named(clusters=self._clusters, fqdn=request.cluster)
         leaving_index: int = index_of_site(clusters=clusters, cluster=leaving)
-        if len(clusters) == 1:
+        if clusters == [leaving]:
             raise only_site_error(leaving=leaving, database_name=request.crdb.name)
         logger.info(msg=f"removing {leaving.fqdn} from Active-Active {request.crdb.name} is prepared")
         return SiteRemoval(
