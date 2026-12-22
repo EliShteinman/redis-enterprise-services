@@ -1,9 +1,9 @@
-# עדכון הגדרות: ההגדרות של DB קיים באתר אחד
+# עדכון הגדרות: ההגדרות של DB קיים, באתר אחד או ב-Active-Active
 
 העדכון משנה את ההגדרות של ה-DB עצמו (זיכרון, eviction, persistence, replication, מספר shards…), לפי השדות
 שהשתנו בלבד. החוזה: `docs/contracts/service-api.md`, סעיף 3ה. המסלול (`CommandStarter`, `CommandExecution`) משותף
 עם שאר הפקודות, ורק ה-kind שונה: `SingleSiteSettingsUpdate` (`update/`). היוזרים, הסיסמאות וה-ACL לא כאן: הם בעדכון
-ההרשאות (`permissions-update.md`). סעיפים 1–5 הם על אתר אחד. ב-Active-Active העדכון עוד לא בנוי, והעיצוב שלו בסעיף 6.
+ההרשאות (`permissions-update.md`). סעיפים 1–5 הם על אתר אחד. ב-Active-Active (`ActiveActiveSettingsUpdate`): סעיף 6.
 
 ## 1. הבקשה
 
@@ -106,7 +106,7 @@
 | העלאת `shards_count` יחד עם שינוי זיכרון: הסדר (זיכרון קודם, shards אחר כך) עובר | הזיכרון לכל shard משתנה |
 | הדלקה וכיבוי של `sharding`, ושינוי `shard_key_regex` ב-DB עם נתונים | אם הפיכים, אפשר להוסיף אותם לשדות שמותר לערוך (U2-1) |
 
-## 6. Active-Active: `POST /v1/crdbs/settings/update` (עוד לא בנוי)
+## 6. Active-Active: `POST /v1/crdbs/settings/update`
 
 אותו עדכון על CRDB: ערך אחד לכל האתרים. כל מה שלא כתוב כאן זהה לאתר אחד. העובדות על הקלאסטר נבדקו במעבדה
 (2026-11-30, 8.2.0-25). ההקלטות במאגר המעבדה, `re-map/rec/`: `update-drift`, `update-plan`, `update-shards`.
@@ -185,6 +185,8 @@
 `not_rolled_back` מונה את ה-CRDB, כשהשינויים בו נשארו או שלא ידוע אם נשארו.
 
 ### הנחות שצריך לבדוק במעבדה
+
+הקוד בנוי לפיהן, ועוד לא נבדק מול קלאסטר.
 
 | הנחה | למה חשוב |
 |---|---|
