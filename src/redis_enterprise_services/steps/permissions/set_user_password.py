@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted, UserPassword
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredUser
 from redis_enterprise_services.dtos.steps.password_set import PasswordSet
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.resources.models import NewUser
@@ -28,10 +29,10 @@ class SetUserPasswordStep(SagaStep[SetUserPasswordInput, PasswordSet]):
     def __init__(
         self,
         *,
-        repositories: ResourceRepositoryOpener[NewUser],
+        repositories: ResourceRepositoryOpener[NewUser, StoredUser],
         update_waiter: ResourceUpdateWaiter,
     ) -> None:
-        self._repositories: ResourceRepositoryOpener[NewUser] = repositories
+        self._repositories: ResourceRepositoryOpener[NewUser, StoredUser] = repositories
         self._update_waiter: ResourceUpdateWaiter = update_waiter
 
     @property
@@ -58,6 +59,6 @@ class SetUserPasswordStep(SagaStep[SetUserPasswordInput, PasswordSet]):
 
     def _put_password(self, *, step_input: SetUserPasswordInput) -> None:
         started: ActionStarted = self._repositories.open(address=step_input.cluster).start_update(
-            uid=step_input.uid, values=UserPassword(password=step_input.password).model_dump()
+            uid=step_input.uid, change=UserPassword(password=step_input.password)
         )
         self._update_waiter.wait_for_pending_update(cluster=step_input.cluster, action_uid=started.action_uid)
