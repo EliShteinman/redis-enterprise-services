@@ -7,10 +7,7 @@ from pydantic import BaseModel, ConfigDict
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
-from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
-    PlannedDeletion,
-    SingleSiteDeletionPlanner,
-)
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
     READ_DATABASE_STEP_KEY,
@@ -26,6 +23,7 @@ from redis_enterprise_services.planning.planned import (
     UserResources,
     user_resources,
 )
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.permissions_steps import (
