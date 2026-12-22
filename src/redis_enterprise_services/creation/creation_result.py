@@ -171,7 +171,7 @@ class SiteDatabase(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     cluster: ConfiguredCluster
-    database_fields: dict[str, JsonValue]
+    database: DatabaseFieldsSnapshot
     permissions: list[DatabasePermissionResult]
 
 
@@ -188,7 +188,7 @@ def created_active_active_result(
         sites=[
             SiteDatabase(
                 cluster=cluster,
-                database_fields=database_read_on(cluster=cluster, record=record),
+                database=database_read_on(cluster=cluster, record=record),
                 permissions=created_site_permissions(
                     record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
                 ),
@@ -201,7 +201,7 @@ def created_active_active_result(
 def active_active_result(
     *, guid: UUID, crdb: CrdbConfigSnapshot, sites: list[SiteDatabase]
 ) -> ActiveActiveDatabaseResult:
-    first_site_database: ReadDatabase = ReadDatabase.model_validate(obj=sites[0].database_fields)
+    first_site_database: ReadDatabase = ReadDatabase.model_validate(obj=sites[0].database.values)
     return ActiveActiveDatabaseResult(
         kind="active_active",
         name=first_site_database.name,
@@ -218,7 +218,7 @@ def crdb_result(*, guid: UUID, crdb: CrdbConfigSnapshot) -> CrdbResult:
         encryption=crdb.encryption,
         featureset_version=crdb.featureset_version,
         protocol_version=crdb.protocol_version,
-        default_db_config=crdb.default_db_config,
+        default_db_config=crdb.default_db_config.model_dump(mode="json", by_alias=True, exclude_none=True),
     )
 
 
@@ -229,8 +229,8 @@ def active_active_cluster_result(
     return ActiveActiveClusterResult(
         **database_cluster_result(
             cluster=site.cluster,
-            read_database=ReadDatabase.model_validate(obj=site.database_fields),
-            settings=stored_settings(database_fields=site.database_fields),
+            read_database=ReadDatabase.model_validate(obj=site.database.values),
+            settings=stored_settings(database_fields=site.database.values),
             permissions=site.permissions,
         ).model_dump(),
         instance_id=instance.id,
@@ -260,9 +260,9 @@ def created_site_permissions(
     ]
 
 
-def database_read_on(*, cluster: ConfiguredCluster, record: SagaRecord) -> dict[str, JsonValue]:
+def database_read_on(*, cluster: ConfiguredCluster, record: SagaRecord) -> DatabaseFieldsSnapshot:
     read_step_key: str = on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY)
-    return record.result_of(key=read_step_key, result_type=DatabaseFieldsSnapshot).values
+    return record.result_of(key=read_step_key, result_type=DatabaseFieldsSnapshot)
 
 
 def crdb_instance_of_cluster(

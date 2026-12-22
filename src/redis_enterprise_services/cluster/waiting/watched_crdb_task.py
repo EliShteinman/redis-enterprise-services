@@ -2,18 +2,13 @@ import logging
 from http import HTTPMethod
 from urllib.parse import urlsplit
 
-from pydantic import JsonValue
+from pydantic import JsonValue, TypeAdapter
 
-from redis_enterprise_services.cluster.bodies import list_field, required_string_field, string_field
+from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.config.redis_api.redis_api_settings import WaitSettings
-from redis_enterprise_services.consts.cluster_api import STATUS_FIELD
 from redis_enterprise_services.consts.crdbs import (
-    CRDB_GUID_FIELD,
     CRDB_TASK_COMPLETED_STATUS,
-    CRDB_TASK_ERROR_CLUSTER_FIELD,
-    CRDB_TASK_ERROR_CODE_FIELD,
-    CRDB_TASK_ERRORS_FIELD,
     CRDB_TASK_FAILED_STATUSES,
     CRDB_TASK_ITEM_PATH,
 )
@@ -22,6 +17,8 @@ from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask, CrdbTaskE
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, CrdbTaskTimeoutError
 
 logger: logging.Logger = logging.getLogger(name=__name__)
+
+CRDB_TASK: TypeAdapter[CrdbTask] = TypeAdapter(type=CrdbTask)
 
 
 class WatchedCrdbTask:
@@ -33,19 +30,18 @@ class WatchedCrdbTask:
         self.done_status: str = CRDB_TASK_COMPLETED_STATUS
         self.failed_statuses: frozenset[str] = CRDB_TASK_FAILED_STATUSES
 
-    def read(self) -> JsonValue:
+    def read(self) -> CrdbTask:
         return read_crdb_task(connection=self._connection, task_id=self._task_id)
 
-    def fields_of(self, answer: JsonValue) -> JsonValue:
-        return answer
+    def fields_of(self, answer: CrdbTask) -> JsonValue:
+        return answer.model_dump(mode="json")
 
-    def failure_error(self, *, status: str, last_read: JsonValue) -> CrdbTaskFailedError:
+    def failure_error(self, *, status: str, last_read: CrdbTask) -> CrdbTaskFailedError:
         logger.warning(msg=f"the body of {status} {self.subject}: {last_read}")
-        task: CrdbTask = crdb_task_of(body=last_read, subject=self.subject)
         return CrdbTaskFailedError(
-            message=self._failure_message(status=status, errors=task.errors),
+            message=self._failure_message(status=status, errors=last_read.errors),
             cluster_error_code=error_code_of_the_polled_cluster(
-                polled_api_url=self._connection.api_url, errors=task.errors
+                polled_api_url=self._connection.api_url, errors=last_read.errors
             ),
         )
 
@@ -60,26 +56,15 @@ class WatchedCrdbTask:
         )
 
 
-def read_crdb_task(*, connection: ClusterConnection, task_id: str) -> JsonValue:
-    return connection.send(
+def read_crdb_task(*, connection: ClusterConnection, task_id: str) -> CrdbTask:
+    body: JsonValue = connection.send(
         call=ClusterCall(method=HTTPMethod.GET, path=CRDB_TASK_ITEM_PATH.format(uid=task_id))
     ).body
+    return crdb_task_of(body=body, subject=f"CRDB task {task_id}")
 
 
 def crdb_task_of(*, body: JsonValue, subject: str) -> CrdbTask:
-    return CrdbTask(
-        status=required_string_field(
-            body=body, name=STATUS_FIELD, missing_message=f"{subject} answered without {STATUS_FIELD}"
-        ),
-        errors=[
-            CrdbTaskError(
-                cluster_name=string_field(body=error, name=CRDB_TASK_ERROR_CLUSTER_FIELD),
-                error_code=string_field(body=error, name=CRDB_TASK_ERROR_CODE_FIELD),
-            )
-            for error in list_field(body=body, name=CRDB_TASK_ERRORS_FIELD)
-        ],
-        crdb_guid=string_field(body=body, name=CRDB_GUID_FIELD),
-    )
+    return parse_cluster_body(body=body, adapter=CRDB_TASK, message_prefix=f"{subject} answered without")
 
 
 def error_code_of_the_polled_cluster(*, polled_api_url: str, errors: list[CrdbTaskError]) -> str | None:
