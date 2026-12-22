@@ -24,7 +24,12 @@ from redis_enterprise_services.crdbs.crdb_request_bodies import (
 )
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
-from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, NamedCrdb, instances_change
+from redis_enterprise_services.dtos.cluster.crdb_bodies import (
+    Crdb,
+    CrdbSettingsChange,
+    NamedCrdb,
+    instances_change,
+)
 from redis_enterprise_services.exceptions.cluster import (
     CrdbTaskIdMismatchError,
     UnreadableClusterResponseError,
@@ -104,6 +109,11 @@ class RestCrdbRepository:
             guid=guid,
             changes=instances_change(values_by_instance=values_by_instance).model_dump(mode="json"),
             task_id=task_id,
+        )
+
+    def start_settings_update(self, *, guid: str, change: CrdbSettingsChange, task_id: str) -> None:
+        self.start_update(
+            guid=guid, changes=change.model_dump(mode="json", exclude_none=True), task_id=task_id
         )
 
     def start_instance_addition(

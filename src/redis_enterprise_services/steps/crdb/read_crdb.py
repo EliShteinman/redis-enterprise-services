@@ -4,7 +4,6 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.crdb_value_checks import (
@@ -14,6 +13,7 @@ from redis_enterprise_services.crdbs.crdb_value_checks import (
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.enums.saga import StepKind
+from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
@@ -26,7 +26,7 @@ class ReadCrdbInput(BaseModel):
     coordinator: ClusterAddress
     guid: str
     expected_config: dict[str, JsonValue] | None = None
-    expected_settings: CrdbCreationSettings | None = None
+    expected_settings: CrdbValues | None = None
 
 
 class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
@@ -67,6 +67,12 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
             expected_settings=step_input.expected_settings,
         )
         return snapshot_of(crdb=crdb, stored_config=stored)
+
+
+class ReadCrdbAfterPivotStep(ReadCrdbStep):
+    @property
+    def kind(self) -> StepKind:
+        return StepKind.RETRIABLE
 
 
 def snapshot_of(*, crdb: Crdb, stored_config: dict[str, JsonValue]) -> CrdbConfigSnapshot:

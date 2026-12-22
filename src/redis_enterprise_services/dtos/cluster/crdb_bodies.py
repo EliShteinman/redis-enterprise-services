@@ -2,6 +2,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from redis_enterprise_services.models.database_settings import DatabaseSettings
 from redis_enterprise_services.urls.url_format import BaseUrl, is_same_url
 
 
@@ -53,6 +54,18 @@ class CrdbInstanceChange(BaseModel):
 
 class CrdbInstancesChange(BaseModel):
     instances: list[CrdbInstanceChange]
+
+
+class CrdbCompressionChange(BaseModel):
+    id: int
+    compression: int
+
+
+class CrdbSettingsChange(BaseModel):
+    default_db_config: DatabaseSettings | None = None
+    causal_consistency: bool | None = None
+    encryption: bool | None = None
+    instances: list[CrdbCompressionChange] | None = None
 
 
 class CrdbClusterCredentials(BaseModel):

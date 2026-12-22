@@ -1,4 +1,4 @@
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
@@ -21,6 +21,11 @@ class DatabaseSettings(BaseModel):
 
     def value_of(self, *, field: str) -> JsonValue:
         return self.model_dump(mode="json", include={field})[field]
+
+    def completed_by(self, *, other: Self) -> Self:
+        return self.model_validate(
+            obj={**other.model_dump(exclude_none=True), **self.model_dump(exclude_none=True)}
+        )
 
 
 class HeldDatabaseSettings(DatabaseSettings):
