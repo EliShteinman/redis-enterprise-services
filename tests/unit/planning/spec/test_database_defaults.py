@@ -6,12 +6,14 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
     DatabaseDefaultsSettings,
 )
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.models.database_values import DatabaseValues, SnapshotRule
+from redis_enterprise_services.planning.spec.database_changes import DatabaseChanges
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_defaults_validation import (
     reject_invalid_defaults_on_any_cluster,
@@ -550,7 +552,23 @@ def test_changes_get_only_the_configured_policy_of_a_new_persistence_mode(
         settings=defaults_settings(database={"data_persistence": "aof"})
     )
 
-    assert (
-        defaults.fill_in_changes(cluster=cluster(), requested=requested, kind=DatabaseKind.SINGLE_SITE)
-        == sent
+    filled: DatabaseFields = defaults.fill_in_changes(
+        cluster=cluster(),
+        changes=DatabaseChanges.model_validate(obj=requested),
+        kind=DatabaseKind.SINGLE_SITE,
     )
+
+    assert filled == DatabaseFields.model_validate(obj=sent)
+
+
+def test_persistence_values_that_name_another_mode_stop_the_startup() -> None:
+    settings: DatabaseDefaultsSettings = defaults_settings(
+        database={},
+        persistence_values={
+            "aof": {"data_persistence": "snapshot", "aof_policy": "appendfsync-always"},
+            "snapshot": {},
+        },
+    )
+
+    with pytest.raises(expected_exception=ConfigurationError):
+        reject_invalid_defaults_on_any_cluster(settings=settings, clusters=[])

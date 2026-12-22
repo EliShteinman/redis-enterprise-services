@@ -1,12 +1,13 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.database_results import database_read, database_result
 from redis_enterprise_services.commands.read_results import read_permissions
 from redis_enterprise_services.commands.remaining_resources import remaining_not_rolled_back
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
@@ -39,7 +40,7 @@ class PreparedSettingsUpdate(BaseModel):
     site: Site
     tree: DatabaseTree
     changes: DatabaseChanges
-    values_to_send: dict[str, JsonValue]
+    values_to_send: DatabaseFields
 
     @property
     def update(self) -> SettingsUpdate:
@@ -64,8 +65,8 @@ class SingleSiteSettingsUpdate:
 
     def prepare(self, *, request: UpdateDatabaseSettingsRequest) -> PreparedSettingsUpdate:
         cluster: ConfiguredCluster = cluster_named(clusters=self._clusters, fqdn=request.target.cluster)
-        values_to_send: dict[str, JsonValue] = self._database_defaults.fill_in_changes(
-            cluster=cluster, requested=request.changes.requested_values, kind=DatabaseKind.SINGLE_SITE
+        values_to_send: DatabaseFields = self._database_defaults.fill_in_changes(
+            cluster=cluster, changes=request.changes, kind=DatabaseKind.SINGLE_SITE
         )
         logger.info(msg=f"updating the settings of {request.database.name} on {cluster.fqdn} is prepared")
         return PreparedSettingsUpdate(
