@@ -6,12 +6,14 @@ from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
+from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.consts.resource_apis import USER_API
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
     CreatedResource,
     DeletionStarted,
 )
-from redis_enterprise_services.dtos.cluster.stored_objects import StoredUser
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase, StoredUser
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 from redis_enterprise_services.resources.creation_body_builder import role_creation_body, spec_creation_body
@@ -95,3 +97,14 @@ def test_the_role_creation_body_limits_the_role_to_its_databases_by_uid_strings(
     )
 
     assert body["resources"] == [{"type": "db", "uids": ["1", "7"]}]
+
+
+def test_a_stored_database_never_holds_the_password_the_cluster_returned() -> None:
+    answer: dict[str, JsonValue] = {"uid": 1, "name": "orders", "authentication_redis_pass": "s3cret"}
+    connection: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
+    connection.send.return_value = SuccessfulClusterResponse(body=answer, cluster_state_id=None)
+    repository: RestResourceRepository[DatabaseToCreate, StoredDatabase] = RestResourceRepository(
+        connection=connection, kind=ResourceKinds(default_tags=[]).database
+    )
+
+    assert "s3cret" not in repository.read(uid=1).model_dump_json()
