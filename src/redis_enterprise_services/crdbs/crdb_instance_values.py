@@ -1,12 +1,10 @@
-from pydantic import JsonValue
-
-from redis_enterprise_services.consts.databases import DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST
-from redis_enterprise_services.databases.value_comparison import held_values_of, same_values
+from redis_enterprise_services.databases.value_comparison import held_values_of
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError, UnrestorableFieldsError
 
-type InstanceValues = dict[int, dict[str, JsonValue]]
+type InstanceValues = dict[int, DatabaseFields]
 
 
 def held_instance_values(
@@ -20,14 +18,16 @@ def held_instance_values(
 
 def same_instance_values(*, current: InstanceValues, expected: InstanceValues) -> bool:
     return current.keys() == expected.keys() and all(
-        same_values(current=current[instance_id], expected=values) for instance_id, values in expected.items()
+        current[instance_id].in_comparable_order() == values.in_comparable_order()
+        for instance_id, values in expected.items()
     )
 
 
-def instance_values(*, crdb: Crdb, instance_id: int, names: list[str]) -> dict[str, JsonValue]:
+def instance_values(*, crdb: Crdb, instance_id: int, names: list[str]) -> DatabaseFields:
     instance: CrdbInstance = instance_with_id(crdb=crdb, instance_id=instance_id)
-    raise_if_unrestorable(crdb_guid=crdb.guid, instance=instance, names=names)
-    return {name: instance.db_config.get(name, []) for name in names}
+    held: DatabaseFields = instance.db_config.with_unset_permissions_as_none_given().only(names=names)
+    raise_if_unrestorable(crdb_guid=crdb.guid, instance_id=instance_id, held=held, names=names)
+    return held
 
 
 def instance_with_id(*, crdb: Crdb, instance_id: int) -> CrdbInstance:
@@ -39,14 +39,12 @@ def instance_with_id(*, crdb: Crdb, instance_id: int) -> CrdbInstance:
     return instance
 
 
-def raise_if_unrestorable(*, crdb_guid: str, instance: CrdbInstance, names: list[str]) -> None:
-    unrestorable: list[str] = [
-        name
-        for name in names
-        if name not in instance.db_config and name not in DATABASE_FIELDS_DEFAULTING_TO_EMPTY_LIST
-    ]
+def raise_if_unrestorable(
+    *, crdb_guid: str, instance_id: int, held: DatabaseFields, names: list[str]
+) -> None:
+    unrestorable: set[str] = set(names).difference(held.set_fields())
     if unrestorable:
         raise UnrestorableFieldsError(
-            message=f"CRDB {crdb_guid} instance {instance.id} has no {unrestorable}, so an undo could "
-            "not put them back"
+            message=f"CRDB {crdb_guid} instance {instance_id} has no {sorted(unrestorable)}, "
+            "so an undo could not put them back"
         )
