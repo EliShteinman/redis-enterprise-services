@@ -2,12 +2,17 @@ from typing import cast
 
 from fastapi import Request
 
-from redis_enterprise_services.creation.database_creation import DatabaseCreation
+from redis_enterprise_services.creation.active_active_creation import ActiveActiveDatabaseCreation
+from redis_enterprise_services.creation.single_site_creation import SingleSiteDatabaseCreation
 from redis_enterprise_services.operations.operation_store import OperationStore
 
 
-def database_creation_from_app_state(request: Request) -> DatabaseCreation:
-    return cast(DatabaseCreation, request.app.state.wiring.database_creation)
+def database_creation_from_app_state(request: Request) -> SingleSiteDatabaseCreation:
+    return cast(SingleSiteDatabaseCreation, request.app.state.wiring.database_creation)
+
+
+def crdb_creation_from_app_state(request: Request) -> ActiveActiveDatabaseCreation:
+    return cast(ActiveActiveDatabaseCreation, request.app.state.wiring.crdb_creation)
 
 
 def operation_store_from_app_state(request: Request) -> OperationStore:

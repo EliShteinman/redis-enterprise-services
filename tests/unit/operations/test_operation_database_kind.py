@@ -3,6 +3,7 @@ import pytest
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
+    AnyDatabaseResult,
 )
 from redis_enterprise_services.operations.results.database_result import DatabaseResult
 
@@ -52,6 +53,6 @@ def succeeded_operation(*, database: dict[str, object]) -> Operation:
     ],
 )
 def test_the_kind_of_a_database_chooses_its_result_model(
-    database: dict[str, object], result_model: type[DatabaseResult | ActiveActiveDatabaseResult]
+    database: dict[str, object], result_model: type[AnyDatabaseResult]
 ) -> None:
     assert isinstance(succeeded_operation(database=database).database, result_model)

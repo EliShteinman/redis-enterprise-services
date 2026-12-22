@@ -1,6 +1,9 @@
 from redis_enterprise_services.consts.redis_rules import ACL_RULE_REGEX, PASSWORD_MIN_LENGTH
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
-from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
+from redis_enterprise_services.models.name_limit import NameLimit
+from redis_enterprise_services.planning.name_rules import ensure_valid_name, ensure_valid_user_names
+from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
 
 
 def ensure_valid_users(*, users: list[DatabaseUserSpec]) -> None:
@@ -20,3 +23,14 @@ def user_problems(*, index: int, user: DatabaseUserSpec) -> list[str]:
             f"users.{index}.acl_rule has a word that is not part of Redis's ACL syntax, or it sets a password"
         )
     return problems
+
+
+class SpecRules:
+    def __init__(self, *, database_name_limit: NameLimit, resource_naming: UserResourceNaming) -> None:
+        self._database_name_limit: NameLimit = database_name_limit
+        self._resource_naming: UserResourceNaming = resource_naming
+
+    def ensure_valid(self, *, spec: DatabaseSpec) -> None:
+        ensure_valid_name(name=spec.database.name, limit=self._database_name_limit)
+        ensure_valid_user_names(spec=spec, resource_naming=self._resource_naming)
+        ensure_valid_users(users=spec.users)

@@ -4,6 +4,7 @@ from typing import Any, ClassVar, Protocol
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.exceptions.base import (
     RedisEnterpriseServicesError,
@@ -106,3 +107,30 @@ def name_lister_of(*, repositories: ResourceRepositoryOpener[Any]) -> ListNames:
         return {found.name for found in repositories.open(address=address).list_objects()}
 
     return list_names
+
+
+def names_of_all(*listers: ListNames) -> ListNames:
+    def list_names(*, address: ClusterAddress) -> set[str]:
+        return {name for lister in listers for name in lister(address=address)}
+
+    return list_names
+
+
+def crdb_name_lister_of(*, crdbs: CrdbRepositoryOpener) -> ListNames:
+    def list_names(*, address: ClusterAddress) -> set[str]:
+        return crdbs.open(address=address).list_crdb_names()
+
+    return list_names
+
+
+def name_listers_counting_crdb_names(
+    *, repositories: dict[ClusterResourceKind, ResourceRepositoryOpener[Any]], crdbs: CrdbRepositoryOpener
+) -> dict[ClusterResourceKind, ListNames]:
+    name_listers: dict[ClusterResourceKind, ListNames] = {
+        kind: name_lister_of(repositories=repository_opener)
+        for kind, repository_opener in repositories.items()
+    }
+    name_listers[ClusterResourceKind.DATABASE] = names_of_all(
+        name_listers[ClusterResourceKind.DATABASE], crdb_name_lister_of(crdbs=crdbs)
+    )
+    return name_listers
