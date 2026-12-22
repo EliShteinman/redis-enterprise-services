@@ -3,7 +3,8 @@ import logging
 from redis_enterprise_services.cluster.rejection_kind import is_gone, none_if_not_found
 from redis_enterprise_services.databases.database_deletion import start_or_join_deletion
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
-from redis_enterprise_services.dtos.cluster.cluster_objects import DeletionStarted
+from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.resources.deleted_resource import deleted_resource
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
@@ -19,10 +20,10 @@ class DeleteDatabaseStep(SagaStep[DeleteResourceInput, DeletedResource]):
     def __init__(
         self,
         *,
-        repositories: ResourceRepositoryOpener[DatabaseToCreate],
+        repositories: ResourceRepositoryOpener[DatabaseToCreate, StoredDatabase],
         deletion_waiter: ResourceCompletionWaiter,
     ) -> None:
-        self._repositories: ResourceRepositoryOpener[DatabaseToCreate] = repositories
+        self._repositories: ResourceRepositoryOpener[DatabaseToCreate, StoredDatabase] = repositories
         self._deletion_waiter: ResourceCompletionWaiter = deletion_waiter
 
     @property
@@ -30,10 +31,10 @@ class DeleteDatabaseStep(SagaStep[DeleteResourceInput, DeletedResource]):
         return StepKind.PIVOT
 
     def execute(self, *, step_input: DeleteResourceInput, keep_result: KeepResult[DeletedResource]) -> None:
-        repository: RestResourceRepository[DatabaseToCreate] = self._repositories.open(
+        repository: RestResourceRepository[DatabaseToCreate, StoredDatabase] = self._repositories.open(
             address=step_input.cluster
         )
-        deletion: DeletionStarted | None = none_if_not_found(
+        deletion: ActionStarted | None = none_if_not_found(
             call=lambda: start_or_join_deletion(repository=repository, uid=step_input.uid)
         )
         if not deletion:
@@ -57,7 +58,7 @@ class DeleteDatabaseStep(SagaStep[DeleteResourceInput, DeletedResource]):
                 cluster=step_input.cluster, uid=step_input.uid, action_uid=None
             )
             return kept_result
-        repository: RestResourceRepository[DatabaseToCreate] = self._repositories.open(
+        repository: RestResourceRepository[DatabaseToCreate, StoredDatabase] = self._repositories.open(
             address=step_input.cluster
         )
         if not is_gone(call=lambda: repository.read(uid=step_input.uid)):

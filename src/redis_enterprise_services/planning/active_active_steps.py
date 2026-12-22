@@ -1,12 +1,12 @@
 from functools import partial
 from typing import Any
 
-from pydantic import JsonValue
-
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.consts.resource_apis import DATABASE_API
+from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
@@ -21,8 +21,6 @@ from redis_enterprise_services.planning.keys import (
 )
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResources
-from redis_enterprise_services.resources.cluster_object_body import without_fields
-from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
@@ -48,7 +46,7 @@ class ActiveActiveSteps:
         find_local_instance: SagaStep[FindLocalCrdbInstanceInput, LocalCrdbInstance],
         update_instances: SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot],
         read_crdb: SagaStep[ReadCrdbInput, CrdbConfigSnapshot],
-        database_body_builder: CreationBodyBuilder[DatabaseToCreate],
+        database_body_builder: DatabaseCreationBodyBuilder,
     ) -> None:
         self.create_crdb: SagaStep[CreateCrdbInput, CreatedCrdb] = create_crdb
         self.find_local_instance: SagaStep[FindLocalCrdbInstanceInput, LocalCrdbInstance] = (
@@ -56,7 +54,7 @@ class ActiveActiveSteps:
         )
         self.update_instances: SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot] = update_instances
         self.read_crdb: SagaStep[ReadCrdbInput, CrdbConfigSnapshot] = read_crdb
-        self.database_body_builder: CreationBodyBuilder[DatabaseToCreate] = database_body_builder
+        self.database_body_builder: DatabaseCreationBodyBuilder = database_body_builder
 
     def creation_step(
         self,
@@ -120,9 +118,7 @@ class ActiveActiveSteps:
             build_input=partial(
                 read_crdb_input,
                 coordinator=coordinator,
-                expected_config=without_fields(
-                    fields=self.database_body_builder(spec=database), names=DATABASE_API.secret_fields
-                ),
+                expected_config=CrdbDatabaseConfig.sent_in(body=self.database_body_builder(spec=database)),
                 expected_settings=settings,
             ),
         )
@@ -170,7 +166,7 @@ def crdb_permissions_input(
 
 def permissions_by_instance(
     *, step_results: StepResults, resources_of_users_by_fqdn: dict[str, list[UserResources]]
-) -> dict[int, dict[str, JsonValue]]:
+) -> dict[int, DatabaseFields]:
     return {
         local_instance_id(step_results=step_results, cluster_fqdn=cluster_fqdn): roles_permissions_values(
             step_results=step_results, resources_of_users=resources_of_users
@@ -183,7 +179,7 @@ def read_crdb_input(
     *,
     step_results: StepResults,
     coordinator: ClusterAddress,
-    expected_config: dict[str, JsonValue],
+    expected_config: CrdbDatabaseConfig,
     expected_settings: CrdbCreationSettings,
 ) -> ReadCrdbInput:
     return ReadCrdbInput(

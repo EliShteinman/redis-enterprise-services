@@ -3,7 +3,11 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, DeletionStarted
+from redis_enterprise_services.dtos.cluster.cluster_objects import (
+    ActionStarted,
+    CreatedResource,
+    NamedResource,
+)
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput, NewUser
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
@@ -49,7 +53,7 @@ def executed(step: DeleteResourceStep[NewUser]) -> list[DeletedResource]:
 def test_a_deletion_is_kept_after_its_action_completed(
     step: DeleteResourceStep[NewUser], repository: MagicMock, waiter: MagicMock
 ) -> None:
-    repository.start_deletion.return_value = DeletionStarted(action_uid="a1")
+    repository.start_deletion.return_value = ActionStarted(action_uid="a1")
 
     assert (executed(step), waiter.wait_for_pending_deletion.call_args.kwargs["action_uid"]) == (
         [DeletedResource(uid=6, name="app-user", already_gone=False)],
@@ -70,7 +74,9 @@ def test_an_unknown_outcome_is_done_only_when_the_resource_is_gone(
     step: DeleteResourceStep[NewUser], repository: MagicMock, read: Exception | None, found: bool
 ) -> None:
     if read is None:
-        repository.read.return_value = CreatedResource(uid=6, name="app-user", action_uid=None, fields={})
+        repository.read.return_value = CreatedResource(
+            uid=6, name="app-user", action_uid=None, fields=NamedResource(uid=6, name="app-user")
+        )
     else:
         repository.read.side_effect = read
 
