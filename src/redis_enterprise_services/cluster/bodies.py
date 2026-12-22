@@ -19,18 +19,6 @@ def invalid_field_paths(*, error: ValidationError) -> list[str]:
     return [".".join(str(part) for part in detail["loc"]) for detail in error.errors(include_input=False)]
 
 
-def string_field(*, body: JsonValue, name: str) -> str | None:
-    value: JsonValue = body.get(name) if isinstance(body, dict) else None
-    return value if isinstance(value, str) else None
-
-
-def required_string_field(*, body: JsonValue, name: str, missing_message: str) -> str:
-    value: str | None = string_field(body=body, name=name)
-    if value is None:
-        raise UnreadableClusterResponseError(message=missing_message)
-    return value
-
-
 def fields_query_string(*, field_names: list[str]) -> str:
     return urlencode(
         query={FIELDS_QUERY_NAME: FIELDS_QUERY_SEPARATOR.join(field_names)}, safe=FIELDS_QUERY_SEPARATOR

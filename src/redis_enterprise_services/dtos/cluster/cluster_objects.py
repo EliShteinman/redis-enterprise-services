@@ -2,6 +2,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from redis_enterprise_services.dtos.cluster.cluster_answer import ClusterAnswer, TextOrNone
+
 
 class NamedResource(BaseModel, frozen=True, hide_input_in_errors=True):
     uid: int
@@ -13,5 +15,5 @@ class CreatedResource[TObject: NamedResource = Any](NamedResource, frozen=True):
     action_uid: str | None
 
 
-class DeletionStarted(BaseModel):
-    action_uid: str | None
+class ActionStarted(ClusterAnswer):
+    action_uid: TextOrNone = None

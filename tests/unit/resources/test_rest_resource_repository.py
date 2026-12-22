@@ -10,8 +10,8 @@ from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.consts.resource_apis import USER_API
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
+    ActionStarted,
     CreatedResource,
-    DeletionStarted,
 )
 from redis_enterprise_services.dtos.cluster.role_creation_body import RoleCreationBody
 from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase, StoredUser
@@ -70,7 +70,7 @@ def test_a_list_returns_every_stored_object(
 def test_a_deletion_keeps_only_its_action(
     repository_answering: Callable[..., RestResourceRepository[NewUser, StoredUser]],
 ) -> None:
-    assert repository_answering(answer={"action_uid": "c7d4bccf"}).start_deletion(uid=6) == DeletionStarted(
+    assert repository_answering(answer={"action_uid": "c7d4bccf"}).start_deletion(uid=6) == ActionStarted(
         action_uid="c7d4bccf"
     )
 

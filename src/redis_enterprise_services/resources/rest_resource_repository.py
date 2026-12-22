@@ -4,13 +4,12 @@ from operator import is_none
 
 from pydantic import ConfigDict, JsonValue, TypeAdapter
 
-from redis_enterprise_services.cluster.bodies import fields_query_string, parse_cluster_body, string_field
+from redis_enterprise_services.cluster.bodies import fields_query_string, parse_cluster_body
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
-from redis_enterprise_services.consts.cluster_api import ACTION_UID_FIELD
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
+    ActionStarted,
     CreatedResource,
-    DeletionStarted,
     NamedResource,
 )
 from redis_enterprise_services.exceptions.cluster import DuplicateResourceNameError
@@ -43,16 +42,16 @@ class RestResourceRepository[TSpec: NamedSpec, TObject: NamedResource]:
         return self._created_resource(
             response_body=response_body,
             subject=f"created {spec.name}",
-            action_uid=string_field(body=response_body, name=ACTION_UID_FIELD),
+            action_uid=ActionStarted.model_validate(obj=response_body).action_uid,
         )
 
-    def start_deletion(self, *, uid: int) -> DeletionStarted:
+    def start_deletion(self, *, uid: int) -> ActionStarted:
         path: str = self._api.item_path.format(uid=uid)
         logger.info(msg=f"deleting {path}")
         response_body: JsonValue = self._connection.send(
             call=ClusterCall(method=HTTPMethod.DELETE, path=path)
         ).body
-        return DeletionStarted(action_uid=string_field(body=response_body, name=ACTION_UID_FIELD))
+        return ActionStarted.model_validate(obj=response_body)
 
     def read(self, *, uid: int) -> CreatedResource[TObject]:
         path: str = self._api.item_path.format(uid=uid)

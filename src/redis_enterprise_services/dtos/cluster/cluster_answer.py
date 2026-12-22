@@ -17,3 +17,11 @@ class ClusterAnswer(BaseModel):
     @classmethod
     def read_a_non_object_as_empty(cls, data: JsonValue | Self) -> dict[str, JsonValue] | Self:
         return data if isinstance(data, dict | cls) else {}
+
+
+class ClusterErrorAnswer(ClusterAnswer):
+    error_code: TextOrNone = None
+
+
+class ClusterAction(ClusterAnswer):
+    status: str
