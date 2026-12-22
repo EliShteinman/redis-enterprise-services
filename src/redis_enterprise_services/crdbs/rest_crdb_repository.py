@@ -2,9 +2,9 @@ import logging
 from http import HTTPMethod
 from uuid import UUID
 
-from pydantic import ConfigDict, JsonValue, TypeAdapter
+from pydantic import BaseModel, JsonValue, TypeAdapter
 
-from redis_enterprise_services.cluster.bodies import parse_cluster_body, required_string_field
+from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
 from redis_enterprise_services.cluster.models import ClusterAddress
@@ -13,25 +13,28 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTa
 from redis_enterprise_services.consts.crdbs import (
     CRDB_COLLECTION_PATH,
     CRDB_ITEM_PATH,
-    CRDB_LIST_FIELD,
-    CRDB_TASK_ID_FIELD,
 )
 from redis_enterprise_services.crdbs.crdb_creation_body import crdb_creation_body
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
-from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, NamedCrdb, instances_change
+from redis_enterprise_services.dtos.cluster.crdb_bodies import (
+    Crdb,
+    NamedCrdbList,
+    StartedCrdbTask,
+    instances_change,
+)
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseToCreate
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.exceptions.cluster import (
     CrdbTaskIdMismatchError,
-    UnreadableClusterResponseError,
 )
 from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 CRDB: TypeAdapter[Crdb] = TypeAdapter(Crdb)
-NAMED_CRDB_LIST: TypeAdapter[list[NamedCrdb]] = TypeAdapter(
-    list[NamedCrdb], config=ConfigDict(hide_input_in_errors=True)
-)
+NAMED_CRDB_LIST: TypeAdapter[NamedCrdbList] = TypeAdapter(NamedCrdbList)
+STARTED_CRDB_TASK: TypeAdapter[StartedCrdbTask] = TypeAdapter(StartedCrdbTask)
 
 
 class RestCrdbRepository:
@@ -61,10 +64,12 @@ class RestCrdbRepository:
             path=CRDB_COLLECTION_PATH,
             body=crdb_creation_body(
                 name=database.name,
-                default_db_config=self._database_body_builder(spec=database),
+                default_db_config=CrdbDatabaseToCreate.model_validate(
+                    obj=self._database_body_builder(spec=database)
+                ),
                 members=[self._connections.open(address=member).target for member in members],
                 settings=settings,
-            ).model_dump(mode="json"),
+            ).model_dump(mode="json", exclude_none=True),
             task_id=task_id,
         )
 
@@ -77,37 +82,27 @@ class RestCrdbRepository:
         )
 
     def list_crdb_names(self) -> set[str]:
-        named: list[NamedCrdb] = parse_cluster_body(
-            body=self._crdb_list(),
-            adapter=NAMED_CRDB_LIST,
-            message_prefix="the CRDB list came back without readable names at",
+        body: JsonValue = self._connection.send(
+            call=ClusterCall(method=HTTPMethod.GET, path=CRDB_COLLECTION_PATH)
+        ).body
+        listed: NamedCrdbList = parse_cluster_body(
+            body=body, adapter=NAMED_CRDB_LIST, message_prefix="the CRDB list came back unreadable at"
         )
-        return {crdb.name for crdb in named}
+        return {crdb.name for crdb in listed.crdbs}
 
-    def start_update(self, *, guid: str, changes: dict[str, JsonValue], task_id: str) -> None:
-        self._send_task(
-            method=HTTPMethod.PATCH, path=crdb_item_path(guid=guid), body=changes, task_id=task_id
-        )
+    def start_update(self, *, guid: str, change: BaseModel, task_id: str) -> None:
+        body: JsonValue = change.model_dump(mode="json", exclude_none=True)
+        self._send_task(method=HTTPMethod.PATCH, path=crdb_item_path(guid=guid), body=body, task_id=task_id)
 
     def start_instances_update(
-        self, *, guid: str, values_by_instance: dict[int, dict[str, JsonValue]], task_id: str
+        self, *, guid: str, values_by_instance: dict[int, DatabaseFields], task_id: str
     ) -> None:
         self.start_update(
-            guid=guid,
-            changes=instances_change(values_by_instance=values_by_instance).model_dump(mode="json"),
-            task_id=task_id,
+            guid=guid, change=instances_change(values_by_instance=values_by_instance), task_id=task_id
         )
 
     def start_deletion(self, *, guid: str, task_id: str) -> None:
         self._send_task(method=HTTPMethod.DELETE, path=crdb_item_path(guid=guid), body=None, task_id=task_id)
-
-    def _crdb_list(self) -> JsonValue:
-        body: JsonValue = self._connection.send(
-            call=ClusterCall(method=HTTPMethod.GET, path=CRDB_COLLECTION_PATH)
-        ).body
-        if not isinstance(body, dict) or CRDB_LIST_FIELD not in body:
-            raise UnreadableClusterResponseError(message=f"the CRDB list came back without {CRDB_LIST_FIELD}")
-        return body[CRDB_LIST_FIELD]
 
     def _send_task(self, *, method: HTTPMethod, path: str, body: JsonValue | None, task_id: str) -> None:
         logger.info(msg=f"{method} {path} on {self._connection.api_url} as CRDB task {task_id}")
@@ -124,14 +119,14 @@ class RestCrdbRepository:
 
     def _reject_another_task_id(self, *, answer: JsonValue, task_id: str) -> None:
         api_url: str = self._connection.api_url
-        answered_id: str = required_string_field(
+        started: StartedCrdbTask = parse_cluster_body(
             body=answer,
-            name=CRDB_TASK_ID_FIELD,
-            missing_message=f"CRDB task {task_id} was started without a task id at {api_url}",
+            adapter=STARTED_CRDB_TASK,
+            message_prefix=f"CRDB task {task_id} was started at {api_url} without",
         )
-        if not same_task_id(answered_id=answered_id, task_id=task_id):
+        if not same_task_id(answered_id=started.id, task_id=task_id):
             raise CrdbTaskIdMismatchError(
-                message=f"CRDB task {task_id} was started as task {answered_id} at {api_url}"
+                message=f"CRDB task {task_id} was started as task {started.id} at {api_url}"
             )
 
 
