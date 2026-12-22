@@ -1,13 +1,9 @@
-from pydantic import JsonValue, TypeAdapter
-
-from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
-from redis_enterprise_services.models.crdb_values import CrdbValues
-from redis_enterprise_services.models.database_settings import LocalCrdbDatabaseSettings
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.planning.site import Site, Sites
 from redis_enterprise_services.planning.spec.crdb_changes import CrdbChanges
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
@@ -21,7 +17,11 @@ from redis_enterprise_services.planning.update.sites_comparison import (
     ensure_sites_hold_the_stored_settings,
 )
 
-LOCAL_SETTINGS: TypeAdapter[LocalCrdbDatabaseSettings] = TypeAdapter(type=LocalCrdbDatabaseSettings)
+
+class HeldCrdbSettings(DatabaseFields):
+    causal_consistency: bool | None
+    encryption: bool | None
+    compression: int | None
 
 
 class CrdbSettingsCheck:
@@ -44,26 +44,18 @@ class CrdbSettingsCheck:
         )
 
     def _settings_on(self, *, site: Site, tree: SiteTree) -> SiteSettings:
-        body: dict[str, JsonValue] = (
-            self._database_fields.open(address=site.address).read(uid=tree.db_uid).values
-        )
         return SiteSettings(
             cluster_url=site.address.api_url,
             instance_id=tree.instance_id,
-            database=parse_cluster_body(
-                body=body,
-                adapter=LOCAL_SETTINGS,
-                message_prefix=f"database {tree.db_uid} answered without readable settings",
-            ),
+            database=self._database_fields.open(address=site.address).read(uid=tree.db_uid).values,
         )
 
 
-def shared_settings(*, crdb: Crdb, uid: int, database: LocalCrdbDatabaseSettings) -> CurrentSettings:
-    crdb_values: CrdbValues = CrdbValues(
+def shared_settings(*, crdb: Crdb, uid: int, database: DatabaseFields) -> CurrentSettings:
+    held: HeldCrdbSettings = HeldCrdbSettings(
+        **database.model_dump(),
         causal_consistency=crdb.causal_consistency,
         encryption=crdb.encryption,
         compression=crdb.instances[0].compression,
     )
-    return current_settings_of(
-        uid=uid, values={**database.model_dump(mode="json"), **crdb_values.model_dump(mode="json")}
-    ).model_copy(update={"can_become_sharded": False})
+    return current_settings_of(uid=uid, held=held).model_copy(update={"can_become_sharded": False})
