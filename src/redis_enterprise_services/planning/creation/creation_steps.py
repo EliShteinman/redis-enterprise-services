@@ -1,17 +1,15 @@
 from functools import partial
 from typing import Protocol
 
-from pydantic import JsonValue
-
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.planning.keys import DATABASE_STEP_KEY, PERMISSIONS_STEP_KEY
 from redis_enterprise_services.planning.role_permissions import (
-    created_role_permissions,
-    roles_permissions_values,
+    created_permission_fields,
 )
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.step_inputs import fixed_input, uid_created_by_step
@@ -195,11 +193,7 @@ def permissions_input(
     return UpdateDatabaseInput(
         cluster=address,
         uid=database_uid_of(step_results=step_results),
-        values=roles_permissions_values(
-            role_permissions=created_role_permissions(
-                step_results=step_results, resources_of_users=resources_of_users
-            )
-        ),
+        values=created_permission_fields(step_results=step_results, resources_of_users=resources_of_users),
     )
 
 
@@ -221,13 +215,7 @@ def read_database_input(
 
 def expected_permissions(
     *, step_results: StepResults, resources_of_users: list[UserResources]
-) -> dict[str, JsonValue]:
-    return (
-        roles_permissions_values(
-            role_permissions=created_role_permissions(
-                step_results=step_results, resources_of_users=resources_of_users
-            )
-        )
-        if resources_of_users
-        else {}
-    )
+) -> DatabaseFields:
+    if not resources_of_users:
+        return DatabaseFields()
+    return created_permission_fields(step_results=step_results, resources_of_users=resources_of_users)
