@@ -7,6 +7,7 @@ from tests.unit.steps.crdb.conftest import crdbs_returning
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance, CrdbInstanceCluster
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
@@ -43,7 +44,7 @@ def crdb(*, name: str = "orders", instances: list[tuple[int, str, str]] | None =
     return Crdb(
         guid=GUID,
         name=name,
-        default_db_config={},
+        default_db_config=CrdbDatabaseConfig(),
         instances=[
             CrdbInstance(
                 id=instance_id,
