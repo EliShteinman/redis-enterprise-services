@@ -36,7 +36,6 @@ class DatabaseFields(BaseModel):
     shards_placement: str | None = None
     proxy_policy: str | None = None
     slave_ha: bool | None = None
-    crdt_causal_consistency: bool | None = None
 
     def set_fields(self) -> list[str]:
         return [name for name, value in self if is_not_none(value)]

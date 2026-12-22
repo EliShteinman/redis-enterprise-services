@@ -3,6 +3,7 @@ from pydantic import JsonValue
 
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance, CrdbInstanceCluster
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
+from redis_enterprise_services.dtos.cluster.crdb_site_database import CrdbSiteDatabase
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.exceptions.base import DivergedField, SiteValue
 from redis_enterprise_services.exceptions.planning import SitesDivergedError
@@ -59,7 +60,7 @@ def sites(*changed_values: dict[str, JsonValue]) -> list[SiteSettings]:
         SiteSettings(
             cluster_url=url,
             instance_id=number,
-            database=DatabaseFields.model_validate(obj={**LOCAL_VALUES, **changed}),
+            database=CrdbSiteDatabase.model_validate(obj={**LOCAL_VALUES, **changed}),
         )
         for number, (url, changed) in enumerate(zip(URLS, changed_values, strict=True), start=1)
     ]
