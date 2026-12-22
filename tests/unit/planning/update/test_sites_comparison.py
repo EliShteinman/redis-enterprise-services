@@ -4,6 +4,7 @@ from pydantic import JsonValue
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance, CrdbInstanceCluster
 from redis_enterprise_services.exceptions.base import DivergedField, SiteValue
 from redis_enterprise_services.exceptions.planning import SitesDivergedError
+from redis_enterprise_services.models.database_settings import LocalCrdbDatabaseSettings
 from redis_enterprise_services.planning.update.sites_comparison import (
     SiteSettings,
     diverged_fields,
@@ -56,7 +57,11 @@ def crdb(*, compressions: tuple[int, int] = (3, 3), overrides: dict[str, JsonVal
 
 def sites(*changed_values: dict[str, JsonValue]) -> list[SiteSettings]:
     return [
-        SiteSettings(cluster_url=url, instance_id=number, values={**LOCAL_VALUES, **changed})
+        SiteSettings(
+            cluster_url=url,
+            instance_id=number,
+            database=LocalCrdbDatabaseSettings.model_validate(obj={**LOCAL_VALUES, **changed}),
+        )
         for number, (url, changed) in enumerate(zip(URLS, changed_values, strict=True), start=1)
     ]
 

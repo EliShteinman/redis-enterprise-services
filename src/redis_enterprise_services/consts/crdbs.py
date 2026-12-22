@@ -15,7 +15,6 @@ CRDB_CLUSTER_ADDED_ITEM_FIELDS: frozenset[str] = frozenset({"isSystem"})
 UNDO_TASK_ID_NAMESPACE: str = "redis-enterprise-services/crdb-undo-task"
 TASK_ID_NAMESPACE: str = "redis-enterprise-services/crdb-task"
 CAUSAL_CONSISTENCY_FIELD: str = "causal_consistency"
-LOCAL_CAUSAL_CONSISTENCY_FIELD: str = "crdt_causal_consistency"
 COMPRESSION_FIELD: str = "compression"
 ENCRYPTION_FIELD: str = "encryption"
 INSTANCE_COMPRESSION_FIELD: str = "instances[{id}].compression"
