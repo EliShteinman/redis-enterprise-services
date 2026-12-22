@@ -1,7 +1,6 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue
 from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
@@ -11,9 +10,10 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
     DatabaseFieldsRepositoryOpener,
 )
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
-from redis_enterprise_services.models.database_settings import DatabaseSettings
 from redis_enterprise_services.steps.crdb.update_crdb_settings import (
     UpdateCrdbSettingsInput,
     UpdateCrdbSettingsStep,
@@ -24,20 +24,20 @@ STEP_INPUT: UpdateCrdbSettingsInput = UpdateCrdbSettingsInput(
     guid="g",
     coordinator_db_uid=3,
     instance_ids=[1],
-    settings=CrdbSettings(database=DatabaseSettings(eviction_policy="allkeys-lru")),
+    settings=CrdbSettings(database=DatabaseFields(eviction_policy="allkeys-lru")),
     task_id="t",
 )
-BEFORE: CrdbSettings = CrdbSettings(database=DatabaseSettings(eviction_policy="noeviction"))
+BEFORE: CrdbSettings = CrdbSettings(database=DatabaseFields(eviction_policy="noeviction"))
 
 
 def step_reading(
-    *, crdb_tasks_over: CrdbTasksOver, stored: dict[str, JsonValue]
+    *, crdb_tasks_over: CrdbTasksOver, stored: CrdbDatabaseConfig
 ) -> tuple[UpdateCrdbSettingsStep, MagicMock]:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.return_value = Crdb(guid="g", name="orders", default_db_config=stored, instances=[])
     database_fields: MagicMock = create_autospec(spec=DatabaseFieldsRepositoryOpener, instance=True)
     database_fields.open.return_value.read.return_value = DatabaseFieldsSnapshot(
-        values={"eviction_policy": "noeviction"}, cluster_state_id=7
+        values=DatabaseFields(eviction_policy="noeviction"), cluster_state_id=7
     )
     task_reads: MagicMock = MagicMock()
     task_reads.read_task.return_value = {"status": "finished"}
@@ -57,12 +57,12 @@ def ignore(result: CrdbSettings) -> None:
 @pytest.mark.parametrize(
     argnames=("stored", "found"),
     argvalues=[
-        pytest.param({"eviction_policy": "allkeys-lru"}, BEFORE, id="applied"),
-        pytest.param({}, None, id="not_applied"),
+        pytest.param(CrdbDatabaseConfig(eviction_policy="allkeys-lru"), BEFORE, id="applied"),
+        pytest.param(CrdbDatabaseConfig(), None, id="not_applied"),
     ],
 )
 def test_the_outcome_is_found_by_what_the_crdb_holds(
-    crdb_tasks_over: CrdbTasksOver, stored: dict[str, JsonValue], found: CrdbSettings | None
+    crdb_tasks_over: CrdbTasksOver, stored: CrdbDatabaseConfig, found: CrdbSettings | None
 ) -> None:
     step, _ = step_reading(crdb_tasks_over=crdb_tasks_over, stored=stored)
 
@@ -73,18 +73,20 @@ def test_the_outcome_is_found_by_what_the_crdb_holds(
 
 def test_undoing_sends_the_old_values_back(crdb_tasks_over: CrdbTasksOver) -> None:
     step, repository = step_reading(
-        crdb_tasks_over=crdb_tasks_over, stored={"eviction_policy": "allkeys-lru"}
+        crdb_tasks_over=crdb_tasks_over, stored=CrdbDatabaseConfig(eviction_policy="allkeys-lru")
     )
 
     step.compensate(step_input=STEP_INPUT, result=BEFORE)
 
-    assert repository.start_settings_update.call_args.kwargs["change"].default_db_config == BEFORE.database
+    assert repository.start_update.call_args.kwargs["change"].default_db_config == BEFORE.database
 
 
 def test_a_setting_someone_changed_after_the_update_is_not_overwritten_by_the_undo(
     crdb_tasks_over: CrdbTasksOver,
 ) -> None:
-    step, _ = step_reading(crdb_tasks_over=crdb_tasks_over, stored={"eviction_policy": "volatile-ttl"})
+    step, _ = step_reading(
+        crdb_tasks_over=crdb_tasks_over, stored=CrdbDatabaseConfig(eviction_policy="volatile-ttl")
+    )
 
     with pytest.raises(expected_exception=UpdateOutcomeUnclearError):
         step.compensate(step_input=STEP_INPUT, result=BEFORE)

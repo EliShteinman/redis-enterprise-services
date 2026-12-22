@@ -1,20 +1,21 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.consts.resource_apis import DATABASE_API
+from redis_enterprise_services.consts.crdbs import CAUSAL_CONSISTENCY_FIELD, ENCRYPTION_FIELD
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.crdb_value_checks import (
+    instance_compression_field,
     raise_if_crdb_differs,
-    raise_if_crdb_settings_are_missing,
+    returned_setting,
 )
-from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
-from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
+from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.models.crdb_values import CrdbValues
-from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -25,7 +26,7 @@ class ReadCrdbInput(BaseModel):
 
     coordinator: ClusterAddress
     guid: str
-    expected_config: dict[str, JsonValue] | None = None
+    expected_config: CrdbDatabaseConfig | None = None
     expected_settings: CrdbValues | None = None
 
 
@@ -56,17 +57,13 @@ class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
 
     def _checked_config(self, *, step_input: ReadCrdbInput) -> CrdbConfigSnapshot:
         crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
-        stored: dict[str, JsonValue] = without_fields(
-            fields=crdb.default_db_config, names=DATABASE_API.secret_fields
-        )
         raise_if_crdb_differs(
             guid=step_input.guid,
             crdb=crdb,
-            stored_config=stored,
             expected_config=step_input.expected_config,
             expected_settings=step_input.expected_settings,
         )
-        return snapshot_of(crdb=crdb, stored_config=stored)
+        return snapshot_of(crdb=crdb)
 
 
 class ReadCrdbAfterPivotStep(ReadCrdbStep):
@@ -75,18 +72,26 @@ class ReadCrdbAfterPivotStep(ReadCrdbStep):
         return StepKind.RETRIABLE
 
 
-def snapshot_of(*, crdb: Crdb, stored_config: dict[str, JsonValue]) -> CrdbConfigSnapshot:
-    raise_if_crdb_settings_are_missing(crdb=crdb)
-    return CrdbConfigSnapshot.model_validate(
-        obj={
-            "default_db_config": stored_config,
-            "causal_consistency": crdb.causal_consistency,
-            "encryption": crdb.encryption,
-            "featureset_version": crdb.featureset_version,
-            "protocol_version": crdb.protocol_version,
-            "instances": [
-                {"cluster_url": instance.cluster.url, "id": instance.id, "compression": instance.compression}
-                for instance in crdb.instances
-            ],
-        }
+def snapshot_of(*, crdb: Crdb) -> CrdbConfigSnapshot:
+    return CrdbConfigSnapshot(
+        default_db_config=crdb.default_db_config,
+        causal_consistency=returned_setting(
+            crdb=crdb, name=CAUSAL_CONSISTENCY_FIELD, value=crdb.causal_consistency
+        ),
+        encryption=returned_setting(crdb=crdb, name=ENCRYPTION_FIELD, value=crdb.encryption),
+        featureset_version=crdb.featureset_version,
+        protocol_version=crdb.protocol_version,
+        instances=[instance_settings_of(crdb=crdb, instance=instance) for instance in crdb.instances],
+    )
+
+
+def instance_settings_of(*, crdb: Crdb, instance: CrdbInstance) -> CrdbInstanceSettings:
+    return CrdbInstanceSettings(
+        cluster_url=instance.cluster.url,
+        id=instance.id,
+        compression=returned_setting(
+            crdb=crdb,
+            name=instance_compression_field(instance_id=instance.id),
+            value=instance.compression,
+        ),
     )

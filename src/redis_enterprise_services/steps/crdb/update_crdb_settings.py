@@ -17,10 +17,10 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
 )
 from redis_enterprise_services.databases.value_comparison import held_values_of
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
-from redis_enterprise_services.models.database_settings import DatabaseSettings
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -96,8 +96,8 @@ class UpdateCrdbSettingsStep(SagaStep[UpdateCrdbSettingsInput, CrdbSettings]):
 
     def _current(self, *, step_input: UpdateCrdbSettingsInput) -> CrdbSettings:
         crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
-        local: DatabaseSettings = DatabaseSettings.model_validate(
-            obj=self._database_fields.open(address=step_input.coordinator)
+        local: DatabaseFields = (
+            self._database_fields.open(address=step_input.coordinator)
             .read(uid=step_input.coordinator_db_uid)
             .values
         )
@@ -105,7 +105,7 @@ class UpdateCrdbSettingsStep(SagaStep[UpdateCrdbSettingsInput, CrdbSettings]):
 
     def _apply(self, *, step_input: UpdateCrdbSettingsInput, settings: CrdbSettings, task_id: str) -> None:
         self._crdb_tasks.send_and_wait(
-            send=lambda: self._crdbs.open(address=step_input.coordinator).start_settings_update(
+            send=lambda: self._crdbs.open(address=step_input.coordinator).start_update(
                 guid=step_input.guid,
                 change=settings_change(settings=settings, instance_ids=step_input.instance_ids),
                 task_id=task_id,

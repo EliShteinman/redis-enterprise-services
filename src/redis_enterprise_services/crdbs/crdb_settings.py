@@ -4,15 +4,15 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbCompressionChange, CrdbSettingsChange
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.exceptions.cluster import UnrestorableFieldsError
 from redis_enterprise_services.models.crdb_values import CrdbValues
-from redis_enterprise_services.models.database_settings import DatabaseSettings
 
 
 class CrdbSettings(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    database: DatabaseSettings = DatabaseSettings()
+    database: DatabaseFields = DatabaseFields()
     crdb: CrdbValues = CrdbValues()
 
     @property
@@ -22,7 +22,7 @@ class CrdbSettings(BaseModel):
 
 def settings_change(*, settings: CrdbSettings, instance_ids: list[int]) -> CrdbSettingsChange:
     return CrdbSettingsChange(
-        default_db_config=None if settings.database == DatabaseSettings() else settings.database,
+        default_db_config=None if settings.database == DatabaseFields() else settings.database,
         causal_consistency=settings.crdb.causal_consistency,
         encryption=settings.crdb.encryption,
         instances=compression_changes(compression=settings.crdb.compression, instance_ids=instance_ids),
@@ -37,10 +37,11 @@ def compression_changes(
     return [CrdbCompressionChange(id=instance_id, compression=compression) for instance_id in instance_ids]
 
 
-def held_settings(*, crdb: Crdb, local: DatabaseSettings, wanted: CrdbSettings) -> CrdbSettings:
-    stored: DatabaseSettings = DatabaseSettings.model_validate(obj=crdb.default_db_config)
+def held_settings(*, crdb: Crdb, local: DatabaseFields, wanted: CrdbSettings) -> CrdbSettings:
+    changing: list[str] = wanted.database.set_fields()
+    stored: DatabaseFields = crdb.default_db_config.only(names=changing)
     return CrdbSettings(
-        database=only_fields_set_in(settings=stored.completed_by(other=local), other=wanted.database),
+        database=stored.completed_by(other=local.only(names=changing)),
         crdb=only_fields_set_in(settings=stored_crdb_values(crdb=crdb), other=wanted.crdb),
     )
 

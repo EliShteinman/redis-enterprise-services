@@ -9,6 +9,7 @@ from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbReposit
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, UpdateOutcomeUnclearError
@@ -35,7 +36,8 @@ def step_whose_task_failed(*, shards_after: tuple[int, int]) -> GrowCrdbShardsSt
     crdb_tasks.send_and_wait.side_effect = CrdbTaskFailedError(message="failed", cluster_error_code=None)
     database_fields: MagicMock = create_autospec(spec=DatabaseFieldsRepositoryOpener, instance=True)
     database_fields.open.return_value.read.side_effect = [
-        DatabaseFieldsSnapshot(values={"shards_count": count}, cluster_state_id=7) for count in shards_after
+        DatabaseFieldsSnapshot(values=DatabaseFields(shards_count=count), cluster_state_id=7)
+        for count in shards_after
     ]
     return GrowCrdbShardsStep(
         crdbs=crdbs_returning(create_autospec(spec=RestCrdbRepository, instance=True)),

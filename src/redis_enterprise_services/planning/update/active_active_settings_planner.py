@@ -2,9 +2,10 @@ import logging
 from functools import partial
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.crdbs.crdb_settings import CrdbSettings
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
@@ -56,7 +57,7 @@ class CrdbSettingsUpdate(BaseModel):
     @property
     def reversible_settings(self) -> CrdbSettings:
         return self.settings.model_copy(
-            update={"database": self.settings.database.model_copy(update={"shards_count": None})}
+            update={"database": self.settings.database.without(names=["shards_count"])}
         )
 
     @property
@@ -64,8 +65,8 @@ class CrdbSettingsUpdate(BaseModel):
         return self.settings.database.shards_count
 
     @property
-    def expected_database_values(self) -> dict[str, JsonValue]:
-        return self.settings.database.model_dump(mode="json", exclude_none=True)
+    def expected_config(self) -> CrdbDatabaseConfig:
+        return CrdbDatabaseConfig.model_validate(obj=self.settings.database.model_dump())
 
 
 class ActiveActiveSettingsPlanner:
@@ -172,7 +173,7 @@ class ActiveActiveSettingsPlanner:
                     step_input=ReadDatabaseInput(
                         cluster=site.address,
                         uid=tree.db_uid,
-                        expected_values=update.expected_database_values,
+                        expected_values=update.settings.database,
                     ),
                 ),
             )
@@ -183,7 +184,7 @@ class ActiveActiveSettingsPlanner:
         step_input: ReadCrdbInput = ReadCrdbInput(
             coordinator=update.sites.coordinator.address,
             guid=update.guid,
-            expected_config=update.expected_database_values,
+            expected_config=update.expected_config,
             expected_settings=update.settings.crdb,
         )
         return PlannedStep(

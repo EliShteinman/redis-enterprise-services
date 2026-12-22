@@ -5,11 +5,11 @@ import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.crdbs.crdb_settings import CrdbSettings
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.models.crdb_values import CrdbValues
-from redis_enterprise_services.models.database_settings import DatabaseSettings
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.update.active_active_settings_planner import (
@@ -77,7 +77,7 @@ READS_BEFORE: list[str] = ["a/read-permissions", "b/read-permissions"]
     argnames=("settings", "keys"),
     argvalues=[
         pytest.param(
-            CrdbSettings(database=DatabaseSettings(shards_count=4), crdb=CrdbValues(compression=6)),
+            CrdbSettings(database=DatabaseFields(shards_count=4), crdb=CrdbValues(compression=6)),
             ["settings", *READS_BEFORE, "irreversible-settings", *READS_AFTER],
             id="shards_grow_after_every_reversible_change",
         ),
@@ -87,7 +87,7 @@ READS_BEFORE: list[str] = ["a/read-permissions", "b/read-permissions"]
             id="only_reversible",
         ),
         pytest.param(
-            CrdbSettings(database=DatabaseSettings(shards_count=4)),
+            CrdbSettings(database=DatabaseFields(shards_count=4)),
             [*READS_BEFORE, "irreversible-settings", *READS_AFTER],
             id="only_shards",
         ),

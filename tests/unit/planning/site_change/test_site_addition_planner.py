@@ -10,7 +10,9 @@ from tests.unit.planning.site_change.site_change_fixtures import (
 )
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.site import Site, Sites
 from redis_enterprise_services.planning.site_change.site_addition_planner import (
     SiteAddition,
@@ -81,7 +83,10 @@ def input_of[TInput: BaseModel](*, key: str, input_type: type[TInput]) -> TInput
     results.keep(key=f"{NEW}/local-database", result=LocalCrdbInstance(instance_id=3, db_uid=8))
     for created_key, uid in {f"{NEW}/acl/app": 31, f"{NEW}/role/app": 32, f"{NEW}/user/app": 33}.items():
         results.keep(
-            key=created_key, result=CreatedResource(uid=uid, name=created_key, action_uid=None, fields={})
+            key=created_key,
+            result=CreatedResource(
+                uid=uid, name=created_key, action_uid=None, fields=NamedResource(uid=uid, name=created_key)
+            ),
         )
     return input_type.model_validate(
         obj=next(planned for planned in plan().steps if planned.key == key)
@@ -110,14 +115,14 @@ def test_the_steps_run_in_addition_order() -> None:
 
 def test_the_role_permissions_go_only_to_the_new_instance() -> None:
     assert input_of(key="permissions", input_type=UpdateCrdbInstancesInput).values_by_instance == {
-        3: {"roles_permissions": [{"role_uid": 32, "redis_acl_uid": 31}]}
+        3: DatabaseFields(roles_permissions=[RolePermission(role_uid=32, redis_acl_uid=31)])
     }
 
 
 def test_an_existing_site_is_read_for_its_pairs() -> None:
-    assert input_of(key="cluster-a.net-a/read-database", input_type=ReadDatabaseInput).expected_values == {
-        "roles_permissions": [{"role_uid": 4, "redis_acl_uid": 9}]
-    }
+    assert input_of(
+        key="cluster-a.net-a/read-database", input_type=ReadDatabaseInput
+    ).expected_values == DatabaseFields(roles_permissions=[RolePermission(role_uid=4, redis_acl_uid=9)])
 
 
 def test_an_existing_site_is_read_without_expecting_a_rule() -> None:

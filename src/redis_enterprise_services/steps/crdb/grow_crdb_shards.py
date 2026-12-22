@@ -10,9 +10,9 @@ from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, UpdateOutcomeUnclearError
-from redis_enterprise_services.models.database_settings import DatabaseSettings
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -96,10 +96,10 @@ class GrowCrdbShardsStep(SagaStep[GrowCrdbShardsInput, GrownShards]):
         logger.info(msg=f"more shards are not undone: CRDB {step_input.guid} keeps {result.shards_count}")
 
     def _send(self, *, step_input: GrowCrdbShardsInput) -> None:
-        self._crdbs.open(address=step_input.coordinator).start_settings_update(
+        self._crdbs.open(address=step_input.coordinator).start_update(
             guid=step_input.guid,
             change=settings_change(
-                settings=CrdbSettings(database=DatabaseSettings(shards_count=step_input.shards_count)),
+                settings=CrdbSettings(database=DatabaseFields(shards_count=step_input.shards_count)),
                 instance_ids=[],
             ),
             task_id=step_input.task_id,
@@ -118,6 +118,4 @@ class GrowCrdbShardsStep(SagaStep[GrowCrdbShardsInput, GrownShards]):
             ) from error
 
     def _shards_count(self, *, database: LocalDatabase) -> int | None:
-        return DatabaseSettings.model_validate(
-            obj=self._database_fields.open(address=database.cluster).read(uid=database.uid).values
-        ).shards_count
+        return self._database_fields.open(address=database.cluster).read(uid=database.uid).values.shards_count

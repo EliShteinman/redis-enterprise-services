@@ -1,8 +1,12 @@
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.models.database_settings import DatabaseSettings
+from redis_enterprise_services.dtos.cluster.crdb_database_config import (
+    CrdbDatabaseConfig,
+)
+from redis_enterprise_services.dtos.cluster.database_creation_body import DatabaseCreationBody
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.urls.url_format import BaseUrl, is_same_url
 
 
@@ -17,11 +21,19 @@ class CrdbInstance(BaseModel):
     cluster: CrdbInstanceCluster
     db_uid: str | None = None
     compression: int | None = None
-    db_config: dict[str, JsonValue] = Field(default_factory=dict, repr=False)
+    db_config: DatabaseFields = DatabaseFields()
 
 
 class NamedCrdb(BaseModel):
     name: str
+
+
+class NamedCrdbList(BaseModel):
+    crdbs: list[NamedCrdb]
+
+
+class StartedCrdbTask(BaseModel):
+    id: str
 
 
 class Crdb(BaseModel):
@@ -29,7 +41,7 @@ class Crdb(BaseModel):
 
     guid: str
     name: str
-    default_db_config: dict[str, JsonValue] = Field(repr=False)
+    default_db_config: CrdbDatabaseConfig
     instances: list[CrdbInstance]
     causal_consistency: bool | None = None
     encryption: bool | None = None
@@ -49,7 +61,7 @@ class Crdb(BaseModel):
 
 class CrdbInstanceChange(BaseModel):
     id: int
-    db_config: dict[str, JsonValue]
+    db_config: DatabaseFields
 
 
 class CrdbInstancesChange(BaseModel):
@@ -62,7 +74,7 @@ class CrdbCompressionChange(BaseModel):
 
 
 class CrdbSettingsChange(BaseModel):
-    default_db_config: DatabaseSettings | None = None
+    default_db_config: DatabaseFields | None = None
     causal_consistency: bool | None = None
     encryption: bool | None = None
     instances: list[CrdbCompressionChange] | None = None
@@ -86,7 +98,7 @@ class CrdbInstanceInfo(BaseModel):
 
 class CrdbCreationBody(BaseModel):
     name: str
-    default_db_config: dict[str, JsonValue] = Field(repr=False)
+    default_db_config: DatabaseCreationBody
     causal_consistency: bool
     encryption: bool
     instances: list[CrdbInstanceInfo]
@@ -104,7 +116,7 @@ class CrdbInstanceRemoval(BaseModel):
     remove_instances: InstancesToRemove
 
 
-def instances_change(*, values_by_instance: dict[int, dict[str, JsonValue]]) -> CrdbInstancesChange:
+def instances_change(*, values_by_instance: dict[int, DatabaseFields]) -> CrdbInstancesChange:
     return CrdbInstancesChange(
         instances=[
             CrdbInstanceChange(id=instance_id, db_config=values)

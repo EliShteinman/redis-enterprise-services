@@ -3,8 +3,9 @@ from pydantic import JsonValue
 
 from redis_enterprise_services.crdbs.crdb_settings import CrdbSettings, held_settings, settings_change
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.models.crdb_values import CrdbValues
-from redis_enterprise_services.models.database_settings import DatabaseSettings
 
 
 @pytest.mark.parametrize(
@@ -12,7 +13,7 @@ from redis_enterprise_services.models.database_settings import DatabaseSettings
     argvalues=[
         pytest.param(
             CrdbSettings(
-                database=DatabaseSettings(memory_size=5),
+                database=DatabaseFields(memory_size=5),
                 crdb=CrdbValues(causal_consistency=True, compression=0),
             ),
             {
@@ -38,9 +39,9 @@ def test_each_setting_is_sent_where_the_cluster_applies_it(
 
 def test_a_field_the_crdb_does_not_store_is_read_from_the_local_database() -> None:
     held: CrdbSettings = held_settings(
-        crdb=Crdb(guid="g", name="orders", default_db_config={"memory_size": 5}, instances=[]),
-        local=DatabaseSettings(memory_size=9, slave_ha=True, replication=True),
-        wanted=CrdbSettings(database=DatabaseSettings(memory_size=7, slave_ha=False)),
+        crdb=Crdb(guid="g", name="orders", default_db_config=CrdbDatabaseConfig(memory_size=5), instances=[]),
+        local=DatabaseFields(memory_size=9, slave_ha=True, replication=True),
+        wanted=CrdbSettings(database=DatabaseFields(memory_size=7, slave_ha=False)),
     )
 
-    assert held == CrdbSettings(database=DatabaseSettings(memory_size=5, slave_ha=True))
+    assert held == CrdbSettings(database=DatabaseFields(memory_size=5, slave_ha=True))

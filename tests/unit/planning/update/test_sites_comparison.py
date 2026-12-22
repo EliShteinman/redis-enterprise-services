@@ -2,9 +2,10 @@ import pytest
 from pydantic import JsonValue
 
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance, CrdbInstanceCluster
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.exceptions.base import DivergedField, SiteValue
 from redis_enterprise_services.exceptions.planning import SitesDivergedError
-from redis_enterprise_services.models.database_settings import LocalCrdbDatabaseSettings
 from redis_enterprise_services.planning.update.sites_comparison import (
     SiteSettings,
     diverged_fields,
@@ -28,15 +29,13 @@ LOCAL_VALUES: dict[str, JsonValue] = {
     "shard_key_regex": [{"regex": "(?<tag>.*)"}],
     "crdt_causal_consistency": False,
 }
-STORED_VALUES: dict[str, JsonValue] = {
-    "memory_size": 104857600,
-    "shards_count": 2,
-    "eviction_policy": "noeviction",
-    "version": "8.4",
-}
+STORED_VALUES: CrdbDatabaseConfig = CrdbDatabaseConfig(
+    memory_size=104857600, shards_count=2, eviction_policy="noeviction", version="8.4"
+)
+NO_OVERRIDES: DatabaseFields = DatabaseFields()
 
 
-def crdb(*, compressions: tuple[int, int] = (3, 3), overrides: dict[str, JsonValue] | None = None) -> Crdb:
+def crdb(*, compressions: tuple[int, int] = (3, 3), overrides: DatabaseFields = NO_OVERRIDES) -> Crdb:
     return Crdb(
         guid="d71cefce-4e31-41fd-b654-37cbb2f39a01",
         name="orders",
@@ -48,7 +47,7 @@ def crdb(*, compressions: tuple[int, int] = (3, 3), overrides: dict[str, JsonVal
                 id=number,
                 cluster=CrdbInstanceCluster(url=url),
                 compression=compression,
-                db_config={"module_list": [], **(overrides or {})},
+                db_config=overrides,
             )
             for number, (url, compression) in enumerate(zip(URLS, compressions, strict=True), start=1)
         ],
@@ -60,7 +59,7 @@ def sites(*changed_values: dict[str, JsonValue]) -> list[SiteSettings]:
         SiteSettings(
             cluster_url=url,
             instance_id=number,
-            database=LocalCrdbDatabaseSettings.model_validate(obj={**LOCAL_VALUES, **changed}),
+            database=DatabaseFields.model_validate(obj={**LOCAL_VALUES, **changed}),
         )
         for number, (url, changed) in enumerate(zip(URLS, changed_values, strict=True), start=1)
     ]
@@ -86,7 +85,9 @@ def test_a_policy_left_from_another_persistence_mode_is_not_a_difference() -> No
             "eviction_policy",
             id="every_site_against_the_stored_value",
         ),
-        pytest.param(crdb(overrides={"shards_count": 2}), sites({}, {}), "shards_count", id="an_override"),
+        pytest.param(
+            crdb(overrides=DatabaseFields(shards_count=2)), sites({}, {}), "shards_count", id="an_override"
+        ),
         pytest.param(crdb(compressions=(3, 6)), sites({}, {}), "compression", id="compression"),
         pytest.param(
             crdb(),
