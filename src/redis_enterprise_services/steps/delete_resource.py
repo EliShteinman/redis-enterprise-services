@@ -1,7 +1,8 @@
 import logging
+from typing import Any
 
 from redis_enterprise_services.cluster.rejection_kind import is_gone, none_if_not_found
-from redis_enterprise_services.dtos.cluster.cluster_objects import DeletionStarted
+from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput, NamedSpec
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
@@ -16,10 +17,10 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
     def __init__(
         self,
         *,
-        repositories: ResourceRepositoryOpener[TSpec],
+        repositories: ResourceRepositoryOpener[TSpec, Any],
         completion_waiter: ResourceCompletionWaiter,
     ) -> None:
-        self._repositories: ResourceRepositoryOpener[TSpec] = repositories
+        self._repositories: ResourceRepositoryOpener[TSpec, Any] = repositories
         self._completion_waiter: ResourceCompletionWaiter = completion_waiter
 
     @property
@@ -27,8 +28,8 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
         return StepKind.RETRIABLE
 
     def execute(self, *, step_input: DeleteResourceInput, keep_result: KeepResult[DeletedResource]) -> None:
-        repository: RestResourceRepository[TSpec] = self._repositories.open(address=step_input.cluster)
-        deletion: DeletionStarted | None = none_if_not_found(
+        repository: RestResourceRepository[TSpec, Any] = self._repositories.open(address=step_input.cluster)
+        deletion: ActionStarted | None = none_if_not_found(
             call=lambda: repository.start_deletion(uid=step_input.uid)
         )
         if not deletion:
@@ -49,7 +50,7 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
     ) -> DeletedResource | None:
         if kept_result:
             return kept_result
-        repository: RestResourceRepository[TSpec] = self._repositories.open(address=step_input.cluster)
+        repository: RestResourceRepository[TSpec, Any] = self._repositories.open(address=step_input.cluster)
         if not is_gone(call=lambda: repository.read(uid=step_input.uid)):
             return None
         found: DeletedResource = deleted(step_input=step_input, already_gone=False)

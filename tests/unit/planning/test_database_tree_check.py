@@ -1,23 +1,28 @@
 from collections.abc import Callable
-from typing import Any
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject, CreatedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
+from redis_enterprise_services.dtos.cluster.stored_objects import (
+    StoredAcl,
+    StoredDatabase,
+    StoredRole,
+    StoredRoleScope,
+    StoredUser,
+)
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
-    UnreadableClusterResponseError,
 )
 from redis_enterprise_services.exceptions.planning import (
     ForeignResourcesError,
     ResourceMismatchError,
     ResourceMissingError,
 )
+from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
@@ -35,14 +40,26 @@ NOT_FOUND: ClusterRejectedRequestError = ClusterRejectedRequestError(
 )
 
 
-def created(*, uid: int, name: str, fields: dict[str, JsonValue] | None = None) -> CreatedResource:
-    return CreatedResource(
-        uid=uid, name=name, action_uid=None, fields={"uid": uid, "name": name, **(fields or {})}
+def created[TStored: NamedResource](*, stored: TStored) -> CreatedResource[TStored]:
+    return CreatedResource(uid=stored.uid, name=stored.name, action_uid=None, fields=stored)
+
+
+def database_with(*permissions: tuple[int, int], uid: int = 7, name: str = "orders") -> StoredDatabase:
+    return StoredDatabase(
+        uid=uid,
+        name=name,
+        roles_permissions=[RolePermission(role_uid=role, redis_acl_uid=acl) for role, acl in permissions],
     )
 
 
+def role_on(*, databases: list[str], name: str = "orders-app-role") -> StoredRole:
+    return StoredRole(uid=4, name=name, resources=[StoredRoleScope(type="db", uids=databases)])
+
+
 def repository(
-    *, read: CreatedResource | Exception | None = None, listed: list[ClusterObject] | None = None
+    *,
+    read: CreatedResource | Exception | None = None,
+    listed: list[StoredDatabase] | list[StoredUser] | None = None,
 ) -> MagicMock:
     mock: MagicMock = create_autospec(spec=RestResourceRepository, instance=True)
     if isinstance(read, Exception):
@@ -59,14 +76,10 @@ def opener_of(*, repository: MagicMock) -> MagicMock:
     return opener
 
 
-DATABASE: CreatedResource = created(
-    uid=7, name="orders", fields={"roles_permissions": [{"role_uid": 4, "redis_acl_uid": 9}]}
-)
-ROLE: CreatedResource = created(
-    uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": ["7"]}]}
-)
-ACL: CreatedResource = created(uid=9, name="orders-app-acl")
-USER: ClusterObject = created(uid=12, name="app", fields={"role_uids": [4]})
+DATABASE: CreatedResource[StoredDatabase] = created(stored=database_with((4, 9)))
+ROLE: CreatedResource[StoredRole] = created(stored=role_on(databases=["7"]))
+ACL: CreatedResource[StoredAcl] = created(stored=StoredAcl(uid=9, name="orders-app-acl"))
+USER: StoredUser = StoredUser(uid=12, name="app", role_uids=[4])
 
 type CheckOf = Callable[..., DatabaseTreeCheck]
 
@@ -76,10 +89,10 @@ def check_of() -> CheckOf:
     def check(
         *,
         database: CreatedResource | Exception = DATABASE,
-        other_databases: list[ClusterObject] | None = None,
+        other_databases: list[StoredDatabase] | None = None,
         role: CreatedResource | Exception = ROLE,
         acl: CreatedResource | Exception = ACL,
-        users: list[ClusterObject] | None = None,
+        users: list[StoredUser] | None = None,
     ) -> DatabaseTreeCheck:
         return DatabaseTreeCheck(
             databases=opener_of(repository=repository(read=database, listed=other_databases)),
@@ -115,116 +128,61 @@ def test_an_object_the_request_names_that_is_gone_refuses_the_delete(
 
 
 def test_a_role_uid_equal_to_an_acl_uid_of_another_database_is_not_ours(check_of: CheckOf) -> None:
-    other: ClusterObject = created(
-        uid=8, name="billing", fields={"roles_permissions": [{"role_uid": 9, "redis_acl_uid": 4}]}
-    )
+    other: StoredDatabase = database_with((9, 4), uid=8, name="billing")
 
     check_of(other_databases=[other]).ensure_exactly_the_tree(address=ADDRESS, tree=TREE)
-
-
-@pytest.mark.parametrize(
-    argnames="checked",
-    argvalues=[
-        pytest.param(
-            {"database": created(uid=7, name="orders", fields={"roles_permissions": [{"role_uid": 4}]})},
-            id="own-database-item-without-acl",
-        ),
-        pytest.param(
-            {"database": created(uid=7, name="orders", fields={"roles_permissions": "oops"})},
-            id="own-database-not-a-list",
-        ),
-        pytest.param(
-            {
-                "other_databases": [
-                    created(
-                        uid=8,
-                        name="billing",
-                        fields={"roles_permissions": [{"role_uid": "x", "redis_acl_uid": 9}]},
-                    )
-                ]
-            },
-            id="other-database-item-unreadable",
-        ),
-    ],
-)
-def test_a_permission_list_that_cannot_be_read_refuses_the_delete(
-    check_of: CheckOf, checked: dict[str, Any]
-) -> None:
-    with pytest.raises(expected_exception=UnreadableClusterResponseError):
-        check_of(**checked).ensure_exactly_the_tree(address=ADDRESS, tree=TREE)
 
 
 @pytest.mark.parametrize(
     argnames=("changes", "error"),
     argvalues=[
         pytest.param(
-            {"database": created(uid=7, name="billing")}, ResourceMismatchError, id="database-renamed"
+            {"database": created(stored=database_with((4, 9), name="billing"))},
+            ResourceMismatchError,
+            id="database-renamed",
         ),
         pytest.param(
-            {"database": created(uid=7, name="orders", fields={"crdt": True})},
+            {"database": created(stored=database_with((4, 9)).model_copy(update={"crdt": True}))},
             ResourceMismatchError,
             id="crdb-instance",
         ),
-        pytest.param({"acl": created(uid=9, name="other-acl")}, ResourceMismatchError, id="acl-renamed"),
         pytest.param(
-            {"users": [created(uid=12, name="app", fields={"role_uids": [4, 5]})]},
+            {"acl": created(stored=StoredAcl(uid=9, name="other-acl"))},
+            ResourceMismatchError,
+            id="acl-renamed",
+        ),
+        pytest.param(
+            {"users": [StoredUser(uid=12, name="app", role_uids=[4, 5])]},
             ResourceMismatchError,
             id="user-roles",
         ),
         pytest.param(
-            {"database": created(uid=7, name="orders", fields={"roles_permissions": []})},
+            {"database": created(stored=database_with())},
             ResourceMismatchError,
             id="database-without-the-user-pair",
         ),
         pytest.param(
-            {
-                "database": created(
-                    uid=7,
-                    name="orders",
-                    fields={
-                        "roles_permissions": [
-                            {"role_uid": 4, "redis_acl_uid": 9},
-                            {"role_uid": 5, "redis_acl_uid": 3},
-                        ]
-                    },
-                )
-            },
+            {"database": created(stored=database_with((4, 9), (5, 3)))},
             ForeignResourcesError,
             id="foreign-permission",
         ),
         pytest.param(
-            {
-                "other_databases": [
-                    created(
-                        uid=8,
-                        name="billing",
-                        fields={"roles_permissions": [{"role_uid": 6, "redis_acl_uid": 9}]},
-                    )
-                ]
-            },
+            {"other_databases": [database_with((6, 9), uid=8, name="billing")]},
             ForeignResourcesError,
             id="acl-used-by-another-database",
         ),
         pytest.param(
-            {
-                "role": created(
-                    uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": ["8"]}]}
-                )
-            },
+            {"role": created(stored=role_on(databases=["8"]))},
             ForeignResourcesError,
             id="role-scoped-to-another-database",
         ),
         pytest.param(
-            {
-                "role": created(
-                    uid=4, name="orders-app-role", fields={"resources": [{"type": "db", "uids": []}]}
-                )
-            },
+            {"role": created(stored=role_on(databases=[]))},
             ForeignResourcesError,
             id="role-left-by-its-deleted-database",
         ),
         pytest.param(
-            {"users": [USER, created(uid=13, name="intruder", fields={"role_uids": [4]})]},
+            {"users": [USER, StoredUser(uid=13, name="intruder", role_uids=[4])]},
             ForeignResourcesError,
             id="another-user-holds-our-role",
         ),
