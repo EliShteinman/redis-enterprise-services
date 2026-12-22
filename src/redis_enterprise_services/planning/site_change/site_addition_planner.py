@@ -2,9 +2,10 @@ import logging
 from functools import partial
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.added_instance import AddedInstance
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.planning.creation.active_active_steps import (
@@ -24,8 +25,7 @@ from redis_enterprise_services.planning.keys import (
 )
 from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.role_permissions import (
-    created_role_permissions,
-    roles_permissions_values,
+    created_permission_fields,
 )
 from redis_enterprise_services.planning.site import Site, SiteKeys, Sites
 from redis_enterprise_services.planning.site_change.site_reads import unchanged_site_reads
@@ -264,10 +264,8 @@ def new_instance_permissions_input(
     resources_of_users: list[UserResources],
     task_id: str,
 ) -> UpdateCrdbInstancesInput:
-    values: dict[str, JsonValue] = roles_permissions_values(
-        role_permissions=created_role_permissions(
-            step_results=step_results, resources_of_users=resources_of_users
-        )
+    values: DatabaseFields = created_permission_fields(
+        step_results=step_results, resources_of_users=resources_of_users
     )
     return UpdateCrdbInstancesInput(
         coordinator=coordinator,
