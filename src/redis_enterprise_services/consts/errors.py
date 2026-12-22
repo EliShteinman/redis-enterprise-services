@@ -71,6 +71,11 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
         meaning="a site of the Active-Active database lost its local database, so a delete would hang",
     ),
+    PublicErrorCode.SITES_DIVERGED: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="the sites of the Active-Active database do not all hold the settings it stores",
+    ),
     PublicErrorCode.INVALID_CHANGE: ErrorCodeRule(
         kind=ErrorKind.CUSTOMER_FIXABLE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
