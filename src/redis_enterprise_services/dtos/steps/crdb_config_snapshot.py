@@ -1,4 +1,6 @@
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import BaseModel, Field
+
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 
 
 class CrdbInstanceSettings(BaseModel):
@@ -8,7 +10,7 @@ class CrdbInstanceSettings(BaseModel):
 
 
 class CrdbConfigSnapshot(BaseModel):
-    default_db_config: dict[str, JsonValue]
+    default_db_config: CrdbDatabaseConfig
     causal_consistency: bool
     encryption: bool
     featureset_version: int | None = None
