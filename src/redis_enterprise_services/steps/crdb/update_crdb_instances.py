@@ -1,7 +1,7 @@
 import logging
 from typing import ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.crdb_instance_values import (
@@ -13,6 +13,7 @@ from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositor
 from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
@@ -27,13 +28,13 @@ class UpdateCrdbInstancesInput(BaseModel):
 
     coordinator: ClusterAddress
     guid: str
-    values_by_instance: NonEmptyMap[int, dict[str, JsonValue]]
+    values_by_instance: NonEmptyMap[int, DatabaseFields]
     task_id: str
 
     @model_validator(mode="after")
     def reject_an_instance_without_values(self) -> Self:
         empty: list[int] = [
-            instance_id for instance_id, values in self.values_by_instance.items() if not values
+            instance_id for instance_id, values in self.values_by_instance.items() if not values.set_fields()
         ]
         if empty:
             raise ValueError(f"instances {empty} have no values to change")
@@ -119,7 +120,7 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
         crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
         return CrdbInstancesSnapshot(
             values_by_instance={
-                instance_id: instance_values(crdb=crdb, instance_id=instance_id, names=list(values))
+                instance_id: instance_values(crdb=crdb, instance_id=instance_id, names=values.set_fields())
                 for instance_id, values in step_input.values_by_instance.items()
             }
         )
