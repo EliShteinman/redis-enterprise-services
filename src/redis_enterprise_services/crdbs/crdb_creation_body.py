@@ -8,13 +8,13 @@ from redis_enterprise_services.dtos.cluster.crdb_bodies import (
     CrdbCreationBody,
     CrdbInstanceInfo,
 )
-from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseToCreate
+from redis_enterprise_services.dtos.cluster.database_creation_body import DatabaseCreationBody
 
 
 def crdb_creation_body(
     *,
     name: str,
-    default_db_config: CrdbDatabaseToCreate,
+    default_db_config: DatabaseCreationBody,
     members: list[ClusterTarget],
     settings: CrdbCreationSettings,
 ) -> CrdbCreationBody:

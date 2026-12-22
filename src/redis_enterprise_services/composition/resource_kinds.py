@@ -15,9 +15,12 @@ from redis_enterprise_services.resources.resource_kind import ResourceKind
 
 class ResourceKinds:
     def __init__(self, *, default_tags: list[DatabaseTag]) -> None:
+        self.database_body_builder: DatabaseCreationBodyBuilder = DatabaseCreationBodyBuilder(
+            default_tags=default_tags
+        )
         self.database: ResourceKind[DatabaseToCreate, StoredDatabase] = ResourceKind(
             api=DATABASE_API,
-            build_body=DatabaseCreationBodyBuilder(default_tags=default_tags),
+            build_body=self.database_body_builder,
             object_type=StoredDatabase,
         )
         self.acl: ResourceKind[NewAcl, StoredAcl] = ResourceKind(

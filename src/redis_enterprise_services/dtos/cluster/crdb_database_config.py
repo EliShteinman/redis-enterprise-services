@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
 
+from redis_enterprise_services.dtos.cluster.database_creation_body import DatabaseCreationBody
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 
 
@@ -23,12 +24,12 @@ class CrdbDatabaseConfig(DatabaseFields):
     tls_mode: str | None = None
     module_list: list[CrdbModule] | None = None
 
+    @classmethod
+    def sent_in(cls, *, body: DatabaseCreationBody) -> CrdbDatabaseConfig:
+        return cls.model_validate(obj=body.model_dump(mode="json", by_alias=True, exclude_none=True))
+
     def without_cluster_marks(self) -> CrdbDatabaseConfig:
         if not self.tags:
             return self
         unmarked: list[CrdbTag] = [tag.model_copy(update={"is_system": None}) for tag in self.tags]
         return self.model_copy(update={"tags": unmarked})
-
-
-class CrdbDatabaseToCreate(CrdbDatabaseConfig, extra="forbid"):
-    authentication_redis_pass: str = Field(repr=False)

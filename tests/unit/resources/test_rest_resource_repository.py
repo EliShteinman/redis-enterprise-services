@@ -13,6 +13,7 @@ from redis_enterprise_services.dtos.cluster.cluster_objects import (
     CreatedResource,
     DeletionStarted,
 )
+from redis_enterprise_services.dtos.cluster.role_creation_body import RoleCreationBody
 from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase, StoredUser
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
@@ -92,11 +93,11 @@ def test_every_sent_field_but_the_unreturned_password_must_come_back_with_a_valu
 
 
 def test_the_role_creation_body_limits_the_role_to_its_databases_by_uid_strings() -> None:
-    body: dict[str, JsonValue] = role_creation_body(
+    body: RoleCreationBody = role_creation_body(
         spec=NewRole(name="db1-app-role", management=RoleManagement.DB_VIEWER, database_uids=[1, 7])
     )
 
-    assert body["resources"] == [{"type": "db", "uids": ["1", "7"]}]
+    assert body.model_dump(by_alias=True)["resources"] == [{"type": "db", "uids": ["1", "7"]}]
 
 
 def test_a_stored_database_never_holds_the_password_the_cluster_returned() -> None:

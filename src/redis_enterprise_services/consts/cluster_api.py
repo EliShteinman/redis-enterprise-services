@@ -5,4 +5,3 @@ FIELDS_QUERY_NAME: str = "fields"
 FIELDS_QUERY_SEPARATOR: str = ","
 TRANSIENT_ERROR_CODES: frozenset[str] = frozenset({"busy", "db_busy", "wrong_cluster_state_id"})
 ACTION_UID_FIELD: str = "action_uid"
-NAME_FIELD: str = "name"

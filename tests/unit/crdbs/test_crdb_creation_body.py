@@ -4,15 +4,15 @@ from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarg
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.crdbs.crdb_creation_body import crdb_creation_body
 from redis_enterprise_services.dtos.cluster.crdb_bodies import CrdbCreationBody
-from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseToCreate
+from redis_enterprise_services.dtos.cluster.database_creation_body import DatabaseCreationBody
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 
 CREDENTIALS: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
 SETTINGS: CrdbCreationSettings = CrdbCreationSettings(
     causal_consistency=False, encryption=False, compression=3
 )
-DATABASE: CrdbDatabaseToCreate = CrdbDatabaseToCreate(
-    name="orders", memory_size=100, authentication_redis_pass="p"
+DATABASE: DatabaseCreationBody = DatabaseCreationBody(
+    name="orders", memory_size=100, tags=[], default_user_password="p"
 )
 MEMBERS: list[ClusterTarget] = [
     ClusterTarget(

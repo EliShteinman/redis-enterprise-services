@@ -6,7 +6,7 @@ from pydantic import ConfigDict, JsonValue, TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import fields_query_string, parse_cluster_body, string_field
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
-from redis_enterprise_services.consts.cluster_api import ACTION_UID_FIELD, NAME_FIELD
+from redis_enterprise_services.consts.cluster_api import ACTION_UID_FIELD
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
     CreatedResource,
@@ -34,14 +34,15 @@ class RestResourceRepository[TSpec: NamedSpec, TObject: NamedResource]:
         self._object_adapter: TypeAdapter[TObject] = TypeAdapter(type=kind.object_type)
 
     def start_creation(self, *, spec: TSpec) -> CreatedResource[TObject]:
-        creation_body: dict[str, JsonValue] = self._build_body(spec=spec)
-        logger.info(msg=f"creating {self._api.collection_path} {creation_body.get(NAME_FIELD)}")
+        logger.info(msg=f"creating {self._api.collection_path} {spec.name}")
         response_body: JsonValue = self._connection.send(
-            call=ClusterCall(method=HTTPMethod.POST, path=self._api.collection_path, body=creation_body)
+            call=ClusterCall(
+                method=HTTPMethod.POST, path=self._api.collection_path, body=self._sent_body(spec=spec)
+            )
         ).body
         return self._created_resource(
             response_body=response_body,
-            subject=f"created {creation_body.get(NAME_FIELD)}",
+            subject=f"created {spec.name}",
             action_uid=string_field(body=response_body, name=ACTION_UID_FIELD),
         )
 
@@ -80,8 +81,11 @@ class RestResourceRepository[TSpec: NamedSpec, TObject: NamedResource]:
         return [found for found in self.list_objects() if found.name == name]
 
     def missing_fields(self, *, spec: TSpec, created: CreatedResource[TObject]) -> list[str]:
-        sent: set[str] = set(self._build_body(spec=spec))
+        sent: set[str] = set(self._sent_body(spec=spec))
         return sorted(name for name, value in created.fields if name in sent and is_none(value))
+
+    def _sent_body(self, *, spec: TSpec) -> dict[str, JsonValue]:
+        return self._build_body(spec=spec).model_dump(mode="json", by_alias=True, exclude_none=True)
 
     def _stored_object(self, *, body: JsonValue, subject: str) -> TObject:
         return parse_cluster_body(

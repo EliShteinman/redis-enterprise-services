@@ -15,6 +15,7 @@ from redis_enterprise_services.consts.crdbs import (
     CRDB_ITEM_PATH,
 )
 from redis_enterprise_services.crdbs.crdb_creation_body import crdb_creation_body
+from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.dtos.cluster.crdb_bodies import (
@@ -23,12 +24,10 @@ from redis_enterprise_services.dtos.cluster.crdb_bodies import (
     StartedCrdbTask,
     instances_change,
 )
-from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseToCreate
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.exceptions.cluster import (
     CrdbTaskIdMismatchError,
 )
-from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -43,12 +42,12 @@ class RestCrdbRepository:
         *,
         connection: ClusterConnection,
         connections: ClusterConnections,
-        database_body_builder: CreationBodyBuilder[DatabaseToCreate],
+        database_body_builder: DatabaseCreationBodyBuilder,
         task_settings: CrdbTaskSettings,
     ) -> None:
         self._connection: ClusterConnection = connection
         self._connections: ClusterConnections = connections
-        self._database_body_builder: CreationBodyBuilder[DatabaseToCreate] = database_body_builder
+        self._database_body_builder: DatabaseCreationBodyBuilder = database_body_builder
         self._task_settings: CrdbTaskSettings = task_settings
 
     def start_creation(
@@ -64,12 +63,10 @@ class RestCrdbRepository:
             path=CRDB_COLLECTION_PATH,
             body=crdb_creation_body(
                 name=database.name,
-                default_db_config=CrdbDatabaseToCreate.model_validate(
-                    obj=self._database_body_builder(spec=database)
-                ),
+                default_db_config=self._database_body_builder(spec=database),
                 members=[self._connections.open(address=member).target for member in members],
                 settings=settings,
-            ).model_dump(mode="json", exclude_none=True),
+            ).model_dump(mode="json", by_alias=True, exclude_none=True),
             task_id=task_id,
         )
 

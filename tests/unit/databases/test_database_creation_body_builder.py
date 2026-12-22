@@ -13,7 +13,9 @@ DATABASE: DatabaseToCreate = DatabaseToCreate(
 
 
 def test_the_creation_body_has_the_default_user_secret_the_default_tags_and_only_set_fields() -> None:
-    body: dict[str, JsonValue] = BUILDER(spec=DATABASE)
+    body: dict[str, JsonValue] = BUILDER(spec=DATABASE).model_dump(
+        mode="json", by_alias=True, exclude_none=True
+    )
 
     assert body == {
         "name": "orders",
