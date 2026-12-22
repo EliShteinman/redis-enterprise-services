@@ -7,6 +7,8 @@ from tests.unit.steps.crdb.conftest import crdbs_returning
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance, CrdbInstanceCluster
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
@@ -17,7 +19,7 @@ from redis_enterprise_services.exceptions.planning import (
     ResourceMismatchError,
     ResourceMissingError,
 )
-from redis_enterprise_services.planning.role_permissions import RolePermission
+from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck, same_members
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
@@ -49,17 +51,13 @@ def crdb(
     return Crdb(
         guid=GUID,
         name=name,
-        default_db_config={},
+        default_db_config=CrdbDatabaseConfig(),
         instances=[
             CrdbInstance(
                 id=instance_id,
                 cluster=CrdbInstanceCluster(url=f"https://cluster-{site}.net-a:9443"),
                 db_uid=uid,
-                db_config={
-                    "roles_permissions": [
-                        permission.model_dump() for permission in stored_role_permissions or []
-                    ]
-                },
+                db_config=DatabaseFields(roles_permissions=stored_role_permissions or []),
             )
             for instance_id, site, uid in listed
         ],
