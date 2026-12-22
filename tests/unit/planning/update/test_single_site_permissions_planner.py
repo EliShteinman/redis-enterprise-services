@@ -4,6 +4,7 @@ import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
@@ -130,7 +131,9 @@ def test_removing_every_user_reads_back_empty_role_permissions(planner: SingleSi
     plan: SagaPlan = planner.plan(cluster=CLUSTER, tree=TREE, users=[])
     read_database: AnyPlannedStep = next(step for step in plan.steps if step.key == "read-database")
 
-    assert read_database.build_input(step_results=StepResults()).expected_values == {"roles_permissions": []}
+    assert read_database.build_input(step_results=StepResults()).expected_values == DatabaseFields(
+        roles_permissions=[]
+    )
 
 
 def test_the_lock_holds_the_database_and_every_user_name_held_or_added(

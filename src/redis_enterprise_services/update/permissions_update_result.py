@@ -1,9 +1,10 @@
 from operator import is_none, is_not_none
 
-from pydantic import JsonValue, ValidationError
+from pydantic import ValidationError
 
 from redis_enterprise_services.commands.database_results import created_uid_or_none
 from redis_enterprise_services.commands.step_errors import public_code_and_message
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapshot
 from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
@@ -33,7 +34,7 @@ def updated_permissions(
     ]
 
 
-def database_read(*, record: SagaRecord, key_of: KeyOf) -> dict[str, JsonValue]:
+def database_read(*, record: SagaRecord, key_of: KeyOf) -> DatabaseFields:
     return record.result_of(
         key=key_of(step_key=READ_DATABASE_STEP_KEY), result_type=DatabaseFieldsSnapshot
     ).values
