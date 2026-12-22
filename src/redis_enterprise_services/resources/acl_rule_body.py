@@ -1,12 +1,10 @@
-from pydantic import TypeAdapter
+from operator import is_none
 
-from redis_enterprise_services.cluster.bodies import parse_cluster_body
-from redis_enterprise_services.dtos.cluster.cluster_objects import AclRule, ClusterObject
-
-ACL_RULE_ADAPTER: TypeAdapter[AclRule] = TypeAdapter(type=AclRule)
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredAcl
+from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 
 
-def acl_rule_of(*, acl: ClusterObject) -> str:
-    return parse_cluster_body(
-        body=acl.fields, adapter=ACL_RULE_ADAPTER, message_prefix=f"ACL {acl.uid}, unreadable rule"
-    ).acl
+def acl_rule_of(*, acl: StoredAcl) -> str:
+    if is_none(acl.acl):
+        raise UnreadableClusterResponseError(message=f"ACL {acl.uid} came back without a rule")
+    return acl.acl

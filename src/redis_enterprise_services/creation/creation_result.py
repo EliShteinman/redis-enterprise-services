@@ -3,16 +3,18 @@ from operator import is_not_none
 from typing import ClassVar
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from redis_enterprise_services.commands.database_results import (
-    ReadDatabase,
     database_cluster_result,
-    stored_settings,
+    whole_database,
 )
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredAcl
+from redis_enterprise_services.dtos.cluster.whole_database import WholeDatabase
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -26,6 +28,7 @@ from redis_enterprise_services.operations.results.active_active_database_result 
     AnyDatabaseResult,
     CrdbResult,
 )
+from redis_enterprise_services.operations.results.crdb_database_config_result import CrdbDatabaseConfigResult
 from redis_enterprise_services.operations.results.database_result import (
     DatabasePermissionResult,
     DatabaseResult,
@@ -69,17 +72,17 @@ def created_database_result(
     )
 
 
-def read_database_fields(*, record: SagaRecord) -> dict[str, JsonValue]:
+def read_database_fields(*, record: SagaRecord) -> DatabaseFields:
     return record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values
 
 
 def database_result(
     *,
     cluster: ConfiguredCluster,
-    database_fields: dict[str, JsonValue],
+    database_fields: DatabaseFields,
     permissions: list[DatabasePermissionResult],
 ) -> DatabaseResult:
-    read_database: ReadDatabase = ReadDatabase.model_validate(obj=database_fields)
+    read_database: WholeDatabase = whole_database(fields=database_fields)
     return DatabaseResult(
         kind="single_site",
         name=read_database.name,
@@ -87,7 +90,6 @@ def database_result(
         cluster=database_cluster_result(
             cluster=cluster,
             read_database=read_database,
-            settings=stored_settings(database_fields=database_fields),
             permissions=permissions,
         ),
     )
@@ -112,7 +114,9 @@ def created_permission(
     *, record: SagaRecord, user: DatabaseUserSpec, resources: UserResources
 ) -> DatabasePermissionResult:
     created_user: CreatedResource = created_resource(record=record, step_key=resources.user.step_key)
-    created_acl: CreatedResource = created_resource(record=record, step_key=resources.acl.step_key)
+    created_acl: CreatedResource[StoredAcl] = record.result_of(
+        key=resources.acl.step_key, result_type=CreatedResource[StoredAcl]
+    )
     created_role: CreatedResource = created_resource(record=record, step_key=resources.role.step_key)
     return DatabasePermissionResult(
         user_uid=created_user.uid,
@@ -129,8 +133,8 @@ def created_resource(*, record: SagaRecord, step_key: str) -> CreatedResource:
     return record.result_of(key=step_key, result_type=CreatedResource)
 
 
-def acl_rule_of(*, created_acl: CreatedResource) -> str:
-    return NewAcl.model_validate(obj=created_acl.fields).acl
+def acl_rule_of(*, created_acl: CreatedResource[StoredAcl]) -> str:
+    return NewAcl.model_validate(obj=created_acl.fields.model_dump()).acl
 
 
 def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:
@@ -144,7 +148,7 @@ class SiteDatabase(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     cluster: ConfiguredCluster
-    database_fields: dict[str, JsonValue]
+    database_fields: DatabaseFields
     permissions: list[DatabasePermissionResult]
 
 
@@ -174,7 +178,7 @@ def created_active_active_result(
 def active_active_result(
     *, guid: UUID, crdb: CrdbConfigSnapshot, sites: list[SiteDatabase]
 ) -> ActiveActiveDatabaseResult:
-    first_site_database: ReadDatabase = ReadDatabase.model_validate(obj=sites[0].database_fields)
+    first_site_database: WholeDatabase = whole_database(fields=sites[0].database_fields)
     return ActiveActiveDatabaseResult(
         kind="active_active",
         name=first_site_database.name,
@@ -191,7 +195,7 @@ def crdb_result(*, guid: UUID, crdb: CrdbConfigSnapshot) -> CrdbResult:
         encryption=crdb.encryption,
         featureset_version=crdb.featureset_version,
         protocol_version=crdb.protocol_version,
-        default_db_config=crdb.default_db_config,
+        default_db_config=CrdbDatabaseConfigResult.model_validate(obj=crdb.default_db_config.model_dump()),
     )
 
 
@@ -202,8 +206,7 @@ def active_active_cluster_result(
     return ActiveActiveClusterResult(
         **database_cluster_result(
             cluster=site.cluster,
-            read_database=ReadDatabase.model_validate(obj=site.database_fields),
-            settings=stored_settings(database_fields=site.database_fields),
+            read_database=whole_database(fields=site.database_fields),
             permissions=site.permissions,
         ).model_dump(),
         instance_id=instance.id,
@@ -233,7 +236,7 @@ def created_site_permissions(
     ]
 
 
-def database_read_on(*, cluster: ConfiguredCluster, record: SagaRecord) -> dict[str, JsonValue]:
+def database_read_on(*, cluster: ConfiguredCluster, record: SagaRecord) -> DatabaseFields:
     read_step_key: str = on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY)
     return record.result_of(key=read_step_key, result_type=DatabaseFieldsSnapshot).values
 
