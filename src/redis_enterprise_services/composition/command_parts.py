@@ -53,7 +53,7 @@ class CommandParts:
         )
         self.crdbs: CrdbRepositoryOpener = CrdbRepositoryOpener(
             connections=access.connections,
-            database_body_builder=resource_kinds.database.build_body,
+            database_body_builder=resource_kinds.database_body_builder,
             task_settings=crdb_task_settings,
         )
         self.crdb_deleter: CrdbDeleter = CrdbDeleter(crdbs=self.crdbs, crdb_tasks=access.crdb_tasks)
@@ -123,7 +123,7 @@ class CommandParts:
             ),
             update_instances=UpdateCrdbInstancesStep(crdbs=self.crdbs, crdb_tasks=self._access.crdb_tasks),
             read_crdb=ReadCrdbStep(crdbs=self.crdbs),
-            database_body_builder=resource_kinds.database.build_body,
+            database_body_builder=resource_kinds.database_body_builder,
         )
 
     def _database_tree_check(self) -> DatabaseTreeCheck:

@@ -13,6 +13,7 @@ from redis_enterprise_services.commands.database_results import (
     site_cluster_result,
 )
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredAcl
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -78,7 +79,9 @@ def created_permission(
     *, record: SagaRecord, user: DatabaseUserSpec, resources: UserResources
 ) -> DatabasePermissionResult:
     created_user: CreatedResource = created_resource(record=record, step_key=resources.user.step_key)
-    created_acl: CreatedResource = created_resource(record=record, step_key=resources.acl.step_key)
+    created_acl: CreatedResource[StoredAcl] = record.result_of(
+        key=resources.acl.step_key, result_type=CreatedResource[StoredAcl]
+    )
     created_role: CreatedResource = created_resource(record=record, step_key=resources.role.step_key)
     return DatabasePermissionResult(
         user_uid=created_user.uid,
@@ -91,8 +94,8 @@ def created_permission(
     )
 
 
-def acl_rule_of(*, created_acl: CreatedResource) -> str:
-    return NewAcl.model_validate(obj=created_acl.fields).acl
+def acl_rule_of(*, created_acl: CreatedResource[StoredAcl]) -> str:
+    return NewAcl.model_validate(obj=created_acl.fields.model_dump()).acl
 
 
 def created_active_active_result(
