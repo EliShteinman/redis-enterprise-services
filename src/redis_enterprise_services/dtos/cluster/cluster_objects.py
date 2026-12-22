@@ -1,20 +1,15 @@
-from typing import ClassVar
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel
 
 
-class NamedResource(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(hide_input_in_errors=True)
-
+class NamedResource(BaseModel, frozen=True, hide_input_in_errors=True):
     uid: int
     name: str
 
 
-class ClusterObject(NamedResource):
-    fields: dict[str, JsonValue]
-
-
-class CreatedResource(ClusterObject):
+class CreatedResource[TObject: NamedResource = Any](NamedResource, frozen=True):
+    fields: TObject
     action_uid: str | None
 
 

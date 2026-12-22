@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredAcl
 from redis_enterprise_services.dtos.cluster.whole_database import WholeDatabase
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
@@ -147,7 +148,9 @@ def created_permission(
     *, record: SagaRecord, user: DatabaseUserSpec, resources: UserResources
 ) -> DatabasePermissionResult:
     created_user: CreatedResource = created_resource(record=record, step_key=resources.user.step_key)
-    created_acl: CreatedResource = created_resource(record=record, step_key=resources.acl.step_key)
+    created_acl: CreatedResource[StoredAcl] = record.result_of(
+        key=resources.acl.step_key, result_type=CreatedResource[StoredAcl]
+    )
     created_role: CreatedResource = created_resource(record=record, step_key=resources.role.step_key)
     return DatabasePermissionResult(
         user_uid=created_user.uid,
@@ -164,8 +167,8 @@ def created_resource(*, record: SagaRecord, step_key: str) -> CreatedResource:
     return record.result_of(key=step_key, result_type=CreatedResource)
 
 
-def acl_rule_of(*, created_acl: CreatedResource) -> str:
-    return NewAcl.model_validate(obj=created_acl.fields).acl
+def acl_rule_of(*, created_acl: CreatedResource[StoredAcl]) -> str:
+    return NewAcl.model_validate(obj=created_acl.fields.model_dump()).acl
 
 
 def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:

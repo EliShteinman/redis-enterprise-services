@@ -3,7 +3,7 @@ from pydantic import BaseModel, JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
 from redis_enterprise_services.enums.saga import StepKind
@@ -97,7 +97,12 @@ PERMISSIONS_OF_BOTH_USERS: DatabaseFields = DatabaseFields(
 def step_inputs_by_key() -> dict[str, JsonValue]:
     step_results: StepResults = StepResults()
     for key, uid in CREATED_UIDS_BY_STEP_KEY.items():
-        step_results.keep(key=key, result=CreatedResource(uid=uid, name=key, action_uid=None, fields={}))
+        step_results.keep(
+            key=key,
+            result=CreatedResource(
+                uid=uid, name=key, action_uid=None, fields=NamedResource(uid=uid, name=key)
+            ),
+        )
     return {step.key: step.prepare(step_results=step_results).step_input for step in plan(users=USERS).steps}
 
 
