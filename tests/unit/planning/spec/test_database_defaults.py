@@ -523,3 +523,16 @@ def test_a_crdb_field_left_out_of_the_request_comes_from_config() -> None:
     assert DEFAULTS.crdb_settings(
         cluster=cluster(crdb={"compression": 6}), requested=CrdbSpec(causal_consistency=True)
     ) == CrdbCreationSettings(causal_consistency=True, encryption=False, compression=6)
+
+
+def test_persistence_values_that_name_another_mode_stop_the_startup() -> None:
+    settings: DatabaseDefaultsSettings = defaults_settings(
+        database={},
+        persistence_values={
+            "aof": {"data_persistence": "snapshot", "aof_policy": "appendfsync-always"},
+            "snapshot": {},
+        },
+    )
+
+    with pytest.raises(expected_exception=ConfigurationError):
+        reject_invalid_defaults_on_any_cluster(settings=settings, clusters=[])
