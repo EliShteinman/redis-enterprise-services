@@ -18,6 +18,8 @@ class CurrentSettings(BaseModel):
 
     data_persistence: str
     shards_count: int
+    can_become_sharded: bool = True
+    sharding: bool
     values: dict[str, JsonValue]
 
 
@@ -67,9 +69,7 @@ def shards_count_out_of_reach(
 ) -> list[UnreachableChange]:
     if not changes.shards_count:
         return []
-    reason: str | None = shards_count_problem(
-        current_count=current.shards_count, requested_count=changes.shards_count
-    )
+    reason: str | None = shards_count_problem(current=current, requested_count=changes.shards_count)
     if not reason:
         return []
     change: ErrorField = change_of(
@@ -78,11 +78,13 @@ def shards_count_out_of_reach(
     return [UnreachableChange(change=change, reason=reason)]
 
 
-def shards_count_problem(*, current_count: int, requested_count: int) -> str | None:
-    if requested_count < current_count:
+def shards_count_problem(*, current: CurrentSettings, requested_count: int) -> str | None:
+    if requested_count < current.shards_count:
         return "Redis does not lower the shards count"
-    if requested_count % current_count:
-        return f"Redis grows the shards count only to a multiple of the current {current_count}"
+    if requested_count % current.shards_count:
+        return f"Redis grows the shards count only to a multiple of the current {current.shards_count}"
+    if requested_count > current.shards_count and not (current.sharding or current.can_become_sharded):
+        return "Redis does not turn sharding on in an Active-Active database created without it"
     return None
 
 
