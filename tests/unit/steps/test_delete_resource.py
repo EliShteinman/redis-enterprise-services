@@ -3,7 +3,11 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted, CreatedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import (
+    ActionStarted,
+    CreatedResource,
+    NamedResource,
+)
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput, NewUser
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
@@ -70,7 +74,9 @@ def test_an_unknown_outcome_is_done_only_when_the_resource_is_gone(
     step: DeleteResourceStep[NewUser], repository: MagicMock, read: Exception | None, found: bool
 ) -> None:
     if read is None:
-        repository.read.return_value = CreatedResource(uid=6, name="app-user", action_uid=None, fields={})
+        repository.read.return_value = CreatedResource(
+            uid=6, name="app-user", action_uid=None, fields=NamedResource(uid=6, name="app-user")
+        )
     else:
         repository.read.side_effect = read
 
