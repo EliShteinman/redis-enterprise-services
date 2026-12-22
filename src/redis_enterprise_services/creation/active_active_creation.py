@@ -1,5 +1,4 @@
 import logging
-from collections.abc import Sequence
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
@@ -12,13 +11,8 @@ from redis_enterprise_services.creation.creation_result import (
     succeeded_creation,
 )
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
-from redis_enterprise_services.databases.new_database import (
-    DATA_PERSISTENCE_FIELD,
-    PERSISTENCE_MODE_BY_FIELD,
-    NewDatabase,
-)
+from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.database import DatabaseKind
-from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -39,6 +33,11 @@ from redis_enterprise_services.planning.placement import (
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
+from redis_enterprise_services.planning.spec.differing_defaults import (
+    database_differences_to_report,
+    differing_defaults_error,
+    differing_fields,
+)
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
@@ -168,30 +167,6 @@ class ActiveActiveCreation:
         )
         if differing:
             raise differing_defaults_error(defaults="CRDB", differing=differing, clusters=clusters)
-
-
-def differing_defaults_error(
-    *, defaults: str, differing: list[str], clusters: list[ConfiguredCluster]
-) -> ConfigurationError:
-    return ConfigurationError(
-        message=f"the {defaults} defaults give {differing} different values on "
-        f"{[cluster.fqdn for cluster in clusters]}"
-    )
-
-
-def differing_fields(*, values: Sequence[BaseModel]) -> list[str]:
-    first: BaseModel = values[0]
-    return sorted(
-        name
-        for name in type(first).model_fields
-        if any(getattr(value, name) != getattr(first, name) for value in values)
-    )
-
-
-def database_differences_to_report(*, differing: list[str]) -> list[str]:
-    if DATA_PERSISTENCE_FIELD in differing:
-        return [name for name in differing if name not in PERSISTENCE_MODE_BY_FIELD]
-    return differing
 
 
 type ActiveActiveDatabaseCreation = CommandStarter[CreateCrdbRequest, PreparedActiveActiveCreation]
