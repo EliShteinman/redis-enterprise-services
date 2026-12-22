@@ -1,8 +1,9 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue, SecretStr
+from pydantic import SecretStr
 
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
@@ -57,7 +58,7 @@ def planner() -> SingleSiteSettingsPlanner:
     )
 
 
-def planned_keys(*, planner: SingleSiteSettingsPlanner, values: dict[str, JsonValue]) -> list[str]:
+def planned_keys(*, planner: SingleSiteSettingsPlanner, values: DatabaseFields) -> list[str]:
     plan: SagaPlan = planner.plan(
         update=SettingsUpdate(site=Site.alone(cluster=CLUSTER), tree=TREE, values=values)
     )
@@ -68,23 +69,23 @@ def planned_keys(*, planner: SingleSiteSettingsPlanner, values: dict[str, JsonVa
     argnames=("values", "keys"),
     argvalues=[
         pytest.param(
-            {"shards_count": 4, "memory_size": 2147483648},
+            DatabaseFields(shards_count=4, memory_size=2147483648),
             ["settings", "read-permissions", "irreversible-settings", "read-database"],
             id="irreversible_last_after_every_reversible_change",
         ),
         pytest.param(
-            {"memory_size": 2147483648},
+            DatabaseFields(memory_size=2147483648),
             ["settings", "read-permissions", "read-database"],
             id="only_reversible",
         ),
         pytest.param(
-            {"shards_count": 4},
+            DatabaseFields(shards_count=4),
             ["read-permissions", "irreversible-settings", "read-database"],
             id="only_irreversible",
         ),
     ],
 )
 def test_the_irreversible_fields_change_only_after_every_reversible_one(
-    planner: SingleSiteSettingsPlanner, values: dict[str, JsonValue], keys: list[str]
+    planner: SingleSiteSettingsPlanner, values: DatabaseFields, keys: list[str]
 ) -> None:
     assert planned_keys(planner=planner, values=values) == keys

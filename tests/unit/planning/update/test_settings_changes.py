@@ -1,9 +1,11 @@
 import pytest
 from pydantic import JsonValue, ValidationError
 
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.exceptions.base import ErrorField
 from redis_enterprise_services.exceptions.planning import InvalidChangeError, ValueAlreadyHeldError
 from redis_enterprise_services.planning.spec.database_changes import DatabaseChanges
+from redis_enterprise_services.planning.update.database_settings_check import current_settings_of
 from redis_enterprise_services.planning.update.settings_changes import (
     CurrentSettings,
     ensure_reachable_changes,
@@ -19,8 +21,9 @@ SHARDED_AOF_VALUES: dict[str, JsonValue] = {
 
 
 def current_settings(**overrides: JsonValue) -> CurrentSettings:
-    values: dict[str, JsonValue] = {**SHARDED_AOF_VALUES, **overrides}
-    return CurrentSettings.model_validate(obj={**values, "values": values})
+    return current_settings_of(
+        uid=7, held=DatabaseFields.model_validate(obj={**SHARDED_AOF_VALUES, **overrides})
+    )
 
 
 def changes(**values: JsonValue) -> DatabaseChanges:

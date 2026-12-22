@@ -1,13 +1,14 @@
 from functools import partial
 from typing import ClassVar, Protocol, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapshot
 from redis_enterprise_services.dtos.steps.password_set import PasswordSet
 from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
-from redis_enterprise_services.planning.role_permissions import RolePermission, roles_permissions_values
+from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.step_inputs import fixed_input, uid_created_by_step
 from redis_enterprise_services.planning.user_resources import UserResources
 from redis_enterprise_services.resources.held_permission import WantedPermission
@@ -98,9 +99,9 @@ def role_permission_of(*, wanted: WantedPermission) -> RolePermission:
 
 def planned_roles_permissions(
     *, step_results: StepResults, sources: list[PermissionSource]
-) -> dict[str, JsonValue]:
-    return roles_permissions_values(
-        role_permissions=[
+) -> DatabaseFields:
+    return DatabaseFields(
+        roles_permissions=[
             role_permission_of(wanted=source.wanted(step_results=step_results)) for source in sources
         ]
     )
@@ -158,7 +159,7 @@ def read_database_input(
 
 def expected_role_permissions(
     *, step_results: StepResults, sources: list[PermissionSource], role_permissions_planned: bool
-) -> dict[str, JsonValue]:
+) -> DatabaseFields:
     if role_permissions_planned or sources:
         return planned_roles_permissions(step_results=step_results, sources=sources)
-    return {}
+    return DatabaseFields()

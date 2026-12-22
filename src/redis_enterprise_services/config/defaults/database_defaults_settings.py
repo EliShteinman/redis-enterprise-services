@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
 from redis_enterprise_services.consts.redis_rules import CRDB_COMPRESSION_MAX, CRDB_COMPRESSION_MIN
 from redis_enterprise_services.enums.database import DatabaseKind
+from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.models.database_values import (
     DatabaseValues,
     EvictionPolicy,
@@ -59,6 +60,9 @@ class CrdbCreationSettings(BaseModel):
     causal_consistency: bool = False
     encryption: bool = False
     compression: int = Field(default=3, ge=CRDB_COMPRESSION_MIN, le=CRDB_COMPRESSION_MAX)
+
+    def overridden_by(self, *, other: CrdbValues) -> CrdbCreationSettings:
+        return self.model_copy(update=other.model_dump(exclude_none=True))
 
 
 class ActiveActiveDefaults(DatabaseKindDefaults):
