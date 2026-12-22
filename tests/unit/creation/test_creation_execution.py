@@ -183,7 +183,9 @@ def test_a_created_database_returns_the_endpoints_the_cluster_reported(created: 
 def test_a_created_database_returns_every_creation_field_as_the_cluster_stored_it(
     created: DatabaseResult,
 ) -> None:
-    assert created.cluster.db.settings == {name: READ_BACK_VALUES[name] for name in NewDatabase.model_fields}
+    stored: dict[str, JsonValue] = created.cluster.db.settings.model_dump(mode="json")
+
+    assert stored == {name: READ_BACK_VALUES[name] for name in NewDatabase.model_fields}
 
 
 def test_each_user_comes_back_with_its_acl_and_role_as_one_permission(created: DatabaseResult) -> None:

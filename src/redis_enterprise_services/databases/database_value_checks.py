@@ -1,6 +1,9 @@
-from redis_enterprise_services.databases.missing_database_values import missing_database_values
+from pydantic import ValidationError
+
+from redis_enterprise_services.cluster.bodies import invalid_field_paths
 from redis_enterprise_services.databases.value_comparison import fields_not_holding
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.dtos.cluster.whole_database import WholeDatabase
 from redis_enterprise_services.exceptions.cluster import (
     IncompleteClusterObjectError,
     UnrestorableFieldsError,
@@ -9,9 +12,12 @@ from redis_enterprise_services.exceptions.cluster import (
 
 
 def raise_if_values_are_missing(*, uid: int, values: DatabaseFields) -> None:
-    missing: list[str] = missing_database_values(values=values)
-    if missing:
-        raise IncompleteClusterObjectError(message=f"database {uid} came back without a value for {missing}")
+    try:
+        WholeDatabase.model_validate(obj=values.model_dump())
+    except ValidationError as error:
+        raise IncompleteClusterObjectError(
+            message=f"database {uid} came back without a value for {invalid_field_paths(error=error)}"
+        ) from error
 
 
 def raise_if_values_differ(*, uid: int, values: DatabaseFields, expected_values: DatabaseFields) -> None:
