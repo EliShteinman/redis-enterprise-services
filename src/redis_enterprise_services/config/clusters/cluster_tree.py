@@ -163,13 +163,10 @@ def configured_cluster(*, fqdn: str, entry: ClusterEntry, path: TreePath) -> Con
 
 
 def merged_crdb_values(*, levels: list[ActiveActiveValues]) -> CrdbValues:
-    return CrdbValues(
-        **{
-            name: value
-            for level in levels
-            for name, value in level.crdb.model_dump(exclude_none=True).items()
-        }
-    )
+    merged: CrdbValues = CrdbValues()
+    for level in levels:
+        merged = merged.overridden_by(other=level.crdb)
+    return merged
 
 
 def cluster_access(*, fqdn: str, levels: list[LevelValues]) -> ClusterAccess:
