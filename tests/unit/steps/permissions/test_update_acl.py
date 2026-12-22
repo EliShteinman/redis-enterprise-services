@@ -3,7 +3,8 @@ from unittest.mock import MagicMock, call, create_autospec
 import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted, CreatedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import AclRule, ActionStarted, CreatedResource
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredAcl
 from redis_enterprise_services.dtos.steps.acl_rule_snapshot import AclRuleSnapshot
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
@@ -23,7 +24,7 @@ def acl_holding(*, rule: str) -> CreatedResource:
         uid=9,
         name="orders-app-acl",
         action_uid=None,
-        fields={"uid": 9, "name": "orders-app-acl", "acl": rule},
+        fields=StoredAcl(uid=9, name="orders-app-acl", acl=rule),
     )
 
 
@@ -77,7 +78,7 @@ def test_a_changed_rule_is_done_only_after_its_action_completed(
 
     assert executed(step=step) == [SNAPSHOT]
     assert calls.mock_calls == [
-        call.start_update(uid=9, values={"acl": NEW_RULE}),
+        call.start_update(uid=9, change=AclRule(acl=NEW_RULE)),
         call.wait_for_pending_update(cluster=ADDRESS, action_uid="a1"),
     ]
 
@@ -85,7 +86,7 @@ def test_a_changed_rule_is_done_only_after_its_action_completed(
 @pytest.mark.parametrize(
     argnames=("held_rule", "restored"),
     argvalues=[
-        pytest.param(NEW_RULE, [call(uid=9, values={"acl": OLD_RULE})], id="new-rule-held"),
+        pytest.param(NEW_RULE, [call(uid=9, change=AclRule(acl=OLD_RULE))], id="new-rule-held"),
         pytest.param(OLD_RULE, [], id="old-rule-held"),
     ],
 )
@@ -119,6 +120,6 @@ def test_a_lost_answer_with_the_new_rule_held_sends_it_again_and_waits(
 
     assert (found, repository.start_update.call_args, action_waiter.wait_for_pending_update.call_args) == (
         SNAPSHOT,
-        call(uid=9, values={"acl": NEW_RULE}),
+        call(uid=9, change=AclRule(acl=NEW_RULE)),
         call(cluster=ADDRESS, action_uid="a1"),
     )

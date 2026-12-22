@@ -11,7 +11,6 @@ from redis_enterprise_services.planning.spec.database_tree import CrdbTree, Site
 from redis_enterprise_services.planning.tree_check.database_tree_check import (
     CrdbPresence,
     DatabaseTreeCheck,
-    permissions_in,
 )
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.urls.url_format import comparable_url
@@ -124,7 +123,6 @@ def check_crdb(
         database_name=database_name,
         db_uid=db_uid,
         cluster_url=cluster_url,
-        guid=crdb.guid,
         local=local,
         permissions=permissions,
     )
@@ -146,13 +144,12 @@ def check_stored_role_permissions(
     database_name: str,
     db_uid: int,
     cluster_url: str,
-    guid: str,
     local: CrdbInstance,
     permissions: list[UserTree],
 ) -> None:
     stored: set[tuple[int, int]] = {
         (permission.role_uid, permission.redis_acl_uid)
-        for permission in permissions_in(fields=local.db_config, subject=f"CRDB {guid} instance {local.id}")
+        for permission in local.db_config.roles_permissions or []
     }
     expected: set[tuple[int, int]] = {(user.role_uid, user.acl_uid) for user in permissions}
     if stored != expected:

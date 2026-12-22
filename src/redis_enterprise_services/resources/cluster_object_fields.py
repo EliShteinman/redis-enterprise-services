@@ -1,19 +1,16 @@
-from pydantic import TypeAdapter
+from operator import is_none
 
-from redis_enterprise_services.cluster.bodies import parse_cluster_body
-from redis_enterprise_services.dtos.cluster.cluster_objects import AclRule, ClusterObject, UserRoles
-
-ACL_RULE_ADAPTER: TypeAdapter[AclRule] = TypeAdapter(type=AclRule)
-USER_ROLES_ADAPTER: TypeAdapter[UserRoles] = TypeAdapter(type=UserRoles)
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredAcl, StoredUser
+from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 
 
-def acl_rule_of(*, acl: ClusterObject) -> str:
-    return parse_cluster_body(
-        body=acl.fields, adapter=ACL_RULE_ADAPTER, message_prefix=f"ACL {acl.uid}, unreadable rule"
-    ).acl
+def acl_rule_of(*, acl: StoredAcl) -> str:
+    if is_none(acl.acl):
+        raise UnreadableClusterResponseError(message=f"ACL {acl.uid} came back without a rule")
+    return acl.acl
 
 
-def role_uids_of(*, user: ClusterObject) -> list[int]:
-    return parse_cluster_body(
-        body=user.fields, adapter=USER_ROLES_ADAPTER, message_prefix=f"user {user.uid}, unreadable roles"
-    ).role_uids
+def role_uids_of(*, user: StoredUser) -> list[int]:
+    if is_none(user.role_uids):
+        raise UnreadableClusterResponseError(message=f"user {user.uid} came back without its roles")
+    return user.role_uids

@@ -8,15 +8,18 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
     SingleSiteDefaults,
 )
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.models.database_values import DatabaseValues
+from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.creation.active_active_creation_planner import (
     ActiveActiveCreationPlanner,
 )
@@ -30,6 +33,8 @@ from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import LocalCrdbInstance
+from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
+from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
 
 NY: str = "redis.ny.example.com"
 TLV: str = "redis.tlv.example.com"
@@ -56,10 +61,6 @@ class IdleStep[TInput: BaseModel, TResult: BaseModel]:
 
     def compensate(self, *, step_input: TInput, result: TResult) -> None:
         pass
-
-
-def body_with_secret(*, spec: DatabaseToCreate) -> dict[str, JsonValue]:
-    return {"name": spec.name, "memory_size": spec.memory_size, "authentication_redis_pass": "secret"}
 
 
 NO_PERSISTENCE_VALUES: PersistenceValues = PersistenceValues(aof=DatabaseValues(), snapshot=DatabaseValues())
@@ -99,7 +100,7 @@ PLANNER: ActiveActiveCreationPlanner = ActiveActiveCreationPlanner(
         find_local_instance=IdleStep(),
         update_instances=IdleStep(),
         read_crdb=IdleStep(),
-        database_body_builder=body_with_secret,
+        database_body_builder=DatabaseCreationBodyBuilder(default_tags=[]),
     ),
 )
 CLUSTERS: list[ConfiguredCluster] = [
@@ -149,7 +150,12 @@ def step_inputs_by_key(*, spec: ActiveActiveSpec = SPEC) -> dict[str, JsonValue]
         f"{TLV}/acl/app": 21,
         f"{TLV}/role/app": 22,
     }.items():
-        results.keep(key=key, result=CreatedResource(uid=uid, name=key, action_uid=None, fields={}))
+        results.keep(
+            key=key,
+            result=CreatedResource(
+                uid=uid, name=key, action_uid=None, fields=NamedResource(uid=uid, name=key)
+            ),
+        )
     return {step.key: step.prepare(step_results=results).step_input for step in plan(spec=spec).steps}
 
 
@@ -178,17 +184,22 @@ def test_each_role_is_limited_to_the_local_database_of_its_site() -> None:
 
 
 def test_the_permissions_patch_pairs_each_instance_with_its_own_role_and_acl() -> None:
-    assert step_inputs_by_key()["permissions"]["values_by_instance"] == {  # type: ignore[index]
-        "1": {"roles_permissions": [{"role_uid": 12, "redis_acl_uid": 11}]},
-        "2": {"roles_permissions": [{"role_uid": 22, "redis_acl_uid": 21}]},
+    patch: UpdateCrdbInstancesInput = UpdateCrdbInstancesInput.model_validate(
+        obj=step_inputs_by_key()["permissions"]
+    )
+
+    assert patch.values_by_instance == {
+        1: DatabaseFields(roles_permissions=[RolePermission(role_uid=12, redis_acl_uid=11)]),
+        2: DatabaseFields(roles_permissions=[RolePermission(role_uid=22, redis_acl_uid=21)]),
     }
 
 
 def test_the_crdb_check_expects_what_is_sent_without_secrets() -> None:
-    assert step_inputs_by_key()["read-crdb"]["expected_config"] == {  # type: ignore[index]
-        "name": "orders",
-        "memory_size": 104857600,
-    }
+    check: ReadCrdbInput = ReadCrdbInput.model_validate(obj=step_inputs_by_key()["read-crdb"])
+
+    assert check.expected_config == CrdbDatabaseConfig(
+        name="orders", memory_size=104857600, default_user=True, tags=[]
+    )
 
 
 def test_the_crdb_check_expects_the_sync_settings_that_are_sent() -> None:
