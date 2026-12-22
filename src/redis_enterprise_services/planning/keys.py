@@ -1,9 +1,16 @@
+from uuid import NAMESPACE_URL, uuid5
+
+from redis_enterprise_services.consts.crdbs import TASK_ID_NAMESPACE
 from redis_enterprise_services.consts.state_keys import DATABASE_LOCK_KEY, USER_LOCK_KEY
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 
 DATABASE_STEP_KEY: str = "database"
 PERMISSIONS_STEP_KEY: str = "permissions"
 READ_DATABASE_STEP_KEY: str = "read-database"
+CRDB_STEP_KEY: str = "crdb"
+LOCAL_DATABASE_STEP_KEY: str = "local-database"
+READ_CRDB_STEP_KEY: str = "read-crdb"
+SITE_KEY_SEPARATOR: str = "/"
 
 
 def acl_step_key(*, user_name: str) -> str:
@@ -37,3 +44,11 @@ def cluster_lock_keys(*, cluster: ConfiguredCluster, database_name: str, user_na
         USER_LOCK_KEY.format(api_url=cluster.api_url, name=user_name) for user_name in user_names
     ]
     return [database_key, *user_keys]
+
+
+def on_site(*, cluster_fqdn: str, step_key: str) -> str:
+    return f"{cluster_fqdn}{SITE_KEY_SEPARATOR}{step_key}"
+
+
+def crdb_task_id(*, saga_id: str, step_key: str) -> str:
+    return str(uuid5(NAMESPACE_URL, f"{TASK_ID_NAMESPACE}/{saga_id}/{step_key}"))
