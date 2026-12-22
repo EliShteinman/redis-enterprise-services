@@ -71,7 +71,7 @@ def test_a_finished_task_is_returned() -> None:
 
     assert waiter().wait_until_finished(
         connection=connection_answering(task_body=finished), task_id=TASK_ID
-    ) == CrdbTask(status="finished", errors=[])
+    ) == CrdbTask.model_validate(obj=finished)
 
 
 def test_a_task_failed_on_the_polled_cluster_keeps_its_error_code() -> None:

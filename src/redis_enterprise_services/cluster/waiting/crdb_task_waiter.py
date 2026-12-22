@@ -2,7 +2,6 @@ from redis_enterprise_services.cluster.cluster_connection import ClusterConnecti
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.cluster.waiting.watched_crdb_task import (
     WatchedCrdbTask,
-    crdb_task_of,
     read_crdb_task,
 )
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
@@ -23,12 +22,10 @@ class CrdbTaskWaiter:
             connection=connection, task_id=task_id, wait=self._settings.wait
         )
         try:
-            return crdb_task_of(body=self._status_polling.wait_for(watched=watched), subject=watched.subject)
+            return self._status_polling.wait_for(watched=watched)
         except RedisEnterpriseServicesError as error:
             add_cluster_url_unless_known(error=error, cluster_url=connection.api_url)
             raise
 
     def read_task(self, *, connection: ClusterConnection, task_id: str) -> CrdbTask:
-        return crdb_task_of(
-            body=read_crdb_task(connection=connection, task_id=task_id), subject="a CRDB task"
-        )
+        return read_crdb_task(connection=connection, task_id=task_id)
