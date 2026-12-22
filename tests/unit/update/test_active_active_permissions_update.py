@@ -171,7 +171,23 @@ def kind(tree_check: MagicMock, name_availability: MagicMock) -> ActiveActivePer
 def read_back(*, uid: int, fqdn: str) -> JsonValue:
     return {
         "values": {
-            **NewDatabase(name="orders", memory_size=104857600).model_dump(mode="json"),
+            **NewDatabase(
+                name="orders",
+                memory_size=104857600,
+                version="8.2",
+                replication=True,
+                sharding=False,
+                shards_count=1,
+                data_persistence="aof",
+                aof_policy="appendfsync-every-sec",
+                eviction_policy="noeviction",
+                shards_placement="dense",
+                proxy_policy="single",
+                slave_ha=False,
+            ).model_dump(mode="json"),
+            "shard_key_regex": [],
+            "snapshot_policy": [],
+            "status": "active",
             "uid": uid,
             "endpoints": [{"dns_name": f"redis-12000.{fqdn}", "port": 12000, "addr": ["10.0.0.1"]}],
         },
@@ -199,7 +215,7 @@ RESULT_BY_STEP_KEY: dict[str, JsonValue] = {
     "cluster-a.net-a/read-permissions": permissions_read(user=APP_ON_A),
     "cluster-b.net-a/read-permissions": permissions_read(user=APP_ON_B),
     "read-crdb": {
-        "default_db_config": {"name": "orders"},
+        "default_db_config": {"name": "orders", "memory_size": 104857600},
         "causal_consistency": False,
         "encryption": False,
         "instances": [

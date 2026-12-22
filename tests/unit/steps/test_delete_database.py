@@ -5,6 +5,7 @@ import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted, CreatedResource
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     DatabaseDeletionTimeoutError,
@@ -73,7 +74,7 @@ def test_a_busy_database_is_awaited_only_while_it_is_being_deleted(
 ) -> None:
     repository.start_deletion.side_effect = rejection(status=409, code="db_busy")
     repository.read.return_value = CreatedResource(
-        uid=7, name="orders", action_uid=None, fields={"status": status}
+        uid=7, name="orders", action_uid=None, fields=StoredDatabase(uid=7, name="orders", status=status)
     )
 
     assert kept_by_execute(repository=repository, waiter=waiter) == kept

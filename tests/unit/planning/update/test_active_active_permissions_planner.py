@@ -5,9 +5,11 @@ import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
@@ -166,5 +168,5 @@ def test_the_crdb_update_names_only_the_sites_whose_role_permissions_change(
 
     assert (permissions_input.guid, permissions_input.values_by_instance) == (
         GUID,
-        {1: {"roles_permissions": [{"role_uid": 4, "redis_acl_uid": 9}]}},
+        {1: DatabaseFields(roles_permissions=[RolePermission(role_uid=4, redis_acl_uid=9)])},
     )

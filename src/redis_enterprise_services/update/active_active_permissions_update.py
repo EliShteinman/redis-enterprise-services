@@ -27,7 +27,6 @@ from redis_enterprise_services.planning.creation.name_availability import (
     requested_user_names,
 )
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
-from redis_enterprise_services.planning.deletion.single_site_deletion_planner import PlannedDeletion
 from redis_enterprise_services.planning.keys import (
     READ_CRDB_STEP_KEY,
     SITE_KEY_SEPARATOR,
@@ -39,6 +38,7 @@ from redis_enterprise_services.planning.placement import (
     distinct_clusters_named,
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck

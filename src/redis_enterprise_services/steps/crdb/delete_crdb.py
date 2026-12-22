@@ -7,6 +7,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.databases.database_presence import read_database_presence
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase
 from redis_enterprise_services.enums.database import DatabasePresence
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
@@ -46,10 +47,10 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         self,
         *,
         crdb_deletion: CrdbDeletion,
-        databases: ResourceRepositoryOpener[DatabaseToCreate],
+        databases: ResourceRepositoryOpener[DatabaseToCreate, StoredDatabase],
     ) -> None:
         self._crdb_deletion: CrdbDeletion = crdb_deletion
-        self._databases: ResourceRepositoryOpener[DatabaseToCreate] = databases
+        self._databases: ResourceRepositoryOpener[DatabaseToCreate, StoredDatabase] = databases
 
     @property
     def kind(self) -> StepKind:
