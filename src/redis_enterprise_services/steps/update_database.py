@@ -1,7 +1,7 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.databases.database_activation_waiter import DatabaseActivationWaiter
@@ -10,6 +10,7 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
 )
 from redis_enterprise_services.databases.database_value_checks import raise_if_fields_are_unset
 from redis_enterprise_services.databases.value_comparison import held_values
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
@@ -24,7 +25,7 @@ class UpdateDatabaseInput(BaseModel):
 
     cluster: ClusterAddress
     uid: int
-    values: dict[str, JsonValue]
+    values: DatabaseFields
 
 
 class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
@@ -41,7 +42,7 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
     def execute(
         self, *, step_input: UpdateDatabaseInput, keep_result: KeepResult[DatabaseFieldsSnapshot]
     ) -> None:
-        field_names: list[str] = list(step_input.values)
+        field_names: list[str] = step_input.values.set_fields()
         snapshot: DatabaseFieldsSnapshot = self._read_fields(
             cluster=step_input.cluster, uid=step_input.uid, field_names=field_names
         )
@@ -64,7 +65,7 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
         if not kept_result:
             return None
         current: DatabaseFieldsSnapshot = self._read_fields(
-            cluster=step_input.cluster, uid=step_input.uid, field_names=list(step_input.values)
+            cluster=step_input.cluster, uid=step_input.uid, field_names=step_input.values.set_fields()
         )
         database_holds: HeldValues = held_values(
             current=current.values, new_values=step_input.values, old_values=kept_result.values
@@ -76,12 +77,12 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
             case HeldValues.OLD:
                 return None
             case HeldValues.NEITHER:
-                raise holds_neither_error(uid=step_input.uid, field_names=list(step_input.values))
+                raise holds_neither_error(uid=step_input.uid, field_names=step_input.values.set_fields())
 
     def compensate(self, *, step_input: UpdateDatabaseInput, result: DatabaseFieldsSnapshot) -> None:
-        logger.info(msg=f"restoring {sorted(result.values)} of database {step_input.uid}")
+        logger.info(msg=f"restoring {sorted(result.values.set_fields())} of database {step_input.uid}")
         current: DatabaseFieldsSnapshot = self._read_fields(
-            cluster=step_input.cluster, uid=step_input.uid, field_names=list(result.values)
+            cluster=step_input.cluster, uid=step_input.uid, field_names=result.values.set_fields()
         )
         database_holds: HeldValues = held_values(
             current=current.values, new_values=step_input.values, old_values=result.values
@@ -105,7 +106,7 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
         return self._repositories.open(address=cluster).read_fields(uid=uid, field_names=field_names)
 
     def _apply_values(
-        self, *, cluster: ClusterAddress, uid: int, values: dict[str, JsonValue], cluster_state_id: int
+        self, *, cluster: ClusterAddress, uid: int, values: DatabaseFields, cluster_state_id: int
     ) -> None:
         self._repositories.open(address=cluster).update_fields_if_state_unchanged(
             uid=uid, values=values, cluster_state_id=cluster_state_id

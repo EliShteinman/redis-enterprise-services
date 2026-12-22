@@ -11,7 +11,11 @@ from redis_enterprise_services.creation.creation_result import (
     succeeded_creation,
 )
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
-from redis_enterprise_services.databases.new_database import PERSISTENCE_MODE_BY_FIELD, NewDatabase
+from redis_enterprise_services.databases.new_database import (
+    DATA_PERSISTENCE_FIELD,
+    PERSISTENCE_MODE_BY_FIELD,
+    NewDatabase,
+)
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.planning import DuplicateSitesError, MixedNetworksError
@@ -31,7 +35,7 @@ from redis_enterprise_services.planning.planned import (
     active_active_planned_resources,
 )
 from redis_enterprise_services.planning.request_rules import SpecRules
-from redis_enterprise_services.planning.spec.database_defaults import DATA_PERSISTENCE_FIELD, DatabaseDefaults
+from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan

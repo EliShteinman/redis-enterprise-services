@@ -1,6 +1,6 @@
 import logging
 
-from pydantic import JsonValue, ValidationError
+from pydantic import ValidationError
 
 from redis_enterprise_services.config.defaults.database_defaults_settings import (
     CrdbCreationSettings,
@@ -12,11 +12,9 @@ from redis_enterprise_services.databases.new_database import PERSISTENCE_MODE_BY
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.models.database_values import DatabaseValues
-from redis_enterprise_services.planning.spec.database_level_values import (
-    checked_level_values,
-    explicit_values,
-)
+from redis_enterprise_services.models.crdb_values import CrdbValues
+from redis_enterprise_services.models.database_values import DatabaseValues, DataPersistence
+from redis_enterprise_services.planning.spec.database_level_values import checked_level_values
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec
 from redis_enterprise_services.planning.spec.sharding_resolution import (
     layered_database_values,
@@ -26,8 +24,6 @@ from redis_enterprise_services.planning.spec.validation_issues import issues_tex
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
-DATA_PERSISTENCE_FIELD: str = "data_persistence"
-
 
 class DatabaseDefaults:
     def __init__(self, *, settings: DatabaseDefaultsSettings) -> None:
@@ -36,23 +32,36 @@ class DatabaseDefaults:
     def fill_in(
         self, *, cluster: ConfiguredCluster, requested: NewDatabase, kind: DatabaseKind
     ) -> NewDatabase:
-        filled_values: dict[str, JsonValue] = filled_database_values(
+        filled_values: DatabaseValues = filled_database_values(
             defaults=self._settings.of_kind(kind=kind),
             kind=kind,
             cluster=cluster,
-            requested=requested.model_dump(exclude_none=True),
+            requested=requested_values(database=requested),
         )
         try:
-            return NewDatabase.model_validate(obj=filled_values)
+            return NewDatabase(
+                name=requested.name,
+                memory_size=requested.memory_size,
+                **filled_values.model_dump(exclude_none=True),
+            )
         except ValidationError as error:
             raise invalid_filled_database_error(kind=kind, cluster=cluster, error=error) from error
 
     def crdb_settings(
         self, *, cluster: ConfiguredCluster, requested: CrdbSpec | None
     ) -> CrdbCreationSettings:
-        return crdb_settings_on_cluster(
-            settings=self._settings, cluster=cluster, requested_values=values_sent_in(requested=requested)
+        configured: CrdbCreationSettings = self._settings.active_active.crdb.overridden_by(
+            other=cluster.crdb_overrides
         )
+        return configured.overridden_by(other=requested_crdb_values(crdb=requested))
+
+
+def requested_crdb_values(*, crdb: CrdbSpec | None) -> CrdbValues:
+    return CrdbValues.model_validate(obj=crdb.model_dump()) if crdb else CrdbValues()
+
+
+def requested_values(*, database: NewDatabase) -> DatabaseValues:
+    return DatabaseValues.model_validate(obj=database.model_dump(include=set(DatabaseValues.model_fields)))
 
 
 def invalid_filled_database_error(
@@ -69,15 +78,13 @@ def filled_database_values(
     defaults: DatabaseKindDefaults,
     kind: DatabaseKind,
     cluster: ConfiguredCluster,
-    requested: dict[str, JsonValue],
-) -> dict[str, JsonValue]:
-    defaults_on_cluster: dict[str, JsonValue] = merged_default_values(
-        defaults=defaults, kind=kind, cluster=cluster
-    )
+    requested: DatabaseValues,
+) -> DatabaseValues:
+    defaults_on_cluster: DatabaseValues = merged_default_values(defaults=defaults, kind=kind, cluster=cluster)
     logger.debug(msg=f"database_defaults.{kind} on cluster {cluster.fqdn}: {defaults_on_cluster}")
-    completed: dict[str, JsonValue] = with_sharding_completed(
+    completed: DatabaseValues = with_sharding_completed(
         values=layered_database_values(layers=[defaults_on_cluster, requested]),
-        sharding_values=explicit_values(values=defaults.sharding_values),
+        sharding_values=defaults.sharding_values,
     )
     return with_persistence_settings_of_its_mode(
         values=completed,
@@ -87,7 +94,7 @@ def filled_database_values(
 
 def merged_default_values(
     *, defaults: DatabaseKindDefaults, kind: DatabaseKind, cluster: ConfiguredCluster
-) -> dict[str, JsonValue]:
+) -> DatabaseValues:
     return layered_database_values(
         layers=[
             checked_level_values(level=level)
@@ -102,52 +109,25 @@ def override_levels_on_cluster(*, cluster: ConfiguredCluster, kind: DatabaseKind
     return cluster.database_override_levels
 
 
-def override_values_on_cluster(*, cluster: ConfiguredCluster, kind: DatabaseKind) -> dict[str, JsonValue]:
-    return {
-        name: value
-        for level in override_levels_on_cluster(cluster=cluster, kind=kind)
-        for name, value in checked_level_values(level=level).items()
-    }
-
-
-def values_sent_in(*, requested: CrdbSpec | None) -> dict[str, JsonValue]:
-    return requested.model_dump(mode="json", exclude_none=True) if requested else {}
-
-
-def crdb_settings_on_cluster(
-    *, settings: DatabaseDefaultsSettings, cluster: ConfiguredCluster, requested_values: dict[str, JsonValue]
-) -> CrdbCreationSettings:
-    try:
-        return CrdbCreationSettings.model_validate(
-            obj={
-                **settings.active_active.crdb.model_dump(),
-                **cluster.crdb_overrides.model_dump(exclude_none=True),
-                **requested_values,
-            }
-        )
-    except ValidationError as error:
-        raise invalid_crdb_settings_error(cluster=cluster, error=error) from error
-
-
-def invalid_crdb_settings_error(*, cluster: ConfiguredCluster, error: ValidationError) -> ConfigurationError:
-    return ConfigurationError(
-        message=f"the request together with the database_defaults.active_active.crdb values of cluster "
-        f"{cluster.fqdn} is not valid: {issues_text(error=error)}"
-    )
+def override_values_on_cluster(*, cluster: ConfiguredCluster, kind: DatabaseKind) -> DatabaseValues:
+    values: DatabaseValues = DatabaseValues()
+    for level in override_levels_on_cluster(cluster=cluster, kind=kind):
+        values = values.overridden_by(other=checked_level_values(level=level))
+    return values
 
 
 def with_persistence_settings_of_its_mode(
-    *, values: dict[str, JsonValue], persistence_values: PersistenceValues
-) -> dict[str, JsonValue]:
-    mode: str = str(values.get(DATA_PERSISTENCE_FIELD, ""))
-    of_this_mode: dict[str, JsonValue] = {
-        field: value for field, value in values.items() if applies_to_persistence(field=field, mode=mode)
-    }
-    mode_defaults: dict[str, JsonValue] = explicit_values(values=persistence_values.of_mode(mode=mode))
-    return {**mode_defaults, **of_this_mode}
+    *, values: DatabaseValues, persistence_values: PersistenceValues
+) -> DatabaseValues:
+    of_other_modes: list[str] = fields_of_other_persistence_modes(values=values, mode=values.data_persistence)
+    of_this_mode: DatabaseValues = values.model_copy(update=dict.fromkeys(of_other_modes))
+    mode_defaults: DatabaseValues = persistence_values.of_mode(mode=values.data_persistence or "")
+    return mode_defaults.overridden_by(other=of_this_mode)
 
 
-def applies_to_persistence(*, field: str, mode: JsonValue) -> bool:
-    if field not in PERSISTENCE_MODE_BY_FIELD:
-        return True
-    return PERSISTENCE_MODE_BY_FIELD[field] == mode
+def fields_of_other_persistence_modes(*, values: DatabaseValues, mode: DataPersistence | None) -> list[str]:
+    return [field for field in values.set_fields() if not applies_to_persistence(field=field, mode=mode)]
+
+
+def applies_to_persistence(*, field: str, mode: DataPersistence | None) -> bool:
+    return field not in PERSISTENCE_MODE_BY_FIELD or PERSISTENCE_MODE_BY_FIELD[field] == mode
