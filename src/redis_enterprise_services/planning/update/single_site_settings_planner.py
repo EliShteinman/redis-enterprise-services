@@ -2,9 +2,10 @@ import logging
 from functools import partial
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.consts.databases import IRREVERSIBLE_DATABASE_FIELDS
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.planning.keys import (
@@ -40,17 +41,15 @@ class SettingsUpdate(BaseModel):
 
     site: Site
     tree: DatabaseTree
-    values: dict[str, JsonValue]
+    values: DatabaseFields
 
     @property
-    def reversible_values(self) -> dict[str, JsonValue]:
-        return {
-            name: value for name, value in self.values.items() if name not in IRREVERSIBLE_DATABASE_FIELDS
-        }
+    def reversible_values(self) -> DatabaseFields:
+        return self.values.without(names=sorted(IRREVERSIBLE_DATABASE_FIELDS))
 
     @property
-    def irreversible_values(self) -> dict[str, JsonValue]:
-        return {name: value for name, value in self.values.items() if name in IRREVERSIBLE_DATABASE_FIELDS}
+    def irreversible_values(self) -> DatabaseFields:
+        return self.values.only(names=sorted(IRREVERSIBLE_DATABASE_FIELDS))
 
 
 class SingleSiteSettingsPlanner:
@@ -97,11 +96,11 @@ class SingleSiteSettingsPlanner:
                 uid=update.tree.db_uid,
             )
             for step_key, values in settings_steps_values(update=update).items()
-            if values
+            if values.set_fields()
         ]
 
     def _reversible_steps(self, *, update: SettingsUpdate) -> list[AnyPlannedStep]:
-        if not update.reversible_values:
+        if not update.reversible_values.set_fields():
             return []
         return [
             self._database_update_step(
@@ -113,7 +112,7 @@ class SingleSiteSettingsPlanner:
         ]
 
     def _irreversible_steps(self, *, update: SettingsUpdate) -> list[AnyPlannedStep]:
-        if not update.irreversible_values:
+        if not update.irreversible_values.set_fields():
             return []
         return [
             self._database_update_step(
@@ -125,7 +124,7 @@ class SingleSiteSettingsPlanner:
         ]
 
     def _database_update_step(
-        self, *, key: str, step: DatabaseUpdateStep, update: SettingsUpdate, values: dict[str, JsonValue]
+        self, *, key: str, step: DatabaseUpdateStep, update: SettingsUpdate, values: DatabaseFields
     ) -> AnyPlannedStep:
         step_input: UpdateDatabaseInput = UpdateDatabaseInput(
             cluster=update.site.address, uid=update.tree.db_uid, values=values
@@ -150,7 +149,7 @@ class SingleSiteSettingsPlanner:
         )
 
 
-def settings_steps_values(*, update: SettingsUpdate) -> dict[str, dict[str, JsonValue]]:
+def settings_steps_values(*, update: SettingsUpdate) -> dict[str, DatabaseFields]:
     return {
         SETTINGS_STEP_KEY: update.reversible_values,
         IRREVERSIBLE_SETTINGS_STEP_KEY: update.irreversible_values,

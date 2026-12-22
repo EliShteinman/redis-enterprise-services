@@ -1,7 +1,6 @@
 from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
-from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.databases.database_activation_waiter import DatabaseActivationWaiter
@@ -9,14 +8,15 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
     DatabaseFieldsRepositoryOpener,
 )
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import UnrestorableFieldsError, UpdateOutcomeUnclearError
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput, UpdateDatabaseStep
 
 UID: int = 1
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
-NEW_VALUES: dict[str, JsonValue] = {"memory_size": 200, "eviction_policy": "noeviction"}
-OLD_VALUES: dict[str, JsonValue] = {"memory_size": 100, "eviction_policy": "volatile-lru"}
+NEW_VALUES: DatabaseFields = DatabaseFields(memory_size=200, eviction_policy="noeviction")
+OLD_VALUES: DatabaseFields = DatabaseFields(memory_size=100, eviction_policy="volatile-lru")
 SNAPSHOT: DatabaseFieldsSnapshot = DatabaseFieldsSnapshot(values=OLD_VALUES, cluster_state_id=7)
 UPDATED: DatabaseFieldsSnapshot = DatabaseFieldsSnapshot(values=NEW_VALUES, cluster_state_id=9)
 STEP_INPUT: UpdateDatabaseInput = UpdateDatabaseInput(cluster=ADDRESS, uid=UID, values=NEW_VALUES)
@@ -54,7 +54,7 @@ def execute_and_collect_kept(*, step: UpdateDatabaseStep) -> list[DatabaseFields
 def test_execute_reads_only_the_fields_it_changes(repository: MagicMock, step: UpdateDatabaseStep) -> None:
     execute_and_collect_kept(step=step)
 
-    repository.read_fields.assert_called_once_with(uid=UID, field_names=list(NEW_VALUES))
+    repository.read_fields.assert_called_once_with(uid=UID, field_names=NEW_VALUES.set_fields())
 
 
 def test_execute_hands_the_snapshot_to_the_saga(step: UpdateDatabaseStep) -> None:
@@ -94,7 +94,7 @@ def test_execute_refuses_a_field_missing_from_the_snapshot(
     repository: MagicMock, step: UpdateDatabaseStep
 ) -> None:
     repository.read_fields.side_effect = [
-        DatabaseFieldsSnapshot(values={"memory_size": 100}, cluster_state_id=1)
+        DatabaseFieldsSnapshot(values=DatabaseFields(memory_size=100), cluster_state_id=1)
     ]
 
     with pytest.raises(expected_exception=UnrestorableFieldsError):
@@ -142,7 +142,7 @@ def test_find_outcome_raises_when_the_database_holds_neither_the_old_nor_the_new
 ) -> None:
     repository.read_fields.side_effect = [
         DatabaseFieldsSnapshot(
-            values={"memory_size": 150, "eviction_policy": "noeviction"}, cluster_state_id=8
+            values=DatabaseFields(memory_size=150, eviction_policy="noeviction"), cluster_state_id=8
         )
     ]
 
@@ -176,7 +176,7 @@ def test_compensate_does_not_restore_over_a_change_made_after_the_update(
 ) -> None:
     repository.read_fields.side_effect = [
         DatabaseFieldsSnapshot(
-            values={"memory_size": 150, "eviction_policy": "noeviction"}, cluster_state_id=8
+            values=DatabaseFields(memory_size=150, eviction_policy="noeviction"), cluster_state_id=8
         )
     ]
 
