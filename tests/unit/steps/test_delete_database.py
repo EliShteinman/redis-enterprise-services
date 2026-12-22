@@ -4,7 +4,8 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, DeletionStarted
+from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted, CreatedResource
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     DatabaseDeletionTimeoutError,
@@ -47,7 +48,7 @@ def kept_by_execute(*, repository: MagicMock, waiter: MagicMock) -> list[Deleted
 def test_the_result_is_kept_before_the_wait_because_the_database_is_already_going(
     repository: MagicMock, waiter: MagicMock
 ) -> None:
-    repository.start_deletion.return_value = DeletionStarted(action_uid=None)
+    repository.start_deletion.return_value = ActionStarted(action_uid=None)
     waiter.wait_for_pending_deletion.side_effect = DatabaseDeletionTimeoutError(message="slow")
 
     assert kept_by_execute(repository=repository, waiter=waiter) == [GONE]
@@ -73,7 +74,7 @@ def test_a_busy_database_is_awaited_only_while_it_is_being_deleted(
 ) -> None:
     repository.start_deletion.side_effect = rejection(status=409, code="db_busy")
     repository.read.return_value = CreatedResource(
-        uid=7, name="orders", action_uid=None, fields={"status": status}
+        uid=7, name="orders", action_uid=None, fields=StoredDatabase(uid=7, name="orders", status=status)
     )
 
     assert kept_by_execute(repository=repository, waiter=waiter) == kept
