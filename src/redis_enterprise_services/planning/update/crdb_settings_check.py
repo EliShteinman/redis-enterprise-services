@@ -47,7 +47,9 @@ class CrdbSettingsCheck:
         return SiteSettings(
             cluster_url=site.address.api_url,
             instance_id=tree.instance_id,
-            database=self._database_fields.open(address=site.address).read(uid=tree.db_uid).values,
+            database=self._database_fields.open(address=site.address).read_crdb_site_database(
+                uid=tree.db_uid
+            ),
         )
 
 

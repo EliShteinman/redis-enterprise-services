@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from redis_enterprise_services.consts.crdbs import CAUSAL_CONSISTENCY_FIELD, COMPRESSION_FIELD
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.cluster.crdb_site_database import CrdbSiteDatabase
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.exceptions.base import DivergedField, SiteValue
 from redis_enterprise_services.exceptions.planning import SitesDivergedError
@@ -21,7 +22,7 @@ class SiteSettings(BaseModel):
 
     cluster_url: str
     instance_id: int
-    database: DatabaseFields
+    database: CrdbSiteDatabase
 
     def showing(self, *, value: JsonValue) -> SiteValue:
         return SiteValue(cluster_url=self.cluster_url, value=value)
