@@ -1,11 +1,10 @@
-from typing import ClassVar
+from pydantic import ValidationError
 
-from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
-
-from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.dtos.cluster.whole_database import WholeDatabase
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.models.non_empty import NonEmptyList
+from redis_enterprise_services.models.stored_database_settings import StoredDatabaseSettings
 from redis_enterprise_services.operations.results.database_result import (
     ClusterDatabaseResult,
     DatabaseAccessResult,
@@ -17,22 +16,13 @@ from redis_enterprise_services.operations.results.database_result import (
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 
 
-class ReadDatabase(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(hide_input_in_errors=True)
-
-    uid: int
-    name: str
-    memory_size: int
-    endpoints: NonEmptyList[DatabaseEndpointResult]
-
-
 def database_result(
     *,
     cluster: ConfiguredCluster,
-    database_fields: dict[str, JsonValue],
+    database_fields: DatabaseFields,
     permissions: list[DatabasePermissionResult],
 ) -> DatabaseResult:
-    read_database: ReadDatabase = ReadDatabase.model_validate(obj=database_fields)
+    read_database: WholeDatabase = whole_database(fields=database_fields)
     return DatabaseResult(
         kind="single_site",
         name=read_database.name,
@@ -40,17 +30,19 @@ def database_result(
         cluster=database_cluster_result(
             cluster=cluster,
             read_database=read_database,
-            settings=stored_settings(database_fields=database_fields),
             permissions=permissions,
         ),
     )
 
 
+def whole_database(*, fields: DatabaseFields) -> WholeDatabase:
+    return WholeDatabase.model_validate(obj=fields.model_dump())
+
+
 def database_cluster_result(
     *,
     cluster: ConfiguredCluster,
-    read_database: ReadDatabase,
-    settings: dict[str, JsonValue],
+    read_database: WholeDatabase,
     permissions: list[DatabasePermissionResult],
 ) -> DatabaseClusterResult:
     return DatabaseClusterResult(
@@ -59,13 +51,26 @@ def database_cluster_result(
         network=cluster.network,
         site=cluster.site,
         environment=cluster.environment,
-        access=DatabaseAccessResult(endpoints=read_database.endpoints),
-        db=ClusterDatabaseResult(db_uid=read_database.uid, settings=settings, permissions=permissions),
+        access=database_access(database=read_database),
+        db=ClusterDatabaseResult(
+            db_uid=read_database.uid,
+            settings=stored_settings(database=read_database),
+            permissions=permissions,
+        ),
     )
 
 
-def stored_settings(*, database_fields: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    return {name: database_fields[name] for name in NewDatabase.model_fields}
+def database_access(*, database: WholeDatabase) -> DatabaseAccessResult:
+    return DatabaseAccessResult(
+        endpoints=[
+            DatabaseEndpointResult(dns_name=endpoint.dns_name, port=endpoint.port, addr=endpoint.addr)
+            for endpoint in database.endpoints
+        ]
+    )
+
+
+def stored_settings(*, database: WholeDatabase) -> StoredDatabaseSettings:
+    return StoredDatabaseSettings.model_validate(obj=database.model_dump())
 
 
 def created_resource(*, record: SagaRecord, step_key: str) -> CreatedResource:
