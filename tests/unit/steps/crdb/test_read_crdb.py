@@ -8,6 +8,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig, CrdbTag
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput, ReadCrdbStep
@@ -19,7 +20,7 @@ SENT: dict[str, JsonValue] = {
     "authentication_redis_pass": "secret-pass",
 }
 
-
+SENT_CONFIG: CrdbDatabaseConfig = CrdbDatabaseConfig.model_validate(obj=SENT)
 SENT_SETTINGS: CrdbCreationSettings = CrdbCreationSettings(
     causal_consistency=False, encryption=False, compression=3
 )
@@ -49,7 +50,7 @@ def read_with(
     *,
     stored: dict[str, JsonValue],
     settings: dict[str, JsonValue] = STORED_SETTINGS,
-    expected_config: dict[str, JsonValue] | None = SENT,
+    expected_config: CrdbDatabaseConfig | None = SENT_CONFIG,
     expected_settings: CrdbCreationSettings | None = SENT_SETTINGS,
 ) -> CrdbConfigSnapshot:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
@@ -76,11 +77,13 @@ def test_tags_the_cluster_marked_as_not_system_still_match_what_was_sent() -> No
         "port": 12000,
     }
 
-    assert read_with(stored=stored).default_db_config["tags"] == stored["tags"]
+    assert read_with(stored=stored).default_db_config.tags == [
+        CrdbTag(key="owner", value="team-a", is_system=False)
+    ]
 
 
 def test_the_crdb_settings_are_kept_without_secrets() -> None:
-    assert "authentication_redis_pass" not in read_with(stored={**SENT, "port": 12000}).default_db_config
+    assert "secret-pass" not in read_with(stored={**SENT, "port": 12000}).model_dump_json()
 
 
 def test_a_sent_field_the_crdb_does_not_hold_is_values_not_held() -> None:
