@@ -1,53 +1,28 @@
-from pydantic import JsonValue
-
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.consts.crdbs import CRDB_CLUSTER_ADDED_ITEM_FIELDS
-from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.databases.value_comparison import fields_not_holding
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
+from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
-from redis_enterprise_services.resources.cluster_object_body import without_fields
 
 
 def raise_if_crdb_differs(
     *,
     guid: str,
     crdb: Crdb,
-    stored_config: dict[str, JsonValue],
-    expected_config: dict[str, JsonValue],
+    expected_config: CrdbDatabaseConfig,
     expected_settings: CrdbCreationSettings,
 ) -> None:
     differing: list[str] = config_fields_not_holding(
-        stored=stored_config, expected=expected_config
+        stored=crdb.default_db_config, expected=expected_config
     ) + sync_settings_not_holding(crdb=crdb, expected=expected_settings)
     if differing:
         raise ValuesNotHeldError(message=f"CRDB {guid} does not hold what was sent for {differing}")
 
 
-def config_fields_not_holding(*, stored: dict[str, JsonValue], expected: dict[str, JsonValue]) -> list[str]:
+def config_fields_not_holding(*, stored: CrdbDatabaseConfig, expected: CrdbDatabaseConfig) -> list[str]:
     return fields_not_holding(
-        current=comparable_config(config=stored),
-        expected=comparable_config(config=without_fields(fields=expected, names=DATABASE_API.secret_fields)),
+        current=stored.without_cluster_marks(), expected=expected.without_cluster_marks()
     )
-
-
-def comparable_config(*, config: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    return {
-        name: without_item_fields(value=value, names=CRDB_CLUSTER_ADDED_ITEM_FIELDS)
-        for name, value in config.items()
-    }
-
-
-def without_item_fields(*, value: JsonValue, names: frozenset[str]) -> JsonValue:
-    if not isinstance(value, list):
-        return value
-    return [without_keys(item=item, names=names) for item in value]
-
-
-def without_keys(*, item: JsonValue, names: frozenset[str]) -> JsonValue:
-    if not isinstance(item, dict):
-        return item
-    return {key: field for key, field in item.items() if key not in names}
 
 
 def sync_settings_not_holding(*, crdb: Crdb, expected: CrdbCreationSettings) -> list[str]:
