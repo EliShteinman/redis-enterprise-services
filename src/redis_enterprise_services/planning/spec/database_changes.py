@@ -2,7 +2,7 @@
 from operator import is_not_none
 from typing import ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 
 from redis_enterprise_services.consts.redis_rules import SHARDS_COUNT_MAX
 from redis_enterprise_services.databases.new_database import PERSISTENCE_MODE_BY_FIELD
@@ -55,7 +55,7 @@ class DatabaseChanges(BaseModel):
 
     @model_validator(mode="after")
     def reject_no_change(self) -> Self:
-        if not self.requested_values:
+        if not self.requested_fields:
             raise ValueError("changes holds at least one field")
         return self
 
@@ -67,5 +67,5 @@ class DatabaseChanges(BaseModel):
         return self
 
     @property
-    def requested_values(self) -> dict[str, JsonValue]:
-        return self.model_dump(mode="json", exclude_none=True)
+    def requested_fields(self) -> list[str]:
+        return [name for name, value in self if is_not_none(value)]
