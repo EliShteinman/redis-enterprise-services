@@ -1,7 +1,5 @@
 from urllib.parse import urlsplit
 
-from pydantic import JsonValue
-
 from redis_enterprise_services.cluster.models import ClusterTarget
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.dtos.cluster.crdb_bodies import (
@@ -10,12 +8,13 @@ from redis_enterprise_services.dtos.cluster.crdb_bodies import (
     CrdbCreationBody,
     CrdbInstanceInfo,
 )
+from redis_enterprise_services.dtos.cluster.database_creation_body import DatabaseCreationBody
 
 
 def crdb_creation_body(
     *,
     name: str,
-    default_db_config: dict[str, JsonValue],
+    default_db_config: DatabaseCreationBody,
     members: list[ClusterTarget],
     settings: CrdbCreationSettings,
 ) -> CrdbCreationBody:

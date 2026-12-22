@@ -49,10 +49,10 @@ from redis_enterprise_services.creation.single_site_creation import (
     SingleSiteCreation,
     SingleSiteDatabaseCreation,
 )
+from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
-from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.deletion.active_active_deletion import (
     ActiveActiveDatabaseDeletion,
@@ -92,7 +92,6 @@ from redis_enterprise_services.planning.update.single_site_permissions_planner i
 )
 from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
-from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
 from redis_enterprise_services.resources.permission_reader import PermissionReader
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
@@ -252,7 +251,7 @@ class ServiceWiring:
         )
         crdbs: CrdbRepositoryOpener = CrdbRepositoryOpener(
             connections=self._cluster_connections,
-            database_body_builder=resource_kinds.database.build_body,
+            database_body_builder=resource_kinds.database_body_builder,
             task_settings=self._crdb_task_settings,
         )
         database_defaults: DatabaseDefaults = DatabaseDefaults(settings=DatabaseDefaultsSettings.load())
@@ -284,7 +283,7 @@ class ServiceWiring:
                 database_defaults=database_defaults,
                 steps=steps,
                 active_active_steps=self._active_active_steps(
-                    crdbs=crdbs, database_body_builder=resource_kinds.database.build_body
+                    crdbs=crdbs, database_body_builder=resource_kinds.database_body_builder
                 ),
             ),
         )
@@ -341,7 +340,7 @@ class ServiceWiring:
         )
 
     def _active_active_steps(
-        self, *, crdbs: CrdbRepositoryOpener, database_body_builder: CreationBodyBuilder[DatabaseToCreate]
+        self, *, crdbs: CrdbRepositoryOpener, database_body_builder: DatabaseCreationBodyBuilder
     ) -> ActiveActiveSteps:
         return ActiveActiveSteps(
             create_crdb=CreateCrdbStep(
