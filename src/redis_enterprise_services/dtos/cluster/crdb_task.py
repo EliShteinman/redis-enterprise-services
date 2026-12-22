@@ -1,12 +1,15 @@
-from pydantic import BaseModel
+from typing import Annotated
+
+from pydantic import BeforeValidator, Field, JsonValue
 
 from redis_enterprise_services.consts.crdbs import CRDB_TASK_COMPLETED_STATUS, CRDB_TASK_FAILED_STATUSES
 from redis_enterprise_services.consts.errors import UNNAMED_CLUSTER_MESSAGE
+from redis_enterprise_services.dtos.cluster.cluster_answer import ClusterAnswer, TextOrNone
 
 
-class CrdbTaskError(BaseModel):
-    cluster_name: str | None
-    error_code: str | None
+class CrdbTaskError(ClusterAnswer):
+    cluster_name: TextOrNone = None
+    error_code: TextOrNone = None
 
     @property
     def failing_site(self) -> str:
@@ -17,10 +20,14 @@ class CrdbTaskError(BaseModel):
         return self.cluster_name.lower() == cluster if self.cluster_name else False
 
 
-class CrdbTask(BaseModel):
+def list_or_empty(value: JsonValue) -> list[JsonValue]:
+    return value if isinstance(value, list) else []
+
+
+class CrdbTask(ClusterAnswer):
     status: str
-    errors: list[CrdbTaskError]
-    crdb_guid: str | None
+    errors: Annotated[list[CrdbTaskError], BeforeValidator(list_or_empty)] = Field(default_factory=list)
+    crdb_guid: TextOrNone = None
 
     @property
     def is_finished(self) -> bool:
