@@ -170,10 +170,8 @@ def permissions_by_instance(
     *, step_results: StepResults, resources_of_users_by_fqdn: dict[str, list[UserResources]]
 ) -> dict[int, DatabaseFields]:
     return {
-        local_instance_id(
-            step_results=step_results, cluster_fqdn=cluster_fqdn
-        ): DatabaseFields.model_validate(
-            obj=roles_permissions_values(step_results=step_results, resources_of_users=resources_of_users)
+        local_instance_id(step_results=step_results, cluster_fqdn=cluster_fqdn): roles_permissions_values(
+            step_results=step_results, resources_of_users=resources_of_users
         )
         for cluster_fqdn, resources_of_users in resources_of_users_by_fqdn.items()
     }

@@ -1,4 +1,5 @@
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.databases.value_comparison import fields_not_holding
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
@@ -19,9 +20,9 @@ def raise_if_crdb_differs(
 
 
 def config_fields_not_holding(*, stored: CrdbDatabaseConfig, expected: CrdbDatabaseConfig) -> list[str]:
-    held: CrdbDatabaseConfig = stored.without_cluster_marks()
-    sent: CrdbDatabaseConfig = expected.without_cluster_marks()
-    return [name for name in sent.set_fields() if getattr(held, name) != getattr(sent, name)]
+    return fields_not_holding(
+        current=stored.without_cluster_marks(), expected=expected.without_cluster_marks()
+    )
 
 
 def sync_settings_not_holding(*, crdb: Crdb, expected: CrdbCreationSettings) -> list[str]:

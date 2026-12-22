@@ -70,7 +70,18 @@ FIELDS_BY_STEP_KEY: dict[str, dict[str, JsonValue]] = {
 }
 ENDPOINT: dict[str, JsonValue] = {"dns_name": "redis-12000.c1", "port": 12000, "addr": ["10.0.0.5"]}
 READ_BACK_VALUES: dict[str, JsonValue] = {
-    **{name: f"stored {name}" for name in NewDatabase.model_fields},
+    "version": "8.4",
+    "replication": True,
+    "sharding": False,
+    "shards_count": 1,
+    "shard_key_regex": [],
+    "data_persistence": "aof",
+    "aof_policy": "appendfsync-every-sec",
+    "snapshot_policy": [],
+    "eviction_policy": "volatile-lru",
+    "shards_placement": "dense",
+    "proxy_policy": "single",
+    "slave_ha": False,
     "name": "orders",
     "memory_size": 104857700,
     "uid": 7,

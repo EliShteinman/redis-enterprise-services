@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
@@ -74,17 +75,17 @@ def created_database_result(
     )
 
 
-def read_database_fields(*, record: SagaRecord) -> dict[str, JsonValue]:
+def read_database_fields(*, record: SagaRecord) -> DatabaseFields:
     return record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values
 
 
 def database_result(
     *,
     cluster: ConfiguredCluster,
-    database_fields: dict[str, JsonValue],
+    database_fields: DatabaseFields,
     permissions: list[DatabasePermissionResult],
 ) -> DatabaseResult:
-    read_database: ReadDatabase = ReadDatabase.model_validate(obj=database_fields)
+    read_database: ReadDatabase = ReadDatabase.model_validate(obj=database_fields.model_dump())
     return DatabaseResult(
         kind="single_site",
         name=read_database.name,
@@ -131,8 +132,8 @@ def database_cluster_result(
     )
 
 
-def stored_settings(*, database_fields: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    return {name: database_fields[name] for name in NewDatabase.model_fields}
+def stored_settings(*, database_fields: DatabaseFields) -> dict[str, JsonValue]:
+    return database_fields.model_dump(mode="json", include=set(NewDatabase.model_fields))
 
 
 def created_permission(
@@ -201,7 +202,7 @@ def created_active_active_result(
 def active_active_result(
     *, guid: UUID, crdb: CrdbConfigSnapshot, sites: list[SiteDatabase]
 ) -> ActiveActiveDatabaseResult:
-    first_site_database: ReadDatabase = ReadDatabase.model_validate(obj=sites[0].database.values)
+    first_site_database: ReadDatabase = ReadDatabase.model_validate(obj=sites[0].database.values.model_dump())
     return ActiveActiveDatabaseResult(
         kind="active_active",
         name=first_site_database.name,
@@ -229,7 +230,7 @@ def active_active_cluster_result(
     return ActiveActiveClusterResult(
         **database_cluster_result(
             cluster=site.cluster,
-            read_database=ReadDatabase.model_validate(obj=site.database.values),
+            read_database=ReadDatabase.model_validate(obj=site.database.values.model_dump()),
             settings=stored_settings(database_fields=site.database.values),
             permissions=site.permissions,
         ).model_dump(),

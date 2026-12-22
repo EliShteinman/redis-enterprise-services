@@ -29,7 +29,7 @@ class WatchedDatabase:
         return self._fields_reader.read(uid=self._uid)
 
     def fields_of(self, answer: DatabaseFieldsSnapshot) -> JsonValue:
-        return answer.values
+        return answer.values.model_dump(mode="json")
 
     def failure_error(self, *, status: str, last_read: DatabaseFieldsSnapshot) -> DatabaseCreationFailedError:
         return DatabaseCreationFailedError(message=f"{self.subject} is {status}")
