@@ -6,7 +6,7 @@ from redis_enterprise_services.dtos.cluster.database_fields import DatabaseField
 class CrdbTag(BaseModel, frozen=True, validate_by_name=True, validate_by_alias=True):
     key: str
     value: str
-    is_system: bool | None = Field(default=None, alias="isSystem")
+    is_system: bool | None = Field(default=None, validation_alias="isSystem", serialization_alias="isSystem")
 
 
 class CrdbModule(BaseModel, frozen=True):
