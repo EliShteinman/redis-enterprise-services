@@ -10,6 +10,7 @@ from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbReposit
 from redis_enterprise_services.databases.database_presence import read_database_presence
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase
 from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
 from redis_enterprise_services.enums.database import DatabasePresence
 from redis_enterprise_services.enums.saga import StepKind
@@ -38,11 +39,11 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
         *,
         crdbs: CrdbRepositoryOpener,
         crdb_tasks: CrdbTasks,
-        databases: ResourceRepositoryOpener[DatabaseToCreate],
+        databases: ResourceRepositoryOpener[DatabaseToCreate, StoredDatabase],
     ) -> None:
         self._crdbs: CrdbRepositoryOpener = crdbs
         self._crdb_tasks: CrdbTasks = crdb_tasks
-        self._databases: ResourceRepositoryOpener[DatabaseToCreate] = databases
+        self._databases: ResourceRepositoryOpener[DatabaseToCreate, StoredDatabase] = databases
 
     @property
     def kind(self) -> StepKind:

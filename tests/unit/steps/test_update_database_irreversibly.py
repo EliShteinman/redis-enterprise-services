@@ -1,7 +1,6 @@
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.databases.database_activation_waiter import DatabaseActivationWaiter
@@ -9,14 +8,17 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
     DatabaseFieldsRepositoryOpener,
 )
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput
 from redis_enterprise_services.steps.update_database_irreversibly import UpdateDatabaseIrreversiblyStep
 
 ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://cluster.local:9443")
-NEW_VALUES: dict[str, JsonValue] = {"shards_count": 4}
-BEFORE: DatabaseFieldsSnapshot = DatabaseFieldsSnapshot(values={"shards_count": 2}, cluster_state_id=7)
+NEW_VALUES: DatabaseFields = DatabaseFields(shards_count=4)
+BEFORE: DatabaseFieldsSnapshot = DatabaseFieldsSnapshot(
+    values=DatabaseFields(shards_count=2), cluster_state_id=7
+)
 STEP_INPUT: UpdateDatabaseInput = UpdateDatabaseInput(cluster=ADDRESS, uid=1, values=NEW_VALUES)
 
 

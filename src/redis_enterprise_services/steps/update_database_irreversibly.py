@@ -54,12 +54,12 @@ class UpdateDatabaseIrreversiblyStep(SagaStep[UpdateDatabaseInput, DatabaseField
     def compensate(self, *, step_input: UpdateDatabaseInput, result: DatabaseFieldsSnapshot) -> None:
         logger.info(
             msg=f"an irreversible update is not undone: database {step_input.uid} keeps "
-            f"{sorted(step_input.values)}"
+            f"{sorted(step_input.values.set_fields())}"
         )
 
     def _read_fields(self, *, step_input: UpdateDatabaseInput) -> DatabaseFieldsSnapshot:
         return self._repositories.open(address=step_input.cluster).read_fields(
-            uid=step_input.uid, field_names=list(step_input.values)
+            uid=step_input.uid, field_names=step_input.values.set_fields()
         )
 
     def _wait_until_active(self, *, step_input: UpdateDatabaseInput) -> None:

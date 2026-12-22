@@ -1,24 +1,28 @@
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.databases.new_database import SHARDS_COUNT_FIELD
-from redis_enterprise_services.databases.value_comparison import fields_not_holding
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.exceptions.base import ErrorField
 from redis_enterprise_services.exceptions.planning import InvalidChangeError, ValueAlreadyHeldError
+from redis_enterprise_services.models.json_value import json_value_of
 from redis_enterprise_services.planning.spec.database_changes import DatabaseChanges
-from redis_enterprise_services.planning.spec.database_defaults import (
-    DATA_PERSISTENCE_FIELD,
-    applies_to_persistence,
-)
+from redis_enterprise_services.planning.spec.database_defaults import applies_to_persistence
 
 
-class CurrentSettings(BaseModel):
+class CurrentLayout(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, hide_input_in_errors=True)
 
     data_persistence: str
     shards_count: int
-    values: dict[str, JsonValue]
+
+
+class CurrentSettings(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    layout: CurrentLayout
+    held: DatabaseFields
 
 
 class UnreachableChange(BaseModel):
@@ -49,16 +53,16 @@ def unreachable_changes(*, current: CurrentSettings, changes: DatabaseChanges) -
 def policies_of_another_persistence_mode(
     *, current: CurrentSettings, changes: DatabaseChanges
 ) -> list[UnreachableChange]:
-    requested: dict[str, JsonValue] = changes.requested_values
-    if DATA_PERSISTENCE_FIELD in requested:
+    if changes.data_persistence:
         return []
     return [
         UnreachableChange(
-            change=change_of(field=field, current=current, requested=requested),
-            reason=f"it applies to another data_persistence than the database's {current.data_persistence}",
+            change=change_of(field=field, current=current, changes=changes),
+            reason="it applies to another data_persistence than the database's "
+            f"{current.layout.data_persistence}",
         )
-        for field in requested
-        if not applies_to_persistence(field=field, mode=current.data_persistence)
+        for field in changes.requested_fields
+        if not applies_to_persistence(field=field, mode=current.layout.data_persistence)
     ]
 
 
@@ -68,13 +72,11 @@ def shards_count_out_of_reach(
     if not changes.shards_count:
         return []
     reason: str | None = shards_count_problem(
-        current_count=current.shards_count, requested_count=changes.shards_count
+        current_count=current.layout.shards_count, requested_count=changes.shards_count
     )
     if not reason:
         return []
-    change: ErrorField = change_of(
-        field=SHARDS_COUNT_FIELD, current=current, requested=changes.requested_values
-    )
+    change: ErrorField = change_of(field=SHARDS_COUNT_FIELD, current=current, changes=changes)
     return [UnreachableChange(change=change, reason=reason)]
 
 
@@ -87,17 +89,18 @@ def shards_count_problem(*, current_count: int, requested_count: int) -> str | N
 
 
 def already_held_changes(*, current: CurrentSettings, changes: DatabaseChanges) -> list[ErrorField]:
-    requested: dict[str, JsonValue] = changes.requested_values
-    changing: list[str] = fields_not_holding(current=current.values, expected=requested)
-    return [
-        change_of(field=field, current=current, requested=requested)
-        for field in requested
-        if field not in changing
+    requested: list[ErrorField] = [
+        change_of(field=field, current=current, changes=changes) for field in changes.requested_fields
     ]
+    return [change for change in requested if change.current == change.requested]
 
 
-def change_of(*, field: str, current: CurrentSettings, requested: dict[str, JsonValue]) -> ErrorField:
-    return ErrorField(field=field, current=current.values.get(field), requested=requested[field])
+def change_of(*, field: str, current: CurrentSettings, changes: DatabaseChanges) -> ErrorField:
+    return ErrorField(
+        field=field,
+        current=json_value_of(model=current.held, field=field),
+        requested=json_value_of(model=changes, field=field),
+    )
 
 
 def invalid_change_error(*, database_name: str, unreachable: list[UnreachableChange]) -> InvalidChangeError:
