@@ -141,6 +141,20 @@
 
 ל-`compression` ול-`encryption` ששונו ידנית ב-`crdt_sources` המקומי אין בדיקה.
 
+**מה חוזר:** `error.diverged_fields[]`, פריט לכל שדה שנמצא בו הבדל, עם הערך השמור ב-CRDB והערך בכל אתר (גם באתרים
+שזהים לו). `stored` הוא `null` כשהשדה לא שמור ב-CRDB. באתר עם דריסה, `value` הוא הערך של ה-DB המקומי.
+
+```json
+{
+  "field": "eviction_policy",
+  "stored": "noeviction",
+  "sites": [
+    {"cluster_url": "https://cluster-a.net-a:9443", "value": "noeviction"},
+    {"cluster_url": "https://cluster-b.net-a:9443", "value": "allkeys-lru"}
+  ]
+}
+```
+
 ### הצעדים
 
 | # | מפתח | סוג | צעד | מתי |
