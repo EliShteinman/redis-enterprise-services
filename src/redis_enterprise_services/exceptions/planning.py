@@ -55,5 +55,9 @@ class ValueAlreadyHeldError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "already_held"
 
 
+class ResourceNotReadyError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "resource_not_ready"
+
+
 class SitesDivergedError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "sites_diverged"
