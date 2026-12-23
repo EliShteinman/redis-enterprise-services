@@ -36,6 +36,12 @@ from redis_enterprise_services.planning.spec.crdb_changes import CrdbChanges
 from redis_enterprise_services.planning.spec.database_changes import DatabaseChanges
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
+from redis_enterprise_services.update.requests.update_crdb_password_request import (
+    UpdateCrdbPasswordRequest,
+)
+from redis_enterprise_services.update.requests.update_database_password_request import (
+    UpdateDatabasePasswordRequest,
+)
 
 type OpenApiSchema = dict[str, Any]
 
@@ -136,6 +142,10 @@ def add_request_limits(*, schema: OpenApiSchema, limits: RequestLimitsSettings) 
         acl_rule["description"] = (
             f"{acl_rule['description']} The configured symbols: {limits.acl_rule_symbols}"
         )
+    for model in (UpdateDatabasePasswordRequest, UpdateCrdbPasswordRequest):
+        password: OpenApiSchema = field_schema(schema=schema, model=model, field="password")
+        password["minLength"] = PASSWORD_MIN_LENGTH
+        password["maxLength"] = limits.default_user_password_max_length
     maximum_by_field: dict[str, int] = {
         "memory_size": limits.memory_size_max,
         "shards_count": limits.shards_count_max,
