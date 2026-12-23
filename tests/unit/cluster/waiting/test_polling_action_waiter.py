@@ -9,7 +9,7 @@ from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
 from redis_enterprise_services.cluster.waiting.polling_action_waiter import PollingActionWaiter
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
-from redis_enterprise_services.config.redis_api.redis_api_settings import ActionSettings, WaitSettings
+from redis_enterprise_services.config.redis_api.redis_api_settings import WaitSettings
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     ClusterActionTimeoutError,
@@ -44,7 +44,6 @@ def connection_answering(*, action_body: JsonValue) -> MagicMock:
 
 
 def waiter() -> PollingActionWaiter:
-    action_settings: ActionSettings = ActionSettings.load().model_copy(update={"wait": SHORT_WAIT})
     simulated_time: SimulatedTime = SimulatedTime()
     return PollingActionWaiter(
         status_polling=StatusPolling(
@@ -54,7 +53,7 @@ def waiter() -> PollingActionWaiter:
                 )
             )
         ),
-        settings=action_settings,
+        wait=SHORT_WAIT,
     )
 
 

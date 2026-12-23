@@ -26,6 +26,11 @@ class DatabaseWaitSettings(WaitSettings):
     timeout: PositiveDuration = timedelta(seconds=120)
 
 
+class DatabaseUpgradeWaitSettings(WaitSettings):
+    poll_interval: PositiveDuration = timedelta(seconds=1)
+    timeout: PositiveDuration = timedelta(seconds=600)
+
+
 def reject_repeated_tag_keys(tags: list[DatabaseTag]) -> list[DatabaseTag]:
     reject_repeated(what="default tag keys", values=[tag.key for tag in tags])
     return tags
@@ -47,6 +52,7 @@ class DatabaseSettings(TopicSettings):
 
     default_tags: DefaultTags = Field(default_factory=list)
     wait: DatabaseWaitSettings = DatabaseWaitSettings()
+    upgrade_wait: DatabaseUpgradeWaitSettings = DatabaseUpgradeWaitSettings()
 
 
 class CrdbTaskWaitSettings(WaitSettings):

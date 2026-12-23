@@ -8,6 +8,9 @@ database:
   wait:
     poll_interval: 1s
     timeout: 120s
+  upgrade_wait:
+    poll_interval: 1s
+    timeout: 600s
 
 crdb:
   task:

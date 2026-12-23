@@ -10,6 +10,7 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
     DatabaseFieldsRepositoryOpener,
 )
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.databases.supported_versions_reader import SupportedVersionsReader
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
@@ -86,6 +87,14 @@ class CommandParts:
     @property
     def database_waiter(self) -> PollingDatabaseWaiter:
         return self._access.database_waiter
+
+    @property
+    def database_upgrade_waiter(self) -> ActionCompletionWaiter:
+        return self._access.database_upgrade_waiter
+
+    @property
+    def supported_versions(self) -> SupportedVersionsReader:
+        return self._access.supported_versions
 
     @property
     def crdb_tasks(self) -> CrdbTasks:
