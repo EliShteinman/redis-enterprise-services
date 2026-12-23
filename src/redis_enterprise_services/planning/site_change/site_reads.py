@@ -1,0 +1,44 @@
+from functools import partial
+
+from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
+from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, READ_PERMISSIONS_STEP_KEY
+from redis_enterprise_services.planning.site import PlacedSite
+from redis_enterprise_services.planning.update.permissions_steps import (
+    HeldPermission,
+    PermissionSource,
+    PermissionsSteps,
+    read_database_input,
+)
+from redis_enterprise_services.resources.held_permission import WantedPermission
+from redis_enterprise_services.saga.plan.planned_step import PlannedStep
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
+
+
+def unchanged_site_reads(
+    *, placed: PlacedSite, creation_steps: CreationSteps, permissions_steps: PermissionsSteps
+) -> list[AnyPlannedStep]:
+    site, site_tree = placed
+    sources: list[PermissionSource] = [
+        HeldPermission(
+            permission=WantedPermission(
+                user_uid=user.user_uid, role_uid=user.role_uid, acl_uid=user.acl_uid, acl_rule=None
+            )
+        )
+        for user in site_tree.permissions
+    ]
+    return [
+        PlannedStep(
+            key=site.keys.of(step_key=READ_DATABASE_STEP_KEY),
+            step=creation_steps.read_database,
+            build_input=partial(
+                read_database_input,
+                address=site.address,
+                database_uid=site_tree.db_uid,
+                sources=sources,
+                role_permissions_planned=False,
+            ),
+        ),
+        permissions_steps.read_permissions_step(
+            key=site.keys.of(step_key=READ_PERMISSIONS_STEP_KEY), address=site.address, sources=sources
+        ),
+    ]
