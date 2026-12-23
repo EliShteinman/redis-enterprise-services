@@ -19,7 +19,6 @@ from redis_enterprise_services.databases.new_database import (
 )
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
-from redis_enterprise_services.exceptions.planning import DuplicateSitesError, MixedNetworksError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -34,7 +33,7 @@ from redis_enterprise_services.planning.creation.planned_creation import planned
 from redis_enterprise_services.planning.creation.request_rules import SpecRules
 from redis_enterprise_services.planning.placement import (
     SitePlacement,
-    repeated_api_urls,
+    reject_clusters_that_cannot_share_a_crdb,
     resolve_cluster,
 )
 from redis_enterprise_services.planning.site import Sites
@@ -169,41 +168,6 @@ class ActiveActiveCreation:
         )
         if differing:
             raise differing_defaults_error(defaults="CRDB", differing=differing, clusters=clusters)
-
-
-def reject_clusters_that_cannot_share_a_crdb(*, clusters: list[ConfiguredCluster]) -> None:
-    reject_mixed_networks(clusters=clusters)
-    reject_repeated_clusters(clusters=clusters)
-    reject_different_default_user_passwords(clusters=clusters)
-
-
-def reject_mixed_networks(*, clusters: list[ConfiguredCluster]) -> None:
-    networks: list[str] = sorted({cluster.network for cluster in clusters})
-    match networks:
-        case [] | [_]:
-            return
-        case _:
-            raise MixedNetworksError(message=f"the sites are on more than one network: {networks}")
-
-
-def reject_repeated_clusters(*, clusters: list[ConfiguredCluster]) -> None:
-    repeated: set[str] = repeated_api_urls(clusters=clusters)
-    if repeated:
-        raise DuplicateSitesError(
-            message=f"more than one site resolves to the same cluster: {sorted(repeated)}"
-        )
-
-
-def reject_different_default_user_passwords(*, clusters: list[ConfiguredCluster]) -> None:
-    passwords: list[str] = list({cluster.default_user_password.get_secret_value() for cluster in clusters})
-    match passwords:
-        case [] | [_]:
-            return
-        case _:
-            raise ConfigurationError(
-                message="the clusters of one Active-Active database must have the same "
-                f"default_user_password, and {[cluster.fqdn for cluster in clusters]} do not"
-            )
 
 
 def differing_defaults_error(

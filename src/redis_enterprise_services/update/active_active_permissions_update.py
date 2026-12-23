@@ -4,21 +4,14 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.database_results import (
-    active_active_cluster_result,
-    active_active_result,
-    database_read,
-    site_cluster_result,
-)
+from redis_enterprise_services.commands.read_results import SitePasswords, active_active_read_result
 from redis_enterprise_services.commands.remaining_resources import remaining_not_done
-from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
-    ActiveActiveClusterResult,
     ActiveActiveDatabaseResult,
 )
 from redis_enterprise_services.planning.creation.name_availability import (
@@ -28,7 +21,6 @@ from redis_enterprise_services.planning.creation.name_availability import (
     requested_user_names,
 )
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
-from redis_enterprise_services.planning.keys import READ_CRDB_STEP_KEY
 from redis_enterprise_services.planning.placement import distinct_clusters_named
 from redis_enterprise_services.planning.planned_resource import (
     PlannedDeletion,
@@ -55,7 +47,6 @@ from redis_enterprise_services.update.permissions_update_result import (
     passwords_set_by_the_update,
     remaining_not_undone,
     stopped_in_the_irreversible_part,
-    updated_permissions,
 )
 from redis_enterprise_services.update.requests.update_crdb_permissions_request import (
     UpdateCrdbPermissionsRequest,
@@ -220,44 +211,22 @@ class ActiveActivePermissionsUpdate:
     def _database_result(
         self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
     ) -> ActiveActiveDatabaseResult:
-        crdb: CrdbConfigSnapshot = record.result_of(key=READ_CRDB_STEP_KEY, result_type=CrdbConfigSnapshot)
         updates: list[SiteUpdate] = prepared.site_updates
-        return active_active_result(
+        return active_active_read_result(
             guid=prepared.tree.crdb_guid,
-            crdb=crdb,
-            first_database_fields=database_read(record=record, keys=updates[0].site.keys),
-            clusters=[
-                self._updated_cluster_result(
-                    update=update, instances=crdb.instances, users=prepared.users, record=record
+            sites=[
+                SitePasswords(
+                    site=update.site,
+                    passwords=passwords_set_by_the_update(
+                        users=prepared.users,
+                        added_names={user.name for user in update.diff.added},
+                        password_changes=self._site_planner.password_changes(update=update),
+                        record=record,
+                    ),
                 )
                 for update in updates
             ],
-        )
-
-    def _updated_cluster_result(
-        self,
-        *,
-        update: SiteUpdate,
-        instances: list[CrdbInstanceSettings],
-        users: list[DesiredUser],
-        record: SagaRecord,
-    ) -> ActiveActiveClusterResult:
-        passwords_set: dict[str, str] = passwords_set_by_the_update(
-            users=users,
-            added_names={user.name for user in update.diff.added},
-            password_changes=self._site_planner.password_changes(update=update),
             record=record,
-        )
-        return active_active_cluster_result(
-            cluster=update.site.cluster,
-            instances=instances,
-            cluster_result=site_cluster_result(
-                cluster=update.site.cluster,
-                database_fields=database_read(record=record, keys=update.site.keys),
-                permissions=updated_permissions(
-                    record=record, users=users, passwords_set=passwords_set, keys=update.site.keys
-                ),
-            ),
         )
 
 

@@ -9,6 +9,7 @@ from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
     crdb_task_id,
     lock_keys,
+    locked_user_names,
 )
 from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import Sites
@@ -22,7 +23,6 @@ from redis_enterprise_services.planning.update.single_site_permissions_planner i
     SingleSitePermissionsPlanner,
     SitePermissions,
     SiteUpdate,
-    locked_user_names,
     site_update,
 )
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep

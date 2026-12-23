@@ -4,6 +4,7 @@ from redis_enterprise_services.consts.crdbs import TASK_ID_NAMESPACE
 from redis_enterprise_services.consts.state_keys import DATABASE_LOCK_KEY, USER_LOCK_KEY
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 
 DATABASE_STEP_KEY: str = "database"
 PERMISSIONS_STEP_KEY: str = "permissions"
@@ -65,3 +66,8 @@ def cluster_lock_keys(*, cluster: ConfiguredCluster, database_name: str, user_na
 
 def crdb_task_id(*, saga_id: str, step_key: str) -> str:
     return str(uuid5(NAMESPACE_URL, f"{TASK_ID_NAMESPACE}/{saga_id}/{step_key}"))
+
+
+def locked_user_names(*, trees: list[DatabaseTree], user_names: list[str]) -> list[str]:
+    held_names: list[str] = [user.user_name for tree in trees for user in tree.permissions]
+    return list(dict.fromkeys([*held_names, *user_names]))
