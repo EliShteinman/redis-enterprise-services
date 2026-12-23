@@ -47,7 +47,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 - **ממשק** (`contracts/service-api.md`): `POST /v1/databases/create` לאתר אחד ו-`POST /v1/crdbs/create` ל-Active-Active
   מחזירים `202` והריצה ברקע; `GET /v1/operations/{trace_id}` מחזיר את המצב. ה-trace id של `traceparent` מזהה את
   הפעולה, ואותו trace פעמיים לא מריץ פעמיים. `POST /v1/databases/delete` ו-`POST /v1/crdbs/delete` מוחקים בדיוק את
-  מה שהיצירה יצרה, לפי עץ הזהויות מתוצאת היצירה. כל ה-routes של `/v1/` דורשים HTTP Basic של שירות הביניים
+  מה שהיצירה יצרה, לפי עץ הזהויות מתוצאת היצירה. כל כתובת דורשת HTTP Basic של שירות הביניים, חוץ מ-`/health`, `/openapi.json` ו-`/docs`
   (`contracts/service-api.md` סעיף 8).
 - **מחיקה** (`design/deletion.md`): בדיקה שבקלאסטר יש בדיוק את העץ של הבקשה ושום דבר זר, ואז ה-DB או ה-CRDB
   (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. אובייקט של הבקשה שכבר לא קיים ⇐ `resource_missing`, לפני
