@@ -1,7 +1,6 @@
-from typing import ClassVar
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import ValidationError
 
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
@@ -96,24 +95,33 @@ def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:
         return None
 
 
-class SiteDatabase(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    cluster: ConfiguredCluster
-    database_fields: DatabaseFields
-    permissions: list[DatabasePermissionResult]
+def site_cluster_result(
+    *,
+    cluster: ConfiguredCluster,
+    database_fields: DatabaseFields,
+    permissions: list[DatabasePermissionResult],
+) -> DatabaseClusterResult:
+    return database_cluster_result(
+        cluster=cluster,
+        read_database=whole_database(fields=database_fields),
+        permissions=permissions,
+    )
 
 
 def active_active_result(
-    *, guid: UUID, crdb: CrdbConfigSnapshot, sites: list[SiteDatabase]
+    *,
+    guid: UUID,
+    crdb: CrdbConfigSnapshot,
+    first_database_fields: DatabaseFields,
+    clusters: list[ActiveActiveClusterResult],
 ) -> ActiveActiveDatabaseResult:
-    first_site_database: WholeDatabase = whole_database(fields=sites[0].database_fields)
+    first_site_database: WholeDatabase = whole_database(fields=first_database_fields)
     return ActiveActiveDatabaseResult(
         kind="active_active",
         name=first_site_database.name,
         memory_size=first_site_database.memory_size,
         crdb=crdb_result(guid=guid, crdb=crdb),
-        clusters=[active_active_cluster_result(site=site, instances=crdb.instances) for site in sites],
+        clusters=clusters,
     )
 
 
@@ -129,17 +137,14 @@ def crdb_result(*, guid: UUID, crdb: CrdbConfigSnapshot) -> CrdbResult:
 
 
 def active_active_cluster_result(
-    *, site: SiteDatabase, instances: list[CrdbInstanceSettings]
+    *,
+    cluster: ConfiguredCluster,
+    instances: list[CrdbInstanceSettings],
+    cluster_result: DatabaseClusterResult,
 ) -> ActiveActiveClusterResult:
-    instance: CrdbInstanceSettings = crdb_instance_of_cluster(cluster=site.cluster, instances=instances)
+    instance: CrdbInstanceSettings = crdb_instance_of_cluster(cluster=cluster, instances=instances)
     return ActiveActiveClusterResult(
-        **database_cluster_result(
-            cluster=site.cluster,
-            read_database=whole_database(fields=site.database_fields),
-            permissions=site.permissions,
-        ).model_dump(),
-        instance_id=instance.id,
-        compression=instance.compression,
+        **cluster_result.model_dump(), instance_id=instance.id, compression=instance.compression
     )
 
 

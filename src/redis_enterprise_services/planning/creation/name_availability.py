@@ -47,11 +47,7 @@ class NameAvailability:
         self._list_names_by_kind: dict[ClusterResourceKind, ListNames] = list_names_by_kind
 
     def ensure_free(self, *, clusters: list[ConfiguredCluster], names: list[RequestedName]) -> None:
-        taken: list[TakenName] = self.find_taken_names(clusters=clusters, names=names)
-        if taken:
-            message: str = "; ".join(taken_name.describe() for taken_name in taken)
-            logger.warning(msg=message)
-            raise NameTakenError(message=message)
+        reject_taken_names(taken=self.find_taken_names(clusters=clusters, names=names))
         logger.info(msg=f"{len(names)} names are free on {[cluster.fqdn for cluster in clusters]}")
 
     def find_taken_names(
@@ -80,6 +76,13 @@ class NameAvailability:
         except RedisEnterpriseServicesError as error:
             add_cluster_url_unless_known(error=error, cluster_url=address.api_url)
             raise
+
+
+def reject_taken_names(*, taken: list[TakenName]) -> None:
+    if taken:
+        message: str = "; ".join(taken_name.describe() for taken_name in taken)
+        logger.warning(msg=message)
+        raise NameTakenError(message=message)
 
 
 def grouped_by_kind(*, names: list[RequestedName]) -> dict[ClusterResourceKind, set[str]]:

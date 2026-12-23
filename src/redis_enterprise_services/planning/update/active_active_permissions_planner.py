@@ -2,6 +2,8 @@ import logging
 from functools import partial
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
@@ -17,6 +19,7 @@ from redis_enterprise_services.planning.update.permissions_steps import (
     PermissionSource,
     crdb_role_permissions_input,
 )
+from redis_enterprise_services.planning.update.planned_change import PlannedChange
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
     SitePermissions,
@@ -77,6 +80,22 @@ class ActiveActivePermissionsPlanner:
                 ),
             ),
         )
+
+    def role_permissions_change(
+        self, *, coordinator: ConfiguredCluster, tree: CrdbTree, updates: list[SiteUpdate]
+    ) -> list[PlannedChange]:
+        if not any(update.diff.changes_the_role_permissions for update in updates):
+            return []
+        return [
+            PlannedChange(
+                step_key=PERMISSIONS_STEP_KEY,
+                cluster=coordinator,
+                resource_type=ClusterResourceKind.PERMISSIONS,
+                name=tree.name,
+                uid=None,
+                crdb_guid=tree.crdb_guid,
+            )
+        ]
 
     def _role_permissions_steps(
         self,

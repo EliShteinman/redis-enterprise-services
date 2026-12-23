@@ -1,4 +1,5 @@
 from typing import ClassVar
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
@@ -15,3 +16,4 @@ class PlannedChange(BaseModel):
     name: str
     uid: int | None
     new_acl_rule: str | None = None
+    crdb_guid: UUID | None = None
