@@ -9,7 +9,7 @@ class DeleteDatabaseTarget(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     cluster: str = Field(examples=["cluster-a.net-a"])
-    """The FQDN of the cluster that holds the database: the cluster field of the creation result."""
+    """The FQDN of the cluster that holds the database: the cluster field of the last result."""
 
 
 class DeleteDatabaseRequest(BaseModel):
@@ -19,6 +19,6 @@ class DeleteDatabaseRequest(BaseModel):
     """Where the database is."""
 
     database: DatabaseTree
-    """What the creation made: the database and every user permission, as the creation result reported
-    them. The delete removes exactly these objects, and refuses when the cluster holds anything else on
-    them."""
+    """The database and every user permission, as the last result (of the creation or of a permissions
+    update) reported them. The delete removes exactly these objects, and refuses when the cluster holds
+    anything else on them."""

@@ -9,6 +9,6 @@ class DeleteCrdbRequest(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     crdb: CrdbTree
-    """What the creation made: the CRDB and, per site, its local database and every user permission, as the
-    creation result reported them. The delete removes exactly these objects, and refuses when a cluster
-    holds anything else on them or when any site does not answer."""
+    """The CRDB and, per site, its local database and every user permission, as the last result (of the
+    creation or of a permissions update) reported them. The delete removes exactly these objects, and
+    refuses when a cluster holds anything else on them or when any site does not answer."""

@@ -30,10 +30,14 @@ class Operation(BaseModel):
     failed, and everything was undone. requires_manual_intervention: failed, and not everything was undone
     (see not_rolled_back, which is missing when the service stopped mid-run: then an operator checks what
     was left), or the pod stopped after the run succeeded and before it saved the operation (a creation:
-    the database exists, but database is null; a delete: the objects are gone, but deleted is missing)."""
+    the database exists, but database is null; a delete: the objects are gone, but deleted is missing; a
+    permissions update: the permissions are changed, but database is null)."""
 
     database: AnyDatabaseResult | None = Field(default=None, discriminator="kind")
-    """The database as the cluster reported it when the operation ended, when it succeeded. Otherwise null."""
+    """The database as the cluster reported it when the operation ended, when it succeeded. Also after a
+    permissions update that stopped at or after its first password or user removal
+    (requires_manual_intervention): the database as read just before those steps, with user_password only
+    for the passwords that were set; store it and send it as the tree of the next update. Otherwise null."""
 
     deleted: list[DeletedObject] | None = Field(default=None, exclude_if=is_none)
     """Only for a delete that succeeded: every object the delete removed, or found already gone."""
@@ -43,7 +47,10 @@ class Operation(BaseModel):
 
     not_rolled_back: list[RemainingResource] | None = Field(default=None, exclude_if=is_none)
     """What stayed on the clusters when the operation did not succeed: for a creation what it created and
-    did not undo, for a delete what it did not delete. Empty when everything was undone or nothing changed."""
+    did not undo, for a delete what it did not delete. For a permissions update that stopped before its
+    first password or user removal: what it created or changed and did not undo; at or after it: each user
+    whose password it did not set, and each user, role and ACL it did not remove. Empty when everything was
+    undone or nothing changed."""
 
     def has_ended_cleanly(self) -> bool:
         return self.status in CLEANLY_ENDED_STATUSES

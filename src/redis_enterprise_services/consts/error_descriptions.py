@@ -5,6 +5,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_DELETION_PATH,
     DATABASE_CREATION_PATH,
     DATABASE_DELETION_PATH,
+    DATABASE_PERMISSIONS_UPDATE_PATH,
     OPERATION_PATH,
 )
 
@@ -68,6 +69,19 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
             "The request does not match the contract or the traceparent header is missing or "
             "malformed (validation_error), no configured cluster has the FQDN of a site's cluster "
             "(no_matching_cluster), or two sites name the same cluster (duplicate_sites)."
+        ),
+        HTTPStatus.INTERNAL_SERVER_ERROR: (
+            "internal_error (a fixed message; the details are in the service log, by trace_id)."
+        ),
+    },
+    DATABASE_PERMISSIONS_UPDATE_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
+        HTTPStatus.UNPROCESSABLE_CONTENT: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error; also an added user without a password, a password shorter "
+            "than 8 or longer than 100 characters, or an acl_rule outside Redis's ACL syntax), the name "
+            "of an added user or the ACL or role name built from it breaks the naming rules "
+            "(invalid_name), or no configured cluster has the FQDN of target.cluster (no_matching_cluster)."
         ),
         HTTPStatus.INTERNAL_SERVER_ERROR: (
             "internal_error (a fixed message; the details are in the service log, by trace_id)."
