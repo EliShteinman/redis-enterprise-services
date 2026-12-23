@@ -77,7 +77,7 @@ CATEGORIES_BY_ERROR: list[tuple[RedisEnterpriseServicesError, FailureCategory, F
     (rejected_response(status=409), FAILED, OUTCOME_UNKNOWN),
     (rejected_response(status=500), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),
     (ClusterActionTimeoutError(message="m"), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),
-    (UpdateUnconfirmedError(message="m"), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),
+    (UpdateUnconfirmedError(message="m"), OUTCOME_UNKNOWN, TRANSIENT),
     (DatabaseActivationTimeoutError(message="m"), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),
     (DatabaseDeletionTimeoutError(message="m"), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),
     (UnreadableClusterResponseError(message="m"), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),

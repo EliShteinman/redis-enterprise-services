@@ -50,7 +50,8 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   מה שהיצירה יצרה, לפי עץ הזהויות מהתוצאה האחרונה. `POST /v1/databases/permissions/update` ו-
   `POST /v1/crdbs/permissions/update` מביאים את היוזרים לרשימה המלאה שבבקשה, לפי העץ מהתוצאה האחרונה.
   `POST /v1/crdbs/sites/add` ו-`POST /v1/crdbs/sites/remove` מוסיפים קלאסטר ל-CRDB או מסירים ממנו, לפי אותו עץ.
-  `POST /v1/databases/settings/update` ו-`POST /v1/crdbs/settings/update` משנים את השדות שב-`changes`, לפי אותו עץ. כל
+  `POST /v1/databases/settings/update` ו-`POST /v1/crdbs/settings/update` משנים את השדות שב-`changes`, לפי אותו עץ.
+  `POST /v1/databases/upgrade` משדרג את גרסת Redis, לפי אותו עץ. כל
   כתובת דורשת HTTP Basic של שירות הביניים, חוץ מ-`/health`, `/openapi.json` ו-`/docs` (`contracts/service-api.md` סעיף 8).
 - **מחיקה** (`design/deletion.md`): בדיקה שבקלאסטר יש בדיוק את העץ של הבקשה ושום דבר זר, ואז ה-DB או ה-CRDB
   (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. אובייקט של הבקשה שכבר לא קיים ⇐ `resource_missing`, לפני
@@ -63,6 +64,8 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 - **עדכון הגדרות** (`design/settings-update.md`): בדיקה של כל העץ, קריאת הערכים הנוכחיים ודחייה של ערך שאי אפשר
   להגיע אליו (`invalid_change`) או שכבר קיים (`already_held`), וב-AA גם אתרים שונים (`sites_diverged`); ואז השדות ההפיכים, ורק אחריהם העלאת `shards_count`
   (pivot) וקריאה חוזרת.
+- **שדרוג גרסה** (`design/version-upgrade.md`): בדיקה של כל העץ, של הגרסה הנוכחית, של הגרסאות שהקלאסטר תומך בהן
+  ושה-DB `active`; ואז השדרוג (pivot) וקריאה חוזרת.
 - **הכנה, צעדים ותוצאה** (`design/creation.md`): בדיקות בלי הקלאסטר, הקלאסטר מהקונפיג, ברירות מחדל לפי מקום ולפי
   סוג; DB (או CRDB אחד), יוזרים בכל אתר, הרשאות וקריאה אחרונה; עץ ה-DB (`single_site` או `active_active`) שכל ערך
   בו נקרא מהקלאסטר, או קוד שגיאה ומה שלא בוטל.
@@ -78,7 +81,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ## 3. מה חסר
 
-בחירת קלאסטר, הזדהות בטוקן, עדכון ההגדרות של CRDB, שדרוג גרסה, קריאה ישירה לקלאסטר, `Location` בתשובת `202` וכלי
+בחירת קלאסטר, הזדהות בטוקן, שדרוג גרסה של CRDB, קריאה ישירה לקלאסטר, `Location` בתשובת `202` וכלי
 לטיפול ידני: הטבלה והעיצוב ב-`design/planned.md`.
 
 ---

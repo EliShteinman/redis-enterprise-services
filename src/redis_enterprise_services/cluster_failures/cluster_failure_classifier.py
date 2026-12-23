@@ -106,6 +106,7 @@ FIND_OUTCOME_ERROR_RULES: tuple[FailureRule, ...] = (
     NEEDS_MANUAL_INTERVENTION,
     REPORTED_BY_THE_CLUSTER,
     FailureRule(matches=can_read_again, category=FailureCategory.TRANSIENT),
+    FailureRule(matches=instance_of(UpdateUnconfirmedError), category=FailureCategory.TRANSIENT),
 )
 
 

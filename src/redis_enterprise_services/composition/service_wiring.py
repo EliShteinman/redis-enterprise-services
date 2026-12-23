@@ -11,6 +11,7 @@ from redis_enterprise_services.composition.permissions_update_wiring import Perm
 from redis_enterprise_services.composition.settings_update_wiring import SettingsUpdateWiring
 from redis_enterprise_services.composition.site_change_wiring import SiteChangeWiring
 from redis_enterprise_services.composition.state_wiring import StateWiring
+from redis_enterprise_services.composition.upgrade_wiring import UpgradeWiring
 from redis_enterprise_services.config.clusters.cluster_tree import (
     cluster_tree_from_files,
     configured_clusters,
@@ -62,6 +63,7 @@ class ServiceWiring:
         )
         self.site_change: SiteChangeWiring = SiteChangeWiring(parts=parts, starters=starters)
         self.settings_update: SettingsUpdateWiring = SettingsUpdateWiring(parts=parts, starters=starters)
+        self.upgrade: UpgradeWiring = UpgradeWiring(parts=parts, starters=starters)
 
     def start(self) -> None:
         self._background.start()

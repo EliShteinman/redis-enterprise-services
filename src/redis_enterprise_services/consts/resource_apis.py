@@ -8,5 +8,6 @@ DATABASE_API: ResourceApi = ResourceApi(
     item_path="/v1/bdbs/{uid}",
     list_fields=("uid", "name", "roles_permissions"),
 )
+CLUSTER_DATABASE_UPGRADE_PATH: str = "/v1/bdbs/{uid}/upgrade"
 
 ROLE_DATABASE_RESOURCE_TYPE: str = "db"
