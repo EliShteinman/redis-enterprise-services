@@ -2,7 +2,7 @@ import logging
 from http import HTTPMethod
 from operator import is_none
 
-from pydantic import ConfigDict, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import fields_query_string, parse_cluster_body
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
@@ -50,6 +50,14 @@ class RestResourceRepository[TSpec: NamedSpec, TObject: NamedResource]:
         logger.info(msg=f"deleting {path}")
         response_body: JsonValue = self._connection.send(
             call=ClusterCall(method=HTTPMethod.DELETE, path=path)
+        ).body
+        return ActionStarted.model_validate(obj=response_body)
+
+    def start_update(self, *, uid: int, change: BaseModel) -> ActionStarted:
+        path: str = self._api.item_path.format(uid=uid)
+        logger.info(msg=f"updating {sorted(type(change).model_fields)} of {path}")
+        response_body: JsonValue = self._connection.send(
+            call=ClusterCall(method=HTTPMethod.PUT, path=path, body=change.model_dump(mode="json"))
         ).body
         return ActionStarted.model_validate(obj=response_body)
 
