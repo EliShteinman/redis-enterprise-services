@@ -68,6 +68,7 @@ def database_cluster_result(
         access=database_access(database=read_database),
         db=ClusterDatabaseResult(
             db_uid=read_database.uid,
+            default_user_password=read_database.authentication_redis_pass,
             settings=stored_settings(database=read_database),
             permissions=permissions,
         ),

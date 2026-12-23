@@ -26,7 +26,13 @@ class CrdbDatabaseConfig(DatabaseFields):
 
     @classmethod
     def sent_in(cls, *, body: DatabaseCreationBody) -> CrdbDatabaseConfig:
-        return cls.model_validate(obj=body.model_dump(mode="json", by_alias=True, exclude_none=True))
+        config: CrdbDatabaseConfig = cls.model_validate(
+            obj=body.model_dump(mode="json", by_alias=True, exclude_none=True)
+        )
+        return config.without_password()
+
+    def without_password(self) -> CrdbDatabaseConfig:
+        return self.without(names=["authentication_redis_pass"])
 
     def without_cluster_marks(self) -> CrdbDatabaseConfig:
         if not self.tags:
