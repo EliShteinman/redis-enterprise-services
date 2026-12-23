@@ -42,7 +42,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ## 2. מה בנוי
 
-**יצירה, מחיקה ועדכון הרשאות של DB, באתר אחד או Active-Active על כמה אתרים, ועדכון ההגדרות של DB באתר אחד, מקצה לקצה.**
+**יצירה, מחיקה, עדכון הרשאות ועדכון הגדרות של DB, באתר אחד או Active-Active על כמה אתרים, מקצה לקצה.**
 
 - **ממשק** (`contracts/service-api.md`): `POST /v1/databases/create` לאתר אחד ו-`POST /v1/crdbs/create` ל-Active-Active
   מחזירים `202` והריצה ברקע; `GET /v1/operations/{trace_id}` מחזיר את המצב. ה-trace id של `traceparent` מזהה את
@@ -50,7 +50,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   מה שהיצירה יצרה, לפי עץ הזהויות מהתוצאה האחרונה. `POST /v1/databases/permissions/update` ו-
   `POST /v1/crdbs/permissions/update` מביאים את היוזרים לרשימה המלאה שבבקשה, לפי העץ מהתוצאה האחרונה.
   `POST /v1/crdbs/sites/add` ו-`POST /v1/crdbs/sites/remove` מוסיפים קלאסטר ל-CRDB או מסירים ממנו, לפי אותו עץ.
-  `POST /v1/databases/settings/update` משנה את השדות שב-`changes` של DB באתר אחד, לפי אותו עץ. כל
+  `POST /v1/databases/settings/update` ו-`POST /v1/crdbs/settings/update` משנים את השדות שב-`changes`, לפי אותו עץ. כל
   כתובת דורשת HTTP Basic של שירות הביניים, חוץ מ-`/health`, `/openapi.json` ו-`/docs` (`contracts/service-api.md` סעיף 8).
 - **מחיקה** (`design/deletion.md`): בדיקה שבקלאסטר יש בדיוק את העץ של הבקשה ושום דבר זר, ואז ה-DB או ה-CRDB
   (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. אובייקט של הבקשה שכבר לא קיים ⇐ `resource_missing`, לפני
@@ -61,7 +61,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   היוזרים באתר החדש וה-`roles_permissions` שלו, הכל הפיך. הסרה: קריאה של האתרים שנשארים, ה-instance יוצא (pivot),
   ואחריו נמחקים היוזרים, ה-roles וה-ACLs של האתר שיצא.
 - **עדכון הגדרות** (`design/settings-update.md`): בדיקה של כל העץ, קריאת הערכים הנוכחיים ודחייה של ערך שאי אפשר
-  להגיע אליו (`invalid_change`) או שכבר קיים (`already_held`); ואז השדות ההפיכים, ורק אחריהם העלאת `shards_count`
+  להגיע אליו (`invalid_change`) או שכבר קיים (`already_held`), וב-AA גם אתרים שונים (`sites_diverged`); ואז השדות ההפיכים, ורק אחריהם העלאת `shards_count`
   (pivot) וקריאה חוזרת.
 - **הכנה, צעדים ותוצאה** (`design/creation.md`): בדיקות בלי הקלאסטר, הקלאסטר מהקונפיג, ברירות מחדל לפי מקום ולפי
   סוג; DB (או CRDB אחד), יוזרים בכל אתר, הרשאות וקריאה אחרונה; עץ ה-DB (`single_site` או `active_active`) שכל ערך

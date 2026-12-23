@@ -1,9 +1,9 @@
-# עדכון הגדרות: ההגדרות של DB קיים באתר אחד
+# עדכון הגדרות: ההגדרות של DB קיים, באתר אחד או ב-Active-Active
 
 העדכון משנה את ההגדרות של ה-DB עצמו (זיכרון, eviction, persistence, replication, מספר shards…), לפי השדות
 שהשתנו בלבד. החוזה: `docs/contracts/service-api.md`, סעיף 3ה. המסלול (`CommandStarter`, `CommandExecution`) משותף
 עם שאר הפקודות, ורק ה-kind שונה: `SingleSiteSettingsUpdate` (`update/`). היוזרים, הסיסמאות וה-ACL לא כאן: הם בעדכון
-ההרשאות (`permissions-update.md`). סעיפים 1–5 הם על אתר אחד. ב-Active-Active העדכון עוד לא בנוי, והעיצוב שלו בסעיף 6.
+ההרשאות (`permissions-update.md`). סעיפים 1–5 הם על אתר אחד. ב-Active-Active (`ActiveActiveSettingsUpdate`): סעיף 6.
 
 ## 1. הבקשה
 
@@ -108,7 +108,7 @@
 | העלאת `shards_count` יחד עם שינוי זיכרון: הסדר (זיכרון קודם, shards אחר כך) עובר | הזיכרון לכל shard משתנה |
 | הדלקה וכיבוי של `sharding`, ושינוי `shard_key_regex` ב-DB עם נתונים | אם הפיכים, אפשר להוסיף אותם לשדות שמותר לערוך (U2-1) |
 
-## 6. Active-Active: `POST /v1/crdbs/settings/update` (עוד לא בנוי)
+## 6. Active-Active: `POST /v1/crdbs/settings/update`
 
 אותו עדכון על CRDB: ערך אחד לכל האתרים. כל מה שלא כתוב כאן זהה לאתר אחד. העובדות על הקלאסטר נבדקו במעבדה
 (2026-11-30, 8.2.0-25). ההקלטות במאגר המעבדה, `re-map/rec/`: `update-drift`, `update-plan`, `update-shards`.
@@ -189,15 +189,19 @@
 **התוצאה:** `database` בצורה של היצירה (`active_active`), שנקרא מכל האתרים ומה-CRDB, עם `user_password: null`.
 `not_rolled_back` מונה את ה-CRDB, כשהשינויים בו נשארו או שלא ידוע אם נשארו.
 
-### הנחות שצריך לבדוק במעבדה
+### מה נבדק במעבדה
 
-| הנחה | למה חשוב |
-|---|---|
-| `PATCH` אחד עם `default_db_config`, `causal_consistency`, `encryption` ו-`instances[].compression` יחד מחיל את כולם | אחרת צעד 1 מתחלק לכמה `PATCH` |
-| `{id, compression}` ליד `roles_permissions` שמורים ב-instance לא נוגע בהם | אחרת היוזרים מתנתקים |
-| כל שדה הפיך חוזר לערך הישן ב-`PATCH` שני, בשני האתרים | זה הביטול של צעד 1 |
-| `GET` של ה-DB המקומי מחזיר כל שדה שמשווים באותה צורה בשני האתרים, גם אחרי יצירה והוספת אתר דרך השירות | אחרת `sites_diverged` על CRDB תקין |
-| הסנכרון חוזר ל-`in-sync` אחרי שינוי `encryption` וביטולו | ה-syncer עולה מחדש אחרי כל `PATCH` |
+דרך השירות, על שני קלאסטרים 8.2.0-25 (2026-12-23):
+
+- `PATCH` אחד עם `default_db_config`, `causal_consistency`, `encryption` ו-`instances[].compression` מחיל את כולם.
+- `{id, compression}` לא נוגע ב-`roles_permissions` השמורים, והיוזרים ממשיכים להתחבר.
+- הביטול מחזיר את השדות ההפיכים לערך הישן בשני האתרים וב-CRDB. ההגדלה ל-512 shards נדחתה, ושום אתר לא גדל.
+- שני האתרים מחזירים את השדות שמשווים באותה צורה, גם אחרי יצירה, הסרה והוספה של אתר דרך השירות.
+- הנתונים עוברים בין האתרים בשני הכיוונים אחרי כל שינוי וכל ביטול, כולל `encryption`.
+
+**הסכמה של התשובות:** ב-CRDB עם `encryption: true` הקלאסטר מוסיף `client_cert` ו-`client_key` לכל instance, גם
+ב-`GET /v1/crdbs`. סכמה שלא מתירה אותם ברשימה (לפני 2026-12-23) חוסמת את כל התשובה ב-`502 response_rejected`. הרשימה
+נקראת בבדיקת השם, ולכן CRDB מוצפן אחד חוסם יצירת CRDB והוספת אתר על אותם קלאסטרים. `?fields=name` לא מסנן את התשובה.
 
 ## 7. מה לא מטופל
 

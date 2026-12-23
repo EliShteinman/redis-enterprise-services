@@ -8,6 +8,7 @@ from redis_enterprise_services.api.app_state_dependencies import (
     crdb_creation_from_app_state,
     crdb_deletion_from_app_state,
     crdb_permissions_update_from_app_state,
+    crdb_settings_update_from_app_state,
     crdb_site_addition_from_app_state,
     crdb_site_removal_from_app_state,
     database_creation_from_app_state,
@@ -37,6 +38,9 @@ from redis_enterprise_services.api.request_examples.remove_crdb_site_request_exa
 from redis_enterprise_services.api.request_examples.update_crdb_permissions_request_examples import (
     UPDATE_CRDB_PERMISSIONS_REQUEST_EXAMPLES,
 )
+from redis_enterprise_services.api.request_examples.update_crdb_settings_request_examples import (
+    UPDATE_CRDB_SETTINGS_REQUEST_EXAMPLES,
+)
 from redis_enterprise_services.api.request_examples.update_database_permissions_request_examples import (
     UPDATE_DATABASE_PERMISSIONS_REQUEST_EXAMPLES,
 )
@@ -54,6 +58,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_CREATION_PATH,
     CRDB_DELETION_PATH,
     CRDB_PERMISSIONS_UPDATE_PATH,
+    CRDB_SETTINGS_UPDATE_PATH,
     CRDB_SITE_ADDITION_PATH,
     CRDB_SITE_REMOVAL_PATH,
     DATABASE_CREATION_PATH,
@@ -77,9 +82,11 @@ from redis_enterprise_services.telemetry.trace_id import current_trace_id
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
 )
+from redis_enterprise_services.update.active_active_settings_update import ActiveActiveDatabaseSettingsUpdate
 from redis_enterprise_services.update.requests.update_crdb_permissions_request import (
     UpdateCrdbPermissionsRequest,
 )
+from redis_enterprise_services.update.requests.update_crdb_settings_request import UpdateCrdbSettingsRequest
 from redis_enterprise_services.update.requests.update_database_permissions_request import (
     UpdateDatabasePermissionsRequest,
 )
@@ -159,6 +166,17 @@ def start_database_settings_update_once(
     return start_once(starter=starter, request=request)
 
 
+def start_crdb_settings_update_once(
+    request: Annotated[
+        UpdateCrdbSettingsRequest, Body(openapi_examples=UPDATE_CRDB_SETTINGS_REQUEST_EXAMPLES)
+    ],
+    starter: Annotated[
+        ActiveActiveDatabaseSettingsUpdate, Depends(dependency=crdb_settings_update_from_app_state)
+    ],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
 def start_crdb_site_addition_once(
     request: Annotated[AddCrdbSiteRequest, Body(openapi_examples=ADD_CRDB_SITE_REQUEST_EXAMPLES)],
     starter: Annotated[CrdbSiteAdditionStarter, Depends(dependency=crdb_site_addition_from_app_state)],
@@ -226,5 +244,9 @@ COMMAND_ROUTERS: list[APIRouter] = [
     command_router(
         path=DATABASE_SETTINGS_UPDATE_PATH,
         endpoint=start_database_settings_update_once,
+    ),
+    command_router(
+        path=CRDB_SETTINGS_UPDATE_PATH,
+        endpoint=start_crdb_settings_update_once,
     ),
 ]

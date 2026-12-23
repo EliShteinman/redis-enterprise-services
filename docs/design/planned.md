@@ -8,8 +8,8 @@
 |---|---|
 | בחירת קלאסטר | ב-`generic`, בחירה בין כמה קלאסטרים לפי מקום |
 | הזדהות בטוקן | טוקן קצר במקום שם משתמש וסיסמה. היום HTTP Basic |
-| Active-Active | עדכון ההגדרות של CRDB (היצירה בנויה: `creation.md`, סעיף 5; המחיקה: `deletion.md`; עדכון ההרשאות: `permissions-update.md`; הוספה והסרה של אתר: `site-change.md`; עדכון ההגדרות באתר אחד: `settings-update.md`) |
-| עריכה | שדרוג גרסה, ועריכה של `sharding` ו-`shard_key_regex` (עדכון ההרשאות בנוי: `permissions-update.md`; עדכון ההגדרות באתר אחד: `settings-update.md`) |
+| Active-Active | יישור של אתר שההגדרות שלו שונות (סעיף 5) |
+| עריכה | שדרוג גרסה, ועריכה של `sharding` ו-`shard_key_regex` (עדכון ההרשאות בנוי: `permissions-update.md`; עדכון ההגדרות: `settings-update.md`) |
 | קריאה ישירה לקלאסטר | route שמעביר בקשה כמו שהיא, בלי rollback |
 | `Location` בתשובת `202` | כותרת שמפנה לראוט הסטטוס. החלק הראשון (בסיס הכתובת, כפי שהיא נראית מאחורי ה-gateway) מהקונפיג, והחלק השני (`/v1/operations/{trace_id}`) מהשירות. היום שירות הביניים בונה את הכתובת לבד מה-`trace_id`. אין לזה סעיף עיצוב: זה כל השינוי |
 
@@ -38,21 +38,20 @@
 ## 3. Active-Active
 
 היצירה כבר בנויה, ב-route נפרד (`POST /v1/crdbs/create`), ולכן היא לא במסמך הזה: העיצוב ב-`docs/design/creation.md`, סעיף 5,
-והחוזה ב-`docs/contracts/service-api.md`, סעיף 3א. גם המחיקה (`deletion.md`) ועדכון ההרשאות (`permissions-update.md`)
-בנויים. מה שלא בנוי: עריכה של הגדרות CRDB. הוספה והסרה של אתר: `site-change.md`. היעד בסעיף 4 והעריכה בסעיף 5.
+והחוזה ב-`docs/contracts/service-api.md`, סעיף 3א. גם המחיקה (`deletion.md`), עדכון ההרשאות (`permissions-update.md`),
+עדכון ההגדרות (`settings-update.md`, סעיף 6) והוספה והסרה של אתר (`site-change.md`) בנויים.
 
 ## 4. עריכה: היעד וגילוי
 
-בנוי לעדכון ההרשאות ולעדכון ההגדרות באתר אחד: עץ הזהויות מהתוצאה האחרונה, קלאסטר לפי ה-FQDN, ואותה בדיקת עץ של
+בנוי לעדכון ההרשאות ולעדכון ההגדרות: עץ הזהויות מהתוצאה האחרונה, קלאסטר לפי ה-FQDN, ואותה בדיקת עץ של
 המחיקה. DB שנמחק ידנית ⇐ `resource_missing`. לפני השינוי השירות קורא את הערכים הנוכחיים מהקלאסטר
 (`settings-update.md`, סעיף 2).
 
 ## 5. עריכה
 
-**עדכון ההגדרות באתר אחד** בנוי (`POST /v1/databases/settings/update`): העיצוב ב-`settings-update.md`, והחוזה
+**עדכון ההגדרות** בנוי (`POST /v1/databases/settings/update` ו-`POST /v1/crdbs/settings/update`): העיצוב ב-`settings-update.md`, והחוזה
 ב-`docs/contracts/service-api.md`, סעיף 3ה. מה שלא בנוי:
 
-- **AA** (`POST /v1/crdbs/settings/update`): העיצוב ב-`settings-update.md`, סעיף 6.
 - **יישור של אתר שונה** ב-CRDB, אחרי `sites_diverged`: route נפרד, שרק אדם מפעיל.
 - **שדרוג גרסה:** route נפרד.
 - **`sharding` ו-`shard_key_regex`:** לא בעריכה עד שייבדקו במעבדה על DB עם נתונים.
