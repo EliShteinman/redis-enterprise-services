@@ -1,6 +1,7 @@
 from redis_enterprise_services.composition.cluster_access_wiring import ClusterAccessWiring
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.composition.resource_repository_openers import ResourceRepositoryOpeners
+from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings, DatabaseSettings
 from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
@@ -49,6 +50,7 @@ class CommandParts:
         crdb_task_settings: CrdbTaskSettings,
     ) -> None:
         self.clusters: list[ConfiguredCluster] = clusters
+        self.request_limits: RequestLimitsSettings = RequestLimitsSettings.load()
         self._access: ClusterAccessWiring = access
         self._user_resources: UserResourcesSettings = UserResourcesSettings.load()
         self.resource_naming: UserResourceNaming = UserResourceNaming(settings=self._user_resources)

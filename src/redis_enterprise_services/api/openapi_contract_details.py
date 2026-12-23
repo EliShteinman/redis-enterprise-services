@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable, Iterable, Iterator
 from http import HTTPStatus
 from typing import Any
@@ -6,6 +7,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from redis_enterprise_services.api.rejections.rejection_error import RejectionError
+from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.consts.error_descriptions import (
     CODE_DESCRIPTION,
     PUBLIC_KIND_DESCRIPTION,
@@ -13,9 +15,10 @@ from redis_enterprise_services.consts.error_descriptions import (
     ROUTE_REJECTION_DESCRIPTIONS,
 )
 from redis_enterprise_services.consts.errors import ERROR_CODE_RULES, ERROR_KIND_MEANINGS
-from redis_enterprise_services.consts.openapi import STRING_TYPE
+from redis_enterprise_services.consts.openapi import INTEGER_TYPE, STRING_TYPE
 from redis_enterprise_services.consts.redis_rules import (
     ACL_RULE_REGEX,
+    ACL_WORD_SEPARATOR,
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
 )
@@ -25,29 +28,35 @@ from redis_enterprise_services.consts.trace_formats import (
     TRACEPARENT_LOCATION,
     TRACEPARENT_PATTERN,
 )
+from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, PublicErrorCode
 from redis_enterprise_services.exceptions.contract import OpenApiContractMismatchError
 from redis_enterprise_services.operations.errors.public_error import PublicError
+from redis_enterprise_services.planning.spec.crdb_changes import CrdbChanges
+from redis_enterprise_services.planning.spec.database_changes import DatabaseChanges
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 
 type OpenApiSchema = dict[str, Any]
 
 
-def openapi_with_contract_details(*, app: FastAPI) -> Callable[[], OpenApiSchema]:
+def openapi_with_contract_details(
+    *, app: FastAPI, limits: RequestLimitsSettings
+) -> Callable[[], OpenApiSchema]:
     def openapi() -> OpenApiSchema:
         if not app.openapi_schema:
-            app.openapi_schema = contract_schema(app=app)
+            app.openapi_schema = contract_schema(app=app, limits=limits)
         return app.openapi_schema
 
     return openapi
 
 
-def contract_schema(*, app: FastAPI) -> OpenApiSchema:
+def contract_schema(*, app: FastAPI, limits: RequestLimitsSettings) -> OpenApiSchema:
     schema: OpenApiSchema = uncached_fastapi_schema(app=app)
     describe_errors(schema=schema)
     describe_route_rejections(schema=schema)
     add_redis_rules(schema=schema)
+    add_request_limits(schema=schema, limits=limits)
     add_parameter_patterns(schema=schema)
     return schema
 
@@ -117,6 +126,28 @@ def add_redis_rules(*, schema: OpenApiSchema) -> None:
 def add_password_lengths(*, password: OpenApiSchema) -> None:
     password["minLength"] = PASSWORD_MIN_LENGTH
     password["maxLength"] = PASSWORD_MAX_LENGTH
+
+
+def add_request_limits(*, schema: OpenApiSchema, limits: RequestLimitsSettings) -> None:
+    for model in (DatabaseUserSpec, DesiredUser):
+        acl_rule: OpenApiSchema = field_schema(schema=schema, model=model, field="acl_rule")
+        acl_rule["maxLength"] = limits.acl_rule_max_length
+        acl_rule["allOf"] = [{"pattern": allowed_characters_pattern(symbols=limits.acl_rule_symbols)}]
+        acl_rule["description"] = (
+            f"{acl_rule['description']} The configured symbols: {limits.acl_rule_symbols}"
+        )
+    maximum_by_field: dict[str, int] = {
+        "memory_size": limits.memory_size_max,
+        "shards_count": limits.shards_count_max,
+    }
+    for model in (NewDatabase, DatabaseChanges, CrdbChanges):
+        for field, maximum in maximum_by_field.items():
+            typed_schema(schema=schema, model=model, field=field, json_type=INTEGER_TYPE)["maximum"] = maximum
+
+
+def allowed_characters_pattern(*, symbols: str) -> str:
+    escaped_symbols: str = re.sub(pattern=r"([\\\]^-])", repl=r"\\\1", string=symbols)
+    return f"^[A-Za-z0-9{ACL_WORD_SEPARATOR}{escaped_symbols}]+$"
 
 
 def add_parameter_patterns(*, schema: OpenApiSchema) -> None:

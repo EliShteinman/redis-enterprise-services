@@ -4,6 +4,7 @@ from uuid import UUID
 import pytest
 from pydantic import JsonValue, SecretStr
 
+from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
@@ -151,6 +152,7 @@ def kind(tree_check: MagicMock, name_availability: MagicMock) -> ActiveActivePer
         clusters=[CLUSTER_A, CLUSTER_B],
         users_rules=DesiredUsersRules(
             resource_naming=NAMING,
+            limits=RequestLimitsSettings(),
         ),
         tree_check=tree_check,
         name_availability=name_availability,

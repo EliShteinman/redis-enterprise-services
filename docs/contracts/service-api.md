@@ -111,13 +111,18 @@
 `aof_policy` או `snapshot_policy` שנשלחים בבקשה בלי `data_persistence` של אותו מצב ⇐ `422` מיד, לפני שמתחילה ריצה.
 כך גם `sharding: false` יחד עם `shard_key_regex` או `shards_count` מעל 1. `sharding: false` מכל רמה (ברירות המחדל,
 `clusters.yaml`, הבקשה) מוציא את `shard_key_regex` ואת `shards_count` מעל 1 של הרמות שמתחתיו, ובקשה עם `shards_count` מעל 1
-או `shard_key_regex` מפעילה Sharding גם מעל ברירת מחדל של `sharding: false`. ערכים שרק הקלאסטר יכול לבדוק (למשל זיכרון גדול מהקלאסטר, או `version` שלא קיים) נבדקים בקלאסטר, וכשהוא
+או `shard_key_regex` מפעילה Sharding גם מעל ברירת מחדל של `sharding: false`. `memory_size` מעל
+`request_limits.memory_size_max` (750GiB) או `shards_count` מעל `request_limits.shards_count_max` (50) ⇐ `422 validation_error`,
+ביצירה ובעדכון ההגדרות. הגבולות בקונפיג (`helm/files/defaults.yaml`), וצריכים להתאים לסכמת הפיירוול: ערך שהפיירוול
+חוסם נכשל באמצע הפעולה. ערכים שרק הקלאסטר יכול לבדוק (למשל זיכרון גדול מהקלאסטר, או `version` שלא קיים) נבדקים בקלאסטר, וכשהוא
 דוחה, התוצאה היא `rolled_back` עם `cluster_request_failed`.
 
 ### `spec.users[]`
 
 `password` ו-`acl_rule` נבדקים בהכנה מול `consts/redis_rules.py` (אורך הסיסמה, המילים של כלל ה-ACL), ואחרת ⇐ `422 validation_error`.
-בתוך selector בסוגריים אין `on` ו-`off` (נבדק מול קלאסטר אמיתי). שהפקודות והקטגוריות קיימות בודק הקלאסטר.
+`acl_rule` ארוך מ-`request_limits.acl_rule_max_length` (256), או עם תו שאינו אות אנגלית, ספרה, רווח או אחד מ-`request_limits.acl_rule_symbols`
+(`+-@~%&*.:_{}`) ⇐ `422 validation_error`. לכן אין תת-פקודות (`|`), selectors בסוגריים ותבניות עם `[ ]`: הפיירוול חוסם אותם.
+שהפקודות והקטגוריות קיימות בודק הקלאסטר.
 
 ### מה נוצר בקלאסטר
 
@@ -283,11 +288,12 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - **`users`** חובה, כל שם פעם אחת, ויכול להיות ריק (מסיר את כל היוזרים). שם שב-`permissions` ⇐ היוזר נשמר; שם חדש ⇐
   יוזר נוסף, עם role ו-ACL משלו; יוזר מ-`permissions` שלא ב-`users` ⇐ מוסר עם ה-role וה-ACL שלו. ב-AA ההשוואה
   לכל אתר בנפרד.
-- **`acl_rule`:** יוזר שנשמר מקבל את הכלל כשה-ACL שלו מחזיק כלל אחר. אותו תחביר כמו ביצירה.
+- **`acl_rule`:** יוזר שנשמר מקבל את הכלל כשה-ACL שלו מחזיק כלל אחר. אותו תחביר ואותם גבולות כמו ביצירה, גם
+  ליוזר שהכלל שלו לא השתנה.
 - **`password`:** חובה ליוזר שנוסף (ב-AA: שנוסף באתר כלשהו, ואז אותה סיסמה בכל האתרים). ליוזר שנשמר: סיסמה חדשה, או
   לא נשלח כדי להשאיר את הנוכחית. בין 8 ל-100 (`PASSWORD_MIN_LENGTH` ו-`PASSWORD_MAX_LENGTH` ב-`consts/redis_rules.py`)
   תווים. סיסמה לא מתבטלת: הקלאסטר לא מחזיר את הישנה.
-- **נדחה מיד (`422`):** יוזר שנוסף בלי `password`, סיסמה באורך שמחוץ לטווח, או `acl_rule` מחוץ לתחביר ⇐
+- **נדחה מיד (`422`):** יוזר שנוסף בלי `password`, סיסמה באורך שמחוץ לטווח, או `acl_rule` מחוץ לתחביר או לגבולות ⇐
   `validation_error`. שם של יוזר שנוסף, או שם ה-ACL או ה-role שנבנה ממנו, לא עומד בכללי השמות ⇐ `invalid_name`.
   FQDN שלא בקונפיג ⇐ `no_matching_cluster`. AA, שני אתרים לאותו קלאסטר ⇐ `duplicate_sites`. יוזר פעמיים ⇐
   `validation_error`, כמו במחיקה.
@@ -362,7 +368,8 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 
 - **`changes`** חובה, לפחות שדה אחד, ורק השדות שהמשתמש שינה, עם הערך החדש. שדה שלא נשלח (או `null`) לא משתנה. מותר:
   `memory_size`, `replication`, `shards_count`, `data_persistence`, `aof_policy`, `snapshot_policy`, `eviction_policy`,
-  `shards_placement`, `proxy_policy`, `slave_ha`, עם אותם ערכים מותרים של היצירה (סעיף 3).
+  `shards_placement`, `proxy_policy`, `slave_ha`, עם אותם ערכים מותרים של היצירה (סעיף 3). `memory_size` או `shards_count` מעל
+  הגבול שבקונפיג ⇐ `422 validation_error`.
 - **לא מותר לערוך:** `name`, `version` (שדרוג גרסה הוא route נפרד, סעיף 3ו), `sharding` ו-`shard_key_regex`.
 - **מצב שמירה:** `aof_policy` רק עם `aof` ו-`snapshot_policy` רק עם `snapshot`, כמו ביצירה. בקשה שמשנה את
   `data_persistence` ולא שולחת את המדיניות של המצב החדש מקבלת אותה מהקונפיג, כמו ביצירה.

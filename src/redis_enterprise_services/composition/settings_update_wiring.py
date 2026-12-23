@@ -1,6 +1,7 @@
 from redis_enterprise_services.composition.command_parts import CommandParts
 from redis_enterprise_services.composition.command_starters import CommandStarters
 from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
+from redis_enterprise_services.planning.database_size_limits import DatabaseSizeLimits
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.update.active_active_settings_planner import (
     ActiveActiveSettingsPlanner,
@@ -26,12 +27,14 @@ from redis_enterprise_services.update.single_site_settings_update import (
 class SettingsUpdateWiring:
     def __init__(self, *, parts: CommandParts, starters: CommandStarters) -> None:
         database_defaults: DatabaseDefaults = DatabaseDefaults(settings=DatabaseDefaultsSettings.load())
+        size_limits: DatabaseSizeLimits = DatabaseSizeLimits(limits=parts.request_limits)
         read_database_after_pivot: ReadDatabaseAfterPivotStep = ReadDatabaseAfterPivotStep(
             repositories=parts.database_fields
         )
         self.database_settings_update: SingleSiteDatabaseSettingsUpdate = starters.of(
             kind=SingleSiteSettingsUpdate(
                 clusters=parts.clusters,
+                size_limits=size_limits,
                 database_defaults=database_defaults,
                 tree_check=parts.database_tree_check,
                 settings_check=DatabaseSettingsCheck(database_fields=parts.database_fields),
@@ -48,6 +51,7 @@ class SettingsUpdateWiring:
         self.crdb_settings_update: ActiveActiveDatabaseSettingsUpdate = starters.of(
             kind=ActiveActiveSettingsUpdate(
                 clusters=parts.clusters,
+                size_limits=size_limits,
                 database_defaults=database_defaults,
                 tree_check=parts.crdb_tree_check,
                 settings_check=CrdbSettingsCheck(crdbs=parts.crdbs, database_fields=parts.database_fields),
