@@ -71,6 +71,14 @@ def test_a_requested_value_the_database_already_holds_is_refused_even_beside_a_r
     ]
 
 
+def test_a_policy_left_from_a_mode_that_is_off_is_not_already_held() -> None:
+    ensure_reachable_changes(
+        database_name="orders",
+        current=current_settings(data_persistence="disabled"),
+        changes=changes(data_persistence="aof", aof_policy="appendfsync-every-sec"),
+    )
+
+
 def test_reachable_changes_pass() -> None:
     ensure_reachable_changes(
         database_name="orders",
