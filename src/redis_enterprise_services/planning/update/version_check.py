@@ -1,6 +1,4 @@
-from typing import ClassVar
-
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.models import ClusterAddress
@@ -17,15 +15,9 @@ from redis_enterprise_services.exceptions.planning import (
     ValueAlreadyHeldError,
 )
 from redis_enterprise_services.models.redis_version import RedisVersion, release_of
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 
 VERSION_FIELD: str = "version"
-
-
-class DatabaseOnSite(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    cluster: ClusterAddress
-    uid: int
 
 
 class HeldVersion(BaseModel):
@@ -34,11 +26,11 @@ class HeldVersion(BaseModel):
 
 
 class SiteVersion(BaseModel):
-    database: DatabaseOnSite
+    database: LocalDatabase
     held: HeldVersion
 
     @property
-    def release(self) -> tuple[int, ...]:
+    def release(self) -> tuple[int, int]:
         return release_of(version=self.held.version)
 
 
@@ -56,20 +48,20 @@ class VersionCheck:
         self._supported_versions: SupportedVersionsReader = supported_versions
 
     def ensure_upgradable(
-        self, *, database_name: str, databases: list[DatabaseOnSite], version: RedisVersion
+        self, *, database_name: str, databases: list[LocalDatabase], version: RedisVersion
     ) -> None:
         sites: list[SiteVersion] = [self._version_on(database=database) for database in databases]
         ensure_above_the_held_versions(database_name=database_name, sites=sites, version=version)
         self._ensure_supported(database_name=database_name, sites=sites, version=version)
         ensure_active(database_name=database_name, sites=sites)
 
-    def _version_on(self, *, database: DatabaseOnSite) -> SiteVersion:
+    def _version_on(self, *, database: LocalDatabase) -> SiteVersion:
         held: HeldVersion = parse_cluster_body(
             body=self._database_fields.open(address=database.cluster)
-            .read(uid=database.uid)
+            .read(uid=database.db_uid)
             .values.model_dump(mode="json"),
             adapter=HELD_VERSION_ADAPTER,
-            message_prefix=f"database {database.uid} answered without a readable version",
+            message_prefix=f"database {database.db_uid} answered without a readable version",
         )
         return SiteVersion(database=database, held=held)
 
@@ -91,7 +83,7 @@ def ensure_above_the_held_versions(
 ) -> None:
     newest: SiteVersion = max(sites, key=lambda site: site.release)
     oldest: SiteVersion = min(sites, key=lambda site: site.release)
-    target: tuple[int, ...] = release_of(version=version)
+    target: tuple[int, int] = release_of(version=version)
     if target < newest.release:
         raise InvalidChangeError(
             message=f"database {database_name} is on Redis {newest.held.version}, and Redis does not "
@@ -115,7 +107,7 @@ def ensure_active(*, database_name: str, sites: list[SiteVersion]) -> None:
                 ErrorResource(
                     cluster_url=site.database.cluster.api_url,
                     resource_type=ClusterResourceKind.DATABASE,
-                    uid=site.database.uid,
+                    uid=site.database.db_uid,
                     name=database_name,
                 )
                 for site in not_active

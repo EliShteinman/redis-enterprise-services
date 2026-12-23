@@ -42,7 +42,7 @@ def held_settings(*, crdb: Crdb, local: DatabaseFields, wanted: CrdbSettings) ->
     stored: DatabaseFields = crdb.default_db_config.only(names=changing)
     return CrdbSettings(
         database=stored.completed_by(other=local.only(names=changing)),
-        crdb=only_fields_set_in(settings=stored_crdb_values(crdb=crdb), other=wanted.crdb),
+        crdb=stored_crdb_values(crdb=crdb).only(names=wanted.crdb.set_fields()),
     )
 
 
@@ -62,17 +62,9 @@ def compression_shared_by_every_instance(*, crdb: Crdb) -> int | None:
             return None
 
 
-def only_fields_set_in[TSettings: BaseModel](*, settings: TSettings, other: TSettings) -> TSettings:
-    return type(settings).model_validate(obj=settings.model_dump(include=set_fields(settings=other)))
-
-
-def set_fields(*, settings: BaseModel) -> set[str]:
-    return set(settings.model_dump(exclude_none=True))
-
-
 def raise_if_unrestorable(*, guid: str, held: CrdbSettings, wanted: CrdbSettings) -> None:
-    unrestorable: set[str] = (set_fields(settings=wanted.database) - set_fields(settings=held.database)) | (
-        set_fields(settings=wanted.crdb) - set_fields(settings=held.crdb)
+    unrestorable: set[str] = {*wanted.database.set_fields(), *wanted.crdb.set_fields()}.difference(
+        held.database.set_fields(), held.crdb.set_fields()
     )
     if unrestorable:
         raise UnrestorableFieldsError(

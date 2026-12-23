@@ -27,11 +27,8 @@ from redis_enterprise_services.planning.update.single_site_settings_planner impo
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
-from redis_enterprise_services.steps.crdb.grow_crdb_shards import (
-    GrowCrdbShardsInput,
-    GrownShards,
-    LocalDatabase,
-)
+from redis_enterprise_services.steps.crdb.grow_crdb_shards import GrowCrdbShardsInput, GrownShards
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
 from redis_enterprise_services.steps.crdb.update_crdb_settings import UpdateCrdbSettingsInput
 from redis_enterprise_services.steps.read_database import ReadDatabaseInput
@@ -55,6 +52,10 @@ class CrdbSettingsUpdate(BaseModel):
         return self.sites.placed(trees=self.tree.sites)
 
     @property
+    def databases(self) -> list[LocalDatabase]:
+        return [LocalDatabase(cluster=site.address, db_uid=tree.db_uid) for site, tree in self.placed_sites]
+
+    @property
     def reversible_settings(self) -> CrdbSettings:
         return self.settings.model_copy(
             update={"database": self.settings.database.without(names=["shards_count"])}
@@ -75,15 +76,19 @@ class ActiveActiveSettingsPlanner:
         *,
         update_settings: SagaStep[UpdateCrdbSettingsInput, CrdbSettings],
         grow_shards: SagaStep[GrowCrdbShardsInput, GrownShards],
+        read_database: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot],
         read_database_after_pivot: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot],
+        read_crdb: SagaStep[ReadCrdbInput, CrdbConfigSnapshot],
         read_crdb_after_pivot: SagaStep[ReadCrdbInput, CrdbConfigSnapshot],
         permissions_steps: PermissionsSteps,
     ) -> None:
         self._update_settings: SagaStep[UpdateCrdbSettingsInput, CrdbSettings] = update_settings
         self._grow_shards: SagaStep[GrowCrdbShardsInput, GrownShards] = grow_shards
+        self._read_database: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot] = read_database
         self._read_database_after_pivot: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot] = (
             read_database_after_pivot
         )
+        self._read_crdb: SagaStep[ReadCrdbInput, CrdbConfigSnapshot] = read_crdb
         self._read_crdb_after_pivot: SagaStep[ReadCrdbInput, CrdbConfigSnapshot] = read_crdb_after_pivot
         self._permissions_steps: PermissionsSteps = permissions_steps
 
@@ -119,9 +124,8 @@ class ActiveActiveSettingsPlanner:
         if update.reversible_settings.is_empty:
             return []
         step_input: UpdateCrdbSettingsInput = UpdateCrdbSettingsInput(
-            coordinator=update.sites.coordinator.address,
             guid=update.guid,
-            coordinator_db_uid=update.tree.sites[0].db_uid,
+            databases=update.databases,
             instance_ids=[site.instance_id for site in update.tree.sites],
             settings=update.reversible_settings,
             task_id=crdb_task_id(saga_id=saga_id, step_key=SETTINGS_STEP_KEY),
@@ -139,9 +143,7 @@ class ActiveActiveSettingsPlanner:
             return []
         step_input: GrowCrdbShardsInput = GrowCrdbShardsInput(
             guid=update.guid,
-            databases=[
-                LocalDatabase(cluster=site.address, uid=tree.db_uid) for site, tree in update.placed_sites
-            ],
+            databases=update.databases,
             shards_count=update.new_shards_count,
             task_id=crdb_task_id(saga_id=saga_id, step_key=IRREVERSIBLE_SETTINGS_STEP_KEY),
         )
@@ -167,7 +169,7 @@ class ActiveActiveSettingsPlanner:
         return [
             PlannedStep(
                 key=site.keys.of(step_key=READ_DATABASE_STEP_KEY),
-                step=self._read_database_after_pivot,
+                step=self._read_database_after_pivot if update.new_shards_count else self._read_database,
                 build_input=partial(
                     fixed_input,
                     step_input=ReadDatabaseInput(
@@ -189,7 +191,7 @@ class ActiveActiveSettingsPlanner:
         )
         return PlannedStep(
             key=READ_CRDB_STEP_KEY,
-            step=self._read_crdb_after_pivot,
+            step=self._read_crdb_after_pivot if update.new_shards_count else self._read_crdb,
             build_input=partial(fixed_input, step_input=step_input),
         )
 

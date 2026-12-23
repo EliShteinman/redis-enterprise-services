@@ -16,9 +16,10 @@ from redis_enterprise_services.planning.update.single_site_upgrade_planner impor
     DatabaseUpgrade,
     SingleSiteUpgradePlanner,
 )
-from redis_enterprise_services.planning.update.version_check import DatabaseOnSite, VersionCheck
+from redis_enterprise_services.planning.update.version_check import VersionCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.update.requests.upgrade_database_request import UpgradeDatabaseRequest
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -57,7 +58,7 @@ class SingleSiteUpgrade:
         self._tree_check.ensure_exactly_the_tree(address=prepared.site.address, tree=prepared.tree)
         self._version_check.ensure_upgradable(
             database_name=prepared.tree.name,
-            databases=[DatabaseOnSite(cluster=prepared.site.address, uid=prepared.tree.db_uid)],
+            databases=[LocalDatabase(cluster=prepared.site.address, db_uid=prepared.tree.db_uid)],
             version=prepared.version,
         )
 
