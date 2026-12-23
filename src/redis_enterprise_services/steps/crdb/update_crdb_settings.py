@@ -15,13 +15,14 @@ from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
-from redis_enterprise_services.databases.value_comparison import held_values_of
+from redis_enterprise_services.databases.value_comparison import fields_not_holding, held_values_of
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -29,12 +30,15 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 class UpdateCrdbSettingsInput(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    coordinator: ClusterAddress
     guid: str
-    coordinator_db_uid: int
+    databases: list[LocalDatabase] = Field(min_length=1)
     instance_ids: list[int] = Field(min_length=1)
     settings: CrdbSettings
     task_id: str
+
+    @property
+    def coordinator(self) -> ClusterAddress:
+        return self.databases[0].cluster
 
 
 class UpdateCrdbSettingsStep(SagaStep[UpdateCrdbSettingsInput, CrdbSettings]):
@@ -89,6 +93,23 @@ class UpdateCrdbSettingsStep(SagaStep[UpdateCrdbSettingsInput, CrdbSettings]):
                 self._apply(step_input=step_input, settings=result, task_id=undo_id)
             case HeldValues.NEITHER:
                 raise holds_neither_error(guid=step_input.guid)
+        self._raise_if_a_site_is_not_restored(step_input=step_input, old=result)
+
+    def _raise_if_a_site_is_not_restored(
+        self, *, step_input: UpdateCrdbSettingsInput, old: CrdbSettings
+    ) -> None:
+        for database in step_input.databases:
+            differing: list[str] = fields_not_holding(
+                current=self._local_values(database=database), expected=old.database
+            )
+            if differing:
+                raise UpdateOutcomeUnclearError(
+                    message=f"CRDB {step_input.guid} has its old settings, and its database on "
+                    f"{database.cluster.api_url} does not hold the old {differing}"
+                )
+
+    def _local_values(self, *, database: LocalDatabase) -> DatabaseFields:
+        return self._database_fields.open(address=database.cluster).read(uid=database.db_uid).values
 
     def _held(self, *, step_input: UpdateCrdbSettingsInput, old: CrdbSettings) -> HeldValues:
         current: CrdbSettings = self._current(step_input=step_input)
@@ -96,11 +117,7 @@ class UpdateCrdbSettingsStep(SagaStep[UpdateCrdbSettingsInput, CrdbSettings]):
 
     def _current(self, *, step_input: UpdateCrdbSettingsInput) -> CrdbSettings:
         crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
-        local: DatabaseFields = (
-            self._database_fields.open(address=step_input.coordinator)
-            .read(uid=step_input.coordinator_db_uid)
-            .values
-        )
+        local: DatabaseFields = self._local_values(database=step_input.databases[0])
         return held_settings(crdb=crdb, local=local, wanted=step_input.settings)
 
     def _apply(self, *, step_input: UpdateCrdbSettingsInput, settings: CrdbSettings, task_id: str) -> None:
