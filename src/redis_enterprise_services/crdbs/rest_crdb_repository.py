@@ -15,6 +15,7 @@ from redis_enterprise_services.consts.crdbs import (
     CRDB_COLLECTION_PATH,
     CRDB_ITEM_PATH,
     CRDB_MEMBERSHIP_PATH,
+    CRDB_PURGE_PATH,
 )
 from redis_enterprise_services.crdbs.crdb_request_bodies import (
     crdb_creation_body,
@@ -28,6 +29,7 @@ from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.dtos.cluster.crdb_bodies import (
     Crdb,
     CrdbInstanceRemoval,
+    CrdbPurge,
     NamedCrdbList,
     StartedCrdbTask,
     instances_change,
@@ -128,6 +130,14 @@ class RestCrdbRepository:
     def start_forced_instance_removal(self, *, guid: str, instance_id: int, task_id: str) -> None:
         self._start_removal(
             guid=guid, body=forced_instance_removal_body(instance_id=instance_id), task_id=task_id
+        )
+
+    def start_purge(self, *, guid: str, instance_id: int, task_id: str) -> None:
+        self._send_task(
+            method=HTTPMethod.PUT,
+            path=CRDB_PURGE_PATH.format(uid=guid),
+            body=CrdbPurge(instances=[instance_id]).model_dump(mode="json"),
+            task_id=task_id,
         )
 
     def start_upgrade(self, *, guid: str, version: str, task_id: str) -> None:
