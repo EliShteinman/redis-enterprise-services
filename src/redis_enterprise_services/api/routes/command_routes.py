@@ -15,6 +15,7 @@ from redis_enterprise_services.api.app_state_dependencies import (
     database_deletion_from_app_state,
     database_permissions_update_from_app_state,
     database_settings_update_from_app_state,
+    database_upgrade_from_app_state,
 )
 from redis_enterprise_services.api.rejections.rejection_openapi_responses import COMMAND_REJECTION_RESPONSES
 from redis_enterprise_services.api.request_examples.add_crdb_site_request_examples import (
@@ -47,6 +48,9 @@ from redis_enterprise_services.api.request_examples.update_database_permissions_
 from redis_enterprise_services.api.request_examples.update_database_settings_request_examples import (
     UPDATE_DATABASE_SETTINGS_REQUEST_EXAMPLES,
 )
+from redis_enterprise_services.api.request_examples.upgrade_database_request_examples import (
+    UPGRADE_DATABASE_REQUEST_EXAMPLES,
+)
 from redis_enterprise_services.api.routes.accepted_operation import (
     ACCEPTED_OPERATION_OPENAPI_RESPONSE,
     AcceptedOperation,
@@ -65,6 +69,7 @@ from redis_enterprise_services.consts.api_paths import (
     DATABASE_DELETION_PATH,
     DATABASE_PERMISSIONS_UPDATE_PATH,
     DATABASE_SETTINGS_UPDATE_PATH,
+    DATABASE_UPGRADE_PATH,
 )
 from redis_enterprise_services.creation.active_active_creation import ActiveActiveDatabaseCreation
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
@@ -93,10 +98,12 @@ from redis_enterprise_services.update.requests.update_database_permissions_reque
 from redis_enterprise_services.update.requests.update_database_settings_request import (
     UpdateDatabaseSettingsRequest,
 )
+from redis_enterprise_services.update.requests.upgrade_database_request import UpgradeDatabaseRequest
 from redis_enterprise_services.update.single_site_permissions_update import (
     SingleSiteDatabasePermissionsUpdate,
 )
 from redis_enterprise_services.update.single_site_settings_update import SingleSiteDatabaseSettingsUpdate
+from redis_enterprise_services.update.single_site_upgrade import SingleSiteDatabaseUpgrade
 
 
 def start_once[TRequest](*, starter: CommandStarter[TRequest, Any], request: TRequest) -> AcceptedOperation:
@@ -191,6 +198,13 @@ def start_crdb_site_removal_once(
     return start_once(starter=starter, request=request)
 
 
+def start_database_upgrade_once(
+    request: Annotated[UpgradeDatabaseRequest, Body(openapi_examples=UPGRADE_DATABASE_REQUEST_EXAMPLES)],
+    starter: Annotated[SingleSiteDatabaseUpgrade, Depends(dependency=database_upgrade_from_app_state)],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
 def command_router(*, path: str, endpoint: Callable[..., AcceptedOperation]) -> APIRouter:
     router: APIRouter = APIRouter(
         tags=[COMMAND_ROUTE_TAG],
@@ -248,5 +262,9 @@ COMMAND_ROUTERS: list[APIRouter] = [
     command_router(
         path=CRDB_SETTINGS_UPDATE_PATH,
         endpoint=start_crdb_settings_update_once,
+    ),
+    command_router(
+        path=DATABASE_UPGRADE_PATH,
+        endpoint=start_database_upgrade_once,
     ),
 ]
