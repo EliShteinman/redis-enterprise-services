@@ -32,7 +32,7 @@
 ## 2. הזדהות בטוקן
 
 בנוי היום: HTTP Basic. העיצוב של הטוקן (הנפקה, טוקן קצר, החלפת מפתח חתימה, רענון אצל שירות הביניים) ב-
-`contracts/service-api.md` סעיף 8, ליד מה שבנוי, כי המעבר משנה את החוזה. המעבר הוא מימוש חדש של `RequestAuthenticator`
+`contracts/service-api.md` סעיף 8, ליד מה שבנוי, כי המעבר משנה את החוזה. המעבר הוא `AuthenticationBackend` חדש
 וקונפיג, וה-routes לא משתנים.
 
 ## 3. Active-Active
