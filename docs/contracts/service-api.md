@@ -587,9 +587,9 @@ instance שייך לאחד הענפים.
 | `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד, או במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר: אין קלאסטר עם ה-FQDN |
 | `mixed_networks` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`: אתרים ביותר מרשת אחת. ב-`POST /v1/crdbs/sites/add`: הקלאסטר החדש ברשת אחרת |
 | `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update` ו-`POST /v1/crdbs/sites/remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
-| `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת |
+| `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת, בבקשה עם הזדהות תקינה |
 | `operation_not_found` | `known_failure` | מיד, `404` | `trace_id` לא מוכר, או שהתוצאה שלו כבר פגה |
-| `method_not_allowed` | `needs_investigation` | מיד, `405` | method שהכתובת לא מקבלת |
+| `method_not_allowed` | `needs_investigation` | מיד, `405` | method שהכתובת לא מקבלת, בבקשה עם הזדהות תקינה |
 | `http_error` | `needs_investigation` | מיד, עם ה-status של ה-HTTP | שגיאת HTTP אחרת של ה-framework, שאין לה קוד משלה |
 | `configuration_error` | `known_failure` | מיד `500`, או בסטטוס | בעיה בקונפיג של השירות, למשל כמה קלאסטרים `generic` לאותו יעד. בסטטוס רק כרשת ביטחון: רשת בלי cluster-client נדחית כבר בעלייה |
 | `internal_error` | `needs_investigation` | מיד `500`, או בסטטוס | שגיאה לא צפויה, או שגיאה פנימית בלי קוד ציבורי משלה (ההודעות מתחת לטבלה). הפרטים בלוג לפי `trace_id` |

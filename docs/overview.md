@@ -50,7 +50,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   מה שהיצירה יצרה, לפי עץ הזהויות מהתוצאה האחרונה. `POST /v1/databases/permissions/update` ו-
   `POST /v1/crdbs/permissions/update` מביאים את היוזרים לרשימה המלאה שבבקשה, לפי העץ מהתוצאה האחרונה.
   `POST /v1/crdbs/sites/add` ו-`POST /v1/crdbs/sites/remove` מוסיפים קלאסטר ל-CRDB או מסירים ממנו, לפי אותו עץ. כל
-  ה-routes של `/v1/` דורשים HTTP Basic של שירות הביניים (`contracts/service-api.md` סעיף 8).
+  כתובת דורשת HTTP Basic של שירות הביניים, חוץ מ-`/health`, `/openapi.json` ו-`/docs` (`contracts/service-api.md` סעיף 8).
 - **מחיקה** (`design/deletion.md`): בדיקה שבקלאסטר יש בדיוק את העץ של הבקשה ושום דבר זר, ואז ה-DB או ה-CRDB
   (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. אובייקט של הבקשה שכבר לא קיים ⇐ `resource_missing`, לפני
   ששום דבר משתנה.
