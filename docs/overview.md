@@ -46,7 +46,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 - **ממשק** (`contracts/service-api.md`): `POST /v1/databases/create` לאתר אחד ו-`POST /v1/crdbs/create` ל-Active-Active
   מחזירים `202` והריצה ברקע; `GET /v1/operations/{trace_id}` מחזיר את המצב. ה-trace id של `traceparent` מזהה את
-  הפעולה, ואותו trace פעמיים לא מריץ פעמיים. כל ה-routes של `/v1/` דורשים HTTP Basic של שירות הביניים
+  הפעולה, ואותו trace פעמיים לא מריץ פעמיים. כל כתובת דורשת HTTP Basic של שירות הביניים, חוץ מ-`/health`, `/openapi.json` ו-`/docs`
   (`contracts/service-api.md` סעיף 8).
 - **הכנה, צעדים ותוצאה** (`design/creation.md`): בדיקות בלי הקלאסטר, הקלאסטר מהקונפיג, ברירות מחדל לפי מקום ולפי
   סוג; DB (או CRDB אחד), יוזרים בכל אתר, הרשאות וקריאה אחרונה; עץ ה-DB (`single_site` או `active_active`) שכל ערך
