@@ -54,10 +54,15 @@ def step_ending_on(
     )
 
 
-def test_a_finished_upgrade_keeps_the_new_version() -> None:
+@pytest.mark.parametrize(
+    argnames="action_error", argvalues=[None, REFUSED], ids=["ended", "the_action_could_not_be_read"]
+)
+def test_an_upgrade_that_reached_the_version_keeps_it(
+    action_error: RedisEnterpriseServicesError | None,
+) -> None:
     kept: list[UpgradedVersion] = []
 
-    step_ending_on(version="8.6.2").execute(
+    step_ending_on(version="8.6.2", action_error=action_error).execute(
         step_input=STEP_INPUT, keep_result=lambda result: kept.append(result)
     )
 
@@ -70,7 +75,7 @@ def test_a_finished_upgrade_keeps_the_new_version() -> None:
         pytest.param("8.4.0", FAILED, ClusterActionFailedError, id="failed_and_nothing_changed"),
         pytest.param("8.6.2", FAILED, UpdateOutcomeUnclearError, id="failed_after_the_version_changed"),
         pytest.param("8.4.0", None, ValuesNotHeldError, id="ended_without_the_new_version"),
-        pytest.param("8.6.2", REFUSED, UpdateUnconfirmedError, id="the_action_could_not_be_read"),
+        pytest.param("8.4.0", REFUSED, UpdateOutcomeUnclearError, id="the_action_could_not_be_read"),
     ],
 )
 def test_an_upgrade_that_did_not_end_well_keeps_no_result(
@@ -115,7 +120,7 @@ def test_a_database_that_took_the_upgrade_is_not_upgraded_again() -> None:
 
 
 def test_an_upgrade_accepted_without_an_action_is_not_a_clean_failure() -> None:
-    with pytest.raises(expected_exception=UpdateUnconfirmedError):
+    with pytest.raises(expected_exception=UpdateOutcomeUnclearError):
         step_ending_on(version="8.4.0", action_uid=None).execute(
             step_input=STEP_INPUT, keep_result=lambda result: None
         )
