@@ -19,12 +19,12 @@ from redis_enterprise_services.planning.update.active_active_settings_planner im
 from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.grow_crdb_shards import GrowCrdbShardsStep
-from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbAfterPivotStep
+from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbAfterPivotStep, ReadCrdbStep
 from redis_enterprise_services.steps.crdb.update_crdb_settings import UpdateCrdbSettingsStep
 from redis_enterprise_services.steps.permissions.read_permissions import ReadPermissionsStep
 from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordStep
 from redis_enterprise_services.steps.permissions.update_acl import UpdateAclStep
-from redis_enterprise_services.steps.read_database import ReadDatabaseAfterPivotStep
+from redis_enterprise_services.steps.read_database import ReadDatabaseAfterPivotStep, ReadDatabaseStep
 
 CLUSTERS: list[ConfiguredCluster] = [
     ConfiguredCluster(
@@ -59,7 +59,9 @@ def planner() -> ActiveActiveSettingsPlanner:
     return ActiveActiveSettingsPlanner(
         update_settings=step_of(step_type=UpdateCrdbSettingsStep, kind=StepKind.COMPENSATABLE),
         grow_shards=step_of(step_type=GrowCrdbShardsStep, kind=StepKind.PIVOT),
+        read_database=step_of(step_type=ReadDatabaseStep, kind=StepKind.COMPENSATABLE),
         read_database_after_pivot=step_of(step_type=ReadDatabaseAfterPivotStep, kind=StepKind.RETRIABLE),
+        read_crdb=step_of(step_type=ReadCrdbStep, kind=StepKind.COMPENSATABLE),
         read_crdb_after_pivot=step_of(step_type=ReadCrdbAfterPivotStep, kind=StepKind.RETRIABLE),
         permissions_steps=PermissionsSteps(
             update_acl=step_of(step_type=UpdateAclStep, kind=StepKind.COMPENSATABLE),
@@ -102,3 +104,16 @@ def test_shards_grow_last_and_every_site_is_read_at_the_end(
     )
 
     assert [step.key for step in plan.steps] == keys
+
+
+def test_without_new_shards_the_whole_update_can_be_undone(planner: ActiveActiveSettingsPlanner) -> None:
+    plan: SagaPlan = planner.plan(
+        saga_id="saga",
+        update=CrdbSettingsUpdate(
+            sites=Sites.of_crdb(clusters=CLUSTERS),
+            tree=TREE,
+            settings=CrdbSettings(crdb=CrdbValues(compression=6)),
+        ),
+    )
+
+    assert {step.kind for step in plan.steps} == {StepKind.COMPENSATABLE}

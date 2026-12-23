@@ -56,7 +56,7 @@ class SiteValue(BaseModel):
     """The cluster of the site."""
 
     value: JsonValue = Field(examples=["allkeys-lru"])
-    """The value the site's local database holds."""
+    """The value of the site: what its local database holds, or the compression stored for the site."""
 
 
 class DivergedField(BaseModel):
@@ -66,7 +66,7 @@ class DivergedField(BaseModel):
     """The field that does not hold one value everywhere."""
 
     stored: JsonValue = Field(examples=["noeviction"])
-    """The value stored in the Active-Active database itself; null when it does not store the field."""
+    """The one value stored in the Active-Active database itself; null when it stores no single value."""
 
     sites: list[SiteValue]
     """The value on every site, also on the sites that hold the stored one."""
