@@ -15,7 +15,7 @@ class RetrySettings(BaseModel):
 
 
 class StepRetrySettings(RetrySettings):
-    attempts: PositiveInt = 3
+    attempts: PositiveInt = 6
 
 
 class CompensationRetrySettings(RetrySettings):
