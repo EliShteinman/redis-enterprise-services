@@ -25,6 +25,20 @@ class NewRole(NamedSpec):
     database_uids: NonEmptyList[int]
 
 
+class DeleteResourceInput(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    cluster: ClusterAddress
+    uid: int
+    name: str
+
+
+class DeletedResource(BaseModel):
+    uid: int
+    name: str
+    already_gone: bool
+
+
 class CreateResourceInput[TSpec: NamedSpec](BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
