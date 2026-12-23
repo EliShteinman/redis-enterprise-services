@@ -94,7 +94,7 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
     PublicErrorCode.SITE_STILL_ANSWERS: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
-        meaning="the site to remove by force answers, so the regular removal fits it",
+        meaning="the site to remove by force answers, even if with an error",
     ),
     PublicErrorCode.CLUSTER_UNAVAILABLE: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
