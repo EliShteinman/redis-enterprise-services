@@ -350,6 +350,8 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 `sites/remove` דורש שכל האתרים יענו, ודוחה אתר שנפל ב-`cluster_unavailable`. השירות אף פעם לא עובר לבד להסרה בכוח:
 היא route נפרד, עם אותו גוף של ההסרה. העיצוב: `docs/design/unreachable-site.md`.
 
+- **"לא עונה" הוא מנקודת המבט של ה-cluster-client:** אם רק הדרך ממנו לאתר חסומה, האתר תקין ובכל זאת יוסר. לכן לפני
+  הבקשה צריך לוודא שהאתר באמת נפל.
 - **האתר לא עונה:** השירות מנסה לקרוא אותו לפי `saga.step_retry` (6 ניסיונות, כ-30 שניות של המתנות). תשובה אחת, גם שגיאה של
   הקלאסטר, ⇐ `rejected` עם `site_still_answers`. כשה-cluster-client עצמו לא עונה אי אפשר לדעת ⇐ `cluster_unavailable`.
 - **כל שאר האתרים** חייבים לענות ולהתאים לעץ, כמו בהסרה הרגילה.
@@ -588,6 +590,15 @@ instance שייך לאחד הענפים.
 - **הסרה שנעצרה אחרי שהאתר יצא** (`requires_manual_intervention`): גם שם `database` הוא העץ של האתרים שנשארו. יש
   לשמור אותו ולשלוח אותו כעץ של הפקודה הבאה.
 
+- **הסרה בכוח:** `database` עם האתרים שנשארו, ו-`detached_site` במקום `deleted[]`, כי באתר שלא ענה שום דבר לא נמחק:
+
+```json
+"detached_site": {
+  "cluster": "cluster-b.net-a", "instance_id": 2, "db_uid": 5,
+  "permissions": [{"user_uid": 8, "user_name": "app", "role_uid": 6, "role_name": "orders-app-role", "acl_uid": 7}]
+}
+```
+
 **איזה סוג חזר:** `GET /v1/operations/{trace_id}` מחזיר פעולה מכל route. בהצלחה של יצירה, עדכון הרשאות, עדכון
 הגדרות, שדרוג גרסה או הוספה והסרה של אתר, `database.kind` אומר איזה מבנה חזר: `single_site` עם `cluster`, או `active_active` עם `crdb`
 ו-`clusters[]`. בהצלחה של מחיקה `database` הוא `null` ויש `deleted[]`, ובהצלחה של הסרת אתר יש גם `database` וגם
@@ -740,7 +751,7 @@ instance שייך לאחד הענפים.
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB, או שם של יוזר שנוסף או של ה-ACL או ה-role שלו, לא עומד בכללי השמות |
 | `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד, או במחיקה, בעדכונים ובהוספה והסרה של אתר: אין קלאסטר עם ה-FQDN |
 | `mixed_networks` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`: אתרים ביותר מרשת אחת. ב-`POST /v1/crdbs/sites/add`: הקלאסטר החדש ברשת אחרת |
-| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update`, `POST /v1/crdbs/settings/update`, `POST /v1/crdbs/upgrade` ו-`POST /v1/crdbs/sites/remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
+| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update`, `POST /v1/crdbs/settings/update`, `POST /v1/crdbs/upgrade`, `POST /v1/crdbs/sites/remove` ו-`POST /v1/crdbs/sites/force-remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
 | `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת, בבקשה עם הזדהות תקינה |
 | `operation_not_found` | `known_failure` | מיד, `404` | `trace_id` לא מוכר, או שהתוצאה שלו כבר פגה |
 | `method_not_allowed` | `needs_investigation` | מיד, `405` | method שהכתובת לא מקבלת. בכתובת שאינה פתוחה רק עם הזדהות תקינה, ואחרת `401` |
