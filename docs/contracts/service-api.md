@@ -583,8 +583,9 @@ instance שייך לאחד הענפים.
 `field` (השם שלו ב-`changes`), `current` (הערך בקלאסטר) ו-`requested` (הערך שבבקשה). אלה הגדרות של ה-DB, בלי
 סודות.
 
-**`error.diverged_fields[]`:** רק ב-`sites_diverged`: לכל שדה שונה `field`, `stored` (הערך השמור ב-CRDB, או `null` כשהוא
-לא שמור שם) ו-`sites[]`, עם `cluster_url` ו-`value` לכל אתר, גם לאתרים שזהים לערך השמור.
+**`error.diverged_fields[]`:** רק ב-`sites_diverged`: לכל שדה שונה `field`, `stored` (הערך השמור ב-CRDB, או `null` כשאין
+שם ערך אחד) ו-`sites[]`, עם `cluster_url` ו-`value` לכל אתר, גם לאתרים שזהים לערך השמור. ב-`compression` ה-CRDB שומר ערך
+לכל אתר, ולכן `stored` הוא `null`, ו-`value` הוא הערך ששמור לאתר.
 
 ```json
 {
