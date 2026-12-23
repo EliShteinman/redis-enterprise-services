@@ -13,8 +13,13 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTa
 from redis_enterprise_services.consts.crdbs import (
     CRDB_COLLECTION_PATH,
     CRDB_ITEM_PATH,
+    CRDB_MEMBERSHIP_PATH,
 )
-from redis_enterprise_services.crdbs.crdb_creation_body import crdb_creation_body
+from redis_enterprise_services.crdbs.crdb_request_bodies import (
+    crdb_creation_body,
+    instance_addition_body,
+    instance_removal_body,
+)
 from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
@@ -99,6 +104,26 @@ class RestCrdbRepository:
     ) -> None:
         self.start_update(
             guid=guid, change=instances_change(values_by_instance=values_by_instance), task_id=task_id
+        )
+
+    def start_instance_addition(
+        self, *, guid: str, member: ClusterAddress, compression: int, task_id: str
+    ) -> None:
+        self._send_task(
+            method=HTTPMethod.POST,
+            path=CRDB_MEMBERSHIP_PATH.format(uid=guid),
+            body=instance_addition_body(
+                member=self._connections.open(address=member).target, compression=compression
+            ).model_dump(mode="json"),
+            task_id=task_id,
+        )
+
+    def start_instance_removal(self, *, guid: str, instance_id: int, task_id: str) -> None:
+        self._send_task(
+            method=HTTPMethod.POST,
+            path=CRDB_MEMBERSHIP_PATH.format(uid=guid),
+            body=instance_removal_body(instance_id=instance_id).model_dump(mode="json"),
+            task_id=task_id,
         )
 
     def start_deletion(self, *, guid: str, task_id: str) -> None:
