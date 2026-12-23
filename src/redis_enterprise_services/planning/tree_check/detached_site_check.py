@@ -1,5 +1,4 @@
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
@@ -12,7 +11,11 @@ from redis_enterprise_services.exceptions.planning import (
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.spec.database_tree import SiteTree
-from redis_enterprise_services.planning.tree_check.crdb_tree_check import Member, check_crdb
+from redis_enterprise_services.planning.tree_check.crdb_tree_check import (
+    Member,
+    check_crdb,
+    crdb_if_present,
+)
 from redis_enterprise_services.planning.tree_check.database_tree_check import (
     CrdbPresence,
     DatabaseTreeCheck,
@@ -36,27 +39,32 @@ class DetachedSiteCheck:
     def ensure_detached(
         self, *, address: ClusterAddress, site: SiteTree, guid: str, database_name: str
     ) -> None:
-        crdb: Crdb | None = self._read(address=address, guid=guid)
+        crdb: Crdb | None = crdb_if_present(crdbs=self._crdbs, address=address, guid=guid)
         if not crdb:
             raise missing_crdb_error(address=address, guid=guid, database_name=database_name)
         others: list[CrdbInstance] = instances_elsewhere(crdb=crdb, address=address)
         if not others:
             raise only_member_error(address=address, guid=guid, database_name=database_name)
-        for other in others:
-            self._ensure_not_a_member_on(other=other, address=address, guid=guid, database_name=database_name)
+        confirmations: list[bool] = [
+            self._confirms_the_removal(other=other, address=address, guid=guid, database_name=database_name)
+            for other in others
+        ]
+        if not any(confirmations):
+            raise unconfirmed_removal_error(address=address, guid=guid, database_name=database_name)
         self._ensure_the_site_tree(
             address=address, site=site, crdb=crdb, others=others, database_name=database_name
         )
 
-    def _ensure_not_a_member_on(
+    def _confirms_the_removal(
         self, *, other: CrdbInstance, address: ClusterAddress, guid: str, database_name: str
-    ) -> None:
+    ) -> bool:
         other_address: ClusterAddress = self._address_at(api_url=other.cluster.url)
-        crdb: Crdb | None = self._read(address=other_address, guid=guid)
+        crdb: Crdb | None = crdb_if_present(crdbs=self._crdbs, address=other_address, guid=guid)
         if crdb and crdb.instance_on(api_url=address.api_url):
             raise still_a_member_error(
                 address=address, other=other_address, guid=guid, database_name=database_name
             )
+        return bool(crdb)
 
     def _ensure_the_site_tree(
         self,
@@ -98,9 +106,6 @@ class DetachedSiteCheck:
             "whether the site was removed"
         )
 
-    def _read(self, *, address: ClusterAddress, guid: str) -> Crdb | None:
-        return none_if_not_found(call=lambda: self._crdbs.open(address=address).read(guid=guid))
-
 
 def instances_elsewhere(*, crdb: Crdb, address: ClusterAddress) -> list[CrdbInstance]:
     return [
@@ -131,6 +136,16 @@ def only_member_error(*, address: ClusterAddress, guid: str, database_name: str)
     return CrdbMembersMismatchError(
         message=f"{address.api_url} is the only member of the CRDB {database_name}: it was not removed "
         "from it, and a purge would delete the CRDB",
+        resources=[crdb_resource(address=address, guid=guid, database_name=database_name)],
+    )
+
+
+def unconfirmed_removal_error(
+    *, address: ClusterAddress, guid: str, database_name: str
+) -> CrdbMembersMismatchError:
+    return CrdbMembersMismatchError(
+        message=f"no other member still has the CRDB {database_name}, so nothing confirms that "
+        f"{address.api_url} was removed from it, and it may hold the last copy of the data",
         resources=[crdb_resource(address=address, guid=guid, database_name=database_name)],
     )
 
