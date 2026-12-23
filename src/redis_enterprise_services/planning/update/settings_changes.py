@@ -93,7 +93,9 @@ def shards_count_problem(*, current: CurrentSettings, requested_count: int) -> s
 
 def already_held_changes(*, current: CurrentSettings, changes: DatabaseChanges) -> list[ErrorField]:
     requested: list[ErrorField] = [
-        change_of(field=field, current=current, changes=changes) for field in changes.requested_fields
+        change_of(field=field, current=current, changes=changes)
+        for field in changes.requested_fields
+        if applies_to_persistence(field=field, mode=current.layout.data_persistence)
     ]
     return [change for change in requested if change.current == change.requested]
 
