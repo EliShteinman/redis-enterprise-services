@@ -8,18 +8,20 @@ from redis_enterprise_services.databases.database_activation_waiter import Datab
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
-from redis_enterprise_services.databases.held_version import is_on_version
+from redis_enterprise_services.databases.held_version import is_moving_to_version, is_on_version
 from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted
-from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.upgraded_version import UpgradedVersion
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     UpdateOutcomeUnclearError,
+    UpdateUnconfirmedError,
     ValuesNotHeldError,
 )
 from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.steps.read_after_send import read_after_send
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -49,12 +51,15 @@ class UpgradeDatabaseStep(SagaStep[UpgradeDatabaseInput, UpgradedVersion]):
         return StepKind.PIVOT
 
     def execute(self, *, step_input: UpgradeDatabaseInput, keep_result: KeepResult[UpgradedVersion]) -> None:
-        self._upgrade(step_input=step_input)
-        if not self._is_upgraded(step_input=step_input):
-            raise ValuesNotHeldError(
-                message=f"the upgrade of database {step_input.uid} ended, and it is not on Redis "
-                f"{step_input.version}"
-            )
+        action_uid: str = self._start(step_input=step_input)
+        sent: str = f"the upgrade of database {step_input.uid} to Redis {step_input.version}"
+        failure: ClusterActionFailedError | None = read_after_send(
+            read=lambda: self._failure_of(step_input=step_input, action_uid=action_uid), sent=sent
+        )
+        held: DatabaseFields = read_after_send(
+            read=lambda: self._active_database(step_input=step_input), sent=sent
+        )
+        raise_unless_upgraded(step_input=step_input, held=held, failure=failure)
         keep_result(result=UpgradedVersion(version=step_input.version))
 
     def find_outcome(
@@ -66,35 +71,60 @@ class UpgradeDatabaseStep(SagaStep[UpgradeDatabaseInput, UpgradedVersion]):
     ) -> UpgradedVersion | None:
         if kept_result:
             return kept_result
-        if not self._is_upgraded(step_input=step_input):
-            return None
-        upgraded: UpgradedVersion = UpgradedVersion(version=step_input.version)
-        keep_result_if_none_kept(result=upgraded)
-        return upgraded
+        held: DatabaseFields = self._active_database(step_input=step_input)
+        if is_on_version(database=held, version=step_input.version):
+            upgraded: UpgradedVersion = UpgradedVersion(version=step_input.version)
+            keep_result_if_none_kept(result=upgraded)
+            return upgraded
+        if is_moving_to_version(database=held, version=step_input.version):
+            raise UpdateUnconfirmedError(
+                message=f"database {step_input.uid} took the upgrade to Redis {step_input.version}, and is "
+                f"still on {held.version}"
+            )
+        return None
 
     def compensate(self, *, step_input: UpgradeDatabaseInput, result: UpgradedVersion) -> None:
         logger.info(
             msg=f"an upgrade is not undone: database {step_input.uid} stays on Redis {result.version}"
         )
 
-    def _upgrade(self, *, step_input: UpgradeDatabaseInput) -> None:
+    def _start(self, *, step_input: UpgradeDatabaseInput) -> str:
         started: ActionStarted = self._repositories.open(address=step_input.cluster).start_upgrade(
             uid=step_input.uid, version=step_input.version
         )
-        try:
-            self._upgrade_waiter.wait_for_pending_update(
-                cluster=step_input.cluster, action_uid=started.action_uid
+        if not started.action_uid:
+            raise UpdateUnconfirmedError(
+                message=f"the upgrade of database {step_input.uid} was accepted without an action to follow"
             )
-        except ClusterActionFailedError as error:
-            if self._is_upgraded(step_input=step_input):
-                raise UpdateOutcomeUnclearError(
-                    message=f"the upgrade of database {step_input.uid} failed after it reached Redis "
-                    f"{step_input.version}: {error.message}"
-                ) from error
-            raise
+        return started.action_uid
 
-    def _is_upgraded(self, *, step_input: UpgradeDatabaseInput) -> bool:
-        active: DatabaseFieldsSnapshot = self._activation_waiter.wait_until_active(
+    def _failure_of(
+        self, *, step_input: UpgradeDatabaseInput, action_uid: str
+    ) -> ClusterActionFailedError | None:
+        try:
+            self._upgrade_waiter.wait_for_pending_update(cluster=step_input.cluster, action_uid=action_uid)
+        except ClusterActionFailedError as error:
+            return error
+        return None
+
+    def _active_database(self, *, step_input: UpgradeDatabaseInput) -> DatabaseFields:
+        return self._activation_waiter.wait_until_active(
             cluster=step_input.cluster, uid=step_input.uid
+        ).values
+
+
+def raise_unless_upgraded(
+    *, step_input: UpgradeDatabaseInput, held: DatabaseFields, failure: ClusterActionFailedError | None
+) -> None:
+    is_upgraded: bool = is_on_version(database=held, version=step_input.version)
+    if failure and is_upgraded:
+        raise UpdateOutcomeUnclearError(
+            message=f"the upgrade of database {step_input.uid} failed after it reached Redis "
+            f"{step_input.version}: {failure.message}"
+        ) from failure
+    if failure:
+        raise failure
+    if not is_upgraded:
+        raise ValuesNotHeldError(
+            message=f"the upgrade of database {step_input.uid} ended, and it is on Redis {held.version}"
         )
-        return is_on_version(database=active.values, version=step_input.version)

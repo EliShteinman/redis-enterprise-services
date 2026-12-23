@@ -25,6 +25,7 @@ class DatabaseFields(BaseModel):
     roles_permissions: list[RolePermission] | None = None
     memory_size: int | None = None
     version: str | None = None
+    redis_version: str | None = None
     replication: bool | None = None
     sharding: bool | None = None
     shards_count: int | None = None
