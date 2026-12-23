@@ -120,8 +120,9 @@
 ### `spec.users[]`
 
 `password` ו-`acl_rule` נבדקים בהכנה מול `consts/redis_rules.py` (אורך הסיסמה, המילים של כלל ה-ACL), ואחרת ⇐ `422 validation_error`.
-`acl_rule` ארוך מ-`request_limits.acl_rule_max_length` (256) ⇐ `422 validation_error`.
-בתוך selector בסוגריים אין `on` ו-`off` (נבדק מול קלאסטר אמיתי). שהפקודות והקטגוריות קיימות בודק הקלאסטר.
+`acl_rule` ארוך מ-`request_limits.acl_rule_max_length` (256), או עם תו שאינו אות אנגלית, ספרה או אחד מ-`request_limits.acl_rule_symbols`
+(רווח ו-`+-@~%&*.:_{}`) ⇐ `422 validation_error`. לכן אין תת-פקודות (`|`), selectors בסוגריים ותבניות עם `[ ]`: הפיירוול חוסם אותם.
+שהפקודות והקטגוריות קיימות בודק הקלאסטר.
 
 ### מה נוצר בקלאסטר
 
@@ -291,7 +292,7 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - **`password`:** חובה ליוזר שנוסף (ב-AA: שנוסף באתר כלשהו, ואז אותה סיסמה בכל האתרים). ליוזר שנשמר: סיסמה חדשה, או
   לא נשלח כדי להשאיר את הנוכחית. בין 8 ל-100 (`PASSWORD_MIN_LENGTH` ו-`PASSWORD_MAX_LENGTH` ב-`consts/redis_rules.py`)
   תווים. סיסמה לא מתבטלת: הקלאסטר לא מחזיר את הישנה.
-- **נדחה מיד (`422`):** יוזר שנוסף בלי `password`, סיסמה באורך שמחוץ לטווח, או `acl_rule` מחוץ לתחביר או ארוך מהגבול ⇐
+- **נדחה מיד (`422`):** יוזר שנוסף בלי `password`, סיסמה באורך שמחוץ לטווח, או `acl_rule` מחוץ לתחביר או לגבולות ⇐
   `validation_error`. שם של יוזר שנוסף, או שם ה-ACL או ה-role שנבנה ממנו, לא עומד בכללי השמות ⇐ `invalid_name`.
   FQDN שלא בקונפיג ⇐ `no_matching_cluster`. AA, שני אתרים לאותו קלאסטר ⇐ `duplicate_sites`. יוזר פעמיים ⇐
   `validation_error`, כמו במחיקה.

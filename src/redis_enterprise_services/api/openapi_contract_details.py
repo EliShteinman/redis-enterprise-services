@@ -128,7 +128,11 @@ def add_password_lengths(*, password: OpenApiSchema) -> None:
 
 def add_request_limits(*, schema: OpenApiSchema, limits: RequestLimitsSettings) -> None:
     for model in (DatabaseUserSpec, DesiredUser):
-        field_schema(schema=schema, model=model, field="acl_rule")["maxLength"] = limits.acl_rule_max_length
+        acl_rule: OpenApiSchema = field_schema(schema=schema, model=model, field="acl_rule")
+        acl_rule["maxLength"] = limits.acl_rule_max_length
+        acl_rule["description"] = (
+            f"{acl_rule['description']} The configured symbols: '{limits.acl_rule_symbols}'."
+        )
     maximum_by_field: dict[str, int] = {
         "memory_size": limits.memory_size_max,
         "shards_count": limits.shards_count_max,

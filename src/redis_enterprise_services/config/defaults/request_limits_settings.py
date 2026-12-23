@@ -11,5 +11,6 @@ class RequestLimitsSettings(TopicSettings):
     model_config = topic_config(section=section)
 
     acl_rule_max_length: PositiveInt = 256
+    acl_rule_symbols: str = " +-@~%&*.:_{}"
     shards_count_max: PositiveInt = Field(default=50, le=SHARDS_COUNT_MAX)
     memory_size_max: PositiveInt = 805306368000
