@@ -14,6 +14,7 @@ from redis_enterprise_services.consts.crdbs import (
     CRDB_COLLECTION_PATH,
     CRDB_ITEM_PATH,
     CRDB_MEMBERSHIP_PATH,
+    CRDB_UPGRADE_PATH,
 )
 from redis_enterprise_services.crdbs.crdb_request_bodies import (
     crdb_creation_body,
@@ -30,6 +31,7 @@ from redis_enterprise_services.dtos.cluster.crdb_bodies import (
     instances_change,
 )
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.dtos.cluster.version_upgrade_body import VersionUpgradeBody
 from redis_enterprise_services.exceptions.cluster import (
     CrdbTaskIdMismatchError,
 )
@@ -123,6 +125,14 @@ class RestCrdbRepository:
             method=HTTPMethod.POST,
             path=CRDB_MEMBERSHIP_PATH.format(uid=guid),
             body=instance_removal_body(instance_id=instance_id).model_dump(mode="json"),
+            task_id=task_id,
+        )
+
+    def start_upgrade(self, *, guid: str, version: str, task_id: str) -> None:
+        self._send_task(
+            method=HTTPMethod.POST,
+            path=CRDB_UPGRADE_PATH.format(uid=guid),
+            body=VersionUpgradeBody(redis_version=version).model_dump(mode="json"),
             task_id=task_id,
         )
 
