@@ -9,9 +9,9 @@ from redis_enterprise_services.planning.update.crdb_settings_check import CrdbSe
 from redis_enterprise_services.planning.update.database_settings_check import DatabaseSettingsCheck
 from redis_enterprise_services.planning.update.single_site_settings_planner import SingleSiteSettingsPlanner
 from redis_enterprise_services.steps.crdb.grow_crdb_shards import GrowCrdbShardsStep
-from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbAfterPivotStep
+from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbAfterPivotStep, ReadCrdbStep
 from redis_enterprise_services.steps.crdb.update_crdb_settings import UpdateCrdbSettingsStep
-from redis_enterprise_services.steps.read_database import ReadDatabaseAfterPivotStep
+from redis_enterprise_services.steps.read_database import ReadDatabaseAfterPivotStep, ReadDatabaseStep
 from redis_enterprise_services.steps.update_database_irreversibly import UpdateDatabaseIrreversiblyStep
 from redis_enterprise_services.update.active_active_settings_update import (
     ActiveActiveDatabaseSettingsUpdate,
@@ -62,7 +62,9 @@ class SettingsUpdateWiring:
                         database_fields=parts.database_fields,
                         crdb_tasks=parts.crdb_tasks,
                     ),
+                    read_database=ReadDatabaseStep(repositories=parts.database_fields),
                     read_database_after_pivot=read_database_after_pivot,
+                    read_crdb=ReadCrdbStep(crdbs=parts.crdbs),
                     read_crdb_after_pivot=ReadCrdbAfterPivotStep(crdbs=parts.crdbs),
                     permissions_steps=parts.permissions_steps,
                 ),
