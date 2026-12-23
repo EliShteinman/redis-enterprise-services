@@ -15,10 +15,14 @@ from redis_enterprise_services.operations.results.detached_site import DetachedS
 from redis_enterprise_services.planning.site_change.forced_site_removal_planner import (
     ForcedSiteRemovalPlanner,
 )
-from redis_enterprise_services.planning.site_change.site_removal_planner import SiteRemoval
+from redis_enterprise_services.planning.site_change.site_removal_planner import (
+    SiteRemoval,
+    removal_lock_keys,
+)
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.tree_check.silent_site_check import SilentSiteCheck
+from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.site_change.crdb_forced_site_removal import (
     CrdbForcedSiteRemoval,
     detached_site_of,
@@ -26,7 +30,10 @@ from redis_enterprise_services.site_change.crdb_forced_site_removal import (
 from redis_enterprise_services.site_change.requests.force_remove_crdb_site_request import (
     ForceRemoveCrdbSiteRequest,
 )
-from redis_enterprise_services.steps.crdb.force_remove_crdb_instance import ForceRemoveCrdbInstanceStep
+from redis_enterprise_services.steps.crdb.force_remove_crdb_instance import (
+    ForceRemoveCrdbInstanceInput,
+    ForceRemoveCrdbInstanceStep,
+)
 
 APP: UserTree = UserTree(user_uid=8, user_name="app", role_uid=6, role_name="orders-app-role", acl_uid=7)
 SITE_A: SiteTree = SiteTree(cluster="cluster-a.net-a", instance_id=1, db_uid=3)
@@ -55,11 +62,12 @@ class Harness:
         self.prepared: SiteRemoval = self.command.prepare(request=REQUEST)
 
 
-def test_only_the_leaving_site_is_checked_for_silence() -> None:
+def test_only_the_leaving_site_is_left_unread_and_checked_for_silence() -> None:
     harness: Harness = Harness()
 
     harness.command.check_before_start(prepared=harness.prepared)
 
+    assert harness.tree_check.ensure_the_tree_except_on.call_args.kwargs["unread_index"] == 1
     harness.silent_site_check.ensure_silent.assert_called_once_with(
         address=harness.prepared.sites.addresses[1], guid=GUID
     )
@@ -86,6 +94,26 @@ def test_no_step_reaches_the_silent_site() -> None:
         "read-crdb",
         "remove-instance",
     ]
+
+
+def test_the_removal_is_sent_to_a_remaining_site_for_the_leaving_instance() -> None:
+    harness: Harness = Harness()
+    removal: ForceRemoveCrdbInstanceInput = ForceRemoveCrdbInstanceInput.model_validate(
+        obj=harness.command.plan(trace_id="t", prepared=harness.prepared)
+        .steps[-1]
+        .prepare(step_results=StepResults())
+        .step_input
+    )
+
+    assert (removal.coordinator.api_url, removal.instance_id) == ("https://cluster-a.net-a:9443", 2)
+
+
+def test_every_site_is_locked_including_the_silent_one() -> None:
+    harness: Harness = Harness()
+
+    assert harness.command.plan(trace_id="t", prepared=harness.prepared).lock_keys == removal_lock_keys(
+        removal=harness.prepared
+    )
 
 
 def test_the_detached_site_is_the_leaving_site_of_the_request() -> None:

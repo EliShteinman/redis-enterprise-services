@@ -36,8 +36,7 @@ class SilentSiteCheck:
         for _attempt in paced_attempts(retry=self._retry, sleep=self._sleep):
             if self._answers(address=address, guid=guid):
                 raise SiteStillAnswersError(
-                    message=f"{address.api_url} answers, so it is not removed by force: "
-                    "the regular removal fits it"
+                    message=f"{address.api_url} answers, even if with an error, so it is not removed by force"
                 )
 
     def _answers(self, *, address: ClusterAddress, guid: str) -> bool:

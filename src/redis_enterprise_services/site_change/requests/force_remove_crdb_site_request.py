@@ -17,4 +17,4 @@ class ForceRemoveCrdbSiteRequest(BaseModel):
     cluster: NonEmptyStr = Field(examples=["cluster-b.net-a"])
     """The FQDN of the site that does not answer, as written in the service configuration. It must be a site
     of crdb and not its only site. When it answers, even with an error, the request is refused
-    (site_still_answers): POST /v1/crdbs/sites/remove fits it."""
+    (site_still_answers). POST /v1/crdbs/sites/remove removes a healthy site."""

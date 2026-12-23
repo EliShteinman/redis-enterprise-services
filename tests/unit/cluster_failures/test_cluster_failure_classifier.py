@@ -29,6 +29,7 @@ from redis_enterprise_services.exceptions.cluster_client import (
     ClusterClientOutcomeUnknownError,
     ClusterClientRejectedRequestError,
     ClusterClientRejectedResponseError,
+    ClusterClientTimeoutError,
     ClusterClientUnansweredError,
     ClusterClientUnreachableError,
 )
@@ -70,6 +71,7 @@ CATEGORIES_BY_ERROR: list[tuple[RedisEnterpriseServicesError, FailureCategory, F
     (ClusterClientUnreachableError(message="m"), TRANSIENT, TRANSIENT),
     (ClusterClientConnectionFailedError(message="m"), OUTCOME_UNKNOWN, TRANSIENT),
     (ClusterClientOutcomeUnknownError(message="m"), OUTCOME_UNKNOWN, TRANSIENT),
+    (ClusterClientTimeoutError(message="m"), OUTCOME_UNKNOWN, TRANSIENT),
     (ClusterClientUnansweredError(message="m"), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),
     (rejected_response(status=200), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),
     (rejected_response(status=None), OUTCOME_UNKNOWN, OUTCOME_UNKNOWN),

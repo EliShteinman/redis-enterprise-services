@@ -9,10 +9,14 @@ from redis_enterprise_services.config.service.saga_settings import RetrySettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
-from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.exceptions.cluster import (
+    ClusterRejectedRequestError,
+    UnreadableClusterResponseError,
+)
 from redis_enterprise_services.exceptions.cluster_client import (
     ClusterClientConnectionFailedError,
     ClusterClientOutcomeUnknownError,
+    ClusterClientRejectedResponseError,
     ClusterClientTimeoutError,
     ClusterClientUnreachableError,
 )
@@ -50,6 +54,10 @@ def test_a_site_that_answers_no_attempt_is_silent() -> None:
             ClusterRejectedRequestError(message="m", cluster_status_code=503, cluster_error_code=None),
             id="an-error",
         ),
+        pytest.param(
+            ClusterClientRejectedResponseError(message="m", cluster_status_code=200), id="a-blocked-answer"
+        ),
+        pytest.param(UnreadableClusterResponseError(message="m"), id="an-unreadable-answer"),
     ],
 )
 def test_a_site_that_answers_a_later_attempt_is_refused(answer: Crdb | RedisEnterpriseServicesError) -> None:
