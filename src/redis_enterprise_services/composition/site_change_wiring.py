@@ -14,7 +14,9 @@ class SiteChangeWiring:
         self.crdb_site_addition: CrdbSiteAdditionStarter = starters.of(
             kind=CrdbSiteAddition(
                 clusters=parts.clusters,
-                users_rules=DesiredUsersRules(resource_naming=parts.resource_naming),
+                users_rules=DesiredUsersRules(
+                    resource_naming=parts.resource_naming, limits=parts.request_limits
+                ),
                 tree_check=parts.crdb_tree_check,
                 name_availability=parts.name_availability,
                 resource_naming=parts.resource_naming,

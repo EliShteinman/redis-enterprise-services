@@ -2,6 +2,7 @@ from redis_enterprise_services.config.clusters.cluster_tree import CLUSTERS_SECT
 from redis_enterprise_services.config.config_files import reject_unknown_sections
 from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
 from redis_enterprise_services.config.defaults.naming_settings import NamingSettings
+from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import (
     ActionSettings,
@@ -38,6 +39,7 @@ CONFIG_TOPICS: tuple[type[TopicSettings], ...] = (
     CrdbSettings,
     DatabaseDefaultsSettings,
     NamingSettings,
+    RequestLimitsSettings,
     UserResourcesSettings,
 )
 

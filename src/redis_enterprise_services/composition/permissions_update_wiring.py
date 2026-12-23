@@ -19,7 +19,9 @@ from redis_enterprise_services.update.single_site_permissions_update import (
 
 class PermissionsUpdateWiring:
     def __init__(self, *, parts: CommandParts, starters: CommandStarters) -> None:
-        users_rules: DesiredUsersRules = DesiredUsersRules(resource_naming=parts.resource_naming)
+        users_rules: DesiredUsersRules = DesiredUsersRules(
+            resource_naming=parts.resource_naming, limits=parts.request_limits
+        )
         site_planner: SingleSitePermissionsPlanner = SingleSitePermissionsPlanner(
             resource_naming=parts.resource_naming,
             creation_steps=parts.creation_steps,

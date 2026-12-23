@@ -26,6 +26,7 @@ from redis_enterprise_services.api.routes import operation_route
 from redis_enterprise_services.api.routes.command_routes import COMMAND_ROUTERS
 from redis_enterprise_services.api.routes.liveness_route import liveness_router
 from redis_enterprise_services.composition.service_wiring import ServiceWiring
+from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.config.service.api_settings import ApiSettings
 from redis_enterprise_services.config.service.auth_settings import AuthSettings
 from redis_enterprise_services.config.service.log_settings import LogSettings
@@ -45,7 +46,7 @@ def create_app() -> FastAPI:
     app: FastAPI = FastAPI(title=telemetry.service_name, lifespan=lifespan, openapi_tags=OPENAPI_TAGS)
     app.state.telemetry = telemetry
     app.state.wiring = ServiceWiring()
-    app.openapi = openapi_with_contract_details(app=app)
+    app.openapi = openapi_with_contract_details(app=app, limits=RequestLimitsSettings.load())
     add_error_handlers(app=app)
     include_routes(app=app, liveness_path=api.liveness_path, authentication=request_authentication())
     add_middlewares(app=app, quiet_paths=frozenset({api.liveness_path}))

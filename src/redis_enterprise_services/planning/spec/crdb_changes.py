@@ -16,9 +16,9 @@ class CrdbChanges(DatabaseChanges):
     model_config: ClassVar[ConfigDict] = ConfigDict(use_attribute_docstrings=True)
 
     shards_count: int | None = Field(default=None, ge=1, le=SHARDS_COUNT_MAX, examples=[4])
-    """The new number of primary shards on every site, up to 512: a multiple of the current count, above it.
-    Refused on an Active-Active database created without sharding. It cannot be undone, so it changes last,
-    after every other field."""
+    """The new number of primary shards on every site, up to the configured limit: a multiple of the current
+    count, above it. Refused on an Active-Active database created without sharding. It cannot be undone, so
+    it changes last, after every other field."""
 
     causal_consistency: bool | None = Field(default=None, examples=[True])
     """Whether the Active-Active database keeps causal consistency between its sites."""

@@ -13,6 +13,7 @@ from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
+from redis_enterprise_services.planning.database_size_limits import DatabaseSizeLimits
 from redis_enterprise_services.planning.placement import distinct_clusters_named
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.crdb_changes import CrdbChanges
@@ -57,18 +58,23 @@ class ActiveActiveSettingsUpdate:
         self,
         *,
         clusters: list[ConfiguredCluster],
+        size_limits: DatabaseSizeLimits,
         database_defaults: DatabaseDefaults,
         tree_check: CrdbTreeCheck,
         settings_check: CrdbSettingsCheck,
         planner: ActiveActiveSettingsPlanner,
     ) -> None:
         self._clusters: list[ConfiguredCluster] = clusters
+        self._size_limits: DatabaseSizeLimits = size_limits
         self._database_defaults: DatabaseDefaults = database_defaults
         self._tree_check: CrdbTreeCheck = tree_check
         self._settings_check: CrdbSettingsCheck = settings_check
         self._planner: ActiveActiveSettingsPlanner = planner
 
     def prepare(self, *, request: UpdateCrdbSettingsRequest) -> PreparedCrdbSettingsUpdate:
+        self._size_limits.ensure_within(
+            memory_size=request.changes.memory_size, shards_count=request.changes.shards_count
+        )
         clusters: list[ConfiguredCluster] = distinct_clusters_named(
             clusters=self._clusters, fqdns=[site.cluster for site in request.crdb.sites]
         )

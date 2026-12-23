@@ -4,6 +4,7 @@ from uuid import UUID
 import pytest
 from pydantic import SecretStr
 
+from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.exceptions.planning import DuplicateSitesError, MixedNetworksError
@@ -58,7 +59,7 @@ USERS: list[DesiredUser] = [DesiredUser(name="app", acl_rule="+@all ~orders:*", 
 def addition(*, name_availability: MagicMock | None = None) -> CrdbSiteAddition:
     return CrdbSiteAddition(
         clusters=CLUSTERS,
-        users_rules=DesiredUsersRules(resource_naming=NAMING),
+        users_rules=DesiredUsersRules(resource_naming=NAMING, limits=RequestLimitsSettings()),
         tree_check=create_autospec(spec=CrdbTreeCheck, instance=True),
         name_availability=name_availability or create_autospec(spec=NameAvailability, instance=True),
         resource_naming=NAMING,

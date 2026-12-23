@@ -33,7 +33,8 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract or the traceparent header is missing or "
-            "malformed (validation_error), a name breaks the naming rules (invalid_name), or the "
+            "malformed (validation_error; also memory_size, shards_count or an acl_rule above the "
+            "configured limit), a name breaks the naming rules (invalid_name), or the "
             "target has no configured cluster (no_matching_cluster)."
         ),
         HTTPStatus.INTERNAL_SERVER_ERROR: (
@@ -46,7 +47,8 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract or the traceparent header is missing or "
-            "malformed (validation_error), a name breaks the naming rules (invalid_name), a site "
+            "malformed (validation_error; also memory_size, shards_count or an acl_rule above the "
+            "configured limit), a name breaks the naming rules (invalid_name), a site "
             "has no configured cluster (no_matching_cluster), the sites are on more than one "
             "network (mixed_networks), or two of them resolve to the same cluster "
             "(duplicate_sites)."
@@ -86,7 +88,8 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract or the traceparent header is missing or "
             "malformed (validation_error; also an added user without a password, a password shorter "
-            "than 8 or longer than 100 characters, or an acl_rule outside Redis's ACL syntax), the name "
+            "than 8 or longer than 100 characters, or an acl_rule that is too long or outside Redis's "
+            "ACL syntax), the name "
             "of an added user or the ACL or role name built from it breaks the naming rules "
             "(invalid_name), or no configured cluster has the FQDN of target.cluster (no_matching_cluster)."
         ),
@@ -99,7 +102,8 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract or the traceparent header is missing or "
             "malformed (validation_error; also a user added on any site without a password, a password "
-            "shorter than 8 or longer than 100 characters, or an acl_rule outside Redis's ACL syntax), "
+            "shorter than 8 or longer than 100 characters, or an acl_rule that is too long or outside "
+            "Redis's ACL syntax), "
             "the name of an added user or the ACL or role name built from it breaks the naming rules "
             "(invalid_name), no configured cluster has the FQDN of a site's cluster (no_matching_cluster), "
             "or two sites name the same cluster (duplicate_sites)."
@@ -113,7 +117,8 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract or the traceparent header is missing or "
             "malformed (validation_error; also changes without a field, a field that is not edited here such "
-            "as name, version, sharding or shard_key_regex, or aof_policy or snapshot_policy sent with "
+            "as name, version, sharding or shard_key_regex, memory_size or shards_count above the configured "
+            "limit, or aof_policy or snapshot_policy sent with "
             "another data_persistence), or no configured cluster has the FQDN of target.cluster "
             "(no_matching_cluster)."
         ),
@@ -128,7 +133,8 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract or the traceparent header is missing or "
             "malformed (validation_error; also changes without a field, a field that is not edited here such "
-            "as name, version, sharding or shard_key_regex, or aof_policy or snapshot_policy sent with "
+            "as name, version, sharding or shard_key_regex, memory_size or shards_count above the configured "
+            "limit, or aof_policy or snapshot_policy sent with "
             "another data_persistence), no configured cluster has the FQDN of a site's cluster "
             "(no_matching_cluster), or two sites name the same cluster (duplicate_sites)."
         ),

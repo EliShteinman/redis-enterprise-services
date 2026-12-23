@@ -44,7 +44,8 @@ class DatabaseUserSpec(BaseModel):
     spaces: +@category, -@category, +command, -command|subcommand, ~keys, %R~keys, %W~keys, %RW~keys,
     &channels, allkeys, allcommands, nocommands, resetkeys, allchannels, resetchannels, on, off, and
     selectors in parentheses. Password settings (>, <, #, nopass, resetpass, reset) are refused: the
-    password comes from the password field. The cluster checks that the commands and categories exist."""
+    password comes from the password field. The cluster checks that the commands and categories exist.
+    Up to the configured length."""
 
 
 def reject_repeated_users(users: list[DatabaseUserSpec]) -> list[DatabaseUserSpec]:

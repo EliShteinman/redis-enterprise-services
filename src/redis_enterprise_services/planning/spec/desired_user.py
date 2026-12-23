@@ -21,8 +21,8 @@ class DesiredUser(BaseModel):
     must fit Redis's rule for those names; otherwise the request is refused at once with invalid_name."""
 
     acl_rule: str = Field(examples=["+@all ~orders:*"])
-    """The user's Redis ACL rule on this database, in the syntax of the creation's acl_rule. A kept user's
-    ACL gets this rule when it holds another one."""
+    """The user's Redis ACL rule on this database, in the syntax and length of the creation's acl_rule. A
+    kept user's ACL gets this rule when it holds another one."""
 
     password: str | None = Field(default=None, min_length=1, examples=["N3w-Passw0rd"])
     """Required for a user that is added. For a kept user: a new password, or not sent to keep the current
