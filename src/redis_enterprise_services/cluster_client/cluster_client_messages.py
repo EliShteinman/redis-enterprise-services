@@ -13,6 +13,7 @@ from redis_enterprise_services.consts.cluster_client import (
     INVALID_REQUEST_CODE,
     RESPONSE_REJECTED_CODE,
     RETURNED_CLUSTER_STATE_ID_HEADER,
+    TIMEOUT_CODE,
     UNAUTHORIZED_CODE,
 )
 from redis_enterprise_services.dtos.cluster.cluster_client_request_headers import ClusterClientRequestHeaders
@@ -23,6 +24,7 @@ from redis_enterprise_services.exceptions.cluster_client import (
     ClusterClientOutcomeUnknownError,
     ClusterClientRejectedRequestError,
     ClusterClientRejectedResponseError,
+    ClusterClientTimeoutError,
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -32,6 +34,7 @@ CLUSTER_CLIENT_ERROR_TYPE_BY_CODE: dict[str, type[RedisEnterpriseServicesError]]
     INVALID_REQUEST_CODE: ClusterClientRejectedRequestError,
     UNAUTHORIZED_CODE: ClusterClientRejectedRequestError,
     CONNECTION_FAILED_CODE: ClusterClientConnectionFailedError,
+    TIMEOUT_CODE: ClusterClientTimeoutError,
     RESPONSE_REJECTED_CODE: ClusterClientRejectedResponseError,
 }
 

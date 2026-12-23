@@ -23,6 +23,10 @@ class ClusterClientOutcomeUnknownError(ClusterClientUnansweredError):
     code: ClassVar[str] = "cluster_client_outcome_unknown"
 
 
+class ClusterClientTimeoutError(ClusterClientOutcomeUnknownError):
+    code: ClassVar[str] = "cluster_client_timeout"
+
+
 class ClusterClientRejectedResponseError(ClusterClientUnansweredError):
     code: ClassVar[str] = "cluster_client_rejected_response"
 
