@@ -5,8 +5,9 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
 from redis_enterprise_services.commands.step_errors import public_code_and_message
-from redis_enterprise_services.deletion.deletion_result import deleted_objects, remaining_deletions
+from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -15,15 +16,15 @@ from redis_enterprise_services.inventory.configured_cluster import ConfiguredClu
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
-from redis_enterprise_services.planning.active_active_deletion_planner import (
+from redis_enterprise_services.planning.deletion.active_active_deletion_planner import (
     ActiveActiveDeletionPlanner,
     PlacedSite,
 )
-from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, SITE_KEY_SEPARATOR
 from redis_enterprise_services.planning.placement import address_of, coordinator_of, distinct_clusters_named
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
+from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.delete_crdb import DeletedCrdb

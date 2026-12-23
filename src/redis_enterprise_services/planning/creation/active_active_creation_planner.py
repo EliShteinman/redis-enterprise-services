@@ -5,13 +5,13 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.active_active_steps import (
+from redis_enterprise_services.planning.creation.active_active_steps import (
     ActiveActiveSteps,
     AnyPlannedStep,
     local_database_uid,
 )
-from redis_enterprise_services.planning.creation_steps import CreationSteps
-from redis_enterprise_services.planning.database_to_create_on import database_to_create
+from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
+from redis_enterprise_services.planning.creation.database_to_create_on import database_to_create_on
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys, on_site
 from redis_enterprise_services.planning.placement import address_of, coordinator_of
 from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, site_user_resources
@@ -56,7 +56,9 @@ class ActiveActiveCreationPlanner:
     ) -> list[AnyPlannedStep]:
         coordinator_cluster: ConfiguredCluster = coordinator_of(clusters=clusters)
         coordinator: ClusterAddress = address_of(cluster=coordinator_cluster)
-        database: DatabaseToCreate = database_to_create(cluster=coordinator_cluster, database=spec.database)
+        database: DatabaseToCreate = database_to_create_on(
+            cluster=coordinator_cluster, database=spec.database
+        )
         settings: CrdbCreationSettings = self._database_defaults.crdb_settings(
             cluster=coordinator_cluster, requested=spec.crdb
         )

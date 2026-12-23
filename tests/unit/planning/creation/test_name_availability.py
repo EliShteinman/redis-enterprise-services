@@ -14,7 +14,7 @@ from redis_enterprise_services.exceptions.base import ClusterErrorDetails
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
-from redis_enterprise_services.planning.name_availability import (
+from redis_enterprise_services.planning.creation.name_availability import (
     NameAvailability,
     RequestedName,
     requested_names,
@@ -82,7 +82,7 @@ def test_names_missing_from_every_cluster_are_free() -> None:
     assert (
         availability(
             database_url_name_pairs=set(), user_lister=CountingLister(url_name_pairs=set())
-        ).find_taken_names(clusters=[C1, C2], requested_names=NAMES)
+        ).find_taken_names(clusters=[C1, C2], names=NAMES)
         == []
     )
 
@@ -95,7 +95,7 @@ def test_each_taken_name_is_reported_with_its_cluster() -> None:
 
     assert [
         taken_name.describe()
-        for taken_name in name_availability.find_taken_names(clusters=[C1, C2], requested_names=NAMES)
+        for taken_name in name_availability.find_taken_names(clusters=[C1, C2], names=NAMES)
     ] == ["user app exists on c1", "database orders exists on c2"]
 
 
@@ -106,7 +106,7 @@ def test_each_kind_is_listed_once_per_cluster() -> None:
     ]
 
     availability(database_url_name_pairs=set(), user_lister=users).find_taken_names(
-        clusters=[C1, C2], requested_names=names
+        clusters=[C1, C2], names=names
     )
 
     assert users.calls == 2
@@ -117,7 +117,7 @@ def test_a_name_is_looked_up_only_among_its_own_kind() -> None:
         database_url_name_pairs={("https://c1", "app")}, user_lister=CountingLister(url_name_pairs=set())
     )
 
-    assert name_availability.find_taken_names(clusters=[C1], requested_names=NAMES) == []
+    assert name_availability.find_taken_names(clusters=[C1], names=NAMES) == []
 
 
 def test_a_taken_name_refuses_the_request() -> None:
@@ -125,7 +125,7 @@ def test_a_taken_name_refuses_the_request() -> None:
         availability(
             database_url_name_pairs={("https://c1", "orders")},
             user_lister=CountingLister(url_name_pairs=set()),
-        ).ensure_free(clusters=[C1], requested_names=NAMES)
+        ).ensure_free(clusters=[C1], names=NAMES)
 
 
 def test_the_requested_names_are_the_database_then_each_users_acl_role_and_user() -> None:
@@ -153,6 +153,6 @@ def test_a_lookup_that_fails_on_one_site_names_that_site() -> None:
     with pytest.raises(expected_exception=UnreadableClusterResponseError) as failure:
         availability(
             database_url_name_pairs=set(), user_lister=UnreadableOnC2Lister(url_name_pairs=set())
-        ).ensure_free(clusters=[C1, C2], requested_names=NAMES)
+        ).ensure_free(clusters=[C1, C2], names=NAMES)
 
     assert (failure.value.cluster or ClusterErrorDetails()).url == C2.api_url

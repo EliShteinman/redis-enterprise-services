@@ -10,7 +10,6 @@ from redis_enterprise_services.dtos.cluster.database_fields import DatabaseField
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.creation_steps import fixed_input, roles_permissions_values
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     LOCAL_DATABASE_STEP_KEY,
@@ -21,6 +20,10 @@ from redis_enterprise_services.planning.keys import (
 )
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResources
+from redis_enterprise_services.planning.role_permissions import (
+    created_permission_fields,
+)
+from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
@@ -168,7 +171,7 @@ def permissions_by_instance(
     *, step_results: StepResults, resources_of_users_by_fqdn: dict[str, list[UserResources]]
 ) -> dict[int, DatabaseFields]:
     return {
-        local_instance_id(step_results=step_results, cluster_fqdn=cluster_fqdn): roles_permissions_values(
+        local_instance_id(step_results=step_results, cluster_fqdn=cluster_fqdn): created_permission_fields(
             step_results=step_results, resources_of_users=resources_of_users
         )
         for cluster_fqdn, resources_of_users in resources_of_users_by_fqdn.items()

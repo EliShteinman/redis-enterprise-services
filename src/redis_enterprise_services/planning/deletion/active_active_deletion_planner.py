@@ -2,15 +2,15 @@ import logging
 from functools import partial
 
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.creation_steps import fixed_input
-from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, crdb_task_id, lock_keys, on_site
-from redis_enterprise_services.planning.placement import address_of, coordinator_of
-from redis_enterprise_services.planning.planned_resource import PlannedDeletion
-from redis_enterprise_services.planning.single_site_deletion_planner import (
+from redis_enterprise_services.planning.deletion.single_site_deletion_planner import (
     AnyPlannedStep,
     SingleSiteDeletionPlanner,
 )
+from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, crdb_task_id, lock_keys, on_site
+from redis_enterprise_services.planning.placement import address_of, coordinator_of
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
+from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
