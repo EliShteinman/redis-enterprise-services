@@ -13,6 +13,7 @@ class PublicErrorCode(StrEnum):
     FOREIGN_RESOURCES = "foreign_resources"
     CRDB_MEMBERS_MISMATCH = "crdb_members_mismatch"
     LOCAL_DATABASE_MISSING = "local_database_missing"
+    SITES_DIVERGED = "sites_diverged"
     INVALID_CHANGE = "invalid_change"
     ALREADY_HELD = "already_held"
     CLUSTER_UNAVAILABLE = "cluster_unavailable"

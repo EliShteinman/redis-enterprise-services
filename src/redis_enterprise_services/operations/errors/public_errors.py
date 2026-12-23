@@ -9,7 +9,12 @@ from redis_enterprise_services.enums.errors import (
     PublicErrorCode,
     operation_error_code,
 )
-from redis_enterprise_services.exceptions.base import ErrorField, ErrorResource, RedisEnterpriseServicesError
+from redis_enterprise_services.exceptions.base import (
+    DivergedField,
+    ErrorField,
+    ErrorResource,
+    RedisEnterpriseServicesError,
+)
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     ClusterActionTimeoutError,
@@ -47,6 +52,7 @@ from redis_enterprise_services.exceptions.planning import (
     NoMatchingClusterError,
     ResourceMismatchError,
     ResourceMissingError,
+    SitesDivergedError,
     ValueAlreadyHeldError,
 )
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
@@ -63,6 +69,7 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     ForeignResourcesError.code: PublicErrorCode.FOREIGN_RESOURCES,
     CrdbMembersMismatchError.code: PublicErrorCode.CRDB_MEMBERS_MISMATCH,
     LocalDatabaseMissingError.code: PublicErrorCode.LOCAL_DATABASE_MISSING,
+    SitesDivergedError.code: PublicErrorCode.SITES_DIVERGED,
     InvalidChangeError.code: PublicErrorCode.INVALID_CHANGE,
     ValueAlreadyHeldError.code: PublicErrorCode.ALREADY_HELD,
     InvalidNameError.code: PublicErrorCode.INVALID_NAME,
@@ -99,10 +106,18 @@ def public_error(
     cluster_error_code: str | None = None,
     resources: list[ErrorResource] | None = None,
     fields: list[ErrorField] | None = None,
+    diverged_fields: list[DivergedField] | None = None,
 ) -> PublicError:
     rule: ErrorCodeRule = ERROR_CODE_RULES[code]
     if not rule.shows_cluster_details:
-        return PublicError(code=code, kind=rule.kind, message=message, resources=resources, fields=fields)
+        return PublicError(
+            code=code,
+            kind=rule.kind,
+            message=message,
+            resources=resources,
+            fields=fields,
+            diverged_fields=diverged_fields,
+        )
     return PublicError(
         code=code,
         kind=rule.kind,
@@ -111,6 +126,7 @@ def public_error(
         cluster_error_code=cluster_error_code,
         resources=resources,
         fields=fields,
+        diverged_fields=diverged_fields,
     )
 
 
@@ -128,6 +144,7 @@ def public_error_of(
         cluster_error_code=error.cluster.error_code if error.cluster else None,
         resources=error.resources,
         fields=error.fields,
+        diverged_fields=error.diverged_fields,
     )
 
 

@@ -1,6 +1,6 @@
-from redis_enterprise_services.exceptions.base import ClusterErrorDetails
+from redis_enterprise_services.exceptions.base import ClusterErrorDetails, DivergedField, SiteValue
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
-from redis_enterprise_services.exceptions.planning import NameTakenError
+from redis_enterprise_services.exceptions.planning import NameTakenError, SitesDivergedError
 from redis_enterprise_services.exceptions.saga import InvalidPlanError
 from redis_enterprise_services.operations.errors.public_error import PublicError
 from redis_enterprise_services.operations.errors.public_errors import (
@@ -50,3 +50,20 @@ def test_the_cluster_an_error_came_from_wins_over_the_cluster_the_caller_assumed
     assert (
         public_error_of(error=error, fallback_cluster_url="https://c1:9443").cluster_url == "https://c2:9443"
     )
+
+
+def test_diverged_sites_are_published_with_the_value_of_every_site() -> None:
+    diverged: DivergedField = DivergedField(
+        field="eviction_policy",
+        stored="noeviction",
+        sites=[
+            SiteValue(cluster_url="https://c1:9443", value="noeviction"),
+            SiteValue(cluster_url="https://c2:9443", value="allkeys-lru"),
+        ],
+    )
+
+    published: PublicError = public_error_of(
+        error=SitesDivergedError(message="m", diverged_fields=[diverged])
+    )
+
+    assert published.diverged_fields == [diverged]
