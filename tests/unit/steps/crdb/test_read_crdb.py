@@ -20,7 +20,7 @@ SENT: dict[str, JsonValue] = {
     "authentication_redis_pass": "secret-pass",
 }
 
-
+SENT_CONFIG: CrdbDatabaseConfig = CrdbDatabaseConfig.model_validate(obj=SENT)
 SENT_SETTINGS: CrdbCreationSettings = CrdbCreationSettings(
     causal_consistency=False, encryption=False, compression=3
 )
@@ -47,7 +47,11 @@ def crdb_with(*, default_db_config: dict[str, JsonValue], settings: dict[str, Js
 
 
 def read_with(
-    *, stored: dict[str, JsonValue], settings: dict[str, JsonValue] = STORED_SETTINGS
+    *,
+    stored: dict[str, JsonValue],
+    settings: dict[str, JsonValue] = STORED_SETTINGS,
+    expected_config: CrdbDatabaseConfig | None = SENT_CONFIG,
+    expected_settings: CrdbCreationSettings | None = SENT_SETTINGS,
 ) -> CrdbConfigSnapshot:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.return_value = crdb_with(default_db_config=stored, settings=settings)
@@ -58,8 +62,8 @@ def read_with(
         step_input=ReadCrdbInput(
             coordinator=ClusterAddress(network="net-a", api_url="https://cluster-a:9443"),
             guid="g",
-            expected_config=CrdbDatabaseConfig.model_validate(obj=SENT),
-            expected_settings=SENT_SETTINGS,
+            expected_config=expected_config,
+            expected_settings=expected_settings,
         ),
         keep_result=lambda result: kept.append(result),
     )
@@ -96,3 +100,22 @@ def test_a_sync_setting_the_crdb_does_not_hold_as_sent_is_values_not_held(
 ) -> None:
     with pytest.raises(expected_exception=ValuesNotHeldError):
         read_with(stored=SENT, settings={**STORED_SETTINGS, **changed})
+
+
+def test_a_read_without_expectations_reports_the_settings_the_crdb_holds() -> None:
+    snapshot: CrdbConfigSnapshot = read_with(
+        stored=SENT,
+        settings={"causal_consistency": True, "encryption": True, "compression": 6},
+        expected_config=None,
+        expected_settings=None,
+    )
+
+    assert (
+        snapshot.causal_consistency,
+        snapshot.encryption,
+        [i.compression for i in snapshot.instances],
+    ) == (
+        True,
+        True,
+        [6],
+    )
