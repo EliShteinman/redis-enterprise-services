@@ -40,6 +40,8 @@ class OutcomeTranslator[TPrepared]:
         )
 
     def remaining_resources(self, *, prepared: TPrepared, record: SagaRecord) -> list[RemainingResource]:
+        if record.status is SagaStatus.ROLLED_BACK:
+            return []
         return self._kind.remaining_resources(prepared=prepared, record=record)
 
     def _stopped_step_error(self, *, prepared: TPrepared, record: SagaRecord) -> PublicError:
