@@ -15,10 +15,11 @@ from redis_enterprise_services.exceptions.planning import (
     ResourceNotReadyError,
     ValueAlreadyHeldError,
 )
-from redis_enterprise_services.planning.update.version_check import DatabaseOnSite, VersionCheck
+from redis_enterprise_services.planning.update.version_check import VersionCheck
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 
-SITES: list[DatabaseOnSite] = [
-    DatabaseOnSite(cluster=ClusterAddress(network="net-a", api_url=f"https://{site}:9443"), uid=3)
+SITES: list[LocalDatabase] = [
+    LocalDatabase(cluster=ClusterAddress(network="net-a", api_url=f"https://{site}:9443"), db_uid=3)
     for site in ("cluster-a", "cluster-b")
 ]
 
