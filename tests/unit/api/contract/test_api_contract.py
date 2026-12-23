@@ -103,3 +103,19 @@ def test_the_liveness_route_needs_no_credentials(api_schema: BaseSchema) -> None
     response: Response = call_without_credentials(api_schema=api_schema, path=LIVENESS_PATH, case={})
 
     assert response.status_code == HTTPStatus.OK
+
+
+def test_every_route_is_in_exactly_one_described_group(app_without_backends: FastAPI) -> None:
+    schema: dict[str, Any] = app_without_backends.openapi()
+    described: set[str] = {tag["name"] for tag in schema["tags"]}
+    groups_by_path: dict[str, list[str]] = {
+        path: operation.get("tags", [])
+        for path, item in schema["paths"].items()
+        for operation in item.values()
+    }
+
+    assert {
+        path: groups
+        for path, groups in groups_by_path.items()
+        if len(groups) != 1 or not described.issuperset(groups)
+    } == {}

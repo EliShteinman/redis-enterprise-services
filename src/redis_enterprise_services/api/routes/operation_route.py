@@ -9,12 +9,15 @@ from redis_enterprise_services.api.rejections.rejection_openapi_responses import
 )
 from redis_enterprise_services.api.tracing import checked_trace_id, require_traceparent
 from redis_enterprise_services.consts.api_paths import OPERATION_PATH
+from redis_enterprise_services.enums.route_group import RouteGroup
 from redis_enterprise_services.exceptions.operation import OperationNotFoundError
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
 
 router: APIRouter = APIRouter(
-    dependencies=[Depends(dependency=require_traceparent)], responses=OPERATION_ROUTE_REJECTION_RESPONSES
+    tags=[RouteGroup.OPERATIONS],
+    dependencies=[Depends(dependency=require_traceparent)],
+    responses=OPERATION_ROUTE_REJECTION_RESPONSES,
 )
 
 

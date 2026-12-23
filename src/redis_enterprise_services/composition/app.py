@@ -30,6 +30,7 @@ from redis_enterprise_services.config.service.api_settings import ApiSettings
 from redis_enterprise_services.config.service.auth_settings import AuthSettings
 from redis_enterprise_services.config.service.log_settings import LogSettings
 from redis_enterprise_services.config.service.telemetry_settings import TelemetrySettings
+from redis_enterprise_services.consts.openapi import OPENAPI_TAGS
 from redis_enterprise_services.exceptions.authentication import UnauthenticatedError
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.logger.configuration import configure_logging
@@ -41,7 +42,7 @@ def create_app() -> FastAPI:
     configure_logging(settings=LogSettings.load())
     telemetry: TelemetrySettings = TelemetrySettings.load()
     api: ApiSettings = ApiSettings.load()
-    app: FastAPI = FastAPI(title=telemetry.service_name, lifespan=lifespan)
+    app: FastAPI = FastAPI(title=telemetry.service_name, lifespan=lifespan, openapi_tags=OPENAPI_TAGS)
     app.state.telemetry = telemetry
     app.state.wiring = ServiceWiring()
     app.openapi = openapi_with_contract_details(app=app)
