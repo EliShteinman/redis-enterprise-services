@@ -6,7 +6,7 @@ from pydantic import JsonValue, TypeAdapter
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
-from redis_enterprise_services.consts.resource_apis import DATABASE_API, DATABASE_UPGRADE_PATH
+from redis_enterprise_services.consts.resource_apis import CLUSTER_DATABASE_UPGRADE_PATH, DATABASE_API
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted
 from redis_enterprise_services.dtos.cluster.crdb_site_database import CrdbSiteDatabase
@@ -64,7 +64,7 @@ class RestDatabaseFieldsRepository:
         response: SuccessfulClusterResponse = self._connection.send(
             call=ClusterCall(
                 method=HTTPMethod.POST,
-                path=DATABASE_UPGRADE_PATH.format(uid=uid),
+                path=CLUSTER_DATABASE_UPGRADE_PATH.format(uid=uid),
                 body=VersionUpgradeBody(redis_version=version).model_dump(mode="json"),
             )
         )
