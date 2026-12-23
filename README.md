@@ -99,7 +99,7 @@ that keeps the saga state, and the credentials its caller logs in with:
   `rediss://...`).
 - `RES_STATE__KEY_PREFIX`: the prefix of every key the service writes there (for example `res:`), the one its Redis
   user is allowed to use.
-- `RES_AUTH__USERNAME` and `RES_AUTH__PASSWORD`: the HTTP Basic credentials every `/v1/` request must carry. They are
+- `RES_AUTH__USERNAME` and `RES_AUTH__PASSWORD`: the HTTP Basic credentials every request must carry, except to `/health`, `/openapi.json` and `/docs`. Printable ASCII only, and no `:` in the username. They are
   read only from the environment: an `auth` key in a config file stops the service at start.
 
 Locally they can be kept in a `.env` file instead. It is read from the working directory, so run the service from the
