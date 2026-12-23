@@ -11,10 +11,10 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
 from redis_enterprise_services.consts.crdbs import (
+    CLUSTER_CRDB_UPGRADE_PATH,
     CRDB_COLLECTION_PATH,
     CRDB_ITEM_PATH,
     CRDB_MEMBERSHIP_PATH,
-    CRDB_UPGRADE_PATH,
 )
 from redis_enterprise_services.crdbs.crdb_request_bodies import (
     crdb_creation_body,
@@ -131,7 +131,7 @@ class RestCrdbRepository:
     def start_upgrade(self, *, guid: str, version: str, task_id: str) -> None:
         self._send_task(
             method=HTTPMethod.POST,
-            path=CRDB_UPGRADE_PATH.format(uid=guid),
+            path=CLUSTER_CRDB_UPGRADE_PATH.format(uid=guid),
             body=VersionUpgradeBody(redis_version=version).model_dump(mode="json"),
             task_id=task_id,
         )
