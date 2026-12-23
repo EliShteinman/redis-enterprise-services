@@ -83,6 +83,10 @@ def test_a_site_another_member_no_longer_lists_is_detached() -> None:
     check(on_the_site=crdb(a=1, b=2), on_the_other=crdb(a=1))
 
 
+def test_one_member_that_confirms_is_enough_when_another_lost_the_crdb() -> None:
+    check(on_the_site=crdb(a=1, b=2, c=3), on_the_other=crdb(a=1, c=3), on_the_third=GONE)
+
+
 def test_the_objects_of_the_site_are_checked_too() -> None:
     database_tree_check: MagicMock = create_autospec(spec=DatabaseTreeCheck, instance=True)
 
