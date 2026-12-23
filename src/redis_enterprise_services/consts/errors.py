@@ -46,6 +46,21 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         http_status=HTTPStatus.UNPROCESSABLE_CONTENT,
         meaning="two sites of an Active-Active database resolve to the same cluster",
     ),
+    PublicErrorCode.RESOURCE_MISMATCH: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="an object of the request holds another name or kind on the cluster than the request says",
+    ),
+    PublicErrorCode.RESOURCE_MISSING: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="an object of the request is no longer on the cluster",
+    ),
+    PublicErrorCode.FOREIGN_RESOURCES: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="an object that is not in the request is attached to the database or to one of its objects",
+    ),
     PublicErrorCode.CLUSTER_UNAVAILABLE: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
