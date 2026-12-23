@@ -14,16 +14,19 @@ from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbData
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.steps.crdb.update_crdb_settings import (
     UpdateCrdbSettingsInput,
     UpdateCrdbSettingsStep,
 )
 
 STEP_INPUT: UpdateCrdbSettingsInput = UpdateCrdbSettingsInput(
-    coordinator=ClusterAddress(network="net-a", api_url="https://cluster-a:9443"),
     guid="g",
-    coordinator_db_uid=3,
-    instance_ids=[1],
+    databases=[
+        LocalDatabase(cluster=ClusterAddress(network="net-a", api_url=f"https://{site}:9443"), db_uid=3)
+        for site in ("cluster-a", "cluster-b")
+    ],
+    instance_ids=[1, 2],
     settings=CrdbSettings(database=DatabaseFields(eviction_policy="allkeys-lru")),
     task_id="t",
 )
@@ -31,13 +34,13 @@ BEFORE: CrdbSettings = CrdbSettings(database=DatabaseFields(eviction_policy="noe
 
 
 def step_reading(
-    *, crdb_tasks_over: CrdbTasksOver, stored: CrdbDatabaseConfig
+    *, crdb_tasks_over: CrdbTasksOver, stored: CrdbDatabaseConfig, on_sites: str = "noeviction"
 ) -> tuple[UpdateCrdbSettingsStep, MagicMock]:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.return_value = Crdb(guid="g", name="orders", default_db_config=stored, instances=[])
     database_fields: MagicMock = create_autospec(spec=DatabaseFieldsRepositoryOpener, instance=True)
     database_fields.open.return_value.read.return_value = DatabaseFieldsSnapshot(
-        values=DatabaseFields(eviction_policy="noeviction"), cluster_state_id=7
+        values=DatabaseFields(eviction_policy=on_sites), cluster_state_id=7
     )
     task_reads: MagicMock = MagicMock()
     task_reads.read_task.return_value = {"status": "finished"}
@@ -86,6 +89,17 @@ def test_a_setting_someone_changed_after_the_update_is_not_overwritten_by_the_un
 ) -> None:
     step, _ = step_reading(
         crdb_tasks_over=crdb_tasks_over, stored=CrdbDatabaseConfig(eviction_policy="volatile-ttl")
+    )
+
+    with pytest.raises(expected_exception=UpdateOutcomeUnclearError):
+        step.compensate(step_input=STEP_INPUT, result=BEFORE)
+
+
+def test_an_undo_that_did_not_reach_a_site_needs_a_person(crdb_tasks_over: CrdbTasksOver) -> None:
+    step, _ = step_reading(
+        crdb_tasks_over=crdb_tasks_over,
+        stored=CrdbDatabaseConfig(eviction_policy="noeviction"),
+        on_sites="allkeys-lru",
     )
 
     with pytest.raises(expected_exception=UpdateOutcomeUnclearError):
