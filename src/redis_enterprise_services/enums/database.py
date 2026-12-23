@@ -11,3 +11,9 @@ class HeldValues(StrEnum):
     OLD = "old"
     BOTH = "both"
     NEITHER = "neither"
+
+
+class DatabasePresence(StrEnum):
+    GONE = "gone"
+    EXISTS = "exists"
+    UNREADABLE = "unreadable"

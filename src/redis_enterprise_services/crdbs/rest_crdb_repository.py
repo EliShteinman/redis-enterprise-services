@@ -78,6 +78,9 @@ class RestCrdbRepository:
             body=body, adapter=CRDB, message_prefix=f"CRDB {guid} came back unreadable at"
         )
 
+    def raise_if_missing(self, *, guid: str) -> None:
+        self._connection.send(call=ClusterCall(method=HTTPMethod.GET, path=crdb_item_path(guid=guid)))
+
     def list_crdb_names(self) -> set[str]:
         body: JsonValue = self._connection.send(
             call=ClusterCall(method=HTTPMethod.GET, path=CRDB_COLLECTION_PATH)

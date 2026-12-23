@@ -4,9 +4,9 @@ from typing import ClassVar, Self
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.consts.crdbs import CRDB_GUID_FIELD
+from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
@@ -38,9 +38,12 @@ class CreateCrdbInput(BaseModel):
 
 
 class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
-    def __init__(self, *, crdbs: CrdbRepositoryOpener, crdb_tasks: CrdbTasks) -> None:
+    def __init__(
+        self, *, crdbs: CrdbRepositoryOpener, crdb_tasks: CrdbTasks, crdb_deletion: CrdbDeletion
+    ) -> None:
         self._crdbs: CrdbRepositoryOpener = crdbs
         self._crdb_tasks: CrdbTasks = crdb_tasks
+        self._crdb_deletion: CrdbDeletion = crdb_deletion
 
     @property
     def kind(self) -> StepKind:
@@ -71,7 +74,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
 
     def compensate(self, *, step_input: CreateCrdbInput, result: CreatedCrdb) -> None:
         logger.info(msg=f"deleting CRDB {result.guid}")
-        self._delete_unless_gone(
+        self._crdb_deletion.delete(
             coordinator=step_input.coordinator,
             guid=result.guid,
             task_id=undo_task_id(task_id=step_input.task_id),
@@ -105,24 +108,13 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
             self._reject_a_crdb_left_behind(step_input=step_input, why="failed")
             raise
 
-    def _delete_unless_gone(self, *, coordinator: ClusterAddress, guid: str, task_id: str) -> None:
-        repository: RestCrdbRepository = self._crdbs.open(address=coordinator)
-        if is_gone(
-            call=lambda: self._crdb_tasks.send_and_wait(
-                send=lambda: repository.start_deletion(guid=guid, task_id=task_id),
-                cluster=coordinator,
-                task_id=task_id,
-            )
-        ):
-            logger.info(msg=f"CRDB {guid} is already gone")
-
     def _reject_a_crdb_left_behind(self, *, step_input: CreateCrdbInput, why: str) -> None:
         name: str = step_input.database.name
         if name in self._crdbs.open(address=step_input.coordinator).list_crdb_names():
             raise left_behind_error(task_id=step_input.task_id, why=why, name=name)
 
     def _exists(self, *, coordinator: ClusterAddress, guid: str) -> bool:
-        return not is_gone(call=lambda: self._crdbs.open(address=coordinator).read(guid=guid))
+        return not self._crdb_deletion.crdb_is_gone(coordinator=coordinator, guid=guid)
 
 
 def created_crdb(*, task: CrdbTask, task_id: str) -> CreatedCrdb:
