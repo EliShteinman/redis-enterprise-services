@@ -33,8 +33,8 @@
 
 1. **בדיקת העץ** (`DatabaseTreeCheck.ensure_exactly_the_tree`): אותה בדיקה של המחיקה ועדכון ההרשאות. DB שנמחק ידנית
    ⇐ `resource_missing`; uid עם שם אחר ⇐ `resource_mismatch`; משתמש, role או ACL זר על ה-DB ⇐ `foreign_resources`.
-2. **קריאת הערכים הנוכחיים:** `GET /v1/bdbs/{db_uid}`, השדות שבבקשה ועוד `data_persistence` ו-
-   `shards_count` (`DatabaseSettingsCheck`, `planning/update/database_settings_check.py`).
+2. **קריאת הערכים הנוכחיים:** `GET /v1/bdbs/{db_uid}`, השדות שבבקשה ועוד `data_persistence`,
+   `sharding` ו-`shards_count` (`DatabaseSettingsCheck`, `planning/update/database_settings_check.py`).
 3. **הכללים על המיזוג** (`planning/update/settings_changes.py`), לפי הסדר. רק הממצא הראשון חוזר:
 
 | ממצא | קוד |
@@ -173,6 +173,8 @@
   זהה בכל האתרים, כי זה נבדק. אחרי ביטול הוא נשאר שמור ב-CRDB, עם הערך הישן.
 - **ביטול של צעד 1:** מחכה ל-task שנשלח, ואז כמו `UpdateCrdbInstancesStep`: מחזיק את החדשים ⇐ `PATCH` של הישנים; את
   הישנים ⇐ כלום; אף אחד מהם ⇐ `update_outcome_unclear`.
+- **אחרי הביטול** השירות קורא את כל האתרים. אתר שלא מחזיק את הערכים הישנים ⇐ `update_outcome_unclear`.
+- **בלי `shards_count`** גם הקריאות בסוף ניתנות לביטול: אתר שלא קיבל את השינוי ⇐ הכל מתבטל (`rolled_back`).
 - **ה-pivot נכשל:** הקלאסטר מריץ dry run על כל האתרים לפני השינוי, ולכן task שנכשל בו לא שינה כלום. השירות לא מסתמך
   על קוד השגיאה, וקורא את `shards_count` בכל אתר: הישן בכולם ⇐ כישלון ודאי, והכל מתבטל (`rolled_back`); אחרת ⇐
   `requires_manual_intervention`.
