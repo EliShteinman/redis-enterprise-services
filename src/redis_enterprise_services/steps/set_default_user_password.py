@@ -7,8 +7,9 @@ from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesErr
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     SamePasswordUnconfirmedError,
+    UnreadableClusterResponseError,
 )
-from redis_enterprise_services.exceptions.cluster_client import ClusterClientRejectedRequestError
+from redis_enterprise_services.exceptions.cluster_client import ClusterClientUnansweredError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput, UpdateDatabaseStep
 
@@ -29,11 +30,13 @@ class SetDefaultUserPasswordStep(UpdateDatabaseStep):
         try:
             super().execute(step_input=step_input, keep_result=keep_and_remember)
         except RedisEnterpriseServicesError as error:
-            if is_refusal(error=error) or not any(before.values == step_input.values for before in kept):
+            already_shown: bool = any(before.values == step_input.values for before in kept)
+            if not already_shown or not is_unanswered(error=error):
                 raise
             raise SamePasswordUnconfirmedError(
                 message=f"database {step_input.uid} already showed this password, so an unanswered change "
-                f"to it is sent again: {error.coded_message()}"
+                f"to it is sent again: {error.coded_message()}",
+                cluster=error.cluster,
             ) from error
 
     @override
@@ -69,7 +72,7 @@ class SetDefaultUserPasswordStep(UpdateDatabaseStep):
         )
 
 
-def is_refusal(*, error: RedisEnterpriseServicesError) -> bool:
+def is_unanswered(*, error: RedisEnterpriseServicesError) -> bool:
     if isinstance(error, ClusterRejectedRequestError):
-        return not is_server_failure(error=error)
-    return isinstance(error, ClusterClientRejectedRequestError)
+        return is_server_failure(error=error)
+    return isinstance(error, (ClusterClientUnansweredError, UnreadableClusterResponseError))

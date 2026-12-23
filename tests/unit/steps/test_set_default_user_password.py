@@ -13,6 +13,7 @@ from redis_enterprise_services.dtos.cluster.database_fields_snapshot import Data
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
+    DatabaseActivationTimeoutError,
     SamePasswordUnconfirmedError,
 )
 from redis_enterprise_services.exceptions.cluster_client import ClusterClientTimeoutError
@@ -87,6 +88,12 @@ def refused(*, status: int) -> ClusterRejectedRequestError:
             "new", ClusterClientTimeoutError(message="lost"), SamePasswordUnconfirmedError, id="same_lost"
         ),
         pytest.param("new", refused(status=400), ClusterRejectedRequestError, id="same_refused"),
+        pytest.param(
+            "new",
+            DatabaseActivationTimeoutError(message="not active"),
+            DatabaseActivationTimeoutError,
+            id="same_accepted_and_not_active",
+        ),
         pytest.param("old", refused(status=500), ClusterRejectedRequestError, id="another_unanswered"),
     ],
 )

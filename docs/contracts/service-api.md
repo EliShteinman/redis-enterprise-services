@@ -829,7 +829,7 @@ instance שייך לאחד הענפים.
 | `resource_not_ready` | `known_failure` | בסטטוס, `rejected` | בשדרוג גרסה: ה-DB לא `active` באחד האתרים, ולכן השדרוג לא התחיל |
 | `site_still_answers` | `known_failure` | בסטטוס, `rejected` | הסרה בכוח של אתר שעונה, גם אם בשגיאה. שום דבר לא השתנה. לאתר תקין מתאים `POST /v1/crdbs/sites/remove` |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`), או שינוי שנשלח ואי אפשר היה לקרוא מה הוא שינה (`update_unconfirmed`, תמיד עם `requires_manual_intervention`) |
-| `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או cluster-client לא זמינים, או שהתשובה לא קריאה |
+| `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או cluster-client לא זמינים, או שהתשובה לא קריאה. בהחלפת הסיסמה של `default_user` לאותה סיסמה, גם 5xx של הקלאסטר בכל הניסיונות |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active`, או task של CRDB שעוד רץ (הוא עוד עלול להסתיים) |
 
 ה-`message` של `internal_error`:
