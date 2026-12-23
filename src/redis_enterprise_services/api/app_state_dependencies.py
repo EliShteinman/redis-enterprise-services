@@ -15,6 +15,7 @@ from redis_enterprise_services.update.active_active_permissions_update import (
 from redis_enterprise_services.update.single_site_permissions_update import (
     SingleSiteDatabasePermissionsUpdate,
 )
+from redis_enterprise_services.update.single_site_settings_update import SingleSiteDatabaseSettingsUpdate
 
 
 def database_creation_from_app_state(request: Request) -> SingleSiteDatabaseCreation:
@@ -44,6 +45,13 @@ def crdb_permissions_update_from_app_state(request: Request) -> ActiveActiveData
     return cast(
         ActiveActiveDatabasePermissionsUpdate,
         request.app.state.wiring.permissions_update.crdb_permissions_update,
+    )
+
+
+def database_settings_update_from_app_state(request: Request) -> SingleSiteDatabaseSettingsUpdate:
+    return cast(
+        SingleSiteDatabaseSettingsUpdate,
+        request.app.state.wiring.settings_update.database_settings_update,
     )
 
 

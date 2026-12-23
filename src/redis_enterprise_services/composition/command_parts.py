@@ -6,6 +6,10 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTa
 from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
+from redis_enterprise_services.databases.database_fields_repository_opener import (
+    DatabaseFieldsRepositoryOpener,
+)
+from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
@@ -74,6 +78,14 @@ class CommandParts:
     @property
     def action_waiter(self) -> ActionCompletionWaiter:
         return self._access.action_waiter
+
+    @property
+    def database_fields(self) -> DatabaseFieldsRepositoryOpener:
+        return self._access.database_fields
+
+    @property
+    def database_waiter(self) -> PollingDatabaseWaiter:
+        return self._access.database_waiter
 
     @property
     def crdb_tasks(self) -> CrdbTasks:
