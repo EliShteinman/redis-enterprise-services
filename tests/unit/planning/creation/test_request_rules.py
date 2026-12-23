@@ -1,8 +1,13 @@
 import pytest
 
+from redis_enterprise_services.consts.redis_rules import PASSWORD_MAX_LENGTH
 from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
-from redis_enterprise_services.planning.creation.request_rules import ensure_valid_users
+from redis_enterprise_services.planning.creation.request_rules import (
+    ensure_valid_desired_users,
+    ensure_valid_users,
+)
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
+from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 
 ACCEPTED_BY_REDIS: list[str] = [
     "+@all ~*",
@@ -59,3 +64,15 @@ def test_a_rule_that_sets_the_password_is_refused_because_the_password_field_own
 def test_a_password_shorter_than_redis_allows_is_refused() -> None:
     with pytest.raises(expected_exception=InvalidRequestValueError):
         check(password="1234567")
+
+
+def test_a_creation_password_longer_than_the_cluster_client_lets_through_is_refused() -> None:
+    with pytest.raises(expected_exception=InvalidRequestValueError):
+        check(password="x" * (PASSWORD_MAX_LENGTH + 1))
+
+
+def test_an_update_password_longer_than_the_cluster_client_lets_through_is_refused() -> None:
+    with pytest.raises(expected_exception=InvalidRequestValueError):
+        ensure_valid_desired_users(
+            users=[DesiredUser(name="app", acl_rule="+@all ~*", password="x" * (PASSWORD_MAX_LENGTH + 1))]
+        )

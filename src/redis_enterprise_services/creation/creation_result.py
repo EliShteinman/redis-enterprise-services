@@ -6,7 +6,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from redis_enterprise_services.commands.database_results import (
+    created_resource,
+    created_uid_or_none,
     database_cluster_result,
+    database_result,
     whole_database,
 )
 from redis_enterprise_services.commands.step_errors import public_code_and_message
@@ -76,25 +79,6 @@ def read_database_fields(*, record: SagaRecord) -> DatabaseFields:
     return record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values
 
 
-def database_result(
-    *,
-    cluster: ConfiguredCluster,
-    database_fields: DatabaseFields,
-    permissions: list[DatabasePermissionResult],
-) -> DatabaseResult:
-    read_database: WholeDatabase = whole_database(fields=database_fields)
-    return DatabaseResult(
-        kind="single_site",
-        name=read_database.name,
-        memory_size=read_database.memory_size,
-        cluster=database_cluster_result(
-            cluster=cluster,
-            read_database=read_database,
-            permissions=permissions,
-        ),
-    )
-
-
 def created_permissions(
     *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming
 ) -> list[DatabasePermissionResult]:
@@ -129,19 +113,8 @@ def created_permission(
     )
 
 
-def created_resource(*, record: SagaRecord, step_key: str) -> CreatedResource:
-    return record.result_of(key=step_key, result_type=CreatedResource)
-
-
 def acl_rule_of(*, created_acl: CreatedResource[StoredAcl]) -> str:
     return NewAcl.model_validate(obj=created_acl.fields.model_dump()).acl
-
-
-def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:
-    try:
-        return created_resource(record=record, step_key=step_key).uid
-    except ValidationError:
-        return None
 
 
 class SiteDatabase(BaseModel):

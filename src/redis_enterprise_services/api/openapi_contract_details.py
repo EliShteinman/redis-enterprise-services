@@ -13,7 +13,11 @@ from redis_enterprise_services.consts.error_descriptions import (
     ROUTE_REJECTION_DESCRIPTIONS,
 )
 from redis_enterprise_services.consts.errors import ERROR_CODE_RULES, ERROR_KIND_MEANINGS
-from redis_enterprise_services.consts.redis_rules import ACL_RULE_REGEX, PASSWORD_MIN_LENGTH
+from redis_enterprise_services.consts.redis_rules import (
+    ACL_RULE_REGEX,
+    PASSWORD_MAX_LENGTH,
+    PASSWORD_MIN_LENGTH,
+)
 from redis_enterprise_services.consts.trace_formats import (
     TRACE_ID_LOCATION,
     TRACE_ID_PATTERN,
@@ -100,7 +104,9 @@ def declared_response(*, operation: OpenApiSchema, status: HTTPStatus, path: str
 
 
 def add_redis_rules(*, schema: OpenApiSchema) -> None:
-    field_schema(schema=schema, model=DatabaseUserSpec, field="password")["minLength"] = PASSWORD_MIN_LENGTH
+    password: OpenApiSchema = field_schema(schema=schema, model=DatabaseUserSpec, field="password")
+    password["minLength"] = PASSWORD_MIN_LENGTH
+    password["maxLength"] = PASSWORD_MAX_LENGTH
     field_schema(schema=schema, model=DatabaseUserSpec, field="acl_rule")["pattern"] = ACL_RULE_REGEX.pattern
 
 

@@ -37,6 +37,7 @@ class OutcomeTranslator[TPrepared]:
             status=OPERATION_STATUS_BY_FAILED_SAGA_STATUS[record.status],
             error=self._stopped_step_error(prepared=prepared, record=record),
             not_rolled_back=self.remaining_resources(prepared=prepared, record=record),
+            database=self._kind.database_after_failure(prepared=prepared, record=record),
         )
 
     def remaining_resources(self, *, prepared: TPrepared, record: SagaRecord) -> list[RemainingResource]:
