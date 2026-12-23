@@ -59,7 +59,7 @@ from redis_enterprise_services.api.routes.accepted_operation import (
     ACCEPTED_OPERATION_OPENAPI_RESPONSE,
     AcceptedOperation,
 )
-from redis_enterprise_services.api.routes.command_route_tag import COMMAND_ROUTE_TAG
+from redis_enterprise_services.api.routes.command_route import CommandRoute
 from redis_enterprise_services.api.tracing import require_traceparent
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.consts.api_paths import (
@@ -84,6 +84,7 @@ from redis_enterprise_services.deletion.active_active_deletion import ActiveActi
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.deletion.single_site_deletion import SingleSiteDatabaseDeletion
+from redis_enterprise_services.enums.route_group import RouteGroup
 from redis_enterprise_services.site_change.crdb_site_addition import CrdbSiteAdditionStarter
 from redis_enterprise_services.site_change.crdb_site_removal import CrdbSiteRemovalStarter
 from redis_enterprise_services.site_change.requests.add_crdb_site_request import AddCrdbSiteRequest
@@ -219,9 +220,10 @@ def start_crdb_upgrade_once(
     return start_once(starter=starter, request=request)
 
 
-def command_router(*, path: str, endpoint: Callable[..., AcceptedOperation]) -> APIRouter:
+def command_router(*, group: RouteGroup, path: str, endpoint: Callable[..., AcceptedOperation]) -> APIRouter:
     router: APIRouter = APIRouter(
-        tags=[COMMAND_ROUTE_TAG],
+        route_class=CommandRoute,
+        tags=[group],
         dependencies=[Depends(dependency=require_traceparent)],
         responses=COMMAND_REJECTION_RESPONSES,
     )
@@ -238,50 +240,62 @@ def command_router(*, path: str, endpoint: Callable[..., AcceptedOperation]) -> 
 
 COMMAND_ROUTERS: list[APIRouter] = [
     command_router(
+        group=RouteGroup.DATABASES,
         path=DATABASE_CREATION_PATH,
         endpoint=start_database_creation_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_CREATION_PATH,
         endpoint=start_crdb_creation_once,
     ),
     command_router(
+        group=RouteGroup.DATABASES,
         path=DATABASE_DELETION_PATH,
         endpoint=start_database_deletion_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_DELETION_PATH,
         endpoint=start_crdb_deletion_once,
     ),
     command_router(
+        group=RouteGroup.DATABASES,
         path=DATABASE_PERMISSIONS_UPDATE_PATH,
         endpoint=start_database_permissions_update_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_PERMISSIONS_UPDATE_PATH,
         endpoint=start_crdb_permissions_update_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_SITE_ADDITION_PATH,
         endpoint=start_crdb_site_addition_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_SITE_REMOVAL_PATH,
         endpoint=start_crdb_site_removal_once,
     ),
     command_router(
+        group=RouteGroup.DATABASES,
         path=DATABASE_SETTINGS_UPDATE_PATH,
         endpoint=start_database_settings_update_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_SETTINGS_UPDATE_PATH,
         endpoint=start_crdb_settings_update_once,
     ),
     command_router(
+        group=RouteGroup.DATABASES,
         path=DATABASE_UPGRADE_PATH,
         endpoint=start_database_upgrade_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_UPGRADE_PATH,
         endpoint=start_crdb_upgrade_once,
     ),
