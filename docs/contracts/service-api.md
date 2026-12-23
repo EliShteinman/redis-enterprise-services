@@ -30,6 +30,7 @@
 | `POST /v1/crdbs/permissions/update` | אותו עדכון ב-Active-Active (סעיף 3ג) |
 | `POST /v1/crdbs/sites/add` | הוספה של קלאסטר ל-CRDB קיים (סעיף 3ד) |
 | `POST /v1/crdbs/sites/remove` | הסרה של קלאסטר מ-CRDB (סעיף 3ד) |
+| `POST /v1/crdbs/sites/force-remove` | הסרה בכוח של קלאסטר שלא עונה (סעיף 3ד) |
 | `POST /v1/databases/settings/update` | עדכון ההגדרות של DB באתר אחד (סעיף 3ה) |
 | `POST /v1/crdbs/settings/update` | אותו עדכון ב-Active-Active (סעיף 3ה) |
 | `POST /v1/databases/upgrade` | שדרוג גרסת Redis של DB באתר אחד (סעיף 3ו) |
@@ -343,6 +344,17 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - **נדחה, שום דבר לא השתנה** (`rejected`): אותה בדיקת עץ של המחיקה ועדכון ההרשאות, על כל האתרים: כל הבדל בין
   הבקשה לקלאסטר, ובהם אובייקט של העץ שכבר לא קיים (`resource_missing`). בהוספה גם `name_taken`: שם ה-DB, או שם user, ACL או role של יוזר, כבר תפוס בקלאסטר החדש.
 - **הצלחה:** סעיף 4.
+
+### אתר שלא עונה: `POST /v1/crdbs/sites/force-remove`
+
+`sites/remove` דורש שכל האתרים יענו, ודוחה אתר שנפל ב-`cluster_unavailable`. השירות אף פעם לא עובר לבד להסרה בכוח:
+היא route נפרד, עם אותו גוף של ההסרה. העיצוב: `docs/design/unreachable-site.md`.
+
+- **האתר לא עונה:** השירות מנסה לקרוא אותו לפי `saga.step_retry` (6 ניסיונות, כ-30 שניות של המתנות). תשובה אחת, גם שגיאה של
+  הקלאסטר, ⇐ `rejected` עם `site_still_answers`. כשה-cluster-client עצמו לא עונה אי אפשר לדעת ⇐ `cluster_unavailable`.
+- **כל שאר האתרים** חייבים לענות ולהתאים לעץ, כמו בהסרה הרגילה.
+- **הצלחה:** `database` עם האתרים שנשארו, ו-`detached_site`: מה שנשאר בקלאסטר שלא ענה. צריך לשמור אותו בשביל הניקוי.
+- **כשהאתר חוזר הוא לא יודע שהוסר:** לקוחות שמחוברים אליו ממשיכים לקרוא ולכתוב, והכתיבות לא מגיעות לאתרים האחרים.
 
 ---
 

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Body, Depends
 from redis_enterprise_services.api.app_state_dependencies import (
     crdb_creation_from_app_state,
     crdb_deletion_from_app_state,
+    crdb_forced_site_removal_from_app_state,
     crdb_permissions_update_from_app_state,
     crdb_settings_update_from_app_state,
     crdb_site_addition_from_app_state,
@@ -33,6 +34,9 @@ from redis_enterprise_services.api.request_examples.delete_crdb_request_examples
 )
 from redis_enterprise_services.api.request_examples.delete_database_request_examples import (
     DELETE_DATABASE_REQUEST_EXAMPLES,
+)
+from redis_enterprise_services.api.request_examples.force_remove_crdb_site_request_examples import (
+    FORCE_REMOVE_CRDB_SITE_REQUEST_EXAMPLES,
 )
 from redis_enterprise_services.api.request_examples.remove_crdb_site_request_examples import (
     REMOVE_CRDB_SITE_REQUEST_EXAMPLES,
@@ -65,6 +69,7 @@ from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.consts.api_paths import (
     CRDB_CREATION_PATH,
     CRDB_DELETION_PATH,
+    CRDB_FORCED_SITE_REMOVAL_PATH,
     CRDB_PERMISSIONS_UPDATE_PATH,
     CRDB_SETTINGS_UPDATE_PATH,
     CRDB_SITE_ADDITION_PATH,
@@ -85,9 +90,13 @@ from redis_enterprise_services.deletion.requests.delete_crdb_request import Dele
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.deletion.single_site_deletion import SingleSiteDatabaseDeletion
 from redis_enterprise_services.enums.route_group import RouteGroup
+from redis_enterprise_services.site_change.crdb_forced_site_removal import CrdbForcedSiteRemovalStarter
 from redis_enterprise_services.site_change.crdb_site_addition import CrdbSiteAdditionStarter
 from redis_enterprise_services.site_change.crdb_site_removal import CrdbSiteRemovalStarter
 from redis_enterprise_services.site_change.requests.add_crdb_site_request import AddCrdbSiteRequest
+from redis_enterprise_services.site_change.requests.force_remove_crdb_site_request import (
+    ForceRemoveCrdbSiteRequest,
+)
 from redis_enterprise_services.site_change.requests.remove_crdb_site_request import RemoveCrdbSiteRequest
 from redis_enterprise_services.telemetry.trace_id import current_trace_id
 from redis_enterprise_services.update.active_active_permissions_update import (
@@ -206,6 +215,17 @@ def start_crdb_site_removal_once(
     return start_once(starter=starter, request=request)
 
 
+def start_crdb_forced_site_removal_once(
+    request: Annotated[
+        ForceRemoveCrdbSiteRequest, Body(openapi_examples=FORCE_REMOVE_CRDB_SITE_REQUEST_EXAMPLES)
+    ],
+    starter: Annotated[
+        CrdbForcedSiteRemovalStarter, Depends(dependency=crdb_forced_site_removal_from_app_state)
+    ],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
 def start_database_upgrade_once(
     request: Annotated[UpgradeDatabaseRequest, Body(openapi_examples=UPGRADE_DATABASE_REQUEST_EXAMPLES)],
     starter: Annotated[SingleSiteDatabaseUpgrade, Depends(dependency=database_upgrade_from_app_state)],
@@ -278,6 +298,11 @@ COMMAND_ROUTERS: list[APIRouter] = [
         group=RouteGroup.CRDBS,
         path=CRDB_SITE_REMOVAL_PATH,
         endpoint=start_crdb_site_removal_once,
+    ),
+    command_router(
+        group=RouteGroup.CRDBS,
+        path=CRDB_FORCED_SITE_REMOVAL_PATH,
+        endpoint=start_crdb_forced_site_removal_once,
     ),
     command_router(
         group=RouteGroup.DATABASES,

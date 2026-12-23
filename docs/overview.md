@@ -50,6 +50,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   מה שהיצירה יצרה, לפי עץ הזהויות מהתוצאה האחרונה. `POST /v1/databases/permissions/update` ו-
   `POST /v1/crdbs/permissions/update` מביאים את היוזרים לרשימה המלאה שבבקשה, לפי העץ מהתוצאה האחרונה.
   `POST /v1/crdbs/sites/add` ו-`POST /v1/crdbs/sites/remove` מוסיפים קלאסטר ל-CRDB או מסירים ממנו, לפי אותו עץ.
+  `POST /v1/crdbs/sites/force-remove` מסיר בכוח קלאסטר שלא עונה.
   `POST /v1/databases/settings/update` ו-`POST /v1/crdbs/settings/update` משנים את השדות שב-`changes`, לפי אותו עץ.
   `POST /v1/databases/upgrade` ו-`POST /v1/crdbs/upgrade` משדרגים את גרסת Redis, לפי אותו עץ. כל
   כתובת דורשת HTTP Basic של שירות הביניים, חוץ מ-`/health`, `/openapi.json` ו-`/docs` (`contracts/service-api.md` סעיף 8).
