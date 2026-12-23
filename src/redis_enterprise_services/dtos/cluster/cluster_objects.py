@@ -1,6 +1,6 @@
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from redis_enterprise_services.dtos.cluster.cluster_answer import ClusterAnswer, TextOrNone
 
@@ -21,3 +21,7 @@ class ActionStarted(ClusterAnswer):
 
 class AclRule(BaseModel):
     acl: str
+
+
+class UserPassword(BaseModel):
+    password: str = Field(repr=False)
