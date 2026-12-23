@@ -33,6 +33,7 @@
 | `POST /v1/databases/settings/update` | עדכון ההגדרות של DB באתר אחד (סעיף 3ה) |
 | `POST /v1/crdbs/settings/update` | אותו עדכון ב-Active-Active (סעיף 3ה) |
 | `POST /v1/databases/upgrade` | שדרוג גרסת Redis של DB באתר אחד (סעיף 3ו) |
+| `POST /v1/crdbs/upgrade` | אותו שדרוג ב-Active-Active (סעיף 3ו) |
 | `GET /v1/operations/{trace_id}` | סטטוס ותוצאה של כל פעולה |
 | `GET /health` | `200 {"status": "ok"}`. בלי `traceparent` ובלי הזדהות |
 
@@ -430,6 +431,20 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
   `LOADING` לזמן קצר, ולכן הם צריכים לנסות שוב.
 - **הצלחה:** `database` בצורה של תוצאת היצירה, עם הגרסה המלאה ב-`settings.version`.
 
+### ב-Active-Active: `POST /v1/crdbs/upgrade`
+
+בקשה אחת משדרגת את כל האתרים. הגוף: `crdb`, אותו עץ של עדכון ההגדרות, ו-`version`. אין `target`.
+
+- **נדחה מיד:** שני אתרים על אותו קלאסטר ⇐ `422 duplicate_sites`.
+- **הבדיקות** הן של אתר אחד, בכל האתרים: אף אתר לא בגרסה גבוהה מהמבוקשת, כל קלאסטר תומך בה, וכל ה-DBs `active`.
+- **אתרים בגרסאות שונות** לא נדחים, כל עוד לפחות אחד צריך את השדרוג. `already_held` רק כשכולם כבר בגרסה המבוקשת.
+- **השדרוג נשלח ואי אפשר לקבוע איך הסתיים** (למשל הזמן עבר וה-DB לא בגרסה המבוקשת) ⇐ `requires_manual_intervention`. באתר
+  אחד הקוד הוא `internal_error`, והסיבה בהודעה.
+- **נכשל אחרי שחלק מהאתרים שודרגו** ⇐ `requires_manual_intervention`, וההודעה כוללת את הגרסה בכל אתר. אחרי
+  שהטיפול הידני משחרר את הנעילה, אותה בקשה עם trace חדש משלימה את האתרים שנשארו. כך גם כשאתר היה בגרסה המבוקשת עוד לפני
+  הבקשה, או כשאי אפשר לקרוא את הגרסה אחרי השדרוג.
+- **הצלחה:** `database` מסוג `active_active`, שנקרא מכל האתרים ומה-CRDB, עם `user_password: null`.
+
 ## 4. התשובה
 
 ### קבלה (`202`)
@@ -555,7 +570,7 @@ instance שייך לאחד הענפים.
   לשמור אותו ולשלוח אותו כעץ של הפקודה הבאה.
 
 **איזה סוג חזר:** `GET /v1/operations/{trace_id}` מחזיר פעולה מכל route. בהצלחה של יצירה, עדכון הרשאות, עדכון
-הגדרות או הוספה והסרה של אתר, `database.kind` אומר איזה מבנה חזר: `single_site` עם `cluster`, או `active_active` עם `crdb`
+הגדרות, שדרוג גרסה או הוספה והסרה של אתר, `database.kind` אומר איזה מבנה חזר: `single_site` עם `cluster`, או `active_active` עם `crdb`
 ו-`clusters[]`. בהצלחה של מחיקה `database` הוא `null` ויש `deleted[]`, ובהצלחה של הסרת אתר יש גם `database` וגם
 `deleted[]`. כל עוד אין הצלחה `database` הוא `null`, חוץ מעדכון הרשאות שנעצר בסיסמה או בהסרה, או אחריהן, בלי שום
 ביטול, ומהסרת אתר שנעצרה אחרי שהאתר יצא: שם `database` הוא העץ שנקרא ממש לפני הצעדים האלה (למטה). שאר הגוף זהה בכל הסוגים.
@@ -688,7 +703,7 @@ instance שייך לאחד הענפים.
 ## 6. שגיאות
 
 תשובה מיידית עם שגיאה:
-- **בפקודה** (סעיפים 3 עד 3ה): בנויה כמו כישלון בסטטוס, `{"trace_id", "status": "rejected", "database": null, "error"}`,
+- **בפקודה** (סעיפים 3 עד 3ו): בנויה כמו כישלון בסטטוס, `{"trace_id", "status": "rejected", "database": null, "error"}`,
   כי הפקודה נדחתה ושום דבר לא השתנה.
 - **בכל השאר** (שאילתת הסטטוס, כתובת לא קיימת, method שגוי): `{"trace_id", "error"}`, בלי `status`, כי אין פעולה שנדחתה.
   `trace_id` הוא של הבקשה עצמה: מה-`traceparent`, או, בלי `traceparent` תקין, של ה-trace שהשירות פתח לבקשה.
@@ -706,7 +721,7 @@ instance שייך לאחד הענפים.
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB, או שם של יוזר שנוסף או של ה-ACL או ה-role שלו, לא עומד בכללי השמות |
 | `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד, או במחיקה, בעדכונים ובהוספה והסרה של אתר: אין קלאסטר עם ה-FQDN |
 | `mixed_networks` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`: אתרים ביותר מרשת אחת. ב-`POST /v1/crdbs/sites/add`: הקלאסטר החדש ברשת אחרת |
-| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update`, `POST /v1/crdbs/settings/update` ו-`POST /v1/crdbs/sites/remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
+| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update`, `POST /v1/crdbs/settings/update`, `POST /v1/crdbs/upgrade` ו-`POST /v1/crdbs/sites/remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
 | `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת, בבקשה עם הזדהות תקינה |
 | `operation_not_found` | `known_failure` | מיד, `404` | `trace_id` לא מוכר, או שהתוצאה שלו כבר פגה |
 | `method_not_allowed` | `needs_investigation` | מיד, `405` | method שהכתובת לא מקבלת. בכתובת שאינה פתוחה רק עם הזדהות תקינה, ואחרת `401` |
@@ -721,10 +736,10 @@ instance שייך לאחד הענפים.
 | `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר ב-AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
 | `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר ב-AA: ה-DB המקומי של אתר חסר כשה-CRDB קיים (מחיקת ה-CRDB הייתה נתקעת) |
 | `sites_diverged` | `needs_investigation` | בסטטוס, `rejected` | בעדכון הגדרות ב-AA: האתרים לא מחזיקים את אותן הגדרות, או לא את אלה ששמורות ב-CRDB. `error.diverged_fields[]` מונה כל שדה עם הערך בכל אתר |
-| `invalid_change` | `customer_fixable` | בסטטוס, `rejected` | בעדכון הגדרות: ערך שאי אפשר להגיע אליו מהערך שבקלאסטר (סעיף 3ה). `error.fields[]` מונה כל שדה עם הערך הנוכחי והמבוקש |
-| `already_held` | `customer_fixable` | בסטטוס, `rejected` | בעדכון הגדרות: שדה שכבר מחזיק בקלאסטר את הערך המבוקש. `error.fields[]` מונה כל שדה כזה |
+| `invalid_change` | `customer_fixable` | בסטטוס, `rejected` | בעדכון הגדרות ובשדרוג גרסה: ערך שאי אפשר להגיע אליו מהערך שבקלאסטר (סעיפים 3ה ו-3ו). `error.fields[]` מונה כל שדה עם הערך הנוכחי והמבוקש |
+| `already_held` | `customer_fixable` | בסטטוס, `rejected` | בעדכון הגדרות ובשדרוג גרסה: שדה שכבר מחזיק בקלאסטר את הערך המבוקש. `error.fields[]` מונה כל שדה כזה |
 | `resource_not_ready` | `known_failure` | בסטטוס, `rejected` | בשדרוג גרסה: ה-DB לא `active` באחד האתרים, ולכן השדרוג לא התחיל |
-| `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`) |
+| `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`), או שינוי שנשלח ואי אפשר היה לקרוא מה הוא שינה (`update_unconfirmed`, תמיד עם `requires_manual_intervention`) |
 | `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או cluster-client לא זמינים, או שהתשובה לא קריאה |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active`, או task של CRDB שעוד רץ (הוא עוד עלול להסתיים) |
 

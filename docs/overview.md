@@ -51,7 +51,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   `POST /v1/crdbs/permissions/update` מביאים את היוזרים לרשימה המלאה שבבקשה, לפי העץ מהתוצאה האחרונה.
   `POST /v1/crdbs/sites/add` ו-`POST /v1/crdbs/sites/remove` מוסיפים קלאסטר ל-CRDB או מסירים ממנו, לפי אותו עץ.
   `POST /v1/databases/settings/update` ו-`POST /v1/crdbs/settings/update` משנים את השדות שב-`changes`, לפי אותו עץ.
-  `POST /v1/databases/upgrade` משדרג את גרסת Redis, לפי אותו עץ. כל
+  `POST /v1/databases/upgrade` ו-`POST /v1/crdbs/upgrade` משדרגים את גרסת Redis, לפי אותו עץ. כל
   כתובת דורשת HTTP Basic של שירות הביניים, חוץ מ-`/health`, `/openapi.json` ו-`/docs` (`contracts/service-api.md` סעיף 8).
 - **מחיקה** (`design/deletion.md`): בדיקה שבקלאסטר יש בדיוק את העץ של הבקשה ושום דבר זר, ואז ה-DB או ה-CRDB
   (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. אובייקט של הבקשה שכבר לא קיים ⇐ `resource_missing`, לפני
@@ -81,7 +81,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ## 3. מה חסר
 
-בחירת קלאסטר, הזדהות בטוקן, שדרוג גרסה של CRDB, קריאה ישירה לקלאסטר, `Location` בתשובת `202` וכלי
+בחירת קלאסטר, הזדהות בטוקן, קריאה ישירה לקלאסטר, `Location` בתשובת `202` וכלי
 לטיפול ידני: הטבלה והעיצוב ב-`design/planned.md`.
 
 ---
