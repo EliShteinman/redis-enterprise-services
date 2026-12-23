@@ -120,8 +120,8 @@
 ### `spec.users[]`
 
 `password` ו-`acl_rule` נבדקים בהכנה מול `consts/redis_rules.py` (אורך הסיסמה, המילים של כלל ה-ACL), ואחרת ⇐ `422 validation_error`.
-`acl_rule` ארוך מ-`request_limits.acl_rule_max_length` (256), או עם תו שאינו אות אנגלית, ספרה או אחד מ-`request_limits.acl_rule_symbols`
-(רווח ו-`+-@~%&*.:_{}`) ⇐ `422 validation_error`. לכן אין תת-פקודות (`|`), selectors בסוגריים ותבניות עם `[ ]`: הפיירוול חוסם אותם.
+`acl_rule` ארוך מ-`request_limits.acl_rule_max_length` (256), או עם תו שאינו אות אנגלית, ספרה, רווח או אחד מ-`request_limits.acl_rule_symbols`
+(`+-@~%&*.:_{}`) ⇐ `422 validation_error`. לכן אין תת-פקודות (`|`), selectors בסוגריים ותבניות עם `[ ]`: הפיירוול חוסם אותם.
 שהפקודות והקטגוריות קיימות בודק הקלאסטר.
 
 ### מה נוצר בקלאסטר
