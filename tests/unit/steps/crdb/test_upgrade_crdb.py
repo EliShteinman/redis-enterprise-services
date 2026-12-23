@@ -35,14 +35,24 @@ STEP_INPUT: UpgradeCrdbInput = UpgradeCrdbInput(
 )
 
 
+type SiteState = str | DatabaseFields | Exception
+
 REFUSED: ClusterRejectedRequestError = ClusterRejectedRequestError(
     message="refused", cluster_status_code=403, cluster_error_code=None
 )
 
 
+def site_on(site: str | DatabaseFields) -> DatabaseFields:
+    return site if isinstance(site, DatabaseFields) else DatabaseFields(version=site, status="active")
+
+
+MOVING: DatabaseFields = DatabaseFields(version="8.4.0", redis_version="8.6", status="active")
+NOT_ACTIVE: DatabaseFields = DatabaseFields(version="8.4.0", status="active-change-pending")
+
+
 def step_leaving(
     *,
-    versions: tuple[str | Exception, str | Exception],
+    versions: tuple[SiteState, SiteState],
     task_error: CrdbTaskFailedError | None,
     is_sent: bool = True,
 ) -> UpgradeCrdbStep:
@@ -52,10 +62,10 @@ def step_leaving(
     crdb_tasks.finish_if_sent.return_value = CrdbTask(status="finished") if is_sent else None
     database_fields: MagicMock = create_autospec(spec=DatabaseFieldsRepositoryOpener, instance=True)
     database_fields.open.return_value.read.side_effect = [
-        version
-        if isinstance(version, Exception)
-        else DatabaseFieldsSnapshot(values=DatabaseFields(version=version), cluster_state_id=7)
-        for version in versions
+        site
+        if isinstance(site, Exception)
+        else DatabaseFieldsSnapshot(values=site_on(site), cluster_state_id=7)
+        for site in versions
     ]
     return UpgradeCrdbStep(
         crdbs=crdbs_returning(create_autospec(spec=RestCrdbRepository, instance=True)),
@@ -75,10 +85,12 @@ FAILED: CrdbTaskFailedError = CrdbTaskFailedError(message="failed", cluster_erro
         pytest.param(("8.6.2", "8.4.0"), None, UpdateOutcomeUnclearError, id="ended_with_one_site_behind"),
         pytest.param(("8.4.0", "8.4.0"), None, ValuesNotHeldError, id="ended_and_no_site_changed"),
         pytest.param(("8.6.2", REFUSED), None, UpdateUnconfirmedError, id="a_site_could_not_be_read"),
+        pytest.param(("8.4.0", MOVING), FAILED, UpdateOutcomeUnclearError, id="a_site_is_moving"),
+        pytest.param(("8.4.0", NOT_ACTIVE), FAILED, UpdateOutcomeUnclearError, id="a_site_is_not_active"),
     ],
 )
 def test_an_upgrade_that_did_not_reach_every_site_keeps_no_result(
-    versions: tuple[str | Exception, str | Exception],
+    versions: tuple[SiteState, SiteState],
     task_error: CrdbTaskFailedError | None,
     raised: type[RedisEnterpriseServicesError],
 ) -> None:

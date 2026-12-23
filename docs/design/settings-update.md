@@ -16,7 +16,7 @@
   `memory_size`, `replication`, `shards_count`, `data_persistence`, `aof_policy`, `snapshot_policy`, `eviction_policy`,
   `shards_placement`, `proxy_policy`, `slave_ha`. אותם טיפוסים ואותם גבולות של היצירה.
 - **שדה שלא מותר לערוך** (`name`, `version`, `sharding`, `shard_key_regex`, וכל שדה לא מוכר) ⇐ `422 validation_error`
-  מיד, על `body.changes.<field>`. שדרוג גרסה הוא route נפרד (לא בנוי).
+  מיד, על `body.changes.<field>`. שדרוג גרסה הוא route נפרד (`version-upgrade.md`).
 - **מצב שמירה בבקשה עצמה:** `aof_policy` או `snapshot_policy` יחד עם `data_persistence` של מצב אחר ⇐ `422
   validation_error` מיד, כמו ביצירה. בלי `data_persistence` בבקשה, ההתאמה נבדקת מול המצב של ה-DB (סעיף 2).
 - **מילוי לפי מצב השמירה:** בקשה שמשנה את `data_persistence` ולא שולחת את המדיניות של המצב החדש (`aof_policy` ל-`aof`,
