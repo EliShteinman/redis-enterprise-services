@@ -112,3 +112,12 @@ def test_an_unknown_outcome_is_whether_the_site_is_purged(
         )
         == found
     )
+
+
+def test_a_finished_purge_that_removed_nothing_needs_an_operator(crdb_tasks_over: CrdbTasksOver) -> None:
+    harness: Harness = Harness(
+        crdb_tasks_over=crdb_tasks_over, crdb_reads=[None, None], database_reads=[None, None]
+    )
+
+    with pytest.raises(expected_exception=StepNeedsManualInterventionError, match="still there"):
+        harness.execute()

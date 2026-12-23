@@ -57,7 +57,8 @@ class PurgeCrdbInstanceStep(SagaStep[PurgeCrdbInstanceInput, RemovedInstance]):
         except CrdbTaskFailedError:
             if not self._is_purged(step_input=step_input):
                 raise
-        self._reject_a_partial_purge(step_input=step_input)
+        if not self._is_purged(step_input=step_input):
+            raise ineffective_purge_error(step_input=step_input)
         keep_result(result=RemovedInstance(instance_id=step_input.instance_id, already_gone=False))
 
     def find_outcome(
@@ -109,16 +110,20 @@ class PurgeCrdbInstanceStep(SagaStep[PurgeCrdbInstanceInput, RemovedInstance]):
             raise partial_purge_error(step_input=step_input)
         return crdb_is_gone
 
-    def _reject_a_partial_purge(self, *, step_input: PurgeCrdbInstanceInput) -> None:
-        if not self._is_purged(step_input=step_input):
-            raise partial_purge_error(step_input=step_input)
-
     def _crdb_is_gone(self, *, step_input: PurgeCrdbInstanceInput) -> bool:
         repository: RestCrdbRepository = self._crdbs.open(address=step_input.local_database.cluster)
         return is_gone(call=lambda: repository.raise_if_missing(guid=step_input.guid))
 
     def _database_is_gone(self, *, local: LocalDatabase) -> bool:
         return is_gone(call=lambda: self._databases.open(address=local.cluster).read(uid=local.db_uid))
+
+
+def ineffective_purge_error(*, step_input: PurgeCrdbInstanceInput) -> StepNeedsManualInterventionError:
+    local: LocalDatabase = step_input.local_database
+    return StepNeedsManualInterventionError(
+        message=f"the purge finished on {local.cluster.api_url}, but CRDB {step_input.guid} and its local "
+        f"database {local.db_uid} are still there"
+    )
 
 
 def partial_purge_error(*, step_input: PurgeCrdbInstanceInput) -> StepNeedsManualInterventionError:
