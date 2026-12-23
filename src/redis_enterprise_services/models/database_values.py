@@ -1,4 +1,5 @@
 # The field docstrings below are the field descriptions in the OpenAPI contract.
+from operator import is_not_none
 from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt
@@ -113,3 +114,9 @@ class DatabaseValues(BaseModel):
 
     slave_ha: bool | None = Field(default=None, examples=[True], json_schema_extra=with_unset_means_default)
     """Move a replica to a healthy node when its node fails."""
+
+    def overridden_by(self, *, other: DatabaseValues) -> DatabaseValues:
+        return self.model_copy(update={name: value for name, value in other if is_not_none(value)})
+
+    def set_fields(self) -> list[str]:
+        return [name for name, value in self if is_not_none(value)]

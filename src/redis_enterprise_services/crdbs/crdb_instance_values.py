@@ -1,4 +1,4 @@
-from redis_enterprise_services.databases.value_comparison import held_values_of
+from redis_enterprise_services.databases.value_comparison import held_values_of, same_values
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.database import HeldValues
@@ -18,8 +18,7 @@ def held_instance_values(
 
 def same_instance_values(*, current: InstanceValues, expected: InstanceValues) -> bool:
     return current.keys() == expected.keys() and all(
-        current[instance_id].in_comparable_order() == values.in_comparable_order()
-        for instance_id, values in expected.items()
+        same_values(current=current[instance_id], expected=values) for instance_id, values in expected.items()
     )
 
 

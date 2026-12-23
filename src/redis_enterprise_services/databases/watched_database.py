@@ -1,5 +1,3 @@
-from pydantic import JsonValue
-
 from redis_enterprise_services.config.redis_api.redis_api_settings import WaitSettings
 from redis_enterprise_services.consts.databases import DATABASE_ACTIVE_STATUS, DATABASE_CREATION_FAILED_STATUS
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
@@ -7,6 +5,7 @@ from redis_enterprise_services.dtos.cluster.database_fields_snapshot import Data
 from redis_enterprise_services.exceptions.cluster import (
     DatabaseActivationTimeoutError,
     DatabaseCreationFailedError,
+    UnreadableClusterResponseError,
 )
 
 
@@ -28,8 +27,10 @@ class WatchedDatabase:
     def read(self) -> DatabaseFieldsSnapshot:
         return self._fields_reader.read(uid=self._uid)
 
-    def fields_of(self, answer: DatabaseFieldsSnapshot) -> JsonValue:
-        return answer.values
+    def status_of(self, *, answer: DatabaseFieldsSnapshot) -> str:
+        if not answer.values.status:
+            raise UnreadableClusterResponseError(message=f"{self.subject} answered without a status")
+        return answer.values.status
 
     def failure_error(self, *, status: str, last_read: DatabaseFieldsSnapshot) -> DatabaseCreationFailedError:
         return DatabaseCreationFailedError(message=f"{self.subject} is {status}")

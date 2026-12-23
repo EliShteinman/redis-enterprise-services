@@ -3,10 +3,12 @@ from pydantic import BaseModel, JsonValue, SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
+from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.creation_steps import CreationSteps
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY
 from redis_enterprise_services.planning.planned import UserResourceNaming, planned_resources_by_step_key
@@ -84,11 +86,30 @@ def plan(*, users: list[DatabaseUserSpec]) -> SagaPlan:
     return PLANNER.plan(cluster=CLUSTER, spec=DatabaseSpec(database=DATABASE, users=users))
 
 
+PERMISSIONS_OF_BOTH_USERS: DatabaseFields = DatabaseFields(
+    roles_permissions=[
+        RolePermission(role_uid=12, redis_acl_uid=11),
+        RolePermission(role_uid=22, redis_acl_uid=21),
+    ]
+)
+
+
 def step_inputs_by_key() -> dict[str, JsonValue]:
     step_results: StepResults = StepResults()
     for key, uid in CREATED_UIDS_BY_STEP_KEY.items():
-        step_results.keep(key=key, result=CreatedResource(uid=uid, name=key, action_uid=None, fields={}))
+        step_results.keep(
+            key=key,
+            result=CreatedResource(
+                uid=uid, name=key, action_uid=None, fields=NamedResource(uid=uid, name=key)
+            ),
+        )
     return {step.key: step.prepare(step_results=step_results).step_input for step in plan(users=USERS).steps}
+
+
+def fields_in(*, step_key: str, input_field: str) -> DatabaseFields:
+    step_input: JsonValue = step_inputs_by_key()[step_key]
+    assert isinstance(step_input, dict)
+    return DatabaseFields.model_validate(obj=step_input[input_field])
 
 
 def test_the_database_comes_first_then_each_user_then_permissions_then_the_read_back() -> None:
@@ -139,29 +160,15 @@ def test_each_user_gets_its_own_role() -> None:
 
 
 def test_the_permissions_pair_each_role_with_its_own_acl() -> None:
-    assert step_inputs_by_key()["permissions"] == {
-        "cluster": {"network": "net-a", "api_url": "https://c1:9443"},
-        "uid": 7,
-        "values": {
-            "roles_permissions": [
-                {"role_uid": 12, "redis_acl_uid": 11},
-                {"role_uid": 22, "redis_acl_uid": 21},
-            ]
-        },
-    }
+    fields: DatabaseFields = fields_in(step_key="permissions", input_field="values")
+
+    assert fields == PERMISSIONS_OF_BOTH_USERS
 
 
 def test_the_read_back_must_find_the_permissions_the_update_set() -> None:
-    assert step_inputs_by_key()["read-database"] == {
-        "cluster": {"network": "net-a", "api_url": "https://c1:9443"},
-        "uid": 7,
-        "expected_values": {
-            "roles_permissions": [
-                {"role_uid": 12, "redis_acl_uid": 11},
-                {"role_uid": 22, "redis_acl_uid": 21},
-            ]
-        },
-    }
+    fields: DatabaseFields = fields_in(step_key="read-database", input_field="expected_values")
+
+    assert fields == PERMISSIONS_OF_BOTH_USERS
 
 
 @pytest.mark.parametrize(argnames="users", argvalues=[[], USERS])

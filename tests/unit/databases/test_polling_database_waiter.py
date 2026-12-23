@@ -15,6 +15,7 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
 )
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
@@ -145,5 +146,5 @@ def test_an_active_database_returns_the_whole_database_last_read(
     connection.send.return_value = answer(values=active, cluster_state_id=4)
 
     assert waiter.wait_until_active(cluster=ADDRESS, uid=11) == DatabaseFieldsSnapshot(
-        values=active, cluster_state_id=4
+        values=DatabaseFields(status="active", uid=11), cluster_state_id=4
     )

@@ -6,6 +6,4 @@ class ResourceApi(BaseModel):
 
     collection_path: str
     item_path: str
-    unreturned_fields: frozenset[str] = frozenset()
-    secret_fields: frozenset[str] = frozenset()
     list_fields: tuple[str, ...] = ()

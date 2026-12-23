@@ -2,11 +2,10 @@ import logging
 from http import HTTPStatus
 from urllib.parse import urlsplit, urlunsplit
 
-from redis_enterprise_services.cluster.bodies import string_field
 from redis_enterprise_services.cluster.cluster_api_caller import ClusterApiCaller
 from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
 from redis_enterprise_services.cluster_client.client import ClusterClient
-from redis_enterprise_services.consts.cluster_api import ERROR_CODE_FIELD
+from redis_enterprise_services.dtos.cluster.cluster_answer import ClusterErrorAnswer
 from redis_enterprise_services.dtos.cluster.cluster_messages import (
     ClusterCall,
     ClusterRequest,
@@ -63,7 +62,7 @@ def cluster_url(*, api_url: str, path: str, query_string: str | None) -> str:
 
 
 def cluster_rejection(*, request: ClusterRequest, response: ClusterResponse) -> ClusterRejectedRequestError:
-    cluster_error_code: str | None = string_field(body=response.body, name=ERROR_CODE_FIELD)
+    cluster_error_code: str | None = ClusterErrorAnswer.model_validate(obj=response.body).error_code
     refused_with: str = f"was refused with status {response.status_code}"
     refusal: str = f"{request.method} {url_without_query(url=request.url)} {refused_with}"
     logger.info(msg=f"{request.method} {request.url} {refused_with}: {response.body}")

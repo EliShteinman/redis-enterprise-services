@@ -1,69 +1,46 @@
-from operator import is_not_none
+from operator import is_none
 
-from pydantic import JsonValue
-
-from redis_enterprise_services.databases.new_database import (
-    SHARD_KEY_REGEX_FIELD,
-    SHARDING_FIELD,
-    SHARDS_COUNT_FIELD,
-    SINGLE_SHARD,
-    holds_sharding_only_values,
-)
+from redis_enterprise_services.databases.new_database import SINGLE_SHARD, holds_sharding_only_values
+from redis_enterprise_services.models.database_values import DatabaseValues
 
 
-def layered_database_values(*, layers: list[dict[str, JsonValue]]) -> dict[str, JsonValue]:
-    values: dict[str, JsonValue] = {}
+def layered_database_values(*, layers: list[DatabaseValues]) -> DatabaseValues:
+    values: DatabaseValues = DatabaseValues()
     for layer in layers:
-        values = {**fitting_below(values=values, layer=layer), **layer}
+        values = fitting_below(values=values, layer=layer).overridden_by(other=layer)
     return values
 
 
-def fitting_below(*, values: dict[str, JsonValue], layer: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    if sets_sharding_off(values=layer):
+def fitting_below(*, values: DatabaseValues, layer: DatabaseValues) -> DatabaseValues:
+    if layer.sharding is False:
         return without_sharding_only_values(values=values)
-    if SHARDING_FIELD not in layer and asks_for_sharding(values=layer):
+    if is_none(layer.sharding) and asks_for_sharding(values=layer):
         return without_sharding_off(values=values)
     return values
 
 
-def without_sharding_off(*, values: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    if sets_sharding_off(values=values):
-        return {name: value for name, value in values.items() if name != SHARDING_FIELD}
-    return values
+def without_sharding_off(*, values: DatabaseValues) -> DatabaseValues:
+    return values if values.sharding else values.model_copy(update={"sharding": None})
 
 
-def sets_sharding_off(*, values: dict[str, JsonValue]) -> bool:
-    return values.get(SHARDING_FIELD) is False
+def without_sharding_only_values(*, values: DatabaseValues) -> DatabaseValues:
+    if holds_sharding_only_values(shard_key_regex=None, shards_count=values.shards_count):
+        return values.model_copy(update={"shard_key_regex": None, "shards_count": None})
+    return values.model_copy(update={"shard_key_regex": None})
 
 
-def without_sharding_only_values(*, values: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    return {
-        name: value for name, value in values.items() if not is_sharding_only_value(name=name, value=value)
-    }
-
-
-def is_sharding_only_value(*, name: str, value: JsonValue) -> bool:
-    if name == SHARD_KEY_REGEX_FIELD:
-        return holds_sharding_only_values(shard_key_regex=value, shards_count=None)
-    if name == SHARDS_COUNT_FIELD:
-        return holds_sharding_only_values(shard_key_regex=None, shards_count=value)
-    return False
-
-
-def with_sharding_completed(
-    *, values: dict[str, JsonValue], sharding_values: dict[str, JsonValue]
-) -> dict[str, JsonValue]:
+def with_sharding_completed(*, values: DatabaseValues, sharding_values: DatabaseValues) -> DatabaseValues:
     if wants_sharding(values=values):
-        return {**sharding_values, **values, SHARDING_FIELD: True}
-    return {SHARDS_COUNT_FIELD: SINGLE_SHARD, **values, SHARDING_FIELD: False}
+        return sharding_values.overridden_by(other=values).model_copy(update={"sharding": True})
+    single_shard: DatabaseValues = DatabaseValues(shards_count=SINGLE_SHARD)
+    return single_shard.overridden_by(other=values).model_copy(update={"sharding": False})
 
 
-def wants_sharding(*, values: dict[str, JsonValue]) -> bool:
-    sharding: JsonValue = values.get(SHARDING_FIELD)
-    return bool(sharding) if is_not_none(sharding) else asks_for_sharding(values=values)
+def wants_sharding(*, values: DatabaseValues) -> bool:
+    return asks_for_sharding(values=values) if is_none(values.sharding) else bool(values.sharding)
 
 
-def asks_for_sharding(*, values: dict[str, JsonValue]) -> bool:
+def asks_for_sharding(*, values: DatabaseValues) -> bool:
     return holds_sharding_only_values(
-        shard_key_regex=values.get(SHARD_KEY_REGEX_FIELD), shards_count=values.get(SHARDS_COUNT_FIELD)
+        shard_key_regex=values.shard_key_regex, shards_count=values.shards_count
     )

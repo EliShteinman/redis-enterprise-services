@@ -102,7 +102,7 @@ def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) 
     ]
 
 
-def name_lister_of(*, repositories: ResourceRepositoryOpener[Any]) -> ListNames:
+def name_lister_of(*, repositories: ResourceRepositoryOpener[Any, Any]) -> ListNames:
     def list_names(*, address: ClusterAddress) -> set[str]:
         return {found.name for found in repositories.open(address=address).list_objects()}
 
@@ -124,7 +124,9 @@ def crdb_name_lister_of(*, crdbs: CrdbRepositoryOpener) -> ListNames:
 
 
 def name_listers_counting_crdb_names(
-    *, repositories: dict[ClusterResourceKind, ResourceRepositoryOpener[Any]], crdbs: CrdbRepositoryOpener
+    *,
+    repositories: dict[ClusterResourceKind, ResourceRepositoryOpener[Any, Any]],
+    crdbs: CrdbRepositoryOpener,
 ) -> dict[ClusterResourceKind, ListNames]:
     name_listers: dict[ClusterResourceKind, ListNames] = {
         kind: name_lister_of(repositories=repository_opener)

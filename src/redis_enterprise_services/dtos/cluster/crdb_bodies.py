@@ -4,8 +4,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.dtos.cluster.crdb_database_config import (
     CrdbDatabaseConfig,
-    CrdbDatabaseToCreate,
 )
+from redis_enterprise_services.dtos.cluster.database_creation_body import DatabaseCreationBody
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.urls.url_format import BaseUrl, is_same_url
 
@@ -86,7 +86,7 @@ class CrdbInstanceInfo(BaseModel):
 
 class CrdbCreationBody(BaseModel):
     name: str
-    default_db_config: CrdbDatabaseToCreate
+    default_db_config: DatabaseCreationBody
     causal_consistency: bool
     encryption: bool
     instances: list[CrdbInstanceInfo]

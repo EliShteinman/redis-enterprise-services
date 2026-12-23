@@ -24,6 +24,7 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
+from redis_enterprise_services.operations.results.crdb_database_config_result import CrdbDatabaseConfigResult
 from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
 from redis_enterprise_services.planning.name_availability import NameAvailability
 from redis_enterprise_services.planning.planned import UserResourceNaming
@@ -63,6 +64,22 @@ TLV: ConfiguredCluster = NY.model_copy(update={"fqdn": TLV_FQDN, "site": "TLV", 
 TLV_ON_ANOTHER_NETWORK: ConfiguredCluster = TLV.model_copy(update={"network": "net-b"})
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"
 DATABASE: NewDatabase = NewDatabase(name="orders", memory_size=104857600)
+STORED_SETTINGS: dict[str, JsonValue] = {
+    "name": "orders",
+    "memory_size": 104857600,
+    "version": "8.4",
+    "replication": True,
+    "sharding": False,
+    "shards_count": 1,
+    "shard_key_regex": [],
+    "data_persistence": "aof",
+    "aof_policy": "appendfsync-every-sec",
+    "snapshot_policy": [],
+    "eviction_policy": "noeviction",
+    "shards_placement": "dense",
+    "proxy_policy": "single",
+    "slave_ha": False,
+}
 APP_USER: DatabaseUserSpec = DatabaseUserSpec(name="app", password="p1-passw0rd", acl_rule="+@all ~orders:*")
 CRDB_SETTINGS: CrdbCreationSettings = CrdbCreationSettings(
     causal_consistency=False, encryption=False, compression=3
@@ -319,8 +336,9 @@ def test_the_error_names_the_site_of_the_step_that_stopped(
 def read_back(*, uid: int, fqdn: str) -> JsonValue:
     return {
         "values": {
-            **DATABASE.model_dump(mode="json"),
+            **STORED_SETTINGS,
             "uid": uid,
+            "status": "active",
             "endpoints": [{"dns_name": f"redis-12000.{fqdn}", "port": 12000, "addr": ["10.0.0.1"]}],
         },
         "cluster_state_id": 1,
@@ -334,7 +352,7 @@ def user_steps_on(*, fqdn: str, first_uid: int) -> list[StepRecord]:
             result=created_resource(
                 uid=first_uid,
                 name="orders-app-acl",
-                fields={"name": "orders-app-acl", "acl": APP_USER.acl_rule},
+                fields={"uid": first_uid, "name": "orders-app-acl", "acl": APP_USER.acl_rule},
             ),
         ),
         done_step(key=f"{fqdn}/role/app", result=created_resource(uid=first_uid + 1, name="orders-app-role")),
@@ -388,7 +406,7 @@ def test_an_active_active_result_has_the_settings_the_crdb_stored(
         "active_active",
         GUID,
         True,
-        {"name": "orders", "memory_size": 104857600},
+        CrdbDatabaseConfigResult(name="orders", memory_size=104857600),
     )
 
 

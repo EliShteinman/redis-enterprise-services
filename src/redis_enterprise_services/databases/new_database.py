@@ -9,6 +9,7 @@ from redis_enterprise_services.resources.models import NamedSpec
 PERSISTENCE_MODE_BY_FIELD: dict[str, DataPersistence] = {"aof_policy": "aof", "snapshot_policy": "snapshot"}
 
 SHARDING_FIELD: str = "sharding"
+DATA_PERSISTENCE_FIELD: str = "data_persistence"
 SHARD_KEY_REGEX_FIELD: str = "shard_key_regex"
 SHARDS_COUNT_FIELD: str = "shards_count"
 SINGLE_SHARD: int = 1

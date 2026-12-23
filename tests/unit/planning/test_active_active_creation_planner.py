@@ -10,7 +10,7 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
@@ -149,7 +149,9 @@ def step_inputs_by_key(*, spec: ActiveActiveSpec = SPEC) -> dict[str, JsonValue]
     }.items():
         results.keep(
             key=key,
-            result=CreatedResource(uid=uid, name=key, action_uid=None, fields={}),
+            result=CreatedResource(
+                uid=uid, name=key, action_uid=None, fields=NamedResource(uid=uid, name=key)
+            ),
         )
     return {step.key: step.prepare(step_results=results).step_input for step in plan(spec=spec).steps}
 

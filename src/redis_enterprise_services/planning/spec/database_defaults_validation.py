@@ -1,4 +1,6 @@
-from pydantic import JsonValue, ValidationError
+from operator import is_not_none
+
+from pydantic import ValidationError
 
 from redis_enterprise_services.config.defaults.database_defaults_settings import (
     DatabaseDefaultsSettings,
@@ -8,23 +10,19 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
 from redis_enterprise_services.databases.new_database import (
     PERSISTENCE_MODE_BY_FIELD,
     SHARD_KEY_REGEX_FIELD,
-    SHARDING_FIELD,
     SHARDS_COUNT_FIELD,
     DatabaseOptions,
 )
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.models.database_values import DatabaseValues, DataPersistence
 from redis_enterprise_services.planning.spec.database_defaults import (
-    DATA_PERSISTENCE_FIELD,
-    applies_to_persistence,
+    fields_of_other_persistence_modes,
     filled_database_values,
     override_values_on_cluster,
 )
-from redis_enterprise_services.planning.spec.database_level_values import (
-    checked_level_values,
-    explicit_values,
-)
+from redis_enterprise_services.planning.spec.database_level_values import checked_level_values
 from redis_enterprise_services.planning.spec.validation_issues import issues_text
 
 
@@ -54,7 +52,9 @@ def reject_invalid_values_on_cluster(
             override=override_values_on_cluster(cluster=cluster, kind=kind),
         )
         reject_invalid_options(
-            values=filled_database_values(defaults=defaults, kind=kind, cluster=cluster, requested={})
+            values=filled_database_values(
+                defaults=defaults, kind=kind, cluster=cluster, requested=DatabaseValues()
+            )
         )
     except ConfigurationError as error:
         raise ConfigurationError(
@@ -64,58 +64,57 @@ def reject_invalid_values_on_cluster(
 
 
 def reject_invalid_default_values(*, defaults: DatabaseKindDefaults) -> None:
-    reject_sharding_values_that_do_not_complete_sharding(
-        sharding_values=explicit_values(values=defaults.sharding_values)
-    )
+    reject_sharding_values_that_do_not_complete_sharding(sharding_values=defaults.sharding_values)
     for values in default_value_sets(defaults=defaults):
         reject_invalid_options(values=values)
 
 
-def default_value_sets(*, defaults: DatabaseKindDefaults) -> list[dict[str, JsonValue]]:
+def default_value_sets(*, defaults: DatabaseKindDefaults) -> list[DatabaseValues]:
     return [
-        explicit_values(values=defaults.database),
+        defaults.database,
         *persistence_defaults(defaults=defaults),
-        {**explicit_values(values=defaults.sharding_values), SHARDING_FIELD: True},
+        defaults.sharding_values.model_copy(update={"sharding": True}),
     ]
 
 
-def persistence_defaults(*, defaults: DatabaseKindDefaults) -> list[dict[str, JsonValue]]:
+def persistence_defaults(*, defaults: DatabaseKindDefaults) -> list[DatabaseValues]:
     persistence_values: PersistenceValues = defaults.persistence_values
     return [
-        {DATA_PERSISTENCE_FIELD: mode, **explicit_values(values=persistence_values.of_mode(mode=mode))}
+        DatabaseValues(data_persistence=mode).overridden_by(other=persistence_values.of_mode(mode=mode))
         for mode in PERSISTENCE_MODE_BY_FIELD.values()
     ]
 
 
-def reject_sharding_values_that_do_not_complete_sharding(*, sharding_values: dict[str, JsonValue]) -> None:
-    if SHARDING_FIELD in sharding_values:
+def reject_sharding_values_that_do_not_complete_sharding(*, sharding_values: DatabaseValues) -> None:
+    if is_not_none(sharding_values.sharding):
         raise ConfigurationError(
             message="database_defaults.sharding_values does not set sharding, it completes a sharded database"
         )
     missing: list[str] = sorted(
-        field for field in (SHARD_KEY_REGEX_FIELD, SHARDS_COUNT_FIELD) if field not in sharding_values
+        field
+        for field in (SHARD_KEY_REGEX_FIELD, SHARDS_COUNT_FIELD)
+        if field not in sharding_values.set_fields()
     )
     if missing:
         raise ConfigurationError(message=f"database_defaults.sharding_values needs {missing}")
 
 
 def reject_cluster_override_of_another_persistence_mode(
-    *, base: dict[str, JsonValue], override: dict[str, JsonValue]
+    *, base: DatabaseValues, override: DatabaseValues
 ) -> None:
-    mode: JsonValue = {**base, **override}.get(DATA_PERSISTENCE_FIELD)
-    foreign: list[str] = sorted(
-        field for field in override if not applies_to_persistence(field=field, mode=mode)
-    )
+    mode: DataPersistence | None = base.overridden_by(other=override).data_persistence
+    foreign: list[str] = sorted(fields_of_other_persistence_modes(values=override, mode=mode))
     if foreign:
         raise ConfigurationError(
             message=f"database values on a cluster set {foreign}, which do not apply to persistence {mode}"
         )
 
 
-def reject_invalid_options(*, values: dict[str, JsonValue]) -> None:
+def reject_invalid_options(*, values: DatabaseValues) -> None:
     try:
-        DatabaseOptions.model_validate(obj=values)
+        DatabaseOptions.model_validate(obj=values.model_dump())
     except ValidationError as error:
         raise ConfigurationError(
-            message=f"database defaults {sorted(values)} are not valid: {issues_text(error=error)}"
+            message=f"database defaults {sorted(values.set_fields())} are not valid: "
+            f"{issues_text(error=error)}"
         ) from error

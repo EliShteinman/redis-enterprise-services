@@ -1,10 +1,9 @@
 import logging
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
@@ -13,7 +12,7 @@ from redis_enterprise_services.databases.database_value_checks import (
     raise_if_values_differ,
 )
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
-from redis_enterprise_services.databases.snapshot_fields import snapshot_without_fields
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
@@ -26,7 +25,7 @@ class ReadDatabaseInput(BaseModel):
 
     cluster: ClusterAddress
     uid: int
-    expected_values: dict[str, JsonValue]
+    expected_values: DatabaseFields
 
 
 class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
@@ -56,11 +55,11 @@ class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
 
     def _read_and_check(self, *, step_input: ReadDatabaseInput) -> DatabaseFieldsSnapshot:
         repository: RestDatabaseFieldsRepository = self._repositories.open(address=step_input.cluster)
-        snapshot_with_secrets: DatabaseFieldsSnapshot = repository.read(uid=step_input.uid)
-        raise_if_values_are_missing(uid=step_input.uid, values=snapshot_with_secrets.values)
+        snapshot: DatabaseFieldsSnapshot = repository.read(uid=step_input.uid)
+        raise_if_values_are_missing(uid=step_input.uid, values=snapshot.values)
         raise_if_values_differ(
             uid=step_input.uid,
-            values=snapshot_with_secrets.values,
+            values=snapshot.values,
             expected_values=step_input.expected_values,
         )
-        return snapshot_without_fields(snapshot=snapshot_with_secrets, names=DATABASE_API.secret_fields)
+        return snapshot

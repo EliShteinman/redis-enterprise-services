@@ -1,14 +1,15 @@
 from functools import partial
-from typing import Any, ClassVar, Protocol
+from typing import Any, Protocol
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.consts.cluster_api import ROLES_PERMISSIONS_FIELD
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.cluster import RoleManagement
+from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.keys import DATABASE_STEP_KEY, PERMISSIONS_STEP_KEY
 from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
@@ -24,13 +25,6 @@ type AnyPlannedStep = PlannedStep[Any, Any]
 
 class UidFromStepResults(Protocol):
     def __call__(self, *, step_results: StepResults) -> int: ...
-
-
-class RolePermission(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    role_uid: int
-    redis_acl_uid: int
 
 
 class CreationSteps:
@@ -229,27 +223,25 @@ def read_database_input(
 
 def expected_permissions(
     *, step_results: StepResults, resources_of_users: list[UserResources]
-) -> dict[str, JsonValue]:
-    return (
-        roles_permissions_values(step_results=step_results, resources_of_users=resources_of_users)
-        if resources_of_users
-        else {}
-    )
+) -> DatabaseFields:
+    if not resources_of_users:
+        return DatabaseFields()
+    return roles_permissions_values(step_results=step_results, resources_of_users=resources_of_users)
 
 
 def roles_permissions_values(
     *, step_results: StepResults, resources_of_users: list[UserResources]
-) -> dict[str, JsonValue]:
-    return {
-        ROLES_PERMISSIONS_FIELD: [
+) -> DatabaseFields:
+    return DatabaseFields(
+        roles_permissions=[
             role_permission(step_results=step_results, resources=resources)
             for resources in resources_of_users
         ]
-    }
+    )
 
 
-def role_permission(*, step_results: StepResults, resources: UserResources) -> JsonValue:
+def role_permission(*, step_results: StepResults, resources: UserResources) -> RolePermission:
     return RolePermission(
         role_uid=uid_created_by_step(step_results=step_results, step_key=resources.role.step_key),
         redis_acl_uid=uid_created_by_step(step_results=step_results, step_key=resources.acl.step_key),
-    ).model_dump(mode="json")
+    )
