@@ -39,5 +39,5 @@ def start_crdb_creation_once(
     crdb_creation: Annotated[ActiveActiveDatabaseCreation, Depends(dependency=crdb_creation_from_app_state)],
 ) -> AcceptedOperation:
     trace_id: str = current_trace_id()
-    crdb_creation.start_once(trace_id=trace_id, creation_request=creation_request)
+    crdb_creation.start_once(trace_id=trace_id, request=creation_request)
     return AcceptedOperation(trace_id=trace_id)
