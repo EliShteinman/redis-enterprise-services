@@ -10,7 +10,12 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
-from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
+from redis_enterprise_services.exceptions.cluster import (
+    ClusterRejectedRequestError,
+    SamePasswordUnconfirmedError,
+)
+from redis_enterprise_services.exceptions.cluster_client import ClusterClientTimeoutError
 from redis_enterprise_services.steps.set_default_user_password import SetDefaultUserPasswordStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput
 
@@ -62,24 +67,41 @@ def test_a_changed_password_proves_the_failed_attempt_arrived(
     repository.update_fields_if_state_unchanged.assert_not_called()
 
 
-def test_the_same_password_as_before_is_sent_again(
+def test_the_same_password_as_before_is_no_proof(
     repository: MagicMock, step: SetDefaultUserPasswordStep
 ) -> None:
     repository.read_fields.return_value = showing("new")
-
-    assert outcome_after(step=step, before="new") == showing("new")
-    repository.update_fields_if_state_unchanged.assert_called_once()
-
-
-def test_the_same_password_refused_again_is_not_done(
-    repository: MagicMock, step: SetDefaultUserPasswordStep
-) -> None:
-    repository.read_fields.return_value = showing("new")
-    repository.update_fields_if_state_unchanged.side_effect = ClusterRejectedRequestError(
-        message="refused", cluster_status_code=409, cluster_error_code="db_busy"
-    )
 
     assert not outcome_after(step=step, before="new")
+
+
+def refused(*, status: int) -> ClusterRejectedRequestError:
+    return ClusterRejectedRequestError(message="refused", cluster_status_code=status, cluster_error_code=None)
+
+
+@pytest.mark.parametrize(
+    argnames=("before", "failure", "raised"),
+    argvalues=[
+        pytest.param("new", refused(status=500), SamePasswordUnconfirmedError, id="same_unanswered"),
+        pytest.param(
+            "new", ClusterClientTimeoutError(message="lost"), SamePasswordUnconfirmedError, id="same_lost"
+        ),
+        pytest.param("new", refused(status=400), ClusterRejectedRequestError, id="same_refused"),
+        pytest.param("old", refused(status=500), ClusterRejectedRequestError, id="another_unanswered"),
+    ],
+)
+def test_only_an_unanswered_change_to_the_same_password_may_be_sent_again(
+    repository: MagicMock,
+    step: SetDefaultUserPasswordStep,
+    before: str,
+    failure: RedisEnterpriseServicesError,
+    raised: type[RedisEnterpriseServicesError],
+) -> None:
+    repository.read_fields.return_value = showing(before)
+    repository.update_fields_if_state_unchanged.side_effect = failure
+
+    with pytest.raises(expected_exception=raised):
+        step.execute(step_input=STEP_INPUT, keep_result=ignore)
 
 
 @pytest.mark.parametrize(argnames="current", argvalues=["new", "written-by-the-undo-of-the-crdb"])

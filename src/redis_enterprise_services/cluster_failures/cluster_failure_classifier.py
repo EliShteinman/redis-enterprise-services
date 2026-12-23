@@ -25,6 +25,7 @@ from redis_enterprise_services.exceptions.cluster import (
     DatabaseDeletionTimeoutError,
     DuplicateResourceNameError,
     IncompleteClusterObjectError,
+    SamePasswordUnconfirmedError,
     UnreadableClusterResponseError,
     UpdateOutcomeUnclearError,
     UpdateUnconfirmedError,
@@ -85,7 +86,10 @@ STEP_ERROR_RULES: tuple[FailureRule, ...] = (
     FailureRule(matches=is_refusal_behind_the_cluster_client, category=FailureCategory.FAILED),
     FailureRule(matches=instance_of(ClusterClientRejectedRequestError), category=FailureCategory.FAILED),
     REPORTED_BY_THE_CLUSTER,
-    FailureRule(matches=instance_of(ClusterClientUnreachableError), category=FailureCategory.TRANSIENT),
+    FailureRule(
+        matches=instance_of(ClusterClientUnreachableError, SamePasswordUnconfirmedError),
+        category=FailureCategory.TRANSIENT,
+    ),
     FailureRule(
         matches=instance_of(
             ClusterClientUnansweredError,
