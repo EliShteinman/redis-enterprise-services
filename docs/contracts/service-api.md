@@ -33,6 +33,7 @@
 | `POST /v1/databases/settings/update` | עדכון ההגדרות של DB באתר אחד (סעיף 3ה) |
 | `POST /v1/crdbs/settings/update` | אותו עדכון ב-Active-Active (סעיף 3ה) |
 | `POST /v1/databases/upgrade` | שדרוג גרסת Redis של DB באתר אחד (סעיף 3ו) |
+| `POST /v1/crdbs/upgrade` | אותו שדרוג ב-Active-Active (סעיף 3ו) |
 | `GET /v1/operations/{trace_id}` | סטטוס ותוצאה של כל פעולה |
 | `GET /health` | `200 {"status": "ok"}`. בלי `traceparent` ובלי הזדהות |
 
@@ -430,6 +431,17 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
   `LOADING` לזמן קצר, ולכן הם צריכים לנסות שוב.
 - **הצלחה:** `database` בצורה של תוצאת היצירה, עם הגרסה המלאה ב-`settings.version`.
 
+### ב-Active-Active: `POST /v1/crdbs/upgrade`
+
+בקשה אחת משדרגת את כל האתרים. הגוף: `crdb`, אותו עץ של עדכון ההגדרות, ו-`version`. אין `target`.
+
+- **נדחה מיד:** שני אתרים על אותו קלאסטר ⇐ `422 duplicate_sites`.
+- **הבדיקות** הן של אתר אחד, בכל האתרים: אף אתר לא בגרסה גבוהה מהמבוקשת, כל קלאסטר תומך בה, וכל ה-DBs `active`.
+- **אתרים בגרסאות שונות** לא נדחים, כל עוד לפחות אחד צריך את השדרוג. `already_held` רק כשכולם כבר בגרסה המבוקשת.
+- **נכשל אחרי שחלק מהאתרים שודרגו** ⇐ `requires_manual_intervention`, וההודעה כוללת את הגרסה בכל אתר. אותה בקשה, עם
+  trace חדש, משלימה את האתרים שנשארו.
+- **הצלחה:** `database` מסוג `active_active`, שנקרא מכל האתרים ומה-CRDB, עם `user_password: null`.
+
 ## 4. התשובה
 
 ### קבלה (`202`)
@@ -705,7 +717,7 @@ instance שייך לאחד הענפים.
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB, או שם של יוזר שנוסף או של ה-ACL או ה-role שלו, לא עומד בכללי השמות |
 | `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד, או במחיקה, בעדכונים ובהוספה והסרה של אתר: אין קלאסטר עם ה-FQDN |
 | `mixed_networks` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`: אתרים ביותר מרשת אחת. ב-`POST /v1/crdbs/sites/add`: הקלאסטר החדש ברשת אחרת |
-| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update`, `POST /v1/crdbs/settings/update` ו-`POST /v1/crdbs/sites/remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
+| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update`, `POST /v1/crdbs/settings/update`, `POST /v1/crdbs/upgrade` ו-`POST /v1/crdbs/sites/remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
 | `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת |
 | `operation_not_found` | `known_failure` | מיד, `404` | `trace_id` לא מוכר, או שהתוצאה שלו כבר פגה |
 | `method_not_allowed` | `needs_investigation` | מיד, `405` | method שהכתובת לא מקבלת |

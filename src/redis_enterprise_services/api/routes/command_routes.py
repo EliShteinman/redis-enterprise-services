@@ -11,6 +11,7 @@ from redis_enterprise_services.api.app_state_dependencies import (
     crdb_settings_update_from_app_state,
     crdb_site_addition_from_app_state,
     crdb_site_removal_from_app_state,
+    crdb_upgrade_from_app_state,
     database_creation_from_app_state,
     database_deletion_from_app_state,
     database_permissions_update_from_app_state,
@@ -48,6 +49,9 @@ from redis_enterprise_services.api.request_examples.update_database_permissions_
 from redis_enterprise_services.api.request_examples.update_database_settings_request_examples import (
     UPDATE_DATABASE_SETTINGS_REQUEST_EXAMPLES,
 )
+from redis_enterprise_services.api.request_examples.upgrade_crdb_request_examples import (
+    UPGRADE_CRDB_REQUEST_EXAMPLES,
+)
 from redis_enterprise_services.api.request_examples.upgrade_database_request_examples import (
     UPGRADE_DATABASE_REQUEST_EXAMPLES,
 )
@@ -65,6 +69,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_SETTINGS_UPDATE_PATH,
     CRDB_SITE_ADDITION_PATH,
     CRDB_SITE_REMOVAL_PATH,
+    CRDB_UPGRADE_PATH,
     DATABASE_CREATION_PATH,
     DATABASE_DELETION_PATH,
     DATABASE_PERMISSIONS_UPDATE_PATH,
@@ -88,6 +93,7 @@ from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
 )
 from redis_enterprise_services.update.active_active_settings_update import ActiveActiveDatabaseSettingsUpdate
+from redis_enterprise_services.update.active_active_upgrade import ActiveActiveDatabaseUpgrade
 from redis_enterprise_services.update.requests.update_crdb_permissions_request import (
     UpdateCrdbPermissionsRequest,
 )
@@ -98,6 +104,7 @@ from redis_enterprise_services.update.requests.update_database_permissions_reque
 from redis_enterprise_services.update.requests.update_database_settings_request import (
     UpdateDatabaseSettingsRequest,
 )
+from redis_enterprise_services.update.requests.upgrade_crdb_request import UpgradeCrdbRequest
 from redis_enterprise_services.update.requests.upgrade_database_request import UpgradeDatabaseRequest
 from redis_enterprise_services.update.single_site_permissions_update import (
     SingleSiteDatabasePermissionsUpdate,
@@ -205,6 +212,13 @@ def start_database_upgrade_once(
     return start_once(starter=starter, request=request)
 
 
+def start_crdb_upgrade_once(
+    request: Annotated[UpgradeCrdbRequest, Body(openapi_examples=UPGRADE_CRDB_REQUEST_EXAMPLES)],
+    starter: Annotated[ActiveActiveDatabaseUpgrade, Depends(dependency=crdb_upgrade_from_app_state)],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
 def command_router(*, path: str, endpoint: Callable[..., AcceptedOperation]) -> APIRouter:
     router: APIRouter = APIRouter(
         tags=[COMMAND_ROUTE_TAG],
@@ -266,5 +280,9 @@ COMMAND_ROUTERS: list[APIRouter] = [
     command_router(
         path=DATABASE_UPGRADE_PATH,
         endpoint=start_database_upgrade_once,
+    ),
+    command_router(
+        path=CRDB_UPGRADE_PATH,
+        endpoint=start_crdb_upgrade_once,
     ),
 ]
