@@ -64,7 +64,8 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
     PublicErrorCode.CRDB_MEMBERS_MISMATCH: ErrorCodeRule(
         kind=ErrorKind.NEEDS_INVESTIGATION,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
-        meaning="the Active-Active database has other sites or instances than the request says",
+        meaning="the Active-Active database has other sites or instances than the request says, or nothing "
+        "confirms that the site to purge was removed from it",
     ),
     PublicErrorCode.LOCAL_DATABASE_MISSING: ErrorCodeRule(
         kind=ErrorKind.NEEDS_INVESTIGATION,

@@ -6,12 +6,20 @@ from tests.unit.planning.site_change.site_change_fixtures import cluster, step
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.operations.results.detached_site import DetachedSite, DetachedUser
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.site_change.site_purge_planner import SitePurge, SitePurgePlanner
+from redis_enterprise_services.planning.site_change.site_purge_planner import (
+    SitePurge,
+    SitePurgePlanner,
+    purge_lock_keys,
+)
 from redis_enterprise_services.planning.tree_check.detached_site_check import DetachedSiteCheck
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
+from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.site_change.crdb_site_purge import CrdbSitePurge
 from redis_enterprise_services.site_change.requests.purge_crdb_site_request import PurgeCrdbSiteRequest
-from redis_enterprise_services.steps.crdb.purge_crdb_instance import PurgeCrdbInstanceStep
+from redis_enterprise_services.steps.crdb.purge_crdb_instance import (
+    PurgeCrdbInstanceInput,
+    PurgeCrdbInstanceStep,
+)
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
 from redis_enterprise_services.steps.delete_resource import DeleteResourceStep
 
@@ -64,6 +72,30 @@ def test_the_crdb_is_purged_before_its_users_are_deleted() -> None:
         "cluster-b.net-a/delete-role/app",
         "cluster-b.net-a/delete-acl/app",
     ]
+
+
+def test_the_purge_is_sent_to_the_detached_site_for_its_instance_and_database() -> None:
+    harness: Harness = Harness()
+    purge: PurgeCrdbInstanceInput = PurgeCrdbInstanceInput.model_validate(
+        obj=harness.command.plan(trace_id="t", prepared=harness.prepared)
+        .steps[0]
+        .prepare(step_results=StepResults())
+        .step_input
+    )
+
+    assert (purge.local_database.cluster.api_url, purge.instance_id, purge.local_database.db_uid) == (
+        "https://cluster-b.net-a:9443",
+        2,
+        5,
+    )
+
+
+def test_the_purge_locks_its_cluster() -> None:
+    harness: Harness = Harness()
+
+    assert harness.command.plan(trace_id="t", prepared=harness.prepared).lock_keys == purge_lock_keys(
+        purge=harness.prepared
+    )
 
 
 def test_the_site_is_checked_to_be_detached_before_anything_runs() -> None:

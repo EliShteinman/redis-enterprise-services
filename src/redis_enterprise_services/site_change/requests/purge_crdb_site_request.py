@@ -18,5 +18,6 @@ class PurgeCrdbSiteRequest(BaseModel):
 
     site: SiteTree
     """The removed site: detached_site of the forced removal's result, as is. The service asks every other
-    member the site still lists, and refuses when one of them does not answer or still lists the site
-    (crdb_members_mismatch). Data written only on this site is deleted for good."""
+    member the site still lists. It refuses when one of them does not answer (cluster_unavailable), when one
+    still lists the site, or when none of them has the CRDB any more (crdb_members_mismatch).
+    Data written only on this site is deleted for good."""

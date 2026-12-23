@@ -373,6 +373,7 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - **מוחק** את ה-DB שנשאר באתר, **כולל נתונים שנכתבו רק בו**, ואחריו את היוזרים, ה-roles וה-ACLs שלו.
 - **נדחה, שום דבר לא השתנה** (`rejected`): השירות שואל כל אתר אחר שהאתר המנותק עוד מונה.
   - אחד מהם עדיין מונה את האתר, או שהאתר הוא החבר היחיד ⇐ `crdb_members_mismatch`.
+  - לאף אחד מהם כבר אין את ה-CRDB ⇐ `crdb_members_mismatch`: אין מי שיאשר שהאתר הוסר, ואולי אצלו העותק האחרון של הנתונים.
   - אחד מהם לא עונה ⇐ `cluster_unavailable`. אחד מהם לא בקונפיג ⇐ `no_matching_cluster`.
   - ה-CRDB כבר לא באתר ⇐ `resource_missing`. אובייקט אחר שונה מהבקשה ⇐ אותם קודים של בדיקת העץ.
 - **הצלחה:** `deleted[]` עם ה-DB, היוזרים, ה-roles וה-ACLs. `database` הוא `null`. אחריה אפשר להוסיף את הקלאסטר בחזרה ב-`sites/add`.
@@ -584,7 +585,7 @@ instance שייך לאחד הענפים.
 ```
 
 ב-AA הפריט הראשון הוא ה-CRDB: `resource_type: crdb`, `uid: null` ו-`crdb_guid`, באתר ששלח את המחיקה. אחריו פריט
-`database` לכל אתר, עם ה-`db_uid` של הבקשה (מחיקת ה-CRDB מוחקת אותו), ואז היוזר, ה-role וה-ACL של כל אתר. `deleted` מופיע רק בהצלחה של מחיקה.
+`database` לכל אתר, עם ה-`db_uid` של הבקשה (מחיקת ה-CRDB מוחקת אותו), ואז היוזר, ה-role וה-ACL של כל אתר. `deleted` מופיע רק בהצלחה של מחיקה, של הסרת אתר או של ניקוי אתר.
 `already_gone: true` כשהאובייקט כבר לא היה בקלאסטר כשהצעד הגיע אליו: מישהו מחק אותו ידנית בין בדיקת העץ לצעד, או
 שניסיון חוזר של הצעד מצא כבר נמחק את מה שהמחיקה הזו מחקה. בדיקת העץ עצמה דוחה אובייקט שחסר (`resource_missing`).
 
@@ -618,10 +619,12 @@ instance שייך לאחד הענפים.
 }
 ```
 
+- **ניקוי:** `database` הוא `null`, ו-`deleted[]`: ה-DB שנשאר באתר, ואחריו ה-user, ה-role וה-ACL של כל יוזר.
+
 **איזה סוג חזר:** `GET /v1/operations/{trace_id}` מחזיר פעולה מכל route. בהצלחה של יצירה, עדכון הרשאות, עדכון
 הגדרות, שדרוג גרסה או הוספה והסרה של אתר, `database.kind` אומר איזה מבנה חזר: `single_site` עם `cluster`, או `active_active` עם `crdb`
-ו-`clusters[]`. בהצלחה של מחיקה `database` הוא `null` ויש `deleted[]`, ובהצלחה של הסרת אתר יש גם `database` וגם
-`deleted[]`. כל עוד אין הצלחה `database` הוא `null`, חוץ מעדכון הרשאות שנעצר בסיסמה או בהסרה, או אחריהן, בלי שום
+ו-`clusters[]`. בהצלחה של מחיקה או ניקוי `database` הוא `null` ויש `deleted[]`, ובהצלחה של הסרת אתר יש גם `database` וגם
+`deleted[]`, ובהסרה בכוח `database` ו-`detached_site`. כל עוד אין הצלחה `database` הוא `null`, חוץ מעדכון הרשאות שנעצר בסיסמה או בהסרה, או אחריהן, בלי שום
 ביטול, ומהסרת אתר שנעצרה אחרי שהאתר יצא: שם `database` הוא העץ שנקרא ממש לפני הצעדים האלה (למטה). שאר הגוף זהה בכל הסוגים.
 
 **מאיפה הערכים:** כל אובייקט חייב לחזור מלא כבר בתשובה ליצירה שלו: כל שדה שנשלח חוזר עם ערך. השדות שהקלאסטר אף
@@ -658,7 +661,7 @@ instance שייך לאחד הענפים.
 | `requires_manual_intervention` | נכשל, ולא הכל בוטל, או שלא ידוע מה נשאר. דורש טיפול ידני |
 
 **שדות שתמיד קיימים** (חובה בסכמה): `trace_id`, `status` ו-`database`, שהוא `null` כל עוד אין הצלחה (חוץ מעדכון
-הרשאות שנעצר בחלק שאינו הפיך, למטה). `error`, `not_rolled_back` ו-`deleted`
+הרשאות שנעצר בחלק שאינו הפיך, למטה). `error`, `not_rolled_back`, `deleted` ו-`detached_site`
 מופיעים רק כשיש להם ערך.
 
 **`error`:** השגיאה של הצעד שעצר את הפעולה. `cluster_url` ו-`cluster_error_code` מופיעים רק ב-`cluster_request_failed`,
@@ -768,7 +771,7 @@ instance שייך לאחד הענפים.
 | `validation_error` | `customer_fixable` | מיד, `422` | הבקשה לא עומדת בחוזה, או בכללים של Redis (`consts/redis_rules.py`) |
 | `unauthenticated` | `known_failure` | מיד, `401` | אין `Authorization: Basic`, הוא לא קריא, או ששם המשתמש או הסיסמה שגויים. התשובה לא אומרת מה מהם, וה-`message` קבוע: `the credentials are missing or wrong` |
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB, או שם של יוזר שנוסף או של ה-ACL או ה-role שלו, לא עומד בכללי השמות |
-| `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד, או במחיקה, בעדכונים ובהוספה והסרה של אתר: אין קלאסטר עם ה-FQDN |
+| `no_matching_cluster` | `customer_fixable` | מיד, `422`. בניקוי גם בסטטוס, `rejected` | אין קלאסטר שמתאים ליעד, או במחיקה, בעדכונים ובהוספה והסרה של אתר: אין קלאסטר עם ה-FQDN. בניקוי גם: חבר אחר של ה-CRDB לא בקונפיג |
 | `mixed_networks` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`: אתרים ביותר מרשת אחת. ב-`POST /v1/crdbs/sites/add`: הקלאסטר החדש ברשת אחרת |
 | `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update`, `POST /v1/crdbs/settings/update`, `POST /v1/crdbs/upgrade`, `POST /v1/crdbs/sites/remove` ו-`POST /v1/crdbs/sites/force-remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
 | `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת, בבקשה עם הזדהות תקינה |
@@ -782,7 +785,7 @@ instance שייך לאחד הענפים.
 | `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר, זוג של יוזר בעץ חסר ב-`roles_permissions`, או ב-AA ה-CRDB שומר זוגות אחרים מהעץ |
 | `resource_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר: אובייקט של הבקשה (DB, CRDB, user, role או ACL) כבר לא בקלאסטר. `error.resources[]` מונה בדיוק מה חסר |
 | `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו, או role עם `resources` ריק |
-| `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר ב-AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
+| `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר ב-AA: ל-CRDB יש אתרים או instances אחרים מהבקשה. בניקוי: האתר עוד חבר, או שאין מי שיאשר שהוסר |
 | `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר ב-AA: ה-DB המקומי של אתר חסר כשה-CRDB קיים (מחיקת ה-CRDB הייתה נתקעת) |
 | `sites_diverged` | `needs_investigation` | בסטטוס, `rejected` | בעדכון הגדרות ב-AA: האתרים לא מחזיקים את אותן הגדרות, או לא את אלה ששמורות ב-CRDB. `error.diverged_fields[]` מונה כל שדה עם הערך בכל אתר |
 | `invalid_change` | `customer_fixable` | בסטטוס, `rejected` | בעדכון הגדרות ובשדרוג גרסה: ערך שאי אפשר להגיע אליו מהערך שבקלאסטר (סעיפים 3ה ו-3ו). `error.fields[]` מונה כל שדה עם הערך הנוכחי והמבוקש |
