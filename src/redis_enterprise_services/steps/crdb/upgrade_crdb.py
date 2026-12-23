@@ -19,7 +19,8 @@ from redis_enterprise_services.exceptions.cluster import (
     ValuesNotHeldError,
 )
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-from redis_enterprise_services.steps.crdb.grow_crdb_shards import LocalDatabase
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
+from redis_enterprise_services.steps.read_after_send import read_after_send
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -60,6 +61,7 @@ class UpgradeCrdbStep(SagaStep[UpgradeCrdbInput, UpgradedVersion]):
         return StepKind.PIVOT
 
     def execute(self, *, step_input: UpgradeCrdbInput, keep_result: KeepResult[UpgradedVersion]) -> None:
+        failure: CrdbTaskFailedError | None = None
         try:
             self._crdb_tasks.send_and_wait(
                 send=lambda: self._send(step_input=step_input),
@@ -67,9 +69,13 @@ class UpgradeCrdbStep(SagaStep[UpgradeCrdbInput, UpgradedVersion]):
                 task_id=step_input.task_id,
             )
         except CrdbTaskFailedError as error:
-            self._raise_if_any_site_is_upgraded(step_input=step_input, error=error)
-            raise
-        keep_result(result=self._version_on_every_site(step_input=step_input))
+            failure = error
+        sites: list[SiteOutcome] = read_after_send(
+            read=lambda: self._site_outcomes(step_input=step_input),
+            sent=f"the upgrade of CRDB {step_input.guid} to Redis {step_input.version}",
+        )
+        raise_unless_every_site_is_upgraded(step_input=step_input, sites=sites, failure=failure)
+        keep_result(result=UpgradedVersion(version=step_input.version))
 
     def find_outcome(
         self,
@@ -80,16 +86,18 @@ class UpgradeCrdbStep(SagaStep[UpgradeCrdbInput, UpgradedVersion]):
     ) -> UpgradedVersion | None:
         if kept_result:
             return kept_result
+        failure: CrdbTaskFailedError | None = None
         try:
-            sent: bool = bool(
-                self._crdb_tasks.finish_if_sent(cluster=step_input.coordinator, task_id=step_input.task_id)
-            )
+            if not self._crdb_tasks.finish_if_sent(
+                cluster=step_input.coordinator, task_id=step_input.task_id
+            ):
+                return None
         except CrdbTaskFailedError as error:
-            self._raise_if_any_site_is_upgraded(step_input=step_input, error=error)
-            raise
-        if not sent:
-            return None
-        upgraded: UpgradedVersion = self._version_on_every_site(step_input=step_input)
+            failure = error
+        raise_unless_every_site_is_upgraded(
+            step_input=step_input, sites=self._site_outcomes(step_input=step_input), failure=failure
+        )
+        upgraded: UpgradedVersion = UpgradedVersion(version=step_input.version)
         keep_result_if_none_kept(result=upgraded)
         return upgraded
 
@@ -101,25 +109,6 @@ class UpgradeCrdbStep(SagaStep[UpgradeCrdbInput, UpgradedVersion]):
             guid=step_input.guid, version=step_input.version, task_id=step_input.task_id
         )
 
-    def _version_on_every_site(self, *, step_input: UpgradeCrdbInput) -> UpgradedVersion:
-        sites: list[SiteOutcome] = self._site_outcomes(step_input=step_input)
-        if not all(site.is_upgraded for site in sites):
-            raise ValuesNotHeldError(
-                message=f"the upgrade of CRDB {step_input.guid} to Redis {step_input.version} ended, and "
-                f"the sites hold {versions_text(sites=sites)}"
-            )
-        return UpgradedVersion(version=step_input.version)
-
-    def _raise_if_any_site_is_upgraded(
-        self, *, step_input: UpgradeCrdbInput, error: CrdbTaskFailedError
-    ) -> None:
-        sites: list[SiteOutcome] = self._site_outcomes(step_input=step_input)
-        if any(site.is_upgraded for site in sites):
-            raise UpdateOutcomeUnclearError(
-                message=f"the upgrade of CRDB {step_input.guid} to Redis {step_input.version} failed, and "
-                f"the sites hold {versions_text(sites=sites)}: {error.message}"
-            ) from error
-
     def _site_outcomes(self, *, step_input: UpgradeCrdbInput) -> list[SiteOutcome]:
         return [
             self._outcome_on(database=database, version=step_input.version)
@@ -128,13 +117,29 @@ class UpgradeCrdbStep(SagaStep[UpgradeCrdbInput, UpgradedVersion]):
 
     def _outcome_on(self, *, database: LocalDatabase, version: str) -> SiteOutcome:
         held: DatabaseFields = (
-            self._database_fields.open(address=database.cluster).read(uid=database.uid).values
+            self._database_fields.open(address=database.cluster).read(uid=database.db_uid).values
         )
         return SiteOutcome(
             api_url=database.cluster.api_url,
             version=held.version,
             is_upgraded=is_on_version(database=held, version=version),
         )
+
+
+def raise_unless_every_site_is_upgraded(
+    *, step_input: UpgradeCrdbInput, sites: list[SiteOutcome], failure: CrdbTaskFailedError | None
+) -> None:
+    upgraded: list[bool] = [site.is_upgraded for site in sites]
+    if all(upgraded) and not failure:
+        return
+    ending: str = f"failed ({failure.message})" if failure else "ended"
+    message: str = (
+        f"the upgrade of CRDB {step_input.guid} to Redis {step_input.version} {ending}, and the sites hold "
+        f"{versions_text(sites=sites)}"
+    )
+    if any(upgraded):
+        raise UpdateOutcomeUnclearError(message=message) from failure
+    raise failure or ValuesNotHeldError(message=message)
 
 
 def versions_text(*, sites: list[SiteOutcome]) -> str:

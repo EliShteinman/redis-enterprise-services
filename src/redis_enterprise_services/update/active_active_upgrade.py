@@ -14,7 +14,7 @@ from redis_enterprise_services.planning.update.active_active_upgrade_planner imp
     ActiveActiveUpgradePlanner,
     CrdbUpgrade,
 )
-from redis_enterprise_services.planning.update.version_check import DatabaseOnSite, VersionCheck
+from redis_enterprise_services.planning.update.version_check import VersionCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.update.requests.upgrade_crdb_request import UpgradeCrdbRequest
@@ -56,9 +56,7 @@ class ActiveActiveUpgrade:
         self._tree_check.ensure_exactly_the_tree(tree=prepared.tree, addresses=prepared.sites.addresses)
         self._version_check.ensure_upgradable(
             database_name=prepared.tree.name,
-            databases=[
-                DatabaseOnSite(cluster=site.address, uid=tree.db_uid) for site, tree in prepared.placed_sites
-            ],
+            databases=prepared.databases,
             version=prepared.version,
         )
 

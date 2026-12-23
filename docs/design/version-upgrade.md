@@ -91,16 +91,17 @@
 |---|---|---|
 | 1 | `COMPENSATABLE` | קריאת ההרשאות (קיים) |
 | 2 | `PIVOT` | השדרוג |
-| 3 | `RETRIABLE` | קריאת כל DB, מצפה לגרסת היעד. ב-AA גם קריאת ה-CRDB (קיים) |
+| 3 | `RETRIABLE` | קריאת כל DB. הגרסה כבר נבדקה בצעד 2. ב-AA גם קריאת ה-CRDB (קיים) |
 
 - **אתר אחד:** `POST /v1/bdbs/{uid}/upgrade` עם `{"redis_version", "preserve_roles": true}`, המתנה ל-action, ואז ל-`active`.
 - **AA:** `POST /v1/crdbs/{guid}/upgrade` עם אותו גוף ועם `X-Task-ID`, והמתנה למשימה. מבנה זהה ל-`GrowCrdbShardsStep`.
 - לא שולחים `may_discard_data`, `force_discard`, `force_restart`, `modules` או `keep_*`.
 - **זמן ההמתנה** באתר אחד הוא `database.upgrade_wait` (10 דקות), ובנפרד מ-`action.wait`. ב-AA הוא `crdb.task.wait`.
 - **בסוף הצעד** קוראים את הגרסה בכל אתר, ורק אז הוא מצליח.
-- **תוצאה לא ידועה:** באתר אחד קוראים את הגרסה; ב-AA מחפשים את המשימה לפי ה-ID.
-- **כישלון ב-AA:** קוראים את הגרסה בכל אתר. אף אתר לא עלה ⇐ כישלון נקי. חלק עלו ⇐ `update_outcome_unclear`, עם הגרסה
-  בכל אתר.
+- **תוצאה לא ידועה:** באתר אחד קוראים את הגרסה. `redis_version` כבר ביעד ו-`version` עוד לא ⇐ השדרוג התקבל, ולא שולחים שוב; ב-AA מחפשים את המשימה לפי ה-ID.
+- **כישלון ב-AA:** קוראים את הגרסה בכל אתר. אף אתר לא בגרסת היעד ⇐ כישלון נקי. חלק בגרסת היעד, גם אם היו בה
+  עוד קודם ⇐ `update_outcome_unclear`, עם הגרסה בכל אתר.
+- **הבקשה נשלחה והקריאה אחריה נכשלה** ⇐ `update_unconfirmed`: בודקים שוב, ואם לא ברור ⇐ `requires_manual_intervention`.
 
 ## 6. הפיירוול
 

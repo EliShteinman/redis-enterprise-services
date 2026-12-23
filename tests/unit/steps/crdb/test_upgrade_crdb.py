@@ -9,22 +9,25 @@ from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbReposit
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
+from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.steps.upgraded_version import UpgradedVersion
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
+    ClusterRejectedRequestError,
     CrdbTaskFailedError,
     UpdateOutcomeUnclearError,
+    UpdateUnconfirmedError,
     ValuesNotHeldError,
 )
-from redis_enterprise_services.steps.crdb.grow_crdb_shards import LocalDatabase
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.steps.crdb.upgrade_crdb import UpgradeCrdbInput, UpgradeCrdbStep
 
 STEP_INPUT: UpgradeCrdbInput = UpgradeCrdbInput(
     guid="g",
     databases=[
-        LocalDatabase(cluster=ClusterAddress(network="net-a", api_url=f"https://{site}:9443"), uid=3)
+        LocalDatabase(cluster=ClusterAddress(network="net-a", api_url=f"https://{site}:9443"), db_uid=3)
         for site in ("cluster-a", "cluster-b")
     ],
     version="8.6",
@@ -32,12 +35,26 @@ STEP_INPUT: UpgradeCrdbInput = UpgradeCrdbInput(
 )
 
 
-def step_leaving(*, versions: tuple[str, str], task_error: CrdbTaskFailedError | None) -> UpgradeCrdbStep:
+REFUSED: ClusterRejectedRequestError = ClusterRejectedRequestError(
+    message="refused", cluster_status_code=403, cluster_error_code=None
+)
+
+
+def step_leaving(
+    *,
+    versions: tuple[str | Exception, str | Exception],
+    task_error: CrdbTaskFailedError | None,
+    is_sent: bool = True,
+) -> UpgradeCrdbStep:
     crdb_tasks: MagicMock = create_autospec(spec=CrdbTasks, instance=True)
     crdb_tasks.send_and_wait.side_effect = task_error
+    crdb_tasks.finish_if_sent.side_effect = task_error
+    crdb_tasks.finish_if_sent.return_value = CrdbTask(status="finished") if is_sent else None
     database_fields: MagicMock = create_autospec(spec=DatabaseFieldsRepositoryOpener, instance=True)
     database_fields.open.return_value.read.side_effect = [
-        DatabaseFieldsSnapshot(values=DatabaseFields(version=version), cluster_state_id=7)
+        version
+        if isinstance(version, Exception)
+        else DatabaseFieldsSnapshot(values=DatabaseFields(version=version), cluster_state_id=7)
         for version in versions
     ]
     return UpgradeCrdbStep(
@@ -55,11 +72,13 @@ FAILED: CrdbTaskFailedError = CrdbTaskFailedError(message="failed", cluster_erro
     argvalues=[
         pytest.param(("8.4.0", "8.4.0"), FAILED, CrdbTaskFailedError, id="failed_and_no_site_changed"),
         pytest.param(("8.6.2", "8.4.0"), FAILED, UpdateOutcomeUnclearError, id="failed_after_one_site"),
-        pytest.param(("8.6.2", "8.4.0"), None, ValuesNotHeldError, id="ended_with_one_site_behind"),
+        pytest.param(("8.6.2", "8.4.0"), None, UpdateOutcomeUnclearError, id="ended_with_one_site_behind"),
+        pytest.param(("8.4.0", "8.4.0"), None, ValuesNotHeldError, id="ended_and_no_site_changed"),
+        pytest.param(("8.6.2", REFUSED), None, UpdateUnconfirmedError, id="a_site_could_not_be_read"),
     ],
 )
 def test_an_upgrade_that_did_not_reach_every_site_keeps_no_result(
-    versions: tuple[str, str],
+    versions: tuple[str | Exception, str | Exception],
     task_error: CrdbTaskFailedError | None,
     raised: type[RedisEnterpriseServicesError],
 ) -> None:
@@ -81,3 +100,30 @@ def test_an_upgrade_that_reached_every_site_keeps_the_new_version() -> None:
     )
 
     assert kept == [UpgradedVersion(version="8.6")]
+
+
+@pytest.mark.parametrize(
+    argnames=("versions", "is_sent", "found"),
+    argvalues=[
+        pytest.param(("8.6.2", "8.6.2"), True, UpgradedVersion(version="8.6"), id="the_task_ended"),
+        pytest.param(("8.4.0", "8.4.0"), False, None, id="the_task_is_not_known"),
+    ],
+)
+def test_an_unknown_outcome_is_decided_by_the_task(
+    versions: tuple[str, str], is_sent: bool, found: UpgradedVersion | None
+) -> None:
+    step: UpgradeCrdbStep = step_leaving(versions=versions, task_error=None, is_sent=is_sent)
+
+    assert (
+        step.find_outcome(
+            step_input=STEP_INPUT, kept_result=None, keep_result_if_none_kept=lambda result: None
+        )
+        == found
+    )
+
+
+def test_finding_a_failed_task_after_one_site_moved_needs_a_person() -> None:
+    with pytest.raises(expected_exception=UpdateOutcomeUnclearError):
+        step_leaving(versions=("8.6.2", "8.4.0"), task_error=FAILED).find_outcome(
+            step_input=STEP_INPUT, kept_result=None, keep_result_if_none_kept=lambda result: None
+        )
