@@ -17,7 +17,7 @@
 | אסינכרוני | פקודה מחזירה מיד `202` עם `trace_id` בלבד. המצב והתוצאה רק בשאילתת הסטטוס (סעיף 5) |
 | IDs | ביצירה לא שולחים IDs. הם חוזרים בתוצאה, ובמחיקה ובעדכון ההרשאות שולחים אותם מהתוצאה האחרונה (של היצירה או של עדכון קודם) |
 | סיסמאות | סיסמה של יוזר נשלחת בבקשה וחוזרת בתוצאה (הקלאסטר לא מחזיר סיסמאות, ולכן חוזרת זו שהוא קיבל). בעדכון ההרשאות היא חוזרת רק כשהעדכון קבע אותה, ואחרת `null`. סיסמאות פנימיות של ה-DB ושל הקלאסטר לא חוזרות ולא נשמרות |
-| הזדהות | `Authorization: Basic` עם שם המשתמש והסיסמה של שירות הביניים, חובה ב-routes של `/v1/`. חסר, לא קריא או שגוי ⇐ `401 unauthenticated` עם `WWW-Authenticate: Basic realm="redis-enterprise-services"` (סעיף 8). ההזדהות נבדקת לפני `traceparent` ולפני הגוף. `/health`, `/openapi.json` ו-`/docs` פתוחים |
+| הזדהות | `Authorization: Basic` עם שם המשתמש והסיסמה של שירות הביניים, חובה בכל כתובת חוץ מהפתוחות. חסר, לא קריא או שגוי ⇐ `401 unauthenticated` עם `WWW-Authenticate: Basic realm="redis-enterprise-services"` (סעיף 8). ההזדהות נבדקת לפני הכול: לפני בחירת ה-route, לפני `traceparent` ולפני קריאת הגוף. פתוחים רק `/health`, `/openapi.json` ו-`/docs`, בדיוק. כתובת לא מוכרת בלי הזדהות ⇐ `401`, ולא `404` |
 
 | route | |
 |---|---|
@@ -628,7 +628,7 @@ instance שייך לאחד הענפים.
 
 **היום:** HTTP Basic. שירות הביניים שולח `Authorization: Basic <base64(username:password)>` בכל בקשה ל-`/v1/`.
 - שם המשתמש והסיסמה רק ממשתני הסביבה `RES_AUTH__USERNAME` ו-`RES_AUTH__PASSWORD` (ב-Kubernetes מ-Secret). מפתח `auth` בקובץ
-  קונפיג עוצר את השירות בעלייה. בלי שניהם השירות לא עולה.
+  קונפיג עוצר את השירות בעלייה. בלי שניהם השירות לא עולה. כך גם כשיש בהם תו שאינו ASCII מודפס, או `:` בשם המשתמש: HTTP Basic לא יכול להעביר אותם.
 - שם המשתמש והסיסמה נבדקים שניהם תמיד, בהשוואה בזמן קבוע (`secrets.compare_digest`), גם כששם המשתמש כבר שגוי.
 - כישלון ⇐ `401 unauthenticated` בפורמט הדחייה הרגיל (סעיף 6): בפקודה `{"trace_id", "status": "rejected", "database": null, "error"}`,
   בשאילתת הסטטוס `{"trace_id", "error"}`. הלוג של השירות כותב `WARNING` עם הסיבה (אין פרטים או פרטים שגויים), ה-method
@@ -636,10 +636,11 @@ instance שייך לאחד הענפים.
 - ב-OpenAPI: security scheme בשם `HTTPBasic` (`type: http`, `scheme: basic`) על כל ה-routes של `/v1/`, ו-`401` ברשימת התשובות שלהם.
 - השירות לא בודק הרשאות עסקיות. הבקשה כבר אושרה ב-UI, וההזדהות רק מוודאת שהיא הגיעה משירות הביניים.
 
-**בקוד:** `RequestAuthenticator` (`api/authentication/request_authenticator.py`) הוא Protocol עם שני חלקים: `scheme`, שקורא את
-הפרטים מהבקשה ומצהיר עליהם ב-OpenAPI, ו-`authenticate`, שבודק אותם וזורק `UnauthenticatedError` עם ה-challenge של
-`WWW-Authenticate`. המימוש היום `BasicCredentialsAuthenticator`. ה-composition (`composition/app.py`) בונה אותו מ-`AuthSettings`
-ומחבר אותו כ-dependency על ה-routers של הפקודות ושל הסטטוס. ה-routes עצמם לא יודעים על ההזדהות.
+**בקוד:** `AuthenticationMiddleware` של Starlette, שרץ לפני ה-routes. `BasicAuthenticationBackend`
+(`api/authentication/basic_authentication_backend.py`) קורא את הפרטים, משווה אותם, ומחזיק את רשימת הכתובות הפתוחות.
+`reject_unauthenticated` (`api/authentication/unauthenticated_rejection.py`) בונה את תשובת ה-`401`. החיבור ב-`require_authentication`
+(`composition/app.py`). route חדש סגור כברירת מחדל, ונפתח רק כשמוסיפים את הכתובת שלו ל-`open_paths`. ה-`Security` על ה-routers
+רק מצהיר על ההזדהות ב-OpenAPI.
 
 **מתוכנן: טוקן** (לא בנוי).
 - **הנפקה:** route חדש, `POST /v1/auth/token`, מקבל את פרטי ה-Basic של היום (או client id וסוד) ומחזיר
@@ -652,6 +653,6 @@ instance שייך לאחד הענפים.
 - **רענון אצל שירות הביניים:** מבקש טוקן בעלייה, שומר אותו בזיכרון, ומבקש חדש כשנשאר פחות מרבע מהתוקף. `401` על בקשה עם
   טוקן ⇐ מבקש טוקן חדש פעם אחת ושולח שוב את אותה בקשה, עם אותו `traceparent` (אותו trace לא מריץ פעמיים, סעיף 2). אין refresh
   token: הסוד הקבוע מנפיק טוקן חדש.
-- **מה משתנה:** מימוש חדש של `RequestAuthenticator` (`scheme` של `HTTPBearer`, ו-`authenticate` שבודק חתימה, תוקף ו-`kid`),
+- **מה משתנה:** `AuthenticationBackend` חדש במקום `BasicAuthenticationBackend`, שבודק חתימה, תוקף ו-`kid`,
   נושא קונפיג למפתחות ולתוקף, ה-route של ההנפקה, וה-challenge `Bearer` ב-`401`. ה-routes של הפקודות ושל הסטטוס לא משתנים,
   ו-`401 unauthenticated` נשאר אותו קוד. ב-OpenAPI ה-security scheme מתחלף מ-`HTTPBasic` ל-`HTTPBearer`.
