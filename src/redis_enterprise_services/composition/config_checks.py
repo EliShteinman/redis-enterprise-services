@@ -21,6 +21,7 @@ from redis_enterprise_services.config.service.telemetry_settings import Telemetr
 from redis_enterprise_services.config.topic_settings import TopicSettings
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.spec.database_defaults_validation import (
+    reject_configured_shards_above_limit,
     reject_invalid_defaults_on_any_cluster,
 )
 
@@ -46,4 +47,8 @@ CONFIG_TOPICS: tuple[type[TopicSettings], ...] = (
 
 def reject_inconsistent_config(*, clusters: list[ConfiguredCluster]) -> None:
     reject_unknown_sections(known={topic.section for topic in CONFIG_TOPICS} | {CLUSTERS_SECTION})
-    reject_invalid_defaults_on_any_cluster(settings=DatabaseDefaultsSettings.load(), clusters=clusters)
+    defaults: DatabaseDefaultsSettings = DatabaseDefaultsSettings.load()
+    reject_invalid_defaults_on_any_cluster(settings=defaults, clusters=clusters)
+    reject_configured_shards_above_limit(
+        settings=defaults, clusters=clusters, limit=RequestLimitsSettings.load().shards_count_max
+    )

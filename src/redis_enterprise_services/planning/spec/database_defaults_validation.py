@@ -36,6 +36,29 @@ def reject_invalid_defaults_on_any_cluster(
             reject_invalid_values_on_cluster(defaults=defaults, kind=kind, cluster=cluster)
 
 
+def reject_configured_shards_above_limit(
+    *, settings: DatabaseDefaultsSettings, clusters: list[ConfiguredCluster], limit: int
+) -> None:
+    for kind in DatabaseKind:
+        defaults: DatabaseKindDefaults = settings.of_kind(kind=kind)
+        for values in (defaults.database, defaults.sharding_values):
+            reject_shards_above_limit(values=values, limit=limit, place=f"database_defaults.{kind}")
+        for cluster in clusters:
+            reject_shards_above_limit(
+                values=override_values_on_cluster(cluster=cluster, kind=kind),
+                limit=limit,
+                place=f"the {kind} values of cluster {cluster.fqdn}",
+            )
+
+
+def reject_shards_above_limit(*, values: DatabaseValues, limit: int, place: str) -> None:
+    if values.shards_count and values.shards_count > limit:
+        raise ConfigurationError(
+            message=f"{place}: shards_count {values.shards_count} is above "
+            f"request_limits.shards_count_max, {limit}"
+        )
+
+
 def reject_invalid_default_values_of_kind(*, defaults: DatabaseKindDefaults, kind: DatabaseKind) -> None:
     try:
         reject_invalid_default_values(defaults=defaults)

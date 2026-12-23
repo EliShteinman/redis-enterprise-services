@@ -4,6 +4,7 @@ from string import ascii_letters, digits
 from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.consts.redis_rules import (
     ACL_RULE_REGEX,
+    ACL_WORD_SEPARATOR,
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
 )
@@ -59,7 +60,7 @@ def acl_rule_problems(*, index: int, acl_rule: str, limits: RequestLimitsSetting
 
 
 def refused_characters(*, acl_rule: str, symbols: str) -> str:
-    allowed: set[str] = {*ascii_letters, *digits, *symbols}
+    allowed: set[str] = {*ascii_letters, *digits, ACL_WORD_SEPARATOR, *symbols}
     return " ".join(repr(character) for character in sorted(set(acl_rule) - allowed))
 
 

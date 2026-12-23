@@ -170,9 +170,24 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
     },
     CRDB_SITE_ADDITION_PATH: {
         HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
+        HTTPStatus.UNPROCESSABLE_CONTENT: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error; also a user without a password, a password shorter than 8 or "
+            "longer than 100 characters, or an acl_rule outside the configured limits or Redis's ACL "
+            "syntax), the name of a user or the ACL or role name built from it breaks the naming rules "
+            "(invalid_name), no configured cluster has the FQDN of cluster or of a site "
+            "(no_matching_cluster), two sites name the same cluster or the added one is already a site "
+            "(duplicate_sites), or the added cluster is on another network (mixed_networks)."
+        ),
     },
     CRDB_SITE_REMOVAL_PATH: {
         HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
+        HTTPStatus.UNPROCESSABLE_CONTENT: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error; also a cluster that is not a site or is the only one), no "
+            "configured cluster has the FQDN of a site's cluster (no_matching_cluster), or two sites "
+            "name the same cluster (duplicate_sites)."
+        ),
     },
     OPERATION_PATH: {
         HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,

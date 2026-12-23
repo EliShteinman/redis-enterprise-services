@@ -288,7 +288,8 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - **`users`** חובה, כל שם פעם אחת, ויכול להיות ריק (מסיר את כל היוזרים). שם שב-`permissions` ⇐ היוזר נשמר; שם חדש ⇐
   יוזר נוסף, עם role ו-ACL משלו; יוזר מ-`permissions` שלא ב-`users` ⇐ מוסר עם ה-role וה-ACL שלו. ב-AA ההשוואה
   לכל אתר בנפרד.
-- **`acl_rule`:** יוזר שנשמר מקבל את הכלל כשה-ACL שלו מחזיק כלל אחר. אותו תחביר כמו ביצירה.
+- **`acl_rule`:** יוזר שנשמר מקבל את הכלל כשה-ACL שלו מחזיק כלל אחר. אותו תחביר ואותם גבולות כמו ביצירה, גם
+  ליוזר שהכלל שלו לא השתנה.
 - **`password`:** חובה ליוזר שנוסף (ב-AA: שנוסף באתר כלשהו, ואז אותה סיסמה בכל האתרים). ליוזר שנשמר: סיסמה חדשה, או
   לא נשלח כדי להשאיר את הנוכחית. בין 8 ל-100 (`PASSWORD_MIN_LENGTH` ו-`PASSWORD_MAX_LENGTH` ב-`consts/redis_rules.py`)
   תווים. סיסמה לא מתבטלת: הקלאסטר לא מחזיר את הישנה.
@@ -367,7 +368,8 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 
 - **`changes`** חובה, לפחות שדה אחד, ורק השדות שהמשתמש שינה, עם הערך החדש. שדה שלא נשלח (או `null`) לא משתנה. מותר:
   `memory_size`, `replication`, `shards_count`, `data_persistence`, `aof_policy`, `snapshot_policy`, `eviction_policy`,
-  `shards_placement`, `proxy_policy`, `slave_ha`, עם אותם ערכים מותרים של היצירה (סעיף 3).
+  `shards_placement`, `proxy_policy`, `slave_ha`, עם אותם ערכים מותרים של היצירה (סעיף 3). `memory_size` או `shards_count` מעל
+  הגבול שבקונפיג ⇐ `422 validation_error`.
 - **לא מותר לערוך:** `name`, `version` (שדרוג גרסה הוא route נפרד, סעיף 3ו), `sharding` ו-`shard_key_regex`.
 - **מצב שמירה:** `aof_policy` רק עם `aof` ו-`snapshot_policy` רק עם `snapshot`, כמו ביצירה. בקשה שמשנה את
   `data_persistence` ולא שולחת את המדיניות של המצב החדש מקבלת אותה מהקונפיג, כמו ביצירה.

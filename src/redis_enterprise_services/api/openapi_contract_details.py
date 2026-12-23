@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable, Iterable, Iterator
 from http import HTTPStatus
 from typing import Any
@@ -17,6 +18,7 @@ from redis_enterprise_services.consts.errors import ERROR_CODE_RULES, ERROR_KIND
 from redis_enterprise_services.consts.openapi import INTEGER_TYPE, STRING_TYPE
 from redis_enterprise_services.consts.redis_rules import (
     ACL_RULE_REGEX,
+    ACL_WORD_SEPARATOR,
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
 )
@@ -130,8 +132,9 @@ def add_request_limits(*, schema: OpenApiSchema, limits: RequestLimitsSettings) 
     for model in (DatabaseUserSpec, DesiredUser):
         acl_rule: OpenApiSchema = field_schema(schema=schema, model=model, field="acl_rule")
         acl_rule["maxLength"] = limits.acl_rule_max_length
+        acl_rule["allOf"] = [{"pattern": allowed_characters_pattern(symbols=limits.acl_rule_symbols)}]
         acl_rule["description"] = (
-            f"{acl_rule['description']} The configured symbols: '{limits.acl_rule_symbols}'."
+            f"{acl_rule['description']} The configured symbols: {limits.acl_rule_symbols}"
         )
     maximum_by_field: dict[str, int] = {
         "memory_size": limits.memory_size_max,
@@ -140,6 +143,11 @@ def add_request_limits(*, schema: OpenApiSchema, limits: RequestLimitsSettings) 
     for model in (NewDatabase, DatabaseChanges, CrdbChanges):
         for field, maximum in maximum_by_field.items():
             typed_schema(schema=schema, model=model, field=field, json_type=INTEGER_TYPE)["maximum"] = maximum
+
+
+def allowed_characters_pattern(*, symbols: str) -> str:
+    escaped_symbols: str = re.sub(pattern=r"([\\\]^-])", repl=r"\\\1", string=symbols)
+    return f"^[A-Za-z0-9{ACL_WORD_SEPARATOR}{escaped_symbols}]+$"
 
 
 def add_parameter_patterns(*, schema: OpenApiSchema) -> None:

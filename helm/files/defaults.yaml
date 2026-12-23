@@ -46,7 +46,7 @@ naming:
 
 request_limits:
   acl_rule_max_length: 256
-  acl_rule_symbols: " +-@~%&*.:_{}"
+  acl_rule_symbols: "+-@~%&*.:_{}"
   shards_count_max: 50
   memory_size_max: 805306368000
 

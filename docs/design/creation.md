@@ -36,6 +36,8 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
 
 1. **שם ה-DB** לפי `DATABASE_NAME_LIMIT` ב-`consts/redis_names.py`, ועד `naming.database.max_length` ב-`helm/files/defaults.yaml` (אחרת `invalid_name`), והכללים של Redis ב-`consts/redis_rules.py` (אורך
    הסיסמה, המילים של כלל ה-ACL; אחרת `422 validation_error`). `SHARDS_COUNT_MAX` הוא גבול על השדה, ונבדק עוד קודם, בקריאת הבקשה.
+   גם `request_limits` ב-`helm/files/defaults.yaml` נבדק כאן: אורך ותווים של `acl_rule`, `memory_size` ו-`shards_count`
+   (אחרת `422 validation_error`). `shards_count` מעל הגבול בקונפיג עצמו עוצר את השירות בעלייה.
 2. **הקלאסטר** (`resolve_cluster`) מתוך `helm/files/clusters.yaml`, שבו המפתח של קלאסטר הוא ה-FQDN שלו, וכתובת ה-API
    נבנית ממנו. FQDN או כתובת API שחוזרים בקובץ עוצרים את השירות בעלייה. לפי `target.site`:
    - FQDN: הקלאסטר מסוג `dedicated` עם אותם סביבה, רשת, אתר ו-FQDN.
