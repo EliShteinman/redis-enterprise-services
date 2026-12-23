@@ -26,7 +26,7 @@ from redis_enterprise_services.planning.update.single_site_settings_planner impo
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
-from redis_enterprise_services.steps.crdb.grow_crdb_shards import LocalDatabase
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
 from redis_enterprise_services.steps.crdb.upgrade_crdb import UpgradeCrdbInput
 from redis_enterprise_services.steps.read_database import ReadDatabaseInput
@@ -48,6 +48,10 @@ class CrdbUpgrade(BaseModel):
     @property
     def placed_sites(self) -> list[PlacedSite]:
         return self.sites.placed(trees=self.tree.sites)
+
+    @property
+    def databases(self) -> list[LocalDatabase]:
+        return [LocalDatabase(cluster=site.address, db_uid=tree.db_uid) for site, tree in self.placed_sites]
 
 
 class ActiveActiveUpgradePlanner:
@@ -98,9 +102,7 @@ class ActiveActiveUpgradePlanner:
     def _upgrade_step(self, *, saga_id: str, upgrade: CrdbUpgrade) -> AnyPlannedStep:
         step_input: UpgradeCrdbInput = UpgradeCrdbInput(
             guid=upgrade.guid,
-            databases=[
-                LocalDatabase(cluster=site.address, uid=tree.db_uid) for site, tree in upgrade.placed_sites
-            ],
+            databases=upgrade.databases,
             version=upgrade.version,
             task_id=crdb_task_id(saga_id=saga_id, step_key=UPGRADE_STEP_KEY),
         )

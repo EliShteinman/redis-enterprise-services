@@ -14,15 +14,10 @@ from redis_enterprise_services.dtos.cluster.database_fields import DatabaseField
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, UpdateOutcomeUnclearError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
+from redis_enterprise_services.steps.read_after_send import read_after_send
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-
-class LocalDatabase(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    cluster: ClusterAddress
-    uid: int
 
 
 class GrowCrdbShardsInput(BaseModel):
@@ -66,7 +61,11 @@ class GrowCrdbShardsStep(SagaStep[GrowCrdbShardsInput, GrownShards]):
                 task_id=step_input.task_id,
             )
         except CrdbTaskFailedError as error:
-            self._raise_if_any_site_grew(step_input=step_input, error=error)
+            shards_counts: list[int | None] = read_after_send(
+                read=lambda: self._shards_counts(step_input=step_input),
+                sent=f"growing the shards of CRDB {step_input.guid}",
+            )
+            raise_if_any_site_grew(step_input=step_input, shards_counts=shards_counts, error=error)
             raise
         keep_result(result=GrownShards(shards_count=step_input.shards_count))
 
@@ -84,7 +83,9 @@ class GrowCrdbShardsStep(SagaStep[GrowCrdbShardsInput, GrownShards]):
                 self._crdb_tasks.finish_if_sent(cluster=step_input.coordinator, task_id=step_input.task_id)
             )
         except CrdbTaskFailedError as error:
-            self._raise_if_any_site_grew(step_input=step_input, error=error)
+            raise_if_any_site_grew(
+                step_input=step_input, shards_counts=self._shards_counts(step_input=step_input), error=error
+            )
             raise
         if not sent:
             return None
@@ -105,17 +106,18 @@ class GrowCrdbShardsStep(SagaStep[GrowCrdbShardsInput, GrownShards]):
             task_id=step_input.task_id,
         )
 
-    def _raise_if_any_site_grew(self, *, step_input: GrowCrdbShardsInput, error: CrdbTaskFailedError) -> None:
-        grown_on: list[str] = [
-            database.cluster.api_url
+    def _shards_counts(self, *, step_input: GrowCrdbShardsInput) -> list[int | None]:
+        return [
+            self._database_fields.open(address=database.cluster).read(uid=database.db_uid).values.shards_count
             for database in step_input.databases
-            if self._shards_count(database=database) == step_input.shards_count
         ]
-        if grown_on:
-            raise UpdateOutcomeUnclearError(
-                message=f"growing the shards of CRDB {step_input.guid} failed after it reached {grown_on}: "
-                f"{error.message}"
-            ) from error
 
-    def _shards_count(self, *, database: LocalDatabase) -> int | None:
-        return self._database_fields.open(address=database.cluster).read(uid=database.uid).values.shards_count
+
+def raise_if_any_site_grew(
+    *, step_input: GrowCrdbShardsInput, shards_counts: list[int | None], error: CrdbTaskFailedError
+) -> None:
+    if step_input.shards_count in shards_counts or len(set(shards_counts)) > 1:
+        raise UpdateOutcomeUnclearError(
+            message=f"growing the shards of CRDB {step_input.guid} failed, and its sites hold "
+            f"{shards_counts} shards: {error.message}"
+        ) from error

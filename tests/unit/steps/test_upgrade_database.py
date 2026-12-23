@@ -14,7 +14,9 @@ from redis_enterprise_services.dtos.steps.upgraded_version import UpgradedVersio
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
+    ClusterRejectedRequestError,
     UpdateOutcomeUnclearError,
+    UpdateUnconfirmedError,
     ValuesNotHeldError,
 )
 from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter
@@ -24,16 +26,23 @@ STEP_INPUT: UpgradeDatabaseInput = UpgradeDatabaseInput(
     cluster=ClusterAddress(network="net-a", api_url="https://cluster-a:9443"), uid=7, version="8.6"
 )
 FAILED: ClusterActionFailedError = ClusterActionFailedError(message="failed")
+REFUSED: ClusterRejectedRequestError = ClusterRejectedRequestError(
+    message="refused", cluster_status_code=404, cluster_error_code=None
+)
 
 
 def step_ending_on(
-    *, version: str, action_error: ClusterActionFailedError | None = None
+    *,
+    version: str,
+    action_error: RedisEnterpriseServicesError | None = None,
+    redis_version: str | None = None,
+    action_uid: str | None = "a",
 ) -> UpgradeDatabaseStep:
     repositories: MagicMock = create_autospec(spec=DatabaseFieldsRepositoryOpener, instance=True)
-    repositories.open.return_value.start_upgrade.return_value = ActionStarted(action_uid="a")
+    repositories.open.return_value.start_upgrade.return_value = ActionStarted(action_uid=action_uid)
     activation_waiter: MagicMock = create_autospec(spec=DatabaseActivationWaiter, instance=True)
     activation_waiter.wait_until_active.return_value = DatabaseFieldsSnapshot(
-        values=DatabaseFields(version=version), cluster_state_id=7
+        values=DatabaseFields(version=version, redis_version=redis_version), cluster_state_id=7
     )
     upgrade_waiter: MagicMock = create_autospec(spec=ResourceUpdateWaiter, instance=True)
     upgrade_waiter.wait_for_pending_update.side_effect = action_error
@@ -58,10 +67,13 @@ def test_a_finished_upgrade_keeps_the_new_version() -> None:
         pytest.param("8.4.0", FAILED, ClusterActionFailedError, id="failed_and_nothing_changed"),
         pytest.param("8.6.2", FAILED, UpdateOutcomeUnclearError, id="failed_after_the_version_changed"),
         pytest.param("8.4.0", None, ValuesNotHeldError, id="ended_without_the_new_version"),
+        pytest.param("8.6.2", REFUSED, UpdateUnconfirmedError, id="the_action_could_not_be_read"),
     ],
 )
 def test_an_upgrade_that_did_not_end_well_keeps_no_result(
-    version: str, action_error: ClusterActionFailedError | None, raised: type[RedisEnterpriseServicesError]
+    version: str,
+    action_error: RedisEnterpriseServicesError | None,
+    raised: type[RedisEnterpriseServicesError],
 ) -> None:
     kept: list[UpgradedVersion] = []
 
@@ -90,3 +102,17 @@ def test_an_unknown_outcome_is_decided_by_the_version_on_the_cluster(
     )
 
     assert outcome == found
+
+
+def test_a_database_that_took_the_upgrade_is_not_upgraded_again() -> None:
+    with pytest.raises(expected_exception=UpdateUnconfirmedError):
+        step_ending_on(version="8.4.0", redis_version="8.6").find_outcome(
+            step_input=STEP_INPUT, kept_result=None, keep_result_if_none_kept=lambda result: None
+        )
+
+
+def test_an_upgrade_accepted_without_an_action_is_not_a_clean_failure() -> None:
+    with pytest.raises(expected_exception=UpdateUnconfirmedError):
+        step_ending_on(version="8.4.0", action_uid=None).execute(
+            step_input=STEP_INPUT, keep_result=lambda result: None
+        )
