@@ -60,7 +60,7 @@ class ActiveActiveSettingsPlanner:
         self,
         *,
         update_settings: SagaStep[UpdateCrdbSettingsInput, CrdbSettings],
-        update_database: SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot],
+        set_default_user_password: SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot],
         grow_shards: SagaStep[GrowCrdbShardsInput, GrownShards],
         read_database: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot],
         read_database_after_pivot: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot],
@@ -69,7 +69,9 @@ class ActiveActiveSettingsPlanner:
         permissions_steps: PermissionsSteps,
     ) -> None:
         self._update_settings: SagaStep[UpdateCrdbSettingsInput, CrdbSettings] = update_settings
-        self._update_database: SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot] = update_database
+        self._set_default_user_password: SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot] = (
+            set_default_user_password
+        )
         self._grow_shards: SagaStep[GrowCrdbShardsInput, GrownShards] = grow_shards
         self._read_database: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot] = read_database
         self._read_database_after_pivot: SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot] = (
@@ -81,8 +83,8 @@ class ActiveActiveSettingsPlanner:
 
     def plan(self, *, saga_id: str, update: CrdbSettingsUpdate) -> SagaPlan:
         steps: list[AnyPlannedStep] = [
-            *self._settings_steps(saga_id=saga_id, update=update),
             *self._site_values_steps(update=update),
+            *self._settings_steps(saga_id=saga_id, update=update),
             *read_permissions_on_every_site(crdb=update, permissions_steps=self._permissions_steps),
             *self._shards_steps(saga_id=saga_id, update=update),
             *self._read_database_steps(update=update),
@@ -127,6 +129,7 @@ class ActiveActiveSettingsPlanner:
             instance_ids=[site.instance_id for site in update.tree.sites],
             settings=update.reversible_settings,
             task_id=crdb_task_id(saga_id=saga_id, step_key=SETTINGS_STEP_KEY),
+            sites_are_restored_separately=bool(update.values_set_on_every_site.set_fields()),
         )
         return [
             PlannedStep(
@@ -142,7 +145,7 @@ class ActiveActiveSettingsPlanner:
         return [
             PlannedStep(
                 key=site.keys.of(step_key=SITE_VALUES_STEP_KEY),
-                step=self._update_database,
+                step=self._set_default_user_password,
                 build_input=partial(
                     fixed_input,
                     step_input=UpdateDatabaseInput(

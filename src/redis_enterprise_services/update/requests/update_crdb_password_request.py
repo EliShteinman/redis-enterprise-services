@@ -16,5 +16,5 @@ class UpdateCrdbPasswordRequest(BaseModel):
 
     password: str = Field(repr=False, examples=["N3w-Default-Passw0rd"])
     """The new password of the default user, the same on every site. It replaces every password the default
-    user has, at once. Open connections stay open. When the operation fails, the old password is put
-    back."""
+    user has, at once. Open connections stay open. An operation that
+    ends rolled_back put the old password back."""

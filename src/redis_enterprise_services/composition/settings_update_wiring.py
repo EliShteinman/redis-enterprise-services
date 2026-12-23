@@ -14,6 +14,7 @@ from redis_enterprise_services.steps.crdb.grow_crdb_shards import GrowCrdbShards
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbAfterPivotStep, ReadCrdbStep
 from redis_enterprise_services.steps.crdb.update_crdb_settings import UpdateCrdbSettingsStep
 from redis_enterprise_services.steps.read_database import ReadDatabaseAfterPivotStep, ReadDatabaseStep
+from redis_enterprise_services.steps.set_default_user_password import SetDefaultUserPasswordStep
 from redis_enterprise_services.steps.update_database_irreversibly import UpdateDatabaseIrreversiblyStep
 from redis_enterprise_services.update.active_active_password_update import (
     ActiveActivePasswordUpdate,
@@ -41,11 +42,21 @@ class SettingsUpdateWiring:
         read_database_after_pivot: ReadDatabaseAfterPivotStep = ReadDatabaseAfterPivotStep(
             repositories=parts.database_fields
         )
+        set_default_user_password: SetDefaultUserPasswordStep = SetDefaultUserPasswordStep(
+            repositories=parts.database_fields, activation_waiter=parts.database_waiter
+        )
+        update_database_irreversibly: UpdateDatabaseIrreversiblyStep = UpdateDatabaseIrreversiblyStep(
+            repositories=parts.database_fields, activation_waiter=parts.database_waiter
+        )
         single_site_planner: SingleSiteSettingsPlanner = SingleSiteSettingsPlanner(
             update_database=parts.creation_steps.update_database,
-            update_database_irreversibly=UpdateDatabaseIrreversiblyStep(
-                repositories=parts.database_fields, activation_waiter=parts.database_waiter
-            ),
+            update_database_irreversibly=update_database_irreversibly,
+            read_database_after_pivot=read_database_after_pivot,
+            permissions_steps=parts.permissions_steps,
+        )
+        password_planner: SingleSiteSettingsPlanner = SingleSiteSettingsPlanner(
+            update_database=set_default_user_password,
+            update_database_irreversibly=update_database_irreversibly,
             read_database_after_pivot=read_database_after_pivot,
             permissions_steps=parts.permissions_steps,
         )
@@ -53,7 +64,7 @@ class SettingsUpdateWiring:
             update_settings=UpdateCrdbSettingsStep(
                 crdbs=parts.crdbs, database_fields=parts.database_fields, crdb_tasks=parts.crdb_tasks
             ),
-            update_database=parts.creation_steps.update_database,
+            set_default_user_password=set_default_user_password,
             grow_shards=GrowCrdbShardsStep(
                 crdbs=parts.crdbs, database_fields=parts.database_fields, crdb_tasks=parts.crdb_tasks
             ),
@@ -88,7 +99,7 @@ class SettingsUpdateWiring:
                 clusters=parts.clusters,
                 tree_check=parts.database_tree_check,
                 password_rules=password_rules,
-                planner=single_site_planner,
+                planner=password_planner,
             )
         )
         self.crdb_password_update: CrdbPasswordUpdate = starters.of(

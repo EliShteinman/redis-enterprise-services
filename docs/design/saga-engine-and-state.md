@@ -46,7 +46,7 @@
 
 | צעד | `result` | `find_outcome` | `compensate` |
 |---|---|---|---|
-| `CreateResourceStep` (DB, ACL, role, user) | `CreatedResource`: `uid`, `name`, `action_uid`, ו-`fields` (התשובה בלי `secret_fields`). שדה שנשלח וחזר בלי ערך ⇐ `IncompleteClusterObjectError` אחרי שהתוצאה נשמרה, כך שהביטול מוחק גם אותו | יש תוצאה ⇐ קריאה מחדש לפי ה-uid והמתנה ל-`action_uid` השמור. אחרת חיפוש לפי שם (יותר מאחד ⇐ `DuplicateResourceNameError`), בלי `action_uid` להמתין לו | `DELETE`, והמתנה ל-`action_uid` אם יש. ב-DB המתנה ל-404 |
+| `CreateResourceStep` (DB, ACL, role, user) | `CreatedResource`: `uid`, `name`, `action_uid`, ו-`fields` (השדות שהמודל מכיר, בלי סיסמאות). שדה שנשלח וחזר בלי ערך ⇐ `IncompleteClusterObjectError` אחרי שהתוצאה נשמרה, כך שהביטול מוחק גם אותו | יש תוצאה ⇐ קריאה מחדש לפי ה-uid והמתנה ל-`action_uid` השמור. אחרת חיפוש לפי שם (יותר מאחד ⇐ `DuplicateResourceNameError`), בלי `action_uid` להמתין לו | `DELETE`, והמתנה ל-`action_uid` אם יש. ב-DB המתנה ל-404 |
 | `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד. שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`. ה-`PUT` עם `cluster-state-id`, ואחריו המתנה ל-`active` | שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית). סדר ברשימה נבדק, חוץ משדות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS` (`consts/databases.py`) | `PUT` של ה-snapshot, אם ה-DB לא כבר בערכים הישנים. לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, `compensation_failed` |
 | `ReadDatabaseStep` (אחרון ביצירה) | ה-DB, כולל הסיסמה של `default_user`, אחרי בדיקת השלמות (`creation.md` סעיף 3). ערך חסר ⇐ `IncompleteClusterObjectError`, הרשאות שלא ב-DB ⇐ `ValuesNotHeldError` | יש תוצאה ⇐ היא. אחרת קריאה ובדיקה כמו ב-`execute` | אין מה לבטל |
 

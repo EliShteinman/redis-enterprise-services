@@ -35,6 +35,7 @@ class UpdateCrdbSettingsInput(BaseModel):
     instance_ids: list[int] = Field(min_length=1)
     settings: CrdbSettings
     task_id: str
+    sites_are_restored_separately: bool = False
 
     @property
     def coordinator(self) -> ClusterAddress:
@@ -93,7 +94,8 @@ class UpdateCrdbSettingsStep(SagaStep[UpdateCrdbSettingsInput, CrdbSettings]):
                 self._apply(step_input=step_input, settings=result, task_id=undo_id)
             case HeldValues.NEITHER:
                 raise holds_neither_error(guid=step_input.guid)
-        self._raise_if_a_site_is_not_restored(step_input=step_input, old=result)
+        if not step_input.sites_are_restored_separately:
+            self._raise_if_a_site_is_not_restored(step_input=step_input, old=result)
 
     def _raise_if_a_site_is_not_restored(
         self, *, step_input: UpdateCrdbSettingsInput, old: CrdbSettings

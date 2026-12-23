@@ -104,3 +104,19 @@ def test_an_undo_that_did_not_reach_a_site_needs_a_person(crdb_tasks_over: CrdbT
 
     with pytest.raises(expected_exception=UpdateOutcomeUnclearError):
         step.compensate(step_input=STEP_INPUT, result=BEFORE)
+
+
+def test_sites_that_are_restored_separately_are_not_checked_by_the_undo(
+    crdb_tasks_over: CrdbTasksOver,
+) -> None:
+    step, repository = step_reading(
+        crdb_tasks_over=crdb_tasks_over,
+        stored=CrdbDatabaseConfig(eviction_policy="noeviction"),
+        on_sites="allkeys-lru",
+    )
+
+    step.compensate(
+        step_input=STEP_INPUT.model_copy(update={"sites_are_restored_separately": True}), result=BEFORE
+    )
+
+    repository.start_update.assert_not_called()
