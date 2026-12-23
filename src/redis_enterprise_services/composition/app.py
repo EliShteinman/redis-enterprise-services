@@ -25,6 +25,7 @@ from redis_enterprise_services.api.rejections.error_handlers import (
 )
 from redis_enterprise_services.api.routes import (
     crdb_creation_route,
+    crdb_deletion_route,
     creation_route,
     deletion_route,
     operation_route,
@@ -108,6 +109,7 @@ def include_routes(*, app: FastAPI, liveness_path: str) -> None:
     app.include_router(router=creation_route.router, dependencies=[declared_scheme])
     app.include_router(router=crdb_creation_route.router, dependencies=[declared_scheme])
     app.include_router(router=deletion_route.router, dependencies=[declared_scheme])
+    app.include_router(router=crdb_deletion_route.router, dependencies=[declared_scheme])
     app.include_router(router=operation_route.router, dependencies=[declared_scheme])
 
 

@@ -13,6 +13,7 @@ LOCAL_DATABASE_STEP_KEY: str = "local-database"
 DELETE_DATABASE_STEP_KEY: str = "delete-database"
 READ_CRDB_STEP_KEY: str = "read-crdb"
 SITE_KEY_SEPARATOR: str = "/"
+DELETE_CRDB_STEP_KEY: str = "delete-crdb"
 
 
 def acl_step_key(*, user_name: str) -> str:
