@@ -4,22 +4,23 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import cast
 
-from fastapi import FastAPI, params
+from fastapi import FastAPI, Security, params
 from fastapi.exceptions import RequestValidationError
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from starlette.exceptions import HTTPException
+from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.types import ExceptionHandler
 
-from redis_enterprise_services.api.authentication.authentication_dependency import authentication_dependency
-from redis_enterprise_services.api.authentication.basic_credentials_authenticator import (
-    BasicCredentialsAuthenticator,
+from redis_enterprise_services.api.authentication.basic_authentication_backend import (
+    BASIC_SCHEME,
+    BasicAuthenticationBackend,
 )
+from redis_enterprise_services.api.authentication.unauthenticated_rejection import reject_unauthenticated
 from redis_enterprise_services.api.middleware.unexpected_error_middleware import UnexpectedErrorMiddleware
 from redis_enterprise_services.api.openapi_contract_details import openapi_with_contract_details
 from redis_enterprise_services.api.rejections.error_handlers import (
     handle_http_error,
     handle_service_error,
-    handle_unauthenticated,
     handle_validation_error,
 )
 from redis_enterprise_services.api.routes import (
@@ -36,7 +37,7 @@ from redis_enterprise_services.config.service.api_settings import ApiSettings
 from redis_enterprise_services.config.service.auth_settings import AuthSettings
 from redis_enterprise_services.config.service.log_settings import LogSettings
 from redis_enterprise_services.config.service.telemetry_settings import TelemetrySettings
-from redis_enterprise_services.exceptions.authentication import UnauthenticatedError
+from redis_enterprise_services.consts.api_paths import DOCS_PATH, OPENAPI_PATH
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.logger.configuration import configure_logging
 from redis_enterprise_services.logger.quiet import QuietPathsMiddleware
@@ -47,12 +48,19 @@ def create_app() -> FastAPI:
     configure_logging(settings=LogSettings.load())
     telemetry: TelemetrySettings = TelemetrySettings.load()
     api: ApiSettings = ApiSettings.load()
-    app: FastAPI = FastAPI(title=telemetry.service_name, lifespan=lifespan)
+    app: FastAPI = FastAPI(
+        title=telemetry.service_name,
+        lifespan=lifespan,
+        openapi_url=OPENAPI_PATH,
+        docs_url=DOCS_PATH,
+        redoc_url=None,
+    )
     app.state.telemetry = telemetry
     app.state.wiring = ServiceWiring()
     app.openapi = openapi_with_contract_details(app=app)
     add_error_handlers(app=app)
-    include_routes(app=app, liveness_path=api.liveness_path, authentication=request_authentication())
+    include_routes(app=app, liveness_path=api.liveness_path)
+    require_authentication(app=app, liveness_path=api.liveness_path)
     add_middlewares(app=app, quiet_paths=frozenset({api.liveness_path}))
     reject_contract_mismatch(app=app)
     return app
@@ -74,10 +82,6 @@ def add_error_handlers(*, app: FastAPI) -> None:
         handler=cast(ExceptionHandler, handle_service_error),
     )
     app.add_exception_handler(
-        exc_class_or_status_code=UnauthenticatedError,
-        handler=cast(ExceptionHandler, handle_unauthenticated),
-    )
-    app.add_exception_handler(
         exc_class_or_status_code=RequestValidationError,
         handler=cast(ExceptionHandler, handle_validation_error),
     )
@@ -87,21 +91,28 @@ def add_error_handlers(*, app: FastAPI) -> None:
     )
 
 
-def request_authentication() -> params.Depends:
+def require_authentication(*, app: FastAPI, liveness_path: str) -> None:
     settings: AuthSettings = AuthSettings.load()
-    return authentication_dependency(
-        authenticator=BasicCredentialsAuthenticator(username=settings.username, password=settings.password)
+    app.add_middleware(
+        middleware_class=AuthenticationMiddleware,
+        backend=BasicAuthenticationBackend(
+            username=settings.username,
+            password=settings.password,
+            open_paths=frozenset({liveness_path, OPENAPI_PATH, DOCS_PATH}),
+        ),
+        on_error=reject_unauthenticated,
     )
 
 
-def include_routes(*, app: FastAPI, liveness_path: str, authentication: params.Depends) -> None:
+def include_routes(*, app: FastAPI, liveness_path: str) -> None:
+    declared_scheme: params.Security = Security(dependency=BASIC_SCHEME)
     app.include_router(router=liveness_router(path=liveness_path))
-    app.include_router(router=creation_route.router, dependencies=[authentication])
-    app.include_router(router=crdb_creation_route.router, dependencies=[authentication])
-    app.include_router(router=deletion_route.router, dependencies=[authentication])
-    app.include_router(router=crdb_deletion_route.router, dependencies=[authentication])
-    app.include_router(router=permissions_update_route.router, dependencies=[authentication])
-    app.include_router(router=operation_route.router, dependencies=[authentication])
+    app.include_router(router=creation_route.router, dependencies=[declared_scheme])
+    app.include_router(router=crdb_creation_route.router, dependencies=[declared_scheme])
+    app.include_router(router=deletion_route.router, dependencies=[declared_scheme])
+    app.include_router(router=crdb_deletion_route.router, dependencies=[declared_scheme])
+    app.include_router(router=permissions_update_route.router, dependencies=[declared_scheme])
+    app.include_router(router=operation_route.router, dependencies=[declared_scheme])
 
 
 def excluded_urls(*, paths: frozenset[str]) -> str:
