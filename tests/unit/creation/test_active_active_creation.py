@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, create_autospec, patch
 import pytest
 from pydantic import JsonValue, SecretStr
 
-from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
+from redis_enterprise_services.commands.ended_saga_outcome import operation_from_ended_record
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
@@ -30,9 +30,10 @@ from redis_enterprise_services.planning.creation.active_active_creation_planner 
 )
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability
 from redis_enterprise_services.planning.creation.request_rules import SpecRules
-from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
 RESOLVE_CLUSTER: str = "redis_enterprise_services.creation.active_active_creation.resolve_cluster"
@@ -98,10 +99,10 @@ REQUEST: CreateCrdbRequest = CreateCrdbRequest.model_validate(
     }
 )
 WITHOUT_USERS: PreparedActiveActiveCreation = PreparedActiveActiveCreation(
-    clusters=[NY, TLV], spec=ActiveActiveSpec(database=DATABASE, users=[])
+    sites=Sites.of_crdb(clusters=[NY, TLV]), spec=ActiveActiveSpec(database=DATABASE, users=[])
 )
 WITH_A_USER: PreparedActiveActiveCreation = PreparedActiveActiveCreation(
-    clusters=[NY, TLV], spec=ActiveActiveSpec(database=DATABASE, users=[APP_USER])
+    sites=Sites.of_crdb(clusters=[NY, TLV]), spec=ActiveActiveSpec(database=DATABASE, users=[APP_USER])
 )
 
 
@@ -146,7 +147,7 @@ def test_an_active_active_creation_is_prepared_on_every_site_in_request_order() 
         clusters=[NY, TLV], filled=[DATABASE, DATABASE]
     ).prepare(request=REQUEST)
 
-    assert [cluster.fqdn for cluster in prepared.clusters] == [NY_FQDN, TLV_FQDN]
+    assert [cluster.fqdn for cluster in prepared.sites.clusters] == [NY_FQDN, TLV_FQDN]
 
 
 def test_sites_on_more_than_one_network_are_refused() -> None:
@@ -215,10 +216,8 @@ def test_the_refusal_of_different_default_user_passwords_shows_no_password() -> 
 
 
 @pytest.fixture
-def translator() -> OutcomeTranslator[PreparedActiveActiveCreation]:
-    return OutcomeTranslator(
-        kind=creation_kind(database_defaults=create_autospec(spec=DatabaseDefaults, instance=True)),
-    )
+def kind() -> ActiveActiveCreation:
+    return creation_kind(database_defaults=create_autospec(spec=DatabaseDefaults, instance=True))
 
 
 def done_step(*, key: str, result: JsonValue) -> StepRecord:
@@ -229,9 +228,7 @@ def created_resource(*, uid: int, name: str, fields: dict[str, JsonValue] | None
     return {"uid": uid, "name": name, "action_uid": None, "fields": fields or {}}
 
 
-def remaining_after_manual_intervention(
-    *, translator: OutcomeTranslator[PreparedActiveActiveCreation]
-) -> list[RemainingResource]:
+def remaining_after_manual_intervention(*, kind: ActiveActiveCreation) -> list[RemainingResource]:
     record: SagaRecord = SagaRecord(
         saga_id="trace-1",
         status=SagaStatus.REQUIRES_MANUAL_INTERVENTION,
@@ -246,27 +243,27 @@ def remaining_after_manual_intervention(
         ],
         stopped_at=f"{TLV_FQDN}/acl/app",
     )
-    return translator.remaining_resources(prepared=WITH_A_USER, record=record)
+    return kind.remaining_resources(prepared=WITH_A_USER, record=record)
 
 
 def test_a_crdb_left_behind_is_reported_on_the_coordinator_with_its_guid(
-    translator: OutcomeTranslator[PreparedActiveActiveCreation],
+    kind: ActiveActiveCreation,
 ) -> None:
-    crdb: RemainingResource = remaining_after_manual_intervention(translator=translator)[0]
+    crdb: RemainingResource = remaining_after_manual_intervention(kind=kind)[0]
 
     assert (crdb.resource_type, crdb.cluster_url, str(crdb.crdb_guid)) == ("crdb", NY_URL, GUID)
 
 
 def test_a_user_resource_left_behind_is_reported_on_its_own_site(
-    translator: OutcomeTranslator[PreparedActiveActiveCreation],
+    kind: ActiveActiveCreation,
 ) -> None:
-    acl: RemainingResource = remaining_after_manual_intervention(translator=translator)[1]
+    acl: RemainingResource = remaining_after_manual_intervention(kind=kind)[1]
 
     assert (acl.resource_type, acl.cluster_url, acl.uid) == ("acl", TLV_URL, 21)
 
 
 def test_active_active_permissions_left_behind_are_named_by_the_crdb_guid(
-    translator: OutcomeTranslator[PreparedActiveActiveCreation],
+    kind: ActiveActiveCreation,
 ) -> None:
     record: SagaRecord = SagaRecord(
         saga_id="trace-1",
@@ -277,7 +274,7 @@ def test_active_active_permissions_left_behind_are_named_by_the_crdb_guid(
         ],
     )
 
-    remaining: list[RemainingResource] = translator.remaining_resources(prepared=WITH_A_USER, record=record)
+    remaining: list[RemainingResource] = kind.remaining_resources(prepared=WITH_A_USER, record=record)
 
     assert [(item.resource_type, str(item.crdb_guid), item.uid) for item in remaining] == [
         ("crdb", GUID, None),
@@ -310,7 +307,7 @@ def test_active_active_permissions_left_behind_are_named_by_the_crdb_guid(
     ],
 )
 def test_the_error_names_the_site_of_the_step_that_stopped(
-    translator: OutcomeTranslator[PreparedActiveActiveCreation],
+    kind: ActiveActiveCreation,
     prepared: PreparedActiveActiveCreation,
     stopped_at: str,
     error: StepError,
@@ -324,7 +321,8 @@ def test_the_error_names_the_site_of_the_step_that_stopped(
         stopped_at=stopped_at,
     )
 
-    operation: Operation = translator.operation_from_ended_record(
+    operation: Operation = operation_from_ended_record(
+        kind=kind,
         trace_id="trace-1",
         prepared=prepared,
         record=record,
@@ -360,7 +358,7 @@ def user_steps_on(*, fqdn: str, first_uid: int) -> list[StepRecord]:
     ]
 
 
-def created(*, translator: OutcomeTranslator[PreparedActiveActiveCreation]) -> ActiveActiveDatabaseResult:
+def created(*, kind: ActiveActiveCreation) -> ActiveActiveDatabaseResult:
     record: SagaRecord = SagaRecord(
         saga_id="trace-1",
         status=SagaStatus.SUCCEEDED,
@@ -386,7 +384,8 @@ def created(*, translator: OutcomeTranslator[PreparedActiveActiveCreation]) -> A
             ),
         ],
     )
-    database: object = translator.operation_from_ended_record(
+    database: object = operation_from_ended_record(
+        kind=kind,
         trace_id="trace-1",
         prepared=WITH_A_USER,
         record=record,
@@ -396,9 +395,9 @@ def created(*, translator: OutcomeTranslator[PreparedActiveActiveCreation]) -> A
 
 
 def test_an_active_active_result_has_the_settings_the_crdb_stored(
-    translator: OutcomeTranslator[PreparedActiveActiveCreation],
+    kind: ActiveActiveCreation,
 ) -> None:
-    result: ActiveActiveDatabaseResult = created(translator=translator)
+    result: ActiveActiveDatabaseResult = created(kind=kind)
 
     assert (result.kind, str(result.crdb.guid), result.crdb.encryption, result.crdb.default_db_config) == (
         "active_active",
@@ -409,9 +408,9 @@ def test_an_active_active_result_has_the_settings_the_crdb_stored(
 
 
 def test_an_active_active_result_has_one_branch_per_cluster_in_request_order(
-    translator: OutcomeTranslator[PreparedActiveActiveCreation],
+    kind: ActiveActiveCreation,
 ) -> None:
-    result: ActiveActiveDatabaseResult = created(translator=translator)
+    result: ActiveActiveDatabaseResult = created(kind=kind)
 
     assert [(cluster.cluster, cluster.db.db_uid) for cluster in result.clusters] == [
         (NY_FQDN, 7),
@@ -420,9 +419,9 @@ def test_an_active_active_result_has_one_branch_per_cluster_in_request_order(
 
 
 def test_each_cluster_gets_the_crdb_instance_with_its_own_url(
-    translator: OutcomeTranslator[PreparedActiveActiveCreation],
+    kind: ActiveActiveCreation,
 ) -> None:
-    result: ActiveActiveDatabaseResult = created(translator=translator)
+    result: ActiveActiveDatabaseResult = created(kind=kind)
 
     assert [(cluster.cluster_url, cluster.instance_id) for cluster in result.clusters] == [
         (NY_URL, 1),
@@ -431,9 +430,9 @@ def test_each_cluster_gets_the_crdb_instance_with_its_own_url(
 
 
 def test_each_cluster_reads_its_users_from_the_steps_on_that_site(
-    translator: OutcomeTranslator[PreparedActiveActiveCreation],
+    kind: ActiveActiveCreation,
 ) -> None:
-    result: ActiveActiveDatabaseResult = created(translator=translator)
+    result: ActiveActiveDatabaseResult = created(kind=kind)
 
     assert [
         [(user.acl_uid, user.role_uid, user.user_uid) for user in cluster.db.permissions]

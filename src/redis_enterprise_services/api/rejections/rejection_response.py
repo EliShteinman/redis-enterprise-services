@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from redis_enterprise_services.api.rejections.rejected_operation import RejectedOperation
 from redis_enterprise_services.api.rejections.rejected_request import RejectedRequest
 from redis_enterprise_services.api.rejections.rejection_error import FieldError, RejectionError
-from redis_enterprise_services.api.routes.command_route import is_command_request
+from redis_enterprise_services.api.routes.command_route_tag import is_command_request
 from redis_enterprise_services.consts.errors import ERROR_CODE_RULES
 from redis_enterprise_services.enums.errors import ErrorCode
 from redis_enterprise_services.enums.operation import OperationStatus

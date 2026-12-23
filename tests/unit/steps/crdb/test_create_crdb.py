@@ -6,7 +6,7 @@ from tests.unit.steps.crdb.conftest import CrdbTasksOver, crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
-from redis_enterprise_services.crdbs.crdb_deletion import CrdbDeletion
+from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
@@ -46,7 +46,7 @@ class StepHarness:
         self.step: CreateCrdbStep = CreateCrdbStep(
             crdbs=crdbs,
             crdb_tasks=crdb_tasks,
-            crdb_deletion=CrdbDeletion(crdbs=crdbs, crdb_tasks=crdb_tasks),
+            crdb_deleter=CrdbDeleter(crdbs=crdbs, crdb_tasks=crdb_tasks),
         )
 
     def find_outcome_with_task(self, *, task: JsonValue | Exception) -> CreatedCrdb | None:

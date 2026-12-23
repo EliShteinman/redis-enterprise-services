@@ -14,7 +14,7 @@ from redis_enterprise_services.planning.creation.creation_steps import CreationS
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability, RequestedName
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
@@ -22,6 +22,7 @@ from redis_enterprise_services.planning.update.permissions_steps import Permissi
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
 )
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 from redis_enterprise_services.steps.create_resource import CreateResourceStep
 from redis_enterprise_services.steps.delete_database import DeleteDatabaseStep
@@ -68,7 +69,9 @@ USERS: list[DesiredUser] = [
     DesiredUser(name="keep", acl_rule="+@read ~orders:*"),
     DesiredUser(name="new", acl_rule="+@read ~orders:*", password=NEW_PASSWORD),
 ]
-PREPARED: PreparedPermissionsUpdate = PreparedPermissionsUpdate(cluster=CLUSTER, tree=TREE, users=USERS)
+PREPARED: PreparedPermissionsUpdate = PreparedPermissionsUpdate(
+    site=Site.alone(cluster=CLUSTER), tree=TREE, users=USERS
+)
 
 
 def step_mock(*, step_type: type, kind: StepKind) -> MagicMock:

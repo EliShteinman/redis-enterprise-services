@@ -20,9 +20,9 @@ from redis_enterprise_services.exceptions.base import (
     add_cluster_url_unless_known,
 )
 from redis_enterprise_services.models.role_permission import RolePermission
-from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.resources.models import NewAcl, NewRole, NewUser
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 

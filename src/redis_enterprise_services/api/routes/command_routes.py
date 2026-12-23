@@ -1,0 +1,170 @@
+from collections.abc import Callable
+from http import HTTPMethod, HTTPStatus
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Body, Depends
+
+from redis_enterprise_services.api.app_state_dependencies import (
+    crdb_creation_from_app_state,
+    crdb_deletion_from_app_state,
+    crdb_permissions_update_from_app_state,
+    database_creation_from_app_state,
+    database_deletion_from_app_state,
+    database_permissions_update_from_app_state,
+)
+from redis_enterprise_services.api.rejections.rejection_openapi_responses import COMMAND_REJECTION_RESPONSES
+from redis_enterprise_services.api.request_examples.create_crdb_request_examples import (
+    CREATE_CRDB_REQUEST_EXAMPLES,
+)
+from redis_enterprise_services.api.request_examples.create_database_request_examples import (
+    CREATE_DATABASE_REQUEST_EXAMPLES,
+)
+from redis_enterprise_services.api.request_examples.delete_crdb_request_examples import (
+    DELETE_CRDB_REQUEST_EXAMPLES,
+)
+from redis_enterprise_services.api.request_examples.delete_database_request_examples import (
+    DELETE_DATABASE_REQUEST_EXAMPLES,
+)
+from redis_enterprise_services.api.request_examples.update_crdb_permissions_request_examples import (
+    UPDATE_CRDB_PERMISSIONS_REQUEST_EXAMPLES,
+)
+from redis_enterprise_services.api.request_examples.update_database_permissions_request_examples import (
+    UPDATE_DATABASE_PERMISSIONS_REQUEST_EXAMPLES,
+)
+from redis_enterprise_services.api.routes.accepted_operation import (
+    ACCEPTED_OPERATION_OPENAPI_RESPONSE,
+    AcceptedOperation,
+)
+from redis_enterprise_services.api.routes.command_route_tag import COMMAND_ROUTE_TAG
+from redis_enterprise_services.api.tracing import require_traceparent
+from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.consts.api_paths import (
+    CRDB_CREATION_PATH,
+    CRDB_DELETION_PATH,
+    CRDB_PERMISSIONS_UPDATE_PATH,
+    DATABASE_CREATION_PATH,
+    DATABASE_DELETION_PATH,
+    DATABASE_PERMISSIONS_UPDATE_PATH,
+)
+from redis_enterprise_services.creation.active_active_creation import ActiveActiveDatabaseCreation
+from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
+from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
+from redis_enterprise_services.creation.single_site_creation import SingleSiteDatabaseCreation
+from redis_enterprise_services.deletion.active_active_deletion import ActiveActiveDatabaseDeletion
+from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
+from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
+from redis_enterprise_services.deletion.single_site_deletion import SingleSiteDatabaseDeletion
+from redis_enterprise_services.telemetry.trace_id import current_trace_id
+from redis_enterprise_services.update.active_active_permissions_update import (
+    ActiveActiveDatabasePermissionsUpdate,
+)
+from redis_enterprise_services.update.requests.update_crdb_permissions_request import (
+    UpdateCrdbPermissionsRequest,
+)
+from redis_enterprise_services.update.requests.update_database_permissions_request import (
+    UpdateDatabasePermissionsRequest,
+)
+from redis_enterprise_services.update.single_site_permissions_update import (
+    SingleSiteDatabasePermissionsUpdate,
+)
+
+
+def start_once[TRequest](*, starter: CommandStarter[TRequest, Any], request: TRequest) -> AcceptedOperation:
+    trace_id: str = current_trace_id()
+    starter.start_once(trace_id=trace_id, request=request)
+    return AcceptedOperation(trace_id=trace_id)
+
+
+def start_database_creation_once(
+    request: Annotated[CreateDatabaseRequest, Body(openapi_examples=CREATE_DATABASE_REQUEST_EXAMPLES)],
+    starter: Annotated[SingleSiteDatabaseCreation, Depends(dependency=database_creation_from_app_state)],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
+def start_crdb_creation_once(
+    request: Annotated[CreateCrdbRequest, Body(openapi_examples=CREATE_CRDB_REQUEST_EXAMPLES)],
+    starter: Annotated[ActiveActiveDatabaseCreation, Depends(dependency=crdb_creation_from_app_state)],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
+def start_database_deletion_once(
+    request: Annotated[DeleteDatabaseRequest, Body(openapi_examples=DELETE_DATABASE_REQUEST_EXAMPLES)],
+    starter: Annotated[SingleSiteDatabaseDeletion, Depends(dependency=database_deletion_from_app_state)],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
+def start_crdb_deletion_once(
+    request: Annotated[DeleteCrdbRequest, Body(openapi_examples=DELETE_CRDB_REQUEST_EXAMPLES)],
+    starter: Annotated[ActiveActiveDatabaseDeletion, Depends(dependency=crdb_deletion_from_app_state)],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
+def start_database_permissions_update_once(
+    request: Annotated[
+        UpdateDatabasePermissionsRequest, Body(openapi_examples=UPDATE_DATABASE_PERMISSIONS_REQUEST_EXAMPLES)
+    ],
+    starter: Annotated[
+        SingleSiteDatabasePermissionsUpdate, Depends(dependency=database_permissions_update_from_app_state)
+    ],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
+def start_crdb_permissions_update_once(
+    request: Annotated[
+        UpdateCrdbPermissionsRequest, Body(openapi_examples=UPDATE_CRDB_PERMISSIONS_REQUEST_EXAMPLES)
+    ],
+    starter: Annotated[
+        ActiveActiveDatabasePermissionsUpdate, Depends(dependency=crdb_permissions_update_from_app_state)
+    ],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
+def command_router(*, path: str, endpoint: Callable[..., AcceptedOperation]) -> APIRouter:
+    router: APIRouter = APIRouter(
+        tags=[COMMAND_ROUTE_TAG],
+        dependencies=[Depends(dependency=require_traceparent)],
+        responses=COMMAND_REJECTION_RESPONSES,
+    )
+    router.add_api_route(
+        path=path,
+        endpoint=endpoint,
+        methods=[HTTPMethod.POST],
+        status_code=HTTPStatus.ACCEPTED,
+        response_model=AcceptedOperation,
+        responses=ACCEPTED_OPERATION_OPENAPI_RESPONSE,
+    )
+    return router
+
+
+COMMAND_ROUTERS: list[APIRouter] = [
+    command_router(
+        path=DATABASE_CREATION_PATH,
+        endpoint=start_database_creation_once,
+    ),
+    command_router(
+        path=CRDB_CREATION_PATH,
+        endpoint=start_crdb_creation_once,
+    ),
+    command_router(
+        path=DATABASE_DELETION_PATH,
+        endpoint=start_database_deletion_once,
+    ),
+    command_router(
+        path=CRDB_DELETION_PATH,
+        endpoint=start_crdb_deletion_once,
+    ),
+    command_router(
+        path=DATABASE_PERMISSIONS_UPDATE_PATH,
+        endpoint=start_database_permissions_update_once,
+    ),
+    command_router(
+        path=CRDB_PERMISSIONS_UPDATE_PATH,
+        endpoint=start_crdb_permissions_update_once,
+    ),
+]

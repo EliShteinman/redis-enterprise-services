@@ -16,27 +16,33 @@ from redis_enterprise_services.update.single_site_permissions_update import (
 
 
 def database_creation_from_app_state(request: Request) -> SingleSiteDatabaseCreation:
-    return cast(SingleSiteDatabaseCreation, request.app.state.wiring.database_creation)
+    return cast(SingleSiteDatabaseCreation, request.app.state.wiring.creation.database_creation)
 
 
 def crdb_creation_from_app_state(request: Request) -> ActiveActiveDatabaseCreation:
-    return cast(ActiveActiveDatabaseCreation, request.app.state.wiring.crdb_creation)
+    return cast(ActiveActiveDatabaseCreation, request.app.state.wiring.creation.crdb_creation)
 
 
 def database_deletion_from_app_state(request: Request) -> SingleSiteDatabaseDeletion:
-    return cast(SingleSiteDatabaseDeletion, request.app.state.wiring.database_deletion)
+    return cast(SingleSiteDatabaseDeletion, request.app.state.wiring.deletion.database_deletion)
 
 
 def crdb_deletion_from_app_state(request: Request) -> ActiveActiveDatabaseDeletion:
-    return cast(ActiveActiveDatabaseDeletion, request.app.state.wiring.crdb_deletion)
+    return cast(ActiveActiveDatabaseDeletion, request.app.state.wiring.deletion.crdb_deletion)
 
 
 def database_permissions_update_from_app_state(request: Request) -> SingleSiteDatabasePermissionsUpdate:
-    return cast(SingleSiteDatabasePermissionsUpdate, request.app.state.wiring.database_permissions_update)
+    return cast(
+        SingleSiteDatabasePermissionsUpdate,
+        request.app.state.wiring.permissions_update.database_permissions_update,
+    )
 
 
 def crdb_permissions_update_from_app_state(request: Request) -> ActiveActiveDatabasePermissionsUpdate:
-    return cast(ActiveActiveDatabasePermissionsUpdate, request.app.state.wiring.crdb_permissions_update)
+    return cast(
+        ActiveActiveDatabasePermissionsUpdate,
+        request.app.state.wiring.permissions_update.crdb_permissions_update,
+    )
 
 
 def operation_store_from_app_state(request: Request) -> OperationStore:

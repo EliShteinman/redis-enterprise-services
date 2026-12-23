@@ -19,8 +19,8 @@ from redis_enterprise_services.planning.creation.name_availability import (
     RequestedName,
     requested_names,
 )
-from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 
 
 class CountingLister:

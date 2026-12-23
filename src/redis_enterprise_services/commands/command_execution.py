@@ -3,7 +3,10 @@ from functools import partial
 from typing import Any
 
 from redis_enterprise_services.commands.command_kind import CommandKind
-from redis_enterprise_services.commands.outcome_translator import OutcomeTranslator
+from redis_enterprise_services.commands.ended_saga_outcome import (
+    operation_from_ended_record,
+    remaining_resources,
+)
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.operations.errors.public_error import PublicError
@@ -27,12 +30,10 @@ class CommandExecution[TPrepared]:
         *,
         kind: CommandKind[Any, TPrepared],
         saga_executor: SagaExecutor,
-        outcome_translator: OutcomeTranslator[TPrepared],
         operation_store: OperationStore,
     ) -> None:
         self._kind: CommandKind[Any, TPrepared] = kind
         self._saga_executor: SagaExecutor = saga_executor
-        self._outcome_translator: OutcomeTranslator[TPrepared] = outcome_translator
         self._operation_store: OperationStore = operation_store
 
     def run_and_save(self, *, trace_id: str, prepared: TPrepared) -> Operation:
@@ -67,8 +68,8 @@ class CommandExecution[TPrepared]:
         self, *, trace_id: str, prepared: TPrepared, record: SagaRecord
     ) -> Operation:
         try:
-            return self._outcome_translator.operation_from_ended_record(
-                trace_id=trace_id, prepared=prepared, record=record
+            return operation_from_ended_record(
+                kind=self._kind, trace_id=trace_id, prepared=prepared, record=record
             )
         except Exception as error:
             logger.critical(
@@ -88,7 +89,7 @@ class CommandExecution[TPrepared]:
         self, *, trace_id: str, prepared: TPrepared, record: SagaRecord
     ) -> list[RemainingResource] | None:
         try:
-            return self._outcome_translator.remaining_resources(prepared=prepared, record=record)
+            return remaining_resources(kind=self._kind, prepared=prepared, record=record)
         except Exception:
             logger.critical(
                 msg=f"what saga {trace_id} left on the cluster cannot be read either", exc_info=True
