@@ -8,10 +8,12 @@ from redis_enterprise_services.cluster.cluster_connection import ClusterConnecti
 from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
 from redis_enterprise_services.consts.resource_apis import DATABASE_API
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
+from redis_enterprise_services.dtos.cluster.crdb_site_database import CrdbSiteDatabase
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 
 DATABASE_FIELDS_ADAPTER: TypeAdapter[DatabaseFields] = TypeAdapter(type=DatabaseFields)
+CRDB_SITE_DATABASE_ADAPTER: TypeAdapter[CrdbSiteDatabase] = TypeAdapter(type=CrdbSiteDatabase)
 DATABASE_FIELDS_SNAPSHOT_ADAPTER: TypeAdapter[DatabaseFieldsSnapshot] = TypeAdapter(
     type=DatabaseFieldsSnapshot
 )
@@ -24,10 +26,14 @@ class RestDatabaseFieldsRepository:
         self._connection: ClusterConnection = connection
 
     def read(self, *, uid: int) -> DatabaseFieldsSnapshot:
-        response: SuccessfulClusterResponse = self._connection.send(
-            call=ClusterCall(method=HTTPMethod.GET, path=DATABASE_API.item_path.format(uid=uid))
+        return fields_snapshot(response=self._answer_about(uid=uid), uid=uid)
+
+    def read_crdb_site_database(self, *, uid: int) -> CrdbSiteDatabase:
+        return parse_cluster_body(
+            body=self._answer_about(uid=uid).body,
+            adapter=CRDB_SITE_DATABASE_ADAPTER,
+            message_prefix=unreadable_fields_message(uid=uid),
         )
-        return fields_snapshot(response=response, uid=uid)
 
     def read_fields(self, *, uid: int, field_names: list[str]) -> DatabaseFieldsSnapshot:
         whole: DatabaseFieldsSnapshot = self.read(uid=uid)
@@ -51,10 +57,19 @@ class RestDatabaseFieldsRepository:
             message_prefix=f"updated database {uid}, unreadable answer",
         )
 
+    def _answer_about(self, *, uid: int) -> SuccessfulClusterResponse:
+        return self._connection.send(
+            call=ClusterCall(method=HTTPMethod.GET, path=DATABASE_API.item_path.format(uid=uid))
+        )
+
 
 def fields_snapshot(*, response: SuccessfulClusterResponse, uid: int) -> DatabaseFieldsSnapshot:
     return parse_cluster_body(
         body={"values": response.body, "cluster_state_id": response.cluster_state_id},
         adapter=DATABASE_FIELDS_SNAPSHOT_ADAPTER,
-        message_prefix=f"database {uid} answered with unreadable fields",
+        message_prefix=unreadable_fields_message(uid=uid),
     )
+
+
+def unreadable_fields_message(*, uid: int) -> str:
+    return f"database {uid} answered with unreadable fields"
