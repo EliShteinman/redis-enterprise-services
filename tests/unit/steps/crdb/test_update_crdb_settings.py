@@ -120,3 +120,20 @@ def test_sites_that_are_restored_separately_are_not_checked_by_the_undo(
     )
 
     repository.start_update.assert_not_called()
+
+
+def test_a_crdb_that_stores_no_password_is_put_back_to_none(crdb_tasks_over: CrdbTasksOver) -> None:
+    step, _ = step_reading(crdb_tasks_over=crdb_tasks_over, stored=CrdbDatabaseConfig())
+    kept: list[CrdbSettings] = []
+
+    step.execute(
+        step_input=STEP_INPUT.model_copy(
+            update={
+                "settings": CrdbSettings(database=DatabaseFields(authentication_redis_pass="new")),
+                "sites_are_restored_separately": True,
+            }
+        ),
+        keep_result=lambda result: kept.append(result),
+    )
+
+    assert kept == [CrdbSettings(database=DatabaseFields(authentication_redis_pass=""))]

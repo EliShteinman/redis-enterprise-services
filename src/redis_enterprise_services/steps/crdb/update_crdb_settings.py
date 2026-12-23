@@ -24,6 +24,8 @@ from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearErr
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 
+WITHOUT_PASSWORD: DatabaseFields = DatabaseFields(authentication_redis_pass="")
+
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
@@ -119,8 +121,14 @@ class UpdateCrdbSettingsStep(SagaStep[UpdateCrdbSettingsInput, CrdbSettings]):
 
     def _current(self, *, step_input: UpdateCrdbSettingsInput) -> CrdbSettings:
         crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
-        local: DatabaseFields = self._local_values(database=step_input.databases[0])
-        return held_settings(crdb=crdb, local=local, wanted=step_input.settings)
+        return held_settings(
+            crdb=crdb, local=self._values_not_stored(step_input=step_input), wanted=step_input.settings
+        )
+
+    def _values_not_stored(self, *, step_input: UpdateCrdbSettingsInput) -> DatabaseFields:
+        if step_input.sites_are_restored_separately:
+            return WITHOUT_PASSWORD
+        return self._local_values(database=step_input.databases[0])
 
     def _apply(self, *, step_input: UpdateCrdbSettingsInput, settings: CrdbSettings, task_id: str) -> None:
         self._crdb_tasks.send_and_wait(
