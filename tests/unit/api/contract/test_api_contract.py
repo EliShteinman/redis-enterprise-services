@@ -20,7 +20,7 @@ from redis_enterprise_services.api.app_state_dependencies import operation_store
 from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
 from redis_enterprise_services.composition import service_wiring
 from redis_enterprise_services.composition.app import create_app
-from redis_enterprise_services.consts.api_paths import OPENAPI_PATH, OPERATION_PATH
+from redis_enterprise_services.consts.api_paths import DOCS_PATH, OPENAPI_PATH, OPERATION_PATH
 from redis_enterprise_services.consts.authentication import BASIC_CHALLENGE, WWW_AUTHENTICATE_HEADER
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
@@ -100,10 +100,14 @@ def test_a_query_without_credentials_is_refused_with_the_basic_challenge(api_sch
     )
 
 
-def test_the_liveness_route_needs_no_credentials(api_schema: BaseSchema) -> None:
-    response: Response = call_without_credentials(api_schema=api_schema, path=LIVENESS_PATH, case={})
+def test_a_refused_query_carries_the_trace_id_of_the_call(api_schema: BaseSchema) -> None:
+    response: Response = call_without_credentials(
+        api_schema=api_schema,
+        path=OPERATION_PATH,
+        case={"headers": TRACEPARENT, "path_parameters": TRACE_ID},
+    )
 
-    assert response.status_code == HTTPStatus.OK
+    assert response.json()["trace_id"] == TRACE_ID["trace_id"]
 
 
 async def body_that_must_not_be_read() -> Message:
@@ -138,3 +142,18 @@ def test_every_versioned_route_refuses_a_call_without_credentials_before_reading
     }
 
     assert set(status_by_route.values()) == {HTTPStatus.UNAUTHORIZED}, status_by_route
+
+
+@pytest.mark.parametrize(
+    argnames=("path", "status"),
+    argvalues=[
+        (LIVENESS_PATH, HTTPStatus.OK),
+        (OPENAPI_PATH, HTTPStatus.OK),
+        (DOCS_PATH, HTTPStatus.OK),
+        (f"{DOCS_PATH}/oauth2-redirect", HTTPStatus.UNAUTHORIZED),
+        ("/redoc", HTTPStatus.UNAUTHORIZED),
+        ("/unknown", HTTPStatus.UNAUTHORIZED),
+    ],
+)
+def test_only_the_listed_paths_are_open(app_without_backends: FastAPI, path: str, status: HTTPStatus) -> None:
+    assert status_without_credentials(app=app_without_backends, method="GET", path=path) == status
