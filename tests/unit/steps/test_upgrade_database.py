@@ -15,6 +15,7 @@ from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesErr
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     ClusterRejectedRequestError,
+    DatabaseActivationTimeoutError,
     UpdateOutcomeUnclearError,
     UpdateUnconfirmedError,
     ValuesNotHeldError,
@@ -37,6 +38,7 @@ def step_ending_on(
     action_error: RedisEnterpriseServicesError | None = None,
     redis_version: str | None = None,
     action_uid: str | None = "a",
+    activation_error: RedisEnterpriseServicesError | None = None,
 ) -> UpgradeDatabaseStep:
     repositories: MagicMock = create_autospec(spec=DatabaseFieldsRepositoryOpener, instance=True)
     repositories.open.return_value.start_upgrade.return_value = ActionStarted(action_uid=action_uid)
@@ -44,6 +46,7 @@ def step_ending_on(
     activation_waiter.wait_until_active.return_value = DatabaseFieldsSnapshot(
         values=DatabaseFields(version=version, redis_version=redis_version), cluster_state_id=7
     )
+    activation_waiter.wait_until_active.side_effect = activation_error
     upgrade_waiter: MagicMock = create_autospec(spec=ResourceUpdateWaiter, instance=True)
     upgrade_waiter.wait_for_pending_update.side_effect = action_error
     return UpgradeDatabaseStep(
@@ -114,5 +117,24 @@ def test_a_database_that_took_the_upgrade_is_not_upgraded_again() -> None:
 def test_an_upgrade_accepted_without_an_action_is_not_a_clean_failure() -> None:
     with pytest.raises(expected_exception=UpdateUnconfirmedError):
         step_ending_on(version="8.4.0", action_uid=None).execute(
+            step_input=STEP_INPUT, keep_result=lambda result: None
+        )
+
+
+@pytest.mark.parametrize(argnames="action_error", argvalues=[FAILED, None], ids=["failed", "ended"])
+def test_a_database_left_moving_to_the_new_version_needs_a_person(
+    action_error: ClusterActionFailedError | None,
+) -> None:
+    with pytest.raises(expected_exception=UpdateOutcomeUnclearError):
+        step_ending_on(version="8.4.0", redis_version="8.6", action_error=action_error).execute(
+            step_input=STEP_INPUT, keep_result=lambda result: None
+        )
+
+
+def test_a_known_failure_is_not_forgotten_when_the_database_does_not_become_active() -> None:
+    timeout: DatabaseActivationTimeoutError = DatabaseActivationTimeoutError(message="not active")
+
+    with pytest.raises(expected_exception=UpdateOutcomeUnclearError):
+        step_ending_on(version="8.4.0", action_error=FAILED, activation_error=timeout).execute(
             step_input=STEP_INPUT, keep_result=lambda result: None
         )

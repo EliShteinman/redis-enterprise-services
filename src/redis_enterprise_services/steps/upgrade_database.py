@@ -8,11 +8,16 @@ from redis_enterprise_services.databases.database_activation_waiter import Datab
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
-from redis_enterprise_services.databases.held_version import is_moving_to_version, is_on_version
+from redis_enterprise_services.databases.held_version import (
+    is_moving_to_version,
+    is_on_version,
+    is_untouched_by_upgrade,
+)
 from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.upgraded_version import UpgradedVersion
 from redis_enterprise_services.enums.saga import StepKind
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     UpdateOutcomeUnclearError,
@@ -56,8 +61,10 @@ class UpgradeDatabaseStep(SagaStep[UpgradeDatabaseInput, UpgradedVersion]):
         failure: ClusterActionFailedError | None = read_after_send(
             read=lambda: self._failure_of(step_input=step_input, action_uid=action_uid), sent=sent
         )
-        held: DatabaseFields = read_after_send(
-            read=lambda: self._active_database(step_input=step_input), sent=sent
+        held: DatabaseFields = (
+            self._active_after_failure(step_input=step_input, failure=failure)
+            if failure
+            else read_after_send(read=lambda: self._active_database(step_input=step_input), sent=sent)
         )
         raise_unless_upgraded(step_input=step_input, held=held, failure=failure)
         keep_result(result=UpgradedVersion(version=step_input.version))
@@ -112,19 +119,29 @@ class UpgradeDatabaseStep(SagaStep[UpgradeDatabaseInput, UpgradedVersion]):
             cluster=step_input.cluster, uid=step_input.uid
         ).values
 
+    def _active_after_failure(
+        self, *, step_input: UpgradeDatabaseInput, failure: ClusterActionFailedError
+    ) -> DatabaseFields:
+        try:
+            return self._active_database(step_input=step_input)
+        except RedisEnterpriseServicesError as error:
+            raise UpdateOutcomeUnclearError(
+                message=f"the upgrade of database {step_input.uid} failed ({failure.message}), and the "
+                f"database could not be read as active: {error.message}",
+                cluster=failure.cluster,
+            ) from failure
+
 
 def raise_unless_upgraded(
     *, step_input: UpgradeDatabaseInput, held: DatabaseFields, failure: ClusterActionFailedError | None
 ) -> None:
-    is_upgraded: bool = is_on_version(database=held, version=step_input.version)
-    if failure and is_upgraded:
-        raise UpdateOutcomeUnclearError(
-            message=f"the upgrade of database {step_input.uid} failed after it reached Redis "
-            f"{step_input.version}: {failure.message}"
-        ) from failure
-    if failure:
-        raise failure
-    if not is_upgraded:
-        raise ValuesNotHeldError(
-            message=f"the upgrade of database {step_input.uid} ended, and it is on Redis {held.version}"
-        )
+    if is_on_version(database=held, version=step_input.version) and not failure:
+        return
+    ending: str = f"failed ({failure.message})" if failure else "ended"
+    message: str = (
+        f"the upgrade of database {step_input.uid} to Redis {step_input.version} {ending}, and it is on "
+        f"Redis {held.version}"
+    )
+    if is_untouched_by_upgrade(database=held, version=step_input.version):
+        raise failure or ValuesNotHeldError(message=message)
+    raise UpdateOutcomeUnclearError(message=message) from failure
