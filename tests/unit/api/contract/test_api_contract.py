@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from http import HTTPStatus
@@ -13,17 +14,17 @@ from schemathesis.checks import positive_data_acceptance
 from schemathesis.core.transport import Response
 from schemathesis.pytest.lazy import LazySchema
 from schemathesis.schemas import BaseSchema
+from starlette.types import Message, Scope
 
 from redis_enterprise_services.api.app_state_dependencies import operation_store_from_app_state
 from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
 from redis_enterprise_services.composition import service_wiring
 from redis_enterprise_services.composition.app import create_app
-from redis_enterprise_services.consts.api_paths import OPERATION_PATH
+from redis_enterprise_services.consts.api_paths import OPENAPI_PATH, OPERATION_PATH
 from redis_enterprise_services.consts.authentication import BASIC_CHALLENGE, WWW_AUTHENTICATE_HEADER
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
 
-OPENAPI_PATH: str = "/openapi.json"
 LIVENESS_PATH: str = "/health"
 TRACEPARENT: dict[str, str] = {"traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"}
 TRACE_ID: dict[str, str] = {"trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"}
@@ -103,3 +104,37 @@ def test_the_liveness_route_needs_no_credentials(api_schema: BaseSchema) -> None
     response: Response = call_without_credentials(api_schema=api_schema, path=LIVENESS_PATH, case={})
 
     assert response.status_code == HTTPStatus.OK
+
+
+async def body_that_must_not_be_read() -> Message:
+    raise AssertionError("the body was read before the authentication")
+
+
+def status_without_credentials(*, app: FastAPI, method: str, path: str) -> int:
+    sent: list[Message] = []
+
+    async def keep(message: Message) -> None:
+        sent.append(message)
+
+    scope: Scope = {
+        "type": "http",
+        "method": method.upper(),
+        "path": path,
+        "query_string": b"",
+        "headers": [],
+    }
+    asyncio.run(app(scope, body_that_must_not_be_read, keep))
+    return sent[0]["status"]
+
+
+def test_every_versioned_route_refuses_a_call_without_credentials_before_reading_its_body(
+    app_without_backends: FastAPI,
+) -> None:
+    status_by_route: dict[str, int] = {
+        f"{method} {path}": status_without_credentials(app=app_without_backends, method=method, path=path)
+        for path, operations in app_without_backends.openapi()["paths"].items()
+        if path != LIVENESS_PATH
+        for method in operations
+    }
+
+    assert set(status_by_route.values()) == {HTTPStatus.UNAUTHORIZED}, status_by_route
