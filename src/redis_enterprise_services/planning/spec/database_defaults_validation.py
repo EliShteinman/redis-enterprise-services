@@ -41,13 +41,16 @@ def reject_configured_shards_above_limit(
 ) -> None:
     for kind in DatabaseKind:
         defaults: DatabaseKindDefaults = settings.of_kind(kind=kind)
-        for values in (defaults.database, defaults.sharding_values):
-            reject_shards_above_limit(values=values, limit=limit, place=f"database_defaults.{kind}")
+        reject_shards_above_limit(
+            values=defaults.sharding_values, limit=limit, place=f"database_defaults.{kind}.sharding_values"
+        )
         for cluster in clusters:
             reject_shards_above_limit(
-                values=override_values_on_cluster(cluster=cluster, kind=kind),
+                values=filled_database_values(
+                    defaults=defaults, kind=kind, cluster=cluster, requested=DatabaseValues()
+                ),
                 limit=limit,
-                place=f"the {kind} values of cluster {cluster.fqdn}",
+                place=f"the database_defaults.{kind} values that apply together on cluster {cluster.fqdn}",
             )
 
 
