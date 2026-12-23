@@ -4,6 +4,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress, ClusterTarg
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.crdbs.crdb_request_bodies import (
     crdb_creation_body,
+    forced_instance_removal_body,
     instance_addition_body,
     instance_removal_body,
 )
@@ -74,6 +75,12 @@ def test_an_added_instance_is_the_cluster_with_its_credentials_and_compression()
 
 
 def test_a_removed_instance_is_named_by_id_inside_an_object_as_the_cluster_requires() -> None:
-    assert instance_removal_body(instance_id=2).model_dump(mode="json") == {
+    assert instance_removal_body(instance_id=2).model_dump(mode="json", exclude_none=True) == {
         "remove_instances": {"instances": [2]}
+    }
+
+
+def test_a_forced_removal_says_so_inside_the_same_object() -> None:
+    assert forced_instance_removal_body(instance_id=2).model_dump(mode="json") == {
+        "remove_instances": {"instances": [2], "force_remove": True}
     }
