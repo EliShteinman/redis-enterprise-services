@@ -27,6 +27,7 @@ from redis_enterprise_services.exceptions.cluster import (
     IncompleteClusterObjectError,
     UnreadableClusterResponseError,
     UpdateOutcomeUnclearError,
+    UpdateUnconfirmedError,
     ValuesNotHeldError,
 )
 from redis_enterprise_services.exceptions.cluster_client import (
@@ -95,6 +96,7 @@ STEP_ERROR_RULES: tuple[FailureRule, ...] = (
             DatabaseActivationTimeoutError,
             DatabaseDeletionTimeoutError,
             UnreadableClusterResponseError,
+            UpdateUnconfirmedError,
         ),
         category=FailureCategory.OUTCOME_UNKNOWN,
     ),

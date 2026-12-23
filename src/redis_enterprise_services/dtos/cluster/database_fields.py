@@ -43,6 +43,9 @@ class DatabaseFields(BaseModel):
     def only(self, *, names: list[str]) -> DatabaseFields:
         return DatabaseFields.model_validate(obj=self.model_dump(include=set(names)))
 
+    def completed_by(self, *, other: DatabaseFields) -> DatabaseFields:
+        return other.model_copy(update={name: getattr(self, name) for name in self.set_fields()})
+
     def without(self, *, names: list[str]) -> DatabaseFields:
         return self.model_copy(update=dict.fromkeys(names))
 

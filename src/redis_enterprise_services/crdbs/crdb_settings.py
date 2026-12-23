@@ -1,0 +1,73 @@
+from operator import is_none
+from typing import ClassVar
+
+from pydantic import BaseModel, ConfigDict
+
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbCompressionChange, CrdbSettingsChange
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.exceptions.cluster import UnrestorableFieldsError
+from redis_enterprise_services.models.crdb_values import CrdbValues
+
+
+class CrdbSettings(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    database: DatabaseFields = DatabaseFields()
+    crdb: CrdbValues = CrdbValues()
+
+    @property
+    def is_empty(self) -> bool:
+        return self == CrdbSettings()
+
+
+def settings_change(*, settings: CrdbSettings, instance_ids: list[int]) -> CrdbSettingsChange:
+    return CrdbSettingsChange(
+        default_db_config=None if settings.database == DatabaseFields() else settings.database,
+        causal_consistency=settings.crdb.causal_consistency,
+        encryption=settings.crdb.encryption,
+        instances=compression_changes(compression=settings.crdb.compression, instance_ids=instance_ids),
+    )
+
+
+def compression_changes(
+    *, compression: int | None, instance_ids: list[int]
+) -> list[CrdbCompressionChange] | None:
+    if is_none(compression):
+        return None
+    return [CrdbCompressionChange(id=instance_id, compression=compression) for instance_id in instance_ids]
+
+
+def held_settings(*, crdb: Crdb, local: DatabaseFields, wanted: CrdbSettings) -> CrdbSettings:
+    changing: list[str] = wanted.database.set_fields()
+    stored: DatabaseFields = crdb.default_db_config.only(names=changing)
+    return CrdbSettings(
+        database=stored.completed_by(other=local.only(names=changing)),
+        crdb=stored_crdb_values(crdb=crdb).only(names=wanted.crdb.set_fields()),
+    )
+
+
+def stored_crdb_values(*, crdb: Crdb) -> CrdbValues:
+    return CrdbValues(
+        causal_consistency=crdb.causal_consistency,
+        encryption=crdb.encryption,
+        compression=compression_shared_by_every_instance(crdb=crdb),
+    )
+
+
+def compression_shared_by_every_instance(*, crdb: Crdb) -> int | None:
+    match list({instance.compression for instance in crdb.instances}):
+        case [shared_compression]:
+            return shared_compression
+        case _:
+            return None
+
+
+def raise_if_unrestorable(*, guid: str, held: CrdbSettings, wanted: CrdbSettings) -> None:
+    unrestorable: set[str] = {*wanted.database.set_fields(), *wanted.crdb.set_fields()}.difference(
+        held.database.set_fields(), held.crdb.set_fields()
+    )
+    if unrestorable:
+        raise UnrestorableFieldsError(
+            message=f"CRDB {guid} has no single value of {sorted(unrestorable)}, so an undo could not put "
+            "them back"
+        )

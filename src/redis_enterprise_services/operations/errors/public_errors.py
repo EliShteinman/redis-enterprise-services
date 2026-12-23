@@ -28,6 +28,7 @@ from redis_enterprise_services.exceptions.cluster import (
     DatabaseDeletionTimeoutError,
     IncompleteClusterObjectError,
     UnreadableClusterResponseError,
+    UpdateUnconfirmedError,
     ValuesNotHeldError,
 )
 from redis_enterprise_services.exceptions.cluster_client import (
@@ -82,6 +83,7 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     ClusterActionFailedError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
     IncompleteClusterObjectError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
     ValuesNotHeldError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
+    UpdateUnconfirmedError.code: PublicErrorCode.CLUSTER_REQUEST_FAILED,
     DatabaseActivationTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
     DatabaseDeletionTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,
     ClusterActionTimeoutError.code: PublicErrorCode.CLUSTER_TIMEOUT,

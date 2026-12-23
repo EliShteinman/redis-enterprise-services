@@ -27,6 +27,10 @@ class UpdateOutcomeUnclearError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "update_outcome_unclear"
 
 
+class UpdateUnconfirmedError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "update_unconfirmed"
+
+
 class DatabaseDeletionTimeoutError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "database_deletion_timeout"
 

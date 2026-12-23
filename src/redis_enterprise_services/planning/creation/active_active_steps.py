@@ -9,6 +9,7 @@ from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbData
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
+from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     LOCAL_DATABASE_STEP_KEY,
@@ -194,5 +195,5 @@ def read_crdb_input(
         coordinator=coordinator,
         guid=created_crdb_of(step_results=step_results).guid,
         expected_config=expected_config,
-        expected_settings=expected_settings,
+        expected_settings=CrdbValues.model_validate(obj=expected_settings.model_dump()),
     )

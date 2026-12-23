@@ -144,7 +144,8 @@
 ל-`compression` ול-`encryption` ששונו ידנית ב-`crdt_sources` המקומי אין בדיקה.
 
 **מה חוזר:** `error.diverged_fields[]`, פריט לכל שדה שנמצא בו הבדל, עם הערך השמור ב-CRDB והערך בכל אתר (גם באתרים
-שזהים לו). `stored` הוא `null` כשהשדה לא שמור ב-CRDB. באתר עם דריסה, `value` הוא הערך של ה-DB המקומי.
+שזהים לו). `stored` הוא `null` כשאין ב-CRDB ערך אחד לשדה: הוא לא
+שמור, או `compression`, ששמור לכל אתר. באתר עם דריסה, `value` הוא הערך של ה-DB המקומי.
 
 ```json
 {
@@ -164,8 +165,8 @@
 | 1 | `settings` | `COMPENSATABLE` | `PATCH /v1/crdbs/{guid}` אחד, מהאתר הראשון, עם כל השדות ההפיכים | כשיש שדה הפיך |
 | 2 | `<fqdn>/read-permissions` | `COMPENSATABLE` | `ReadPermissionsStep` | לכל אתר |
 | 3 | `irreversible-settings` | `PIVOT` | `PATCH` של `shards_count`, עם task id משלו | כש-`shards_count` נשלח |
-| 4 | `<fqdn>/read-database` | `RETRIABLE` | ה-DB המקומי, מצפה לכל הערכים שנשלחו | לכל אתר |
-| 5 | `read-crdb` | `RETRIABLE` | ה-CRDB, מצפה לערכים שנשלחו | תמיד |
+| 4 | `<fqdn>/read-database` | `RETRIABLE` אחרי צעד 3, אחרת `COMPENSATABLE` | ה-DB המקומי, מצפה לכל הערכים שנשלחו | לכל אתר |
+| 5 | `read-crdb` | כמו צעד 4 | ה-CRDB, מצפה לערכים שנשלחו | תמיד |
 
 - **גוף ה-`PATCH`:** הגדרות ה-DB ב-`default_db_config`, `causal_consistency` ו-`encryption` ברמה העליונה, ו-`compression`
   ב-`instances: [{id, compression}]` לכל אתר. `compression` ברמה העליונה מתקבל ולא משנה כלום.
@@ -178,8 +179,8 @@
 - **אחרי הביטול** השירות קורא את כל האתרים. אתר שלא מחזיק את הערכים הישנים ⇐ `update_outcome_unclear`.
 - **בלי `shards_count`** גם הקריאות בסוף ניתנות לביטול: אתר שלא קיבל את השינוי ⇐ הכל מתבטל (`rolled_back`).
 - **ה-pivot נכשל:** הקלאסטר מריץ dry run על כל האתרים לפני השינוי, ולכן task שנכשל בו לא שינה כלום. השירות לא מסתמך
-  על קוד השגיאה, וקורא את `shards_count` בכל אתר: הישן בכולם ⇐ כישלון ודאי, והכל מתבטל (`rolled_back`); אחרת ⇐
-  `requires_manual_intervention`.
+  על קוד השגיאה, וקורא את `shards_count` בכל אתר: הישן בכולם ⇐ כישלון ודאי, והכל מתבטל (`rolled_back`); אחרת,
+  או כשאתר לא ניתן לקריאה ⇐ `requires_manual_intervention`.
 - **תשובה שאבדה:** ה-task id קבוע לכל צעד, ולכן הצעד מצטרף ל-task הקיים, כמו ביצירה.
 - **הקריאה בכל אתר בסוף** היא ההוכחה שהשינוי הגיע: `finished` של task לא אומר שהאתרים השתנו.
 

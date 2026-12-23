@@ -1,6 +1,5 @@
-from operator import is_none
+from operator import is_none, is_not_none
 
-from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.consts.crdbs import (
     CAUSAL_CONSISTENCY_FIELD,
     ENCRYPTION_FIELD,
@@ -10,6 +9,7 @@ from redis_enterprise_services.databases.value_comparison import fields_not_hold
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError, ValuesNotHeldError
+from redis_enterprise_services.models.crdb_values import CrdbValues
 
 
 def raise_if_crdb_differs(
@@ -17,7 +17,7 @@ def raise_if_crdb_differs(
     guid: str,
     crdb: Crdb,
     expected_config: CrdbDatabaseConfig | None,
-    expected_settings: CrdbCreationSettings | None,
+    expected_settings: CrdbValues | None,
 ) -> None:
     differing: list[str] = unmet_expectations(
         crdb=crdb, expected_config=expected_config, expected_settings=expected_settings
@@ -27,7 +27,7 @@ def raise_if_crdb_differs(
 
 
 def unmet_expectations(
-    *, crdb: Crdb, expected_config: CrdbDatabaseConfig | None, expected_settings: CrdbCreationSettings | None
+    *, crdb: Crdb, expected_config: CrdbDatabaseConfig | None, expected_settings: CrdbValues | None
 ) -> list[str]:
     found: list[str] = []
     if expected_config:
@@ -49,21 +49,23 @@ def config_fields_not_holding(*, stored: CrdbDatabaseConfig, expected: CrdbDatab
     )
 
 
-def sync_settings_not_holding(*, crdb: Crdb, expected: CrdbCreationSettings) -> list[str]:
+def sync_settings_not_holding(*, crdb: Crdb, expected: CrdbValues) -> list[str]:
     return crdb_settings_not_holding(crdb=crdb, expected=expected) + compressions_not_holding(
         crdb=crdb, expected_compression=expected.compression
     )
 
 
-def crdb_settings_not_holding(*, crdb: Crdb, expected: CrdbCreationSettings) -> list[str]:
-    held_and_expected: tuple[tuple[str, bool | None, bool], ...] = (
+def crdb_settings_not_holding(*, crdb: Crdb, expected: CrdbValues) -> list[str]:
+    held_and_expected: tuple[tuple[str, bool | None, bool | None], ...] = (
         (CAUSAL_CONSISTENCY_FIELD, crdb.causal_consistency, expected.causal_consistency),
         (ENCRYPTION_FIELD, crdb.encryption, expected.encryption),
     )
-    return [name for name, held, sent in held_and_expected if held != sent]
+    return [name for name, held, sent in held_and_expected if is_not_none(sent) and held != sent]
 
 
-def compressions_not_holding(*, crdb: Crdb, expected_compression: int) -> list[str]:
+def compressions_not_holding(*, crdb: Crdb, expected_compression: int | None) -> list[str]:
+    if is_none(expected_compression):
+        return []
     return [
         instance_compression_field(instance_id=instance.id)
         for instance in crdb.instances
