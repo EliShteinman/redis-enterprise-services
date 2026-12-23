@@ -4,12 +4,13 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.consts.databases import DATABASE_ACTIVE_STATUS
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
 )
-from redis_enterprise_services.databases.held_version import is_on_version
+from redis_enterprise_services.databases.held_version import is_on_version, is_untouched_by_upgrade
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.upgraded_version import UpgradedVersion
 from redis_enterprise_services.enums.saga import StepKind
@@ -42,6 +43,7 @@ class SiteOutcome(BaseModel):
     api_url: str
     version: str | None
     is_upgraded: bool
+    is_untouched: bool
 
 
 class UpgradeCrdbStep(SagaStep[UpgradeCrdbInput, UpgradedVersion]):
@@ -123,23 +125,24 @@ class UpgradeCrdbStep(SagaStep[UpgradeCrdbInput, UpgradedVersion]):
             api_url=database.cluster.api_url,
             version=held.version,
             is_upgraded=is_on_version(database=held, version=version),
+            is_untouched=held.status == DATABASE_ACTIVE_STATUS
+            and is_untouched_by_upgrade(database=held, version=version),
         )
 
 
 def raise_unless_every_site_is_upgraded(
     *, step_input: UpgradeCrdbInput, sites: list[SiteOutcome], failure: CrdbTaskFailedError | None
 ) -> None:
-    upgraded: list[bool] = [site.is_upgraded for site in sites]
-    if all(upgraded) and not failure:
+    if all(site.is_upgraded for site in sites) and not failure:
         return
     ending: str = f"failed ({failure.message})" if failure else "ended"
     message: str = (
         f"the upgrade of CRDB {step_input.guid} to Redis {step_input.version} {ending}, and the sites hold "
         f"{versions_text(sites=sites)}"
     )
-    if any(upgraded):
-        raise UpdateOutcomeUnclearError(message=message) from failure
-    raise failure or ValuesNotHeldError(message=message)
+    if all(site.is_untouched for site in sites):
+        raise failure or ValuesNotHeldError(message=message)
+    raise UpdateOutcomeUnclearError(message=message) from failure
 
 
 def versions_text(*, sites: list[SiteOutcome]) -> str:
