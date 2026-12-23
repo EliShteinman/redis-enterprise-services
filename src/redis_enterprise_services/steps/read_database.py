@@ -63,3 +63,9 @@ class ReadDatabaseStep(SagaStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
             expected_values=step_input.expected_values,
         )
         return snapshot
+
+
+class ReadDatabaseAfterPivotStep(ReadDatabaseStep):
+    @property
+    def kind(self) -> StepKind:
+        return StepKind.RETRIABLE
