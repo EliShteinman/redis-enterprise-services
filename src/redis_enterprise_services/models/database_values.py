@@ -21,6 +21,9 @@ type EvictionPolicy = Literal[
     "allkeys-lrm",
     "volatile-lrm",
 ]
+type AofPolicy = Literal["appendfsync-every-sec", "appendfsync-always"]
+type ShardsPlacement = Literal["dense", "sparse"]
+type ProxyPolicy = Literal["single", "all-master-shards", "all-nodes"]
 
 UNSET_MEANS_DEFAULT_DESCRIPTION: str = (
     " When omitted or null, the service's configured default for the target applies,"
@@ -87,7 +90,7 @@ class DatabaseValues(BaseModel):
     """How the data survives a restart: not at all, periodic snapshots, or an append-only file of every
     write."""
 
-    aof_policy: Literal["appendfsync-every-sec", "appendfsync-always"] | None = Field(
+    aof_policy: AofPolicy | None = Field(
         default=None, examples=["appendfsync-every-sec"], json_schema_extra=with_unset_means_default
     )
     """Sent only together with data_persistence aof: write to disk every second, or on every write."""
@@ -102,12 +105,12 @@ class DatabaseValues(BaseModel):
     )
     """Which keys are removed when the database is full; noeviction refuses writes instead."""
 
-    shards_placement: Literal["dense", "sparse"] | None = Field(
+    shards_placement: ShardsPlacement | None = Field(
         default=None, examples=["dense"], json_schema_extra=with_unset_means_default
     )
     """dense: shards on as few nodes as possible. sparse: spread across the nodes."""
 
-    proxy_policy: Literal["single", "all-master-shards", "all-nodes"] | None = Field(
+    proxy_policy: ProxyPolicy | None = Field(
         default=None, examples=["all-master-shards"], json_schema_extra=with_unset_means_default
     )
     """Which nodes serve the database endpoint."""

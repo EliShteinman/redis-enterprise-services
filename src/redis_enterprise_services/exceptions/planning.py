@@ -45,3 +45,11 @@ class LocalDatabaseMissingError(RedisEnterpriseServicesError):
 
 class ResourceMissingError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "resource_missing"
+
+
+class InvalidChangeError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "invalid_change"
+
+
+class ValueAlreadyHeldError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "already_held"
