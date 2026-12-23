@@ -6,16 +6,20 @@ from redis_enterprise_services.planning.site_change.forced_site_removal_planner 
     ForcedSiteRemovalPlanner,
 )
 from redis_enterprise_services.planning.site_change.site_addition_planner import SiteAdditionPlanner
+from redis_enterprise_services.planning.site_change.site_purge_planner import SitePurgePlanner
 from redis_enterprise_services.planning.site_change.site_removal_planner import SiteRemovalPlanner
+from redis_enterprise_services.planning.tree_check.detached_site_check import DetachedSiteCheck
 from redis_enterprise_services.planning.tree_check.silent_site_check import SilentSiteCheck
 from redis_enterprise_services.site_change.crdb_forced_site_removal import (
     CrdbForcedSiteRemoval,
     CrdbForcedSiteRemovalStarter,
 )
 from redis_enterprise_services.site_change.crdb_site_addition import CrdbSiteAddition, CrdbSiteAdditionStarter
+from redis_enterprise_services.site_change.crdb_site_purge import CrdbSitePurge, CrdbSitePurgeStarter
 from redis_enterprise_services.site_change.crdb_site_removal import CrdbSiteRemoval, CrdbSiteRemovalStarter
 from redis_enterprise_services.steps.crdb.add_crdb_instance import AddCrdbInstanceStep
 from redis_enterprise_services.steps.crdb.force_remove_crdb_instance import ForceRemoveCrdbInstanceStep
+from redis_enterprise_services.steps.crdb.purge_crdb_instance import PurgeCrdbInstanceStep
 from redis_enterprise_services.steps.crdb.remove_crdb_instance import RemoveCrdbInstanceStep
 from redis_enterprise_services.timing.sleep import sleep_for
 
@@ -71,6 +75,24 @@ class SiteChangeWiring:
                     creation_steps=parts.creation_steps,
                     active_active_steps=parts.active_active_steps,
                     permissions_steps=parts.permissions_steps,
+                ),
+            )
+        )
+        self.crdb_site_purge: CrdbSitePurgeStarter = starters.of(
+            kind=CrdbSitePurge(
+                clusters=parts.clusters,
+                detached_site_check=DetachedSiteCheck(
+                    clusters=parts.clusters,
+                    crdbs=parts.crdbs,
+                    database_tree_check=parts.database_tree_check,
+                ),
+                planner=SitePurgePlanner(
+                    purge_instance=PurgeCrdbInstanceStep(
+                        crdbs=parts.crdbs,
+                        crdb_tasks=parts.crdb_tasks,
+                        databases=parts.repositories.database,
+                    ),
+                    deletion_planner=parts.single_site_deletion_planner,
                 ),
             )
         )

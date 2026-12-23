@@ -31,6 +31,7 @@
 | `POST /v1/crdbs/sites/add` | הוספה של קלאסטר ל-CRDB קיים (סעיף 3ד) |
 | `POST /v1/crdbs/sites/remove` | הסרה של קלאסטר מ-CRDB (סעיף 3ד) |
 | `POST /v1/crdbs/sites/force-remove` | הסרה בכוח של קלאסטר שלא עונה (סעיף 3ד) |
+| `POST /v1/crdbs/sites/purge` | ניקוי של קלאסטר שהוסר בכוח, כשהוא חוזר (סעיף 3ד) |
 | `POST /v1/databases/settings/update` | עדכון ההגדרות של DB באתר אחד (סעיף 3ה) |
 | `POST /v1/crdbs/settings/update` | אותו עדכון ב-Active-Active (סעיף 3ה) |
 | `POST /v1/databases/upgrade` | שדרוג גרסת Redis של DB באתר אחד (סעיף 3ו) |
@@ -355,6 +356,24 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - **כל שאר האתרים** חייבים לענות ולהתאים לעץ, כמו בהסרה הרגילה.
 - **הצלחה:** `database` עם האתרים שנשארו, ו-`detached_site`: מה שנשאר בקלאסטר שלא ענה. צריך לשמור אותו בשביל הניקוי.
 - **כשהאתר חוזר הוא לא יודע שהוסר:** לקוחות שמחוברים אליו ממשיכים לקרוא ולכתוב, והכתיבות לא מגיעות לאתרים האחרים.
+
+### ניקוי של אתר שהוסר בכוח: `POST /v1/crdbs/sites/purge`
+
+```json
+{
+  "crdb_guid": "d71cefce-4e31-41fd-b654-37cbb2f39a01",
+  "name": "orders",
+  "site": {"cluster": "cluster-b.net-a", "instance_id": 2, "db_uid": 5, "permissions": ["…"]}
+}
+```
+
+- **`site`:** ה-`detached_site` מהתוצאה של ההסרה בכוח, כמו שהוא.
+- **מוחק** את ה-DB שנשאר באתר, **כולל נתונים שנכתבו רק בו**, ואחריו את היוזרים, ה-roles וה-ACLs שלו.
+- **נדחה, שום דבר לא השתנה** (`rejected`): השירות שואל כל אתר אחר שהאתר המנותק עוד מונה.
+  - אחד מהם עדיין מונה את האתר, או שהאתר הוא החבר היחיד ⇐ `crdb_members_mismatch`.
+  - אחד מהם לא עונה ⇐ `cluster_unavailable`. אחד מהם לא בקונפיג ⇐ `no_matching_cluster`.
+  - ה-CRDB כבר לא באתר ⇐ `resource_missing`. אובייקט אחר שונה מהבקשה ⇐ אותם קודים של בדיקת העץ.
+- **הצלחה:** `deleted[]` עם ה-DB, היוזרים, ה-roles וה-ACLs. `database` הוא `null`. אחריה אפשר להוסיף את הקלאסטר בחזרה ב-`sites/add`.
 
 ---
 

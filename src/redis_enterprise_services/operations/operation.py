@@ -43,12 +43,13 @@ class Operation(BaseModel):
     Otherwise null, also when the update undid its changes and an undo failed."""
 
     deleted: list[DeletedObject] | None = Field(default=None, exclude_if=is_none)
-    """Only for a delete or a site removal that succeeded: every object it removed, or found already
-    gone."""
+    """Only for a delete, a site removal or a site purge that succeeded: every object it removed, or found
+    already gone."""
 
     detached_site: DetachedSite | None = Field(default=None, exclude_if=is_none)
     """Only for a forced site removal that succeeded: what stayed on the cluster that did not answer, as the
-    request described it. Store it: the cleanup of the cluster needs it when the cluster is back."""
+    request described it. Store it, and send it as site to POST /v1/crdbs/sites/purge when the cluster is
+    back."""
 
     error: PublicError | None = Field(default=None, exclude_if=is_none)
     """Why the operation did not succeed. Present for every status except running and succeeded."""
