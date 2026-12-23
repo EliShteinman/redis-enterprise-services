@@ -47,7 +47,9 @@ class CrdbTreeCheck:
     ) -> None:
         guid: str = str(tree.crdb_guid)
         members: list[Member] = members_of(sites=tree.sites, addresses=addresses)
-        crdbs: list[Crdb | None] = [self._read(address=address, guid=guid) for _, address in checked]
+        crdbs: list[Crdb | None] = [
+            crdb_if_present(crdbs=self._crdbs, address=address, guid=guid) for _, address in checked
+        ]
         crdb_presence: CrdbPresence = CrdbPresence(guid=guid, is_gone=not any(crdbs))
         findings: TreeFindings = TreeFindings(database_name=tree.name, crdb_guid=guid)
         if crdb_presence.is_gone:
@@ -100,12 +102,13 @@ class CrdbTreeCheck:
             crdb_presence=crdb_presence,
         )
 
-    def _read(self, *, address: ClusterAddress, guid: str) -> Crdb | None:
-        try:
-            return none_if_not_found(call=lambda: self._crdbs.open(address=address).read(guid=guid))
-        except RedisEnterpriseServicesError as error:
-            add_cluster_url_unless_known(error=error, cluster_url=address.api_url)
-            raise
+
+def crdb_if_present(*, crdbs: CrdbRepositoryOpener, address: ClusterAddress, guid: str) -> Crdb | None:
+    try:
+        return none_if_not_found(call=lambda: crdbs.open(address=address).read(guid=guid))
+    except RedisEnterpriseServicesError as error:
+        add_cluster_url_unless_known(error=error, cluster_url=address.api_url)
+        raise
 
 
 def check_crdb(

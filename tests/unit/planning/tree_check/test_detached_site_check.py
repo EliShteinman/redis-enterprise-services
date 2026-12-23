@@ -46,8 +46,19 @@ def crdb(**instances: int) -> Crdb:
     )
 
 
-def check(*, on_the_site: Answer, on_the_other: Answer = GONE, site: SiteTree = SITE) -> None:
-    answers: dict[str, Answer] = {url_of("b"): on_the_site, url_of("a"): on_the_other}
+def check(
+    *,
+    on_the_site: Answer,
+    on_the_other: Answer,
+    on_the_third: Answer = GONE,
+    site: SiteTree = SITE,
+    database_tree_check: MagicMock | None = None,
+) -> None:
+    answers: dict[str, Answer] = {
+        url_of("b"): on_the_site,
+        url_of("a"): on_the_other,
+        url_of("c"): on_the_third,
+    }
 
     def repository_at(*, address: ClusterAddress) -> MagicMock:
         repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
@@ -57,9 +68,9 @@ def check(*, on_the_site: Answer, on_the_other: Answer = GONE, site: SiteTree = 
     crdbs: MagicMock = create_autospec(spec=CrdbRepositoryOpener, instance=True)
     crdbs.open.side_effect = repository_at
     DetachedSiteCheck(
-        clusters=[cluster(name="a"), cluster(name="b")],
+        clusters=[cluster(name="a"), cluster(name="b"), cluster(name="c")],
         crdbs=crdbs,
-        database_tree_check=create_autospec(spec=DatabaseTreeCheck, instance=True),
+        database_tree_check=database_tree_check or create_autospec(spec=DatabaseTreeCheck, instance=True),
     ).ensure_detached(
         address=ClusterAddress(network="net-a", api_url=url_of("b")),
         site=site,
@@ -68,12 +79,21 @@ def check(*, on_the_site: Answer, on_the_other: Answer = GONE, site: SiteTree = 
     )
 
 
-@pytest.mark.parametrize(
-    argnames="on_the_other",
-    argvalues=[pytest.param(crdb(a=1), id="removed"), pytest.param(GONE, id="the-crdb-was-deleted-since")],
-)
-def test_a_site_no_other_member_lists_is_detached(on_the_other: Answer) -> None:
-    check(on_the_site=crdb(a=1, b=2), on_the_other=on_the_other)
+def test_a_site_another_member_no_longer_lists_is_detached() -> None:
+    check(on_the_site=crdb(a=1, b=2), on_the_other=crdb(a=1))
+
+
+def test_the_objects_of_the_site_are_checked_too() -> None:
+    database_tree_check: MagicMock = create_autospec(spec=DatabaseTreeCheck, instance=True)
+
+    check(on_the_site=crdb(a=1, b=2), on_the_other=crdb(a=1), database_tree_check=database_tree_check)
+
+    database_tree_check.collect.assert_called_once()
+
+
+def test_every_other_member_is_asked() -> None:
+    with pytest.raises(expected_exception=CrdbMembersMismatchError):
+        check(on_the_site=crdb(a=1, b=2, c=3), on_the_other=crdb(a=1, c=3), on_the_third=crdb(a=1, b=2, c=3))
 
 
 @pytest.mark.parametrize(
@@ -81,6 +101,7 @@ def test_a_site_no_other_member_lists_is_detached(on_the_other: Answer) -> None:
     argvalues=[
         pytest.param(crdb(a=1, b=2), crdb(a=1, b=2), CrdbMembersMismatchError, id="still-a-member"),
         pytest.param(crdb(a=1, b=2), crdb(a=1, b=3), CrdbMembersMismatchError, id="added-back-with-a-new-id"),
+        pytest.param(crdb(a=1, b=2), GONE, CrdbMembersMismatchError, id="nobody-confirms-the-removal"),
         pytest.param(crdb(b=2), GONE, CrdbMembersMismatchError, id="the-only-member"),
         pytest.param(
             crdb(a=1, b=2),
@@ -88,7 +109,7 @@ def test_a_site_no_other_member_lists_is_detached(on_the_other: Answer) -> None:
             ClusterClientTimeoutError,
             id="other-silent",
         ),
-        pytest.param(crdb(c=1, b=2), GONE, NoMatchingClusterError, id="other-not-configured"),
+        pytest.param(crdb(d=1, b=2), GONE, NoMatchingClusterError, id="other-not-configured"),
         pytest.param(GONE, GONE, ResourceMissingError, id="already-purged"),
     ],
 )
@@ -101,4 +122,4 @@ def test_a_site_that_may_still_be_a_member_is_not_purged(
 
 def test_a_site_that_holds_another_database_than_the_request_is_refused() -> None:
     with pytest.raises(expected_exception=ResourceMismatchError):
-        check(on_the_site=crdb(a=1, b=2), site=SITE.model_copy(update={"db_uid": 9}))
+        check(on_the_site=crdb(a=1, b=2), on_the_other=crdb(a=1), site=SITE.model_copy(update={"db_uid": 9}))
