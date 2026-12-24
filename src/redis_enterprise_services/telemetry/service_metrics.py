@@ -1,14 +1,17 @@
 from opentelemetry.metrics import Counter, Histogram, Meter, UpDownCounter, get_meter
 
 from redis_enterprise_services.consts.metrics import (
-    ANSWERED_RESULT,
     CLUSTER_REQUEST_SECONDS_BUCKETS,
     METER_NAME,
     OPERATION_SECONDS_BUCKETS,
     SECONDS,
     WAIT_SECONDS_BUCKETS,
 )
-from redis_enterprise_services.enums.measured_result import CompensationResult, LockResult
+from redis_enterprise_services.enums.measured_result import (
+    ClusterRequestResult,
+    CompensationResult,
+    LockResult,
+)
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.operation_name import OperationName
 from redis_enterprise_services.enums.saga import FailureCategory, StepOutcome
@@ -132,7 +135,13 @@ def count_lock_wait(*, result: LockResult, seconds: float) -> None:
 
 
 def count_cluster_request(
-    *, cluster: str, method: str, route: str, error: RedisEnterpriseServicesError | None, seconds: float
+    *,
+    cluster: str,
+    method: str,
+    route: str,
+    result: ClusterRequestResult,
+    error: RedisEnterpriseServicesError | None,
+    seconds: float,
 ) -> None:
     CLUSTER_REQUEST_DURATION.record(
         amount=seconds,
@@ -140,7 +149,8 @@ def count_cluster_request(
             "cluster": cluster,
             "method": method,
             "route": route,
-            "result": error.code if error else ANSWERED_RESULT,
+            "result": result,
+            "error_code": error.code if error else "",
             "cluster_error_code": cluster_error_code_of(error=error) if error else "",
         },
     )

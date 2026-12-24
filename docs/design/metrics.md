@@ -18,13 +18,19 @@
 | `res.step.failed_attempts` | מונה | ניסיונות של צעדים שנכשלו | `step`, `category`, `error_code`, `cluster_error_code` |
 | `res.step.compensations` | מונה | צעדים שבוטלו, וצעדים שהביטול שלהם נכשל | `step`, `result` |
 | `res.lock.wait.duration` | היסטוגרמה, שניות | כמה זמן פעולה חיכתה לנעילות של ה-DB | `result` |
-| `res.cluster.request.duration` | היסטוגרמה, שניות | כמה זמן לקחה בקשה אחת לקלאסטר, דרך ה-cluster-client | `cluster`, `method`, `route`, `result`, `cluster_error_code` |
+| `res.cluster.request.duration` | היסטוגרמה, שניות | כמה זמן לקחה בקשה אחת לקלאסטר, דרך ה-cluster-client | `cluster`, `method`, `route`, `result`, `error_code`, `cluster_error_code` |
 
 בנוסף, ספריות ה-OpenTelemetry שולחות מטריקות HTTP כלליות: בקשות שהשירות קיבל ובקשות ששלח.
+במטריקות של הבקשות שהתקבלו נשארות רק התוויות `http.method`, `http.scheme`, `http.status_code` ו-`http.target` (התבנית של הנתיב),
+כי את ה-`Host` קובע מי ששולח את הבקשה.
 
 - `operation` הוא אחד מהשמות ב-`OperationName`, ו-`status` הוא הסטטוס שהמתאם מקבל.
 - `route` הוא התבנית של הנתיב, עם `{uid}` או `{trace_id}` במקום הערך. נתיב שלא קיים בשירות נספר כ-`unknown`.
 - `cluster` הוא ה-FQDN מכתובת ה-API.
+- `step` הוא שם הצעד בקוד. צעד שמשותף לכמה סוגי אובייקטים כולל גם את הסוג: `CreateResourceStep/database`,
+  `DeleteResourceStep/user`.
+- `result` של בקשה לקלאסטר: `answered` (הצליחה), `refused` (הקלאסטר סירב, למשל 404 או 409), `cluster_failed`
+  (הקלאסטר ענה 5xx) או `no_answer` (לא הגיעה תשובה שאפשר להשתמש בה: רשת, cluster-client או סכמה). `error_code` אומר איזו מהן.
 - תווית בלי ערך (למשל `error_code` של פעולה שהצליחה) היא טקסט ריק.
 - **שמות של DBs ומשתמשים, `trace_id`, `uid` וסיסמאות לא נכנסים לתוויות.** כל ערך חדש של תווית הוא סדרה נוספת ב-Elastic. את הפעולה הבודדת מוצאים בלוג.
 
@@ -35,7 +41,7 @@
 | צריך טיפול ידני | `res.operation.ended` או `res.operation.abandoned` עם `status: requires_manual_intervention` |
 | ביטול נכשל | `res.step.compensations` עם `result: failed` |
 | קלאסטר עסוק | `res.cluster.request.duration` עם `cluster_error_code` שהוא `busy`, `db_busy` או `wrong_cluster_state_id`, לפי `cluster` |
-| קלאסטר או cluster-client לא זמינים | `res.cluster.request.duration` עם `result` שאינו `answered` או `cluster_rejected_request` |
+| קלאסטר או cluster-client לא זמינים | `res.cluster.request.duration` עם `result` שהוא `cluster_failed` או `no_answer`, לפי `cluster` |
 | חסרים workers | `res.operation.queue.duration` עולה |
 | ניסיונות כניסה בלי סיסמה נכונה | `res.request.refused` עם `error_code: unauthenticated` |
 

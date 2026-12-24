@@ -17,6 +17,7 @@ from opentelemetry.sdk.metrics.export import (
     MetricReader,
     PeriodicExportingMetricReader,
 )
+from opentelemetry.sdk.metrics.view import View
 from opentelemetry.sdk.resources import SERVICE_INSTANCE_ID, SERVICE_NAME, Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -29,6 +30,11 @@ TEMPORALITY_ELASTICSEARCH_STORES: dict[type, AggregationTemporality] = {
     Counter: AggregationTemporality.DELTA,
     Histogram: AggregationTemporality.DELTA,
 }
+
+HTTP_SERVER_VIEW: View = View(
+    instrument_name="http.server.*",
+    attribute_keys={"http.method", "http.scheme", "http.status_code", "http.target"},
+)
 
 
 @contextmanager
@@ -77,4 +83,4 @@ def build_meter_provider(*, settings: TelemetrySettings, resource: Resource) -> 
         exporter=exporter,
         export_interval_millis=settings.metrics_export_interval.total_seconds() * MILLISECONDS_PER_SECOND,
     )
-    return MeterProvider(resource=resource, metric_readers=[reader])
+    return MeterProvider(resource=resource, metric_readers=[reader], views=[HTTP_SERVER_VIEW])

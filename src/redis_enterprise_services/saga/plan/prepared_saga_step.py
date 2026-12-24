@@ -28,7 +28,7 @@ class PreparedSagaStep[TInput: BaseModel, TResult: BaseModel]:
 
     @property
     def step_name(self) -> str:
-        return type(self._step).__name__
+        return self._step.name
 
     @property
     def kind(self) -> StepKind:

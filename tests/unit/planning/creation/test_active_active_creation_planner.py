@@ -29,7 +29,7 @@ from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec, DatabaseUserSpec
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
-from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import LocalCrdbInstance
@@ -42,7 +42,7 @@ ADMIN: ClusterCredentials = ClusterCredentials(username="admin", password=Secret
 DEFAULT_USER_PASSWORD: SecretStr = SecretStr("default-user-secret")
 
 
-class IdleStep[TInput: BaseModel, TResult: BaseModel]:
+class IdleStep[TInput: BaseModel, TResult: BaseModel](SagaStep[TInput, TResult]):
     @property
     def kind(self) -> StepKind:
         return StepKind.COMPENSATABLE
