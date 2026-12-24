@@ -116,6 +116,10 @@ class InstancesToRemove(BaseModel):
     force_remove: bool | None = None
 
 
+class CrdbPurge(BaseModel):
+    instances: list[int]
+
+
 class CrdbInstanceRemoval(BaseModel):
     remove_instances: InstancesToRemove
 
