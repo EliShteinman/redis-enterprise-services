@@ -104,9 +104,11 @@ def created_resource(*, response_body: JsonValue, subject: str, action_uid: str 
 
 
 def only_one_named[TResource: NamedResource](*, found: list[TResource], name: str) -> TResource | None:
-    if not found:
-        return None
-    if len(found) > 1:
-        uids: list[int] = [resource.uid for resource in found]
-        raise DuplicateResourceNameError(message=f"{len(found)} resources named {name}: {uids}")
-    return found[0]
+    match found:
+        case []:
+            return None
+        case [only_resource]:
+            return only_resource
+        case _:
+            uids: list[int] = [resource.uid for resource in found]
+            raise DuplicateResourceNameError(message=f"{len(found)} resources named {name}: {uids}")

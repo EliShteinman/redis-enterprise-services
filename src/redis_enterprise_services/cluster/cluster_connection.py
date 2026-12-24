@@ -8,5 +8,9 @@ class ClusterConnection:
         self._target: ClusterTarget = target
         self._cluster_api_caller: ClusterApiCaller = cluster_api_caller
 
+    @property
+    def api_url(self) -> str:
+        return self._target.address.api_url
+
     def send(self, *, call: ClusterCall) -> SuccessfulClusterResponse:
         return self._cluster_api_caller.send(target=self._target, call=call)

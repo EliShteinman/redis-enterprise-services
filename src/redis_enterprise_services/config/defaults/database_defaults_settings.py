@@ -1,10 +1,10 @@
-from typing import Annotated, ClassVar
+from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.config.topic_settings import TopicSettings, topic_config
+from redis_enterprise_services.consts.redis_rules import CRDB_COMPRESSION_MAX, CRDB_COMPRESSION_MIN
 from redis_enterprise_services.enums.database import DatabaseKind
-from redis_enterprise_services.models.crdb_values import CRDB_COMPRESSION_RANGE
 from redis_enterprise_services.models.database_values import (
     DatabaseValues,
     EvictionPolicy,
@@ -38,13 +38,7 @@ class PersistenceValues(BaseModel):
     snapshot: DatabaseValues = DatabaseValues(snapshot_policy=[SnapshotRule(secs=3600, writes=1)])
 
     def of_mode(self, *, mode: str) -> DatabaseValues:
-        match mode:
-            case "aof":
-                return self.aof
-            case "snapshot":
-                return self.snapshot
-            case _:
-                return DatabaseValues()
+        return getattr(self, mode, DatabaseValues())
 
 
 class DatabaseKindDefaults(BaseModel):
@@ -64,7 +58,7 @@ class CrdbCreationSettings(BaseModel):
 
     causal_consistency: bool = False
     encryption: bool = False
-    compression: Annotated[int, CRDB_COMPRESSION_RANGE] = 3
+    compression: int = Field(default=3, ge=CRDB_COMPRESSION_MIN, le=CRDB_COMPRESSION_MAX)
 
 
 class ActiveActiveDefaults(DatabaseKindDefaults):
