@@ -69,7 +69,17 @@ def empty_state_redis() -> Mock:
 
 
 @pytest.fixture
-def app_without_backends(monkeypatch: pytest.MonkeyPatch, empty_state_redis: Mock) -> FastAPI:
+def public_url() -> str | None:
+    return None
+
+
+@pytest.fixture
+def app_without_backends(
+    monkeypatch: pytest.MonkeyPatch, empty_state_redis: Mock, public_url: str | None
+) -> FastAPI:
+    if public_url:
+        monkeypatch.setenv(name="RES_API__PUBLIC_URL", value=public_url)
+
     def state_redis(**_settings: object) -> Mock:
         return empty_state_redis
 
@@ -230,13 +240,10 @@ OPERATION_LOCATION: str = "/v1/operations/4bf92f3577b34da6a3ce929d0e0e4736"
     ],
 )
 def test_an_accepted_command_points_to_its_operation(
-    app_without_backends: FastAPI,
     api_schema: BaseSchema,
     caller_credentials: dict[str, str],
-    public_url: str | None,
     location: str,
 ) -> None:
-    app_without_backends.state.public_url = public_url
     content: dict[str, Any] = api_schema.raw_schema["paths"][DATABASE_DELETION_PATH]["post"]["requestBody"]
     example: dict[str, Any] = next(iter(content["content"]["application/json"]["examples"].values()))
 
