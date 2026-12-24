@@ -74,7 +74,7 @@ class ReadCrdbAfterPivotStep(ReadCrdbStep):
 
 def snapshot_of(*, crdb: Crdb) -> CrdbConfigSnapshot:
     return CrdbConfigSnapshot(
-        default_db_config=crdb.default_db_config,
+        default_db_config=crdb.default_db_config.without_password(),
         causal_consistency=returned_setting(
             crdb=crdb, name=CAUSAL_CONSISTENCY_FIELD, value=crdb.causal_consistency
         ),

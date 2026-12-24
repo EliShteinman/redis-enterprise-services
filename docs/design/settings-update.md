@@ -209,4 +209,4 @@
 - **יישור של אתר שונה:** `sites_diverged` רק עוצר. route שמיישר את האתרים הוא נפרד, ורק אדם מפעיל אותו. אתר שיש בו
   יותר shards מהאחרים לא ניתן ליישור ב-`PATCH`: Redis לא מוריד shards.
 - **שדרוג גרסה:** route נפרד.
-- **הסיסמה של `default_user`:** לא חלק מהעדכון.
+- **הסיסמה של `default_user`:** route נפרד (`default-user-password.md`).

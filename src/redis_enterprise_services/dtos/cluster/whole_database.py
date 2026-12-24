@@ -1,6 +1,6 @@
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.models.non_empty import NonEmptyList, NonEmptyStr
 from redis_enterprise_services.models.stored_database_settings import StoredDatabaseSettings
@@ -18,3 +18,4 @@ class WholeDatabase(StoredDatabaseSettings):
     uid: int
     status: str
     endpoints: NonEmptyList[WholeDatabaseEndpoint]
+    authentication_redis_pass: str | None = Field(default=None, repr=False)

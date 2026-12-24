@@ -25,6 +25,7 @@ from redis_enterprise_services.steps.permissions.read_permissions import ReadPer
 from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordStep
 from redis_enterprise_services.steps.permissions.update_acl import UpdateAclStep
 from redis_enterprise_services.steps.read_database import ReadDatabaseAfterPivotStep, ReadDatabaseStep
+from redis_enterprise_services.steps.set_default_user_password import SetDefaultUserPasswordStep
 
 CLUSTERS: list[ConfiguredCluster] = [
     ConfiguredCluster(
@@ -58,6 +59,7 @@ def step_of(*, step_type: type, kind: StepKind) -> MagicMock:
 def planner() -> ActiveActiveSettingsPlanner:
     return ActiveActiveSettingsPlanner(
         update_settings=step_of(step_type=UpdateCrdbSettingsStep, kind=StepKind.COMPENSATABLE),
+        set_default_user_password=step_of(step_type=SetDefaultUserPasswordStep, kind=StepKind.COMPENSATABLE),
         grow_shards=step_of(step_type=GrowCrdbShardsStep, kind=StepKind.PIVOT),
         read_database=step_of(step_type=ReadDatabaseStep, kind=StepKind.COMPENSATABLE),
         read_database_after_pivot=step_of(step_type=ReadDatabaseAfterPivotStep, kind=StepKind.RETRIABLE),
@@ -117,3 +119,23 @@ def test_without_new_shards_the_whole_update_can_be_undone(planner: ActiveActive
     )
 
     assert {step.kind for step in plan.steps} == {StepKind.COMPENSATABLE}
+
+
+def test_a_password_change_is_also_set_on_every_site_and_can_be_undone(
+    planner: ActiveActiveSettingsPlanner,
+) -> None:
+    password: DatabaseFields = DatabaseFields(authentication_redis_pass="new-password")
+    plan: SagaPlan = planner.plan(
+        saga_id="saga",
+        update=CrdbSettingsUpdate(
+            sites=Sites.of_crdb(clusters=CLUSTERS),
+            tree=TREE,
+            settings=CrdbSettings(database=password),
+            values_set_on_every_site=password,
+        ),
+    )
+
+    assert ([step.key for step in plan.steps], {step.kind for step in plan.steps}) == (
+        ["a/site-values", "b/site-values", "settings", *READS_BEFORE, *READS_AFTER],
+        {StepKind.COMPENSATABLE},
+    )

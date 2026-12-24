@@ -11,11 +11,17 @@ from redis_enterprise_services.site_change.crdb_forced_site_removal import CrdbF
 from redis_enterprise_services.site_change.crdb_site_addition import CrdbSiteAdditionStarter
 from redis_enterprise_services.site_change.crdb_site_purge import CrdbSitePurgeStarter
 from redis_enterprise_services.site_change.crdb_site_removal import CrdbSiteRemovalStarter
+from redis_enterprise_services.update.active_active_password_update import (
+    CrdbPasswordUpdate,
+)
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
 )
 from redis_enterprise_services.update.active_active_settings_update import ActiveActiveDatabaseSettingsUpdate
 from redis_enterprise_services.update.active_active_upgrade import ActiveActiveDatabaseUpgrade
+from redis_enterprise_services.update.single_site_password_update import (
+    SingleSiteDatabasePasswordUpdate,
+)
 from redis_enterprise_services.update.single_site_permissions_update import (
     SingleSiteDatabasePermissionsUpdate,
 )
@@ -65,6 +71,19 @@ def crdb_settings_update_from_app_state(request: Request) -> ActiveActiveDatabas
         ActiveActiveDatabaseSettingsUpdate,
         request.app.state.wiring.settings_update.crdb_settings_update,
     )
+
+
+def database_password_update_from_app_state(
+    request: Request,
+) -> SingleSiteDatabasePasswordUpdate:
+    return cast(
+        SingleSiteDatabasePasswordUpdate,
+        request.app.state.wiring.settings_update.database_password_update,
+    )
+
+
+def crdb_password_update_from_app_state(request: Request) -> CrdbPasswordUpdate:
+    return cast(CrdbPasswordUpdate, request.app.state.wiring.settings_update.crdb_password_update)
 
 
 def database_upgrade_from_app_state(request: Request) -> SingleSiteDatabaseUpgrade:

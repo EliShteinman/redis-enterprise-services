@@ -8,6 +8,7 @@ from redis_enterprise_services.api.app_state_dependencies import (
     crdb_creation_from_app_state,
     crdb_deletion_from_app_state,
     crdb_forced_site_removal_from_app_state,
+    crdb_password_update_from_app_state,
     crdb_permissions_update_from_app_state,
     crdb_settings_update_from_app_state,
     crdb_site_addition_from_app_state,
@@ -16,6 +17,7 @@ from redis_enterprise_services.api.app_state_dependencies import (
     crdb_upgrade_from_app_state,
     database_creation_from_app_state,
     database_deletion_from_app_state,
+    database_password_update_from_app_state,
     database_permissions_update_from_app_state,
     database_settings_update_from_app_state,
     database_upgrade_from_app_state,
@@ -45,11 +47,17 @@ from redis_enterprise_services.api.request_examples.purge_crdb_site_request_exam
 from redis_enterprise_services.api.request_examples.remove_crdb_site_request_examples import (
     REMOVE_CRDB_SITE_REQUEST_EXAMPLES,
 )
+from redis_enterprise_services.api.request_examples.update_crdb_password_request_examples import (
+    UPDATE_CRDB_PASSWORD_REQUEST_EXAMPLES,
+)
 from redis_enterprise_services.api.request_examples.update_crdb_permissions_request_examples import (
     UPDATE_CRDB_PERMISSIONS_REQUEST_EXAMPLES,
 )
 from redis_enterprise_services.api.request_examples.update_crdb_settings_request_examples import (
     UPDATE_CRDB_SETTINGS_REQUEST_EXAMPLES,
+)
+from redis_enterprise_services.api.request_examples.update_database_password_request_examples import (
+    UPDATE_DATABASE_PASSWORD_REQUEST_EXAMPLES,
 )
 from redis_enterprise_services.api.request_examples.update_database_permissions_request_examples import (
     UPDATE_DATABASE_PERMISSIONS_REQUEST_EXAMPLES,
@@ -72,6 +80,7 @@ from redis_enterprise_services.api.tracing import require_traceparent
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.consts.api_paths import (
     CRDB_CREATION_PATH,
+    CRDB_DEFAULT_USER_UPDATE_PATH,
     CRDB_DELETION_PATH,
     CRDB_FORCED_SITE_REMOVAL_PATH,
     CRDB_PERMISSIONS_UPDATE_PATH,
@@ -81,6 +90,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_SITE_REMOVAL_PATH,
     CRDB_UPGRADE_PATH,
     DATABASE_CREATION_PATH,
+    DATABASE_DEFAULT_USER_UPDATE_PATH,
     DATABASE_DELETION_PATH,
     DATABASE_PERMISSIONS_UPDATE_PATH,
     DATABASE_SETTINGS_UPDATE_PATH,
@@ -106,15 +116,24 @@ from redis_enterprise_services.site_change.requests.force_remove_crdb_site_reque
 from redis_enterprise_services.site_change.requests.purge_crdb_site_request import PurgeCrdbSiteRequest
 from redis_enterprise_services.site_change.requests.remove_crdb_site_request import RemoveCrdbSiteRequest
 from redis_enterprise_services.telemetry.trace_id import current_trace_id
+from redis_enterprise_services.update.active_active_password_update import (
+    CrdbPasswordUpdate,
+)
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
 )
 from redis_enterprise_services.update.active_active_settings_update import ActiveActiveDatabaseSettingsUpdate
 from redis_enterprise_services.update.active_active_upgrade import ActiveActiveDatabaseUpgrade
+from redis_enterprise_services.update.requests.update_crdb_password_request import (
+    UpdateCrdbPasswordRequest,
+)
 from redis_enterprise_services.update.requests.update_crdb_permissions_request import (
     UpdateCrdbPermissionsRequest,
 )
 from redis_enterprise_services.update.requests.update_crdb_settings_request import UpdateCrdbSettingsRequest
+from redis_enterprise_services.update.requests.update_database_password_request import (
+    UpdateDatabasePasswordRequest,
+)
 from redis_enterprise_services.update.requests.update_database_permissions_request import (
     UpdateDatabasePermissionsRequest,
 )
@@ -123,6 +142,9 @@ from redis_enterprise_services.update.requests.update_database_settings_request 
 )
 from redis_enterprise_services.update.requests.upgrade_crdb_request import UpgradeCrdbRequest
 from redis_enterprise_services.update.requests.upgrade_database_request import UpgradeDatabaseRequest
+from redis_enterprise_services.update.single_site_password_update import (
+    SingleSiteDatabasePasswordUpdate,
+)
 from redis_enterprise_services.update.single_site_permissions_update import (
     SingleSiteDatabasePermissionsUpdate,
 )
@@ -254,6 +276,29 @@ def start_crdb_upgrade_once(
     return start_once(starter=starter, request=request)
 
 
+def start_database_password_update_once(
+    request: Annotated[
+        UpdateDatabasePasswordRequest,
+        Body(openapi_examples=UPDATE_DATABASE_PASSWORD_REQUEST_EXAMPLES),
+    ],
+    starter: Annotated[
+        SingleSiteDatabasePasswordUpdate,
+        Depends(dependency=database_password_update_from_app_state),
+    ],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
+def start_crdb_password_update_once(
+    request: Annotated[
+        UpdateCrdbPasswordRequest,
+        Body(openapi_examples=UPDATE_CRDB_PASSWORD_REQUEST_EXAMPLES),
+    ],
+    starter: Annotated[CrdbPasswordUpdate, Depends(dependency=crdb_password_update_from_app_state)],
+) -> AcceptedOperation:
+    return start_once(starter=starter, request=request)
+
+
 def command_router(*, group: RouteGroup, path: str, endpoint: Callable[..., AcceptedOperation]) -> APIRouter:
     router: APIRouter = APIRouter(
         route_class=CommandRoute,
@@ -342,5 +387,15 @@ COMMAND_ROUTERS: list[APIRouter] = [
         group=RouteGroup.CRDBS,
         path=CRDB_UPGRADE_PATH,
         endpoint=start_crdb_upgrade_once,
+    ),
+    command_router(
+        group=RouteGroup.DATABASES,
+        path=DATABASE_DEFAULT_USER_UPDATE_PATH,
+        endpoint=start_database_password_update_once,
+    ),
+    command_router(
+        group=RouteGroup.CRDBS,
+        path=CRDB_DEFAULT_USER_UPDATE_PATH,
+        endpoint=start_crdb_password_update_once,
     ),
 ]
