@@ -1,7 +1,9 @@
 import logging
 from typing import override
 
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import is_definite_refusal, is_server_failure
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
@@ -32,10 +34,6 @@ class SetDefaultUserPasswordStep(UpdateDatabaseStep):
             super().execute(step_input=step_input, keep_result=keep_and_remember)
         except RedisEnterpriseServicesError as error:
             already_shown: bool = any(before.values == step_input.values for before in kept)
-            if already_shown and isinstance(error, DatabaseActivationTimeoutError):
-                logger.info(msg=f"database {step_input.uid} took its password, waiting for it once more")
-                self._activation_waiter.wait_until_active(cluster=step_input.cluster, uid=step_input.uid)
-                return
             if not already_shown or not is_unanswered(error=error):
                 raise
             raise SamePasswordUnconfirmedError(
@@ -43,6 +41,16 @@ class SetDefaultUserPasswordStep(UpdateDatabaseStep):
                 f"to it is sent again: {error.coded_message()}",
                 cluster=error.cluster,
             ) from error
+
+    @override
+    def _apply_values(
+        self, *, cluster: ClusterAddress, uid: int, values: DatabaseFields, cluster_state_id: int
+    ) -> None:
+        try:
+            super()._apply_values(cluster=cluster, uid=uid, values=values, cluster_state_id=cluster_state_id)
+        except DatabaseActivationTimeoutError:
+            logger.info(msg=f"database {uid} took its password, waiting for it once more")
+            self._activation_waiter.wait_until_active(cluster=cluster, uid=uid)
 
     @override
     def find_outcome(

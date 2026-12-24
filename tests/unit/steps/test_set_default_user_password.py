@@ -150,13 +150,26 @@ def test_the_same_password_that_was_taken_gets_a_second_wait_and_is_not_sent_aga
     repository.update_fields_if_state_unchanged.assert_called_once()
 
 
-def test_a_database_that_never_becomes_active_keeps_its_own_error(
-    repository: MagicMock, activation_waiter: MagicMock, step: SetDefaultUserPasswordStep
+@pytest.mark.parametrize(
+    argnames=("second_wait", "raised"),
+    argvalues=[
+        pytest.param(NOT_ACTIVE, DatabaseActivationTimeoutError, id="still_not_active"),
+        pytest.param(
+            ClusterClientTimeoutError(message="lost"), SamePasswordUnconfirmedError, id="reads_were_lost"
+        ),
+    ],
+)
+def test_a_failed_second_wait_is_sent_again_only_when_its_reads_were_lost(
+    repository: MagicMock,
+    activation_waiter: MagicMock,
+    step: SetDefaultUserPasswordStep,
+    second_wait: RedisEnterpriseServicesError,
+    raised: type[RedisEnterpriseServicesError],
 ) -> None:
     repository.read_fields.return_value = showing("new")
-    activation_waiter.wait_until_active.side_effect = NOT_ACTIVE
+    activation_waiter.wait_until_active.side_effect = [NOT_ACTIVE, second_wait]
 
-    with pytest.raises(expected_exception=DatabaseActivationTimeoutError):
+    with pytest.raises(expected_exception=raised):
         step.execute(step_input=STEP_INPUT, keep_result=ignore)
 
 
