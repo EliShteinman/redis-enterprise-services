@@ -9,6 +9,7 @@ from redis_enterprise_services.deletion.single_site_deletion import SingleSiteDa
 from redis_enterprise_services.operations.operation_store import OperationStore
 from redis_enterprise_services.site_change.crdb_forced_site_removal import CrdbForcedSiteRemovalStarter
 from redis_enterprise_services.site_change.crdb_site_addition import CrdbSiteAdditionStarter
+from redis_enterprise_services.site_change.crdb_site_purge import CrdbSitePurgeStarter
 from redis_enterprise_services.site_change.crdb_site_removal import CrdbSiteRemovalStarter
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
@@ -84,6 +85,10 @@ def crdb_site_removal_from_app_state(request: Request) -> CrdbSiteRemovalStarter
 
 def crdb_forced_site_removal_from_app_state(request: Request) -> CrdbForcedSiteRemovalStarter:
     return cast(CrdbForcedSiteRemovalStarter, request.app.state.wiring.site_change.crdb_forced_site_removal)
+
+
+def crdb_site_purge_from_app_state(request: Request) -> CrdbSitePurgeStarter:
+    return cast(CrdbSitePurgeStarter, request.app.state.wiring.site_change.crdb_site_purge)
 
 
 def operation_store_from_app_state(request: Request) -> OperationStore:
