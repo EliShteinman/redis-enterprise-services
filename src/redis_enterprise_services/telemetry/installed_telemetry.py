@@ -1,5 +1,6 @@
 from collections.abc import Generator
 from contextlib import contextmanager
+from uuid import uuid4
 
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
@@ -10,9 +11,13 @@ from opentelemetry.instrumentation.propagators import (
     set_global_response_propagator,  # pyright: ignore[reportUnknownVariableType]
 )
 from opentelemetry.instrumentation.requests import RequestsInstrumentor
-from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import MetricReader, PeriodicExportingMetricReader
-from opentelemetry.sdk.resources import SERVICE_NAME, Resource
+from opentelemetry.sdk.metrics import Counter, Histogram, MeterProvider
+from opentelemetry.sdk.metrics.export import (
+    AggregationTemporality,
+    MetricReader,
+    PeriodicExportingMetricReader,
+)
+from opentelemetry.sdk.resources import SERVICE_INSTANCE_ID, SERVICE_NAME, Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
@@ -20,11 +25,17 @@ from redis_enterprise_services.config.service.telemetry_settings import Telemetr
 from redis_enterprise_services.consts.otlp import OTLP_METRICS_PATH, OTLP_TRACES_PATH
 
 MILLISECONDS_PER_SECOND: int = 1000
+TEMPORALITY_ELASTICSEARCH_STORES: dict[type, AggregationTemporality] = {
+    Counter: AggregationTemporality.DELTA,
+    Histogram: AggregationTemporality.DELTA,
+}
 
 
 @contextmanager
 def installed_telemetry(*, settings: TelemetrySettings) -> Generator[None]:
-    resource: Resource = Resource.create(attributes={SERVICE_NAME: settings.service_name})
+    resource: Resource = Resource.create(
+        attributes={SERVICE_NAME: settings.service_name, SERVICE_INSTANCE_ID: str(uuid4())}
+    )
     tracer_provider: TracerProvider = build_tracer_provider(settings=settings, resource=resource)
     meter_provider: MeterProvider = build_meter_provider(settings=settings, resource=resource)
     trace.set_tracer_provider(tracer_provider=tracer_provider)
@@ -59,7 +70,9 @@ def build_meter_provider(*, settings: TelemetrySettings, resource: Resource) -> 
     endpoint: str | None = settings.export_endpoint()
     if endpoint is None:
         return MeterProvider(resource=resource)
-    exporter: OTLPMetricExporter = OTLPMetricExporter(endpoint=endpoint + OTLP_METRICS_PATH)
+    exporter: OTLPMetricExporter = OTLPMetricExporter(
+        endpoint=endpoint + OTLP_METRICS_PATH, preferred_temporality=TEMPORALITY_ELASTICSEARCH_STORES
+    )
     reader: MetricReader = PeriodicExportingMetricReader(
         exporter=exporter,
         export_interval_millis=settings.metrics_export_interval.total_seconds() * MILLISECONDS_PER_SECOND,

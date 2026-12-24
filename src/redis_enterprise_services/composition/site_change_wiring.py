@@ -1,6 +1,7 @@
 from redis_enterprise_services.composition.command_parts import CommandParts
 from redis_enterprise_services.composition.command_starters import CommandStarters
 from redis_enterprise_services.config.service.saga_settings import SagaSettings
+from redis_enterprise_services.enums.operation_name import OperationName
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.site_change.forced_site_removal_planner import (
     ForcedSiteRemovalPlanner,
@@ -27,6 +28,7 @@ from redis_enterprise_services.timing.sleep import sleep_for
 class SiteChangeWiring:
     def __init__(self, *, parts: CommandParts, starters: CommandStarters) -> None:
         self.crdb_site_addition: CrdbSiteAdditionStarter = starters.of(
+            name=OperationName.CRDB_SITE_ADDITION,
             kind=CrdbSiteAddition(
                 clusters=parts.clusters,
                 users_rules=DesiredUsersRules(
@@ -42,9 +44,10 @@ class SiteChangeWiring:
                     active_active_steps=parts.active_active_steps,
                     permissions_steps=parts.permissions_steps,
                 ),
-            )
+            ),
         )
         self.crdb_site_removal: CrdbSiteRemovalStarter = starters.of(
+            name=OperationName.CRDB_SITE_REMOVAL,
             kind=CrdbSiteRemoval(
                 clusters=parts.clusters,
                 tree_check=parts.crdb_tree_check,
@@ -59,9 +62,10 @@ class SiteChangeWiring:
                     permissions_steps=parts.permissions_steps,
                     deletion_planner=parts.single_site_deletion_planner,
                 ),
-            )
+            ),
         )
         self.crdb_forced_site_removal: CrdbForcedSiteRemovalStarter = starters.of(
+            name=OperationName.CRDB_FORCED_SITE_REMOVAL,
             kind=CrdbForcedSiteRemoval(
                 clusters=parts.clusters,
                 tree_check=parts.crdb_tree_check,
@@ -76,9 +80,10 @@ class SiteChangeWiring:
                     active_active_steps=parts.active_active_steps,
                     permissions_steps=parts.permissions_steps,
                 ),
-            )
+            ),
         )
         self.crdb_site_purge: CrdbSitePurgeStarter = starters.of(
+            name=OperationName.CRDB_SITE_PURGE,
             kind=CrdbSitePurge(
                 clusters=parts.clusters,
                 detached_site_check=DetachedSiteCheck(
@@ -94,5 +99,5 @@ class SiteChangeWiring:
                     ),
                     deletion_planner=parts.single_site_deletion_planner,
                 ),
-            )
+            ),
         )

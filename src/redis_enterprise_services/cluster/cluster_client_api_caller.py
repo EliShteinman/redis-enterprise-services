@@ -3,6 +3,7 @@ from http import HTTPStatus
 from urllib.parse import urlsplit, urlunsplit
 
 from redis_enterprise_services.cluster.cluster_api_caller import ClusterApiCaller
+from redis_enterprise_services.cluster.measured_cluster_request import measured_cluster_request
 from redis_enterprise_services.cluster.models import ClusterTarget, SuccessfulClusterResponse
 from redis_enterprise_services.cluster_client.client import ClusterClient
 from redis_enterprise_services.dtos.cluster.cluster_answer import ClusterErrorAnswer
@@ -25,6 +26,10 @@ class ClusterClientApiCaller(ClusterApiCaller):
         self._cluster_client: ClusterClient = cluster_client
 
     def send(self, *, target: ClusterTarget, call: ClusterCall) -> SuccessfulClusterResponse:
+        with measured_cluster_request(api_url=target.address.api_url, call=call):
+            return self._send(target=target, call=call)
+
+    def _send(self, *, target: ClusterTarget, call: ClusterCall) -> SuccessfulClusterResponse:
         request: ClusterRequest = ClusterRequest(
             method=call.method,
             url=cluster_url(api_url=target.address.api_url, path=call.path, query_string=call.query_string),

@@ -1,6 +1,7 @@
 from redis_enterprise_services.commands.command_execution import CommandExecution
 from redis_enterprise_services.commands.command_kind import CommandKind
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.enums.operation_name import OperationName
 from redis_enterprise_services.operations.operation_starter import OperationStarter
 from redis_enterprise_services.operations.operation_store import OperationStore
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
@@ -19,9 +20,10 @@ class CommandStarters:
         self._operation_starter: OperationStarter = operation_starter
 
     def of[TRequest, TPrepared](
-        self, *, kind: CommandKind[TRequest, TPrepared]
+        self, *, name: OperationName, kind: CommandKind[TRequest, TPrepared]
     ) -> CommandStarter[TRequest, TPrepared]:
         return CommandStarter(
+            name=name,
             kind=kind,
             execution=CommandExecution(
                 kind=kind,
