@@ -92,6 +92,10 @@ example:
 RES_LOG__LEVEL=DEBUG
 ```
 
+`RES_API__PUBLIC_URL` (`api.public_url`) is optional: the URL callers reach the service at, without a slash at the end,
+for example `https://gateway.example/redis`. It starts the `Location` header of every accepted command. Without it the
+header holds only the path, `/v1/operations/{trace_id}`.
+
 The service needs five environment variables: `RES_CLUSTER_CLIENT__URL`, the URL of the proxy, the access to the Redis
 that keeps the saga state, and the credentials its caller logs in with:
 

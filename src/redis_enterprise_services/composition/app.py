@@ -53,6 +53,7 @@ def create_app() -> FastAPI:
         redoc_url=None,
     )
     app.state.telemetry = telemetry
+    app.state.public_url = api.public_url
     app.state.wiring = ServiceWiring()
     app.openapi = openapi_with_contract_details(app=app, limits=RequestLimitsSettings.load())
     add_error_handlers(app=app)

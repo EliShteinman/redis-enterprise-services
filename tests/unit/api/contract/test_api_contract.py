@@ -31,6 +31,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_SETTINGS_UPDATE_PATH,
     CRDB_SITE_ADDITION_PATH,
     DATABASE_CREATION_PATH,
+    DATABASE_DELETION_PATH,
     DATABASE_PERMISSIONS_UPDATE_PATH,
     DATABASE_SETTINGS_UPDATE_PATH,
     DOCS_PATH,
@@ -215,6 +216,40 @@ def example_clusters(monkeypatch: pytest.MonkeyPatch, config_dir: Path, tmp_path
     shutil.copytree(src=config_dir, dst=directory)
     (directory / "clusters.yaml").write_text(data=EXAMPLE_CLUSTERS)
     monkeypatch.setenv(name=CONFIG_DIR_VARIABLE, value=str(directory))
+
+
+OPERATION_LOCATION: str = "/v1/operations/4bf92f3577b34da6a3ce929d0e0e4736"
+
+
+@pytest.mark.usefixtures("example_clusters")
+@pytest.mark.parametrize(
+    argnames=("public_url", "location"),
+    argvalues=[
+        (None, OPERATION_LOCATION),
+        ("https://gateway.example/redis", f"https://gateway.example/redis{OPERATION_LOCATION}"),
+    ],
+)
+def test_an_accepted_command_points_to_its_operation(
+    app_without_backends: FastAPI,
+    api_schema: BaseSchema,
+    caller_credentials: dict[str, str],
+    public_url: str | None,
+    location: str,
+) -> None:
+    app_without_backends.state.public_url = public_url
+    content: dict[str, Any] = api_schema.raw_schema["paths"][DATABASE_DELETION_PATH]["post"]["requestBody"]
+    example: dict[str, Any] = next(iter(content["content"]["application/json"]["examples"].values()))
+
+    response: Response = post_case(
+        api_schema=api_schema,
+        path=DATABASE_DELETION_PATH,
+        headers=caller_credentials | TRACEPARENT,
+        body=example["value"],
+    )
+
+    assert (response.status_code, response.headers.get("location")) == (HTTPStatus.ACCEPTED, [location]), (
+        response.json()
+    )
 
 
 TOO_LONG_ACL_RULE: str = "+get " * 100
