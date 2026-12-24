@@ -35,6 +35,7 @@ URLS_THE_SERVICE_REFUSES: tuple[str, ...] = (
     "publicUrl=https://gateway.example/redis/",
     "publicUrl=gateway.example",
     "publicUrl=https://gateway.example:99999",
+    "publicUrl=https://שער.example",
 )
 
 type Manifest = dict[str, Any]
