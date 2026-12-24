@@ -1,12 +1,14 @@
 import logging
 
 from redis_enterprise_services.config.service.saga_settings import SagaSettings
+from redis_enterprise_services.enums.measured_result import CompensationResult
 from redis_enterprise_services.enums.saga import FailureCategory, ObtainedBy, StepKind
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.saga.contract.failure import FailureClassifier
 from redis_enterprise_services.saga.contract.saga_record import StepError
 from redis_enterprise_services.saga.engine.step_recorder import StepRecorder
 from redis_enterprise_services.saga.engine.step_runner import AnyPreparedStep
+from redis_enterprise_services.telemetry.service_metrics import count_compensation
 from redis_enterprise_services.timing.paced_attempts import paced_attempts
 from redis_enterprise_services.timing.sleep import Sleep
 
@@ -38,9 +40,11 @@ class Compensator:
         if error is not None:
             logger.error(msg=f"compensation of {step.key} gave up: {error.coded_message()}")
             recorder.mark_compensation_failed(error=StepError.from_exception(error=error))
+            count_compensation(step=step.step_name, result=CompensationResult.FAILED)
             return False
         logger.info(msg=f"step {step.key} compensated")
         recorder.mark_compensated()
+        count_compensation(step=step.step_name, result=CompensationResult.COMPENSATED)
         return True
 
     def _error_after_compensation_attempts(

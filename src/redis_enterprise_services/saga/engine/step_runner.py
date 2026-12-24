@@ -1,4 +1,5 @@
 import logging
+from time import monotonic
 from typing import Any
 
 from pydantic import ValidationError
@@ -13,6 +14,7 @@ from redis_enterprise_services.saga.engine.step_recorder import StepRecorder
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.prepared_saga_step import PreparedSagaStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
+from redis_enterprise_services.telemetry.service_metrics import count_failed_step_attempt, count_step_end
 from redis_enterprise_services.timing.paced_attempts import paced_attempts
 from redis_enterprise_services.timing.sleep import Sleep
 
@@ -57,6 +59,7 @@ class StepRunner:
         return prepared
 
     def run_to_outcome(self, *, step: AnyPreparedStep, recorder: StepRecorder) -> StepOutcome:
+        started_at: float = monotonic()
         attempts_outcome: StepOutcome = self._run_with_retries(step=step, recorder=recorder)
         outcome: StepOutcome = escalated_outcome(
             outcome=attempts_outcome, has_result=step.has_result, kind=step.kind
@@ -65,6 +68,7 @@ class StepRunner:
             record_escalation(step=step, recorder=recorder, attempts_outcome=attempts_outcome)
         mark_outcome(recorder=recorder, outcome=outcome)
         logger.info(msg=f"step {step.key} ended {outcome.value}")
+        count_step_end(step=step.step_name, outcome=outcome, seconds=monotonic() - started_at)
         return outcome
 
     def _run_with_retries(self, *, step: AnyPreparedStep, recorder: StepRecorder) -> StepOutcome:
@@ -88,7 +92,9 @@ class StepRunner:
     ) -> FailureCategory:
         logger.warning(msg=f"an attempt of step {step.key} failed: {error.coded_message()}")
         recorder.save_error(error=StepError.from_exception(error=error))
-        return self._classifier.classify_step_error(error=error)
+        category: FailureCategory = self._classifier.classify_step_error(error=error)
+        count_failed_step_attempt(step=step.step_name, error=error, category=category)
+        return category
 
     def _outcome_after_failure(
         self,

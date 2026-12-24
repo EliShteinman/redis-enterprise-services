@@ -15,7 +15,7 @@ from redis_enterprise_services.dtos.cluster.cluster_objects import (
 )
 from redis_enterprise_services.dtos.cluster.role_creation_body import RoleCreationBody
 from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase, StoredUser
-from redis_enterprise_services.enums.cluster import RoleManagement
+from redis_enterprise_services.enums.cluster import ClusterResourceKind, RoleManagement
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 from redis_enterprise_services.resources.creation_body_builder import role_creation_body, spec_creation_body
 from redis_enterprise_services.resources.models import NewRole, NewUser
@@ -34,7 +34,12 @@ def repository_answering() -> Callable[..., RestResourceRepository[NewUser, Stor
         connection.send.return_value = SuccessfulClusterResponse(body=answer, cluster_state_id=None)
         return RestResourceRepository(
             connection=connection,
-            kind=ResourceKind(api=USER_API, build_body=spec_creation_body, object_type=StoredUser),
+            kind=ResourceKind(
+                name=ClusterResourceKind.USER,
+                api=USER_API,
+                build_body=spec_creation_body,
+                object_type=StoredUser,
+            ),
         )
 
     return answering

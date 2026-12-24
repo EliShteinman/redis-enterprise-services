@@ -1,5 +1,6 @@
 from redis_enterprise_services.composition.command_parts import CommandParts
 from redis_enterprise_services.composition.command_starters import CommandStarters
+from redis_enterprise_services.enums.operation_name import OperationName
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.update.active_active_permissions_planner import (
     ActiveActivePermissionsPlanner,
@@ -29,6 +30,7 @@ class PermissionsUpdateWiring:
             deletion_planner=parts.single_site_deletion_planner,
         )
         self.database_permissions_update: SingleSiteDatabasePermissionsUpdate = starters.of(
+            name=OperationName.DATABASE_PERMISSIONS_UPDATE,
             kind=SingleSitePermissionsUpdate(
                 clusters=parts.clusters,
                 users_rules=users_rules,
@@ -36,9 +38,10 @@ class PermissionsUpdateWiring:
                 name_availability=parts.name_availability,
                 resource_naming=parts.resource_naming,
                 planner=site_planner,
-            )
+            ),
         )
         self.crdb_permissions_update: ActiveActiveDatabasePermissionsUpdate = starters.of(
+            name=OperationName.CRDB_PERMISSIONS_UPDATE,
             kind=ActiveActivePermissionsUpdate(
                 clusters=parts.clusters,
                 users_rules=users_rules,
@@ -49,5 +52,5 @@ class PermissionsUpdateWiring:
                 planner=ActiveActivePermissionsPlanner(
                     site_planner=site_planner, active_active_steps=parts.active_active_steps
                 ),
-            )
+            ),
         )

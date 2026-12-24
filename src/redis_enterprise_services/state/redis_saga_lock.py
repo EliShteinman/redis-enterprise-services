@@ -1,10 +1,12 @@
 import logging
+from time import monotonic
 from typing import cast
 
 from pydantic import TypeAdapter
 from redis import Redis
 
 from redis_enterprise_services.config.service.state_settings import LockSettings
+from redis_enterprise_services.enums.measured_result import LockResult
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
 from redis_enterprise_services.saga.contract.saga_lock import SagaLock
 from redis_enterprise_services.state.lock_wait import LockWait
@@ -14,6 +16,7 @@ from redis_enterprise_services.state.script_calls.acquire_all_or_return_holder_c
 )
 from redis_enterprise_services.state.script_calls.release_owned_call import ReleaseOwnedCall
 from redis_enterprise_services.state.script_runner.lua_script_runner import LuaScriptRunner
+from redis_enterprise_services.telemetry.service_metrics import count_lock_wait
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -39,6 +42,7 @@ class RedisSagaLock(SagaLock):
         )
 
     def acquire(self, *, lock_keys: list[str], owner: str) -> None:
+        started_at: float = monotonic()
         wait: LockWait = LockWait(
             lock_keys=lock_keys,
             other_holder_after_try=lambda: self._try_acquire(lock_keys=lock_keys, owner=owner),
@@ -48,8 +52,10 @@ class RedisSagaLock(SagaLock):
             timeout=self._settings.wait_timeout,
             poll_interval=self._settings.poll_interval,
         ):
+            count_lock_wait(result=LockResult.STILL_LOCKED, seconds=monotonic() - started_at)
             logger.error(msg=f"{lock_keys} still locked by {wait.last_holder}")
             raise ResourcesLockedError(message=f"{lock_keys} locked by {wait.last_holder}")
+        count_lock_wait(result=LockResult.ACQUIRED, seconds=monotonic() - started_at)
         logger.info(msg=f"{lock_keys} locked by {owner}")
 
     def raise_unless_held(self, *, lock_keys: list[str], owner: str) -> None:

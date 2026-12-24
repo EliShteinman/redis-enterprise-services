@@ -28,6 +28,10 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
     def kind(self) -> StepKind:
         return StepKind.RETRIABLE
 
+    @property
+    def name(self) -> str:
+        return f"{super().name}/{self._repositories.resource_kind}"
+
     def execute(self, *, step_input: DeleteResourceInput, keep_result: KeepResult[DeletedResource]) -> None:
         repository: RestResourceRepository[TSpec, Any] = self._repositories.open(address=step_input.cluster)
         deletion: ActionStarted | None = none_if_not_found(

@@ -1,6 +1,7 @@
 from redis_enterprise_services.composition.command_parts import CommandParts
 from redis_enterprise_services.composition.command_starters import CommandStarters
 from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
+from redis_enterprise_services.enums.operation_name import OperationName
 from redis_enterprise_services.planning.database_size_limits import DatabaseSizeLimits
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.update.active_active_settings_planner import (
@@ -75,6 +76,7 @@ class SettingsUpdateWiring:
             permissions_steps=parts.permissions_steps,
         )
         self.database_settings_update: SingleSiteDatabaseSettingsUpdate = starters.of(
+            name=OperationName.DATABASE_SETTINGS_UPDATE,
             kind=SingleSiteSettingsUpdate(
                 clusters=parts.clusters,
                 size_limits=size_limits,
@@ -82,9 +84,10 @@ class SettingsUpdateWiring:
                 tree_check=parts.database_tree_check,
                 settings_check=DatabaseSettingsCheck(database_fields=parts.database_fields),
                 planner=single_site_planner,
-            )
+            ),
         )
         self.crdb_settings_update: ActiveActiveDatabaseSettingsUpdate = starters.of(
+            name=OperationName.CRDB_SETTINGS_UPDATE,
             kind=ActiveActiveSettingsUpdate(
                 clusters=parts.clusters,
                 size_limits=size_limits,
@@ -92,21 +95,23 @@ class SettingsUpdateWiring:
                 tree_check=parts.crdb_tree_check,
                 settings_check=CrdbSettingsCheck(crdbs=parts.crdbs, database_fields=parts.database_fields),
                 planner=active_active_planner,
-            )
+            ),
         )
         self.database_password_update: SingleSiteDatabasePasswordUpdate = starters.of(
+            name=OperationName.DATABASE_DEFAULT_USER_UPDATE,
             kind=SingleSitePasswordUpdate(
                 clusters=parts.clusters,
                 tree_check=parts.database_tree_check,
                 password_rules=password_rules,
                 planner=password_planner,
-            )
+            ),
         )
         self.crdb_password_update: CrdbPasswordUpdate = starters.of(
+            name=OperationName.CRDB_DEFAULT_USER_UPDATE,
             kind=ActiveActivePasswordUpdate(
                 clusters=parts.clusters,
                 tree_check=parts.crdb_tree_check,
                 password_rules=password_rules,
                 planner=active_active_planner,
-            )
+            ),
         )

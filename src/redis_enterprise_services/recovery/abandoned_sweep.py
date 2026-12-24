@@ -10,6 +10,7 @@ from redis_enterprise_services.recovery.abandoned_finalizer import AbandonedFina
 from redis_enterprise_services.recovery.stored_saga import StoredSaga
 from redis_enterprise_services.recovery.stored_saga_reader import StoredSagaReader
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
+from redis_enterprise_services.telemetry.service_metrics import count_abandoned_operation
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -36,6 +37,8 @@ class AbandonedSweep:
             finalization=finalization
         )
         log_finalize_result(trace_id=trace_id, status=finalization.operation.status, result=result)
+        if result is FinalizeAbandonedResult.FINALIZED:
+            count_abandoned_operation(status=finalization.operation.status)
 
 
 def finalization_after_crash(*, trace_id: str, saga: StoredSaga | None) -> AbandonedFinalization:

@@ -13,6 +13,10 @@ class SagaStep[TInput: BaseModel, TResult: BaseModel](Protocol):
     @property
     def kind(self) -> StepKind: ...
 
+    @property
+    def name(self) -> str:
+        return type(self).__name__
+
     def execute(self, *, step_input: TInput, keep_result: KeepResult[TResult]) -> None: ...
 
     def find_outcome(
