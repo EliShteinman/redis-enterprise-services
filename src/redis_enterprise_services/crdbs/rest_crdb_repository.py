@@ -18,6 +18,7 @@ from redis_enterprise_services.consts.crdbs import (
 )
 from redis_enterprise_services.crdbs.crdb_request_bodies import (
     crdb_creation_body,
+    forced_instance_removal_body,
     instance_addition_body,
     instance_removal_body,
 )
@@ -26,6 +27,7 @@ from redis_enterprise_services.databases.database_to_create import DatabaseToCre
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.dtos.cluster.crdb_bodies import (
     Crdb,
+    CrdbInstanceRemoval,
     NamedCrdbList,
     StartedCrdbTask,
     instances_change,
@@ -121,11 +123,11 @@ class RestCrdbRepository:
         )
 
     def start_instance_removal(self, *, guid: str, instance_id: int, task_id: str) -> None:
-        self._send_task(
-            method=HTTPMethod.POST,
-            path=CRDB_MEMBERSHIP_PATH.format(uid=guid),
-            body=instance_removal_body(instance_id=instance_id).model_dump(mode="json"),
-            task_id=task_id,
+        self._start_removal(guid=guid, body=instance_removal_body(instance_id=instance_id), task_id=task_id)
+
+    def start_forced_instance_removal(self, *, guid: str, instance_id: int, task_id: str) -> None:
+        self._start_removal(
+            guid=guid, body=forced_instance_removal_body(instance_id=instance_id), task_id=task_id
         )
 
     def start_upgrade(self, *, guid: str, version: str, task_id: str) -> None:
@@ -138,6 +140,14 @@ class RestCrdbRepository:
 
     def start_deletion(self, *, guid: str, task_id: str) -> None:
         self._send_task(method=HTTPMethod.DELETE, path=crdb_item_path(guid=guid), body=None, task_id=task_id)
+
+    def _start_removal(self, *, guid: str, body: CrdbInstanceRemoval, task_id: str) -> None:
+        self._send_task(
+            method=HTTPMethod.POST,
+            path=CRDB_MEMBERSHIP_PATH.format(uid=guid),
+            body=body.model_dump(mode="json", exclude_none=True),
+            task_id=task_id,
+        )
 
     def _send_task(self, *, method: HTTPMethod, path: str, body: JsonValue | None, task_id: str) -> None:
         logger.info(msg=f"{method} {path} on {self._connection.api_url} as CRDB task {task_id}")

@@ -25,6 +25,7 @@ from redis_enterprise_services.exceptions.cluster_client import (
     ClusterClientOutcomeUnknownError,
     ClusterClientRejectedRequestError,
     ClusterClientRejectedResponseError,
+    ClusterClientTimeoutError,
     ClusterClientUnreachableError,
 )
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
@@ -97,7 +98,7 @@ def test_a_cluster_client_response_without_an_error_code_unwraps_to_the_cluster_
         ("invalid_request", ClusterClientRejectedRequestError),
         ("unauthorized", ClusterClientRejectedRequestError),
         ("connection_failed", ClusterClientConnectionFailedError),
-        ("timeout", ClusterClientOutcomeUnknownError),
+        ("timeout", ClusterClientTimeoutError),
         ("response_rejected", ClusterClientRejectedResponseError),
         ("internal_error", ClusterClientOutcomeUnknownError),
     ],

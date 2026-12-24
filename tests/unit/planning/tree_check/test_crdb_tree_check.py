@@ -179,3 +179,15 @@ def test_a_crdb_that_no_longer_stores_the_role_permission_of_a_user_in_the_reque
             crdb(stored_role_permissions=ONLY_APP_STORED),
             tree=TREE_WITH_USERS,
         )
+
+
+def test_a_site_left_out_is_not_read_but_stays_an_expected_member() -> None:
+    repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
+    repository.read.side_effect = [crdb(instances=[(1, "a", "3"), (2, "b", "5")])]
+    database_tree_check: MagicMock = local_tree_check()
+
+    CrdbTreeCheck(
+        crdbs=crdbs_returning(repository), database_tree_check=database_tree_check
+    ).ensure_the_tree_except_on(unread_index=1, tree=TREE, addresses=ADDRESSES)
+
+    assert [call.kwargs["address"] for call in database_tree_check.collect.call_args_list] == ADDRESSES[:1]

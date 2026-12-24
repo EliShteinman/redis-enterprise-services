@@ -61,3 +61,7 @@ class ResourceNotReadyError(RedisEnterpriseServicesError):
 
 class SitesDivergedError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "sites_diverged"
+
+
+class SiteStillAnswersError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "site_still_answers"

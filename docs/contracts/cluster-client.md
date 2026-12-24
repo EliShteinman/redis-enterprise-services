@@ -84,7 +84,8 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | `unauthorized` (`401`) | חסר או שגוי ה-`authorization` של הגישה ל-cluster-client, שהפרוקסי מוסיף (C0b) | לא | שגיאה בהגדרות הפרוקסי (`cluster_client_rejected_request`). לא מנסים שוב | `internal_error` |
 | `connection_failed` | לא נפתח חיבור לקלאסטר | לא (לא סומכים על זה) | תוצאה לא ידועה: בדיקה בקלאסטר לפני שממשיכים (`cluster_client_connection_failed`) | `cluster_unavailable` |
 | `response_rejected` | הקלאסטר ענה, והתשובה לא עמדה ב-schema | כן | 4xx ב-`x-edge-target-status` ⇐ כישלון ודאי, כי הקלאסטר סירב, וביטול. בלי status או 5xx ⇐ תוצאה לא ידועה (`cluster_client_rejected_response`) | `cluster_unavailable` |
-| כל קוד אחר (למשל `timeout`, `504`) | | לא ידוע | תוצאה לא ידועה (`cluster_client_outcome_unknown`) | `cluster_unavailable` |
+| `timeout` | הקלאסטר לא ענה בזמן | לא ידוע | תוצאה לא ידועה (`cluster_client_timeout`). בהסרה בכוח של אתר, `timeout` ו-`connection_failed` הם הסימן שהאתר לא עונה | `cluster_unavailable` |
+| כל קוד אחר (למשל `internal_error`) | | לא ידוע | תוצאה לא ידועה (`cluster_client_outcome_unknown`) | `cluster_unavailable` |
 
 **הגוף של תשובת שגיאה:** השירות לא קורא אותו להחלטה ולא מעתיק אותו להודעה. ההודעה היא ה-status והקוד, למשל
 `the cluster client answered 502 response_rejected (cluster status 200)`, והגוף המלא נרשם בלוג (WARNING) תחת ה-trace. כך

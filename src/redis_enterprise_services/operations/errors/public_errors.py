@@ -35,6 +35,7 @@ from redis_enterprise_services.exceptions.cluster_client import (
     ClusterClientConnectionFailedError,
     ClusterClientOutcomeUnknownError,
     ClusterClientRejectedResponseError,
+    ClusterClientTimeoutError,
     ClusterClientUnansweredError,
     ClusterClientUnreachableError,
 )
@@ -55,6 +56,7 @@ from redis_enterprise_services.exceptions.planning import (
     ResourceMissingError,
     ResourceNotReadyError,
     SitesDivergedError,
+    SiteStillAnswersError,
     ValueAlreadyHeldError,
 )
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
@@ -75,6 +77,7 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     InvalidChangeError.code: PublicErrorCode.INVALID_CHANGE,
     ValueAlreadyHeldError.code: PublicErrorCode.ALREADY_HELD,
     ResourceNotReadyError.code: PublicErrorCode.RESOURCE_NOT_READY,
+    SiteStillAnswersError.code: PublicErrorCode.SITE_STILL_ANSWERS,
     InvalidNameError.code: PublicErrorCode.INVALID_NAME,
     NameTakenError.code: PublicErrorCode.NAME_TAKEN,
     InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,
@@ -98,6 +101,7 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     ClusterClientUnreachableError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
     ClusterClientConnectionFailedError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
     ClusterClientOutcomeUnknownError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
+    ClusterClientTimeoutError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
     ClusterClientRejectedResponseError.code: PublicErrorCode.CLUSTER_UNAVAILABLE,
 }
 

@@ -9,6 +9,7 @@ from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.database_presence import read_database_presence
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase
 from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
@@ -134,13 +135,8 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
             )
 
     def _is_member(self, *, step_input: RemoveCrdbInstanceInput) -> bool:
-        instance_ids: set[int] = {
-            instance.id
-            for instance in self._crdbs.open(address=step_input.coordinator)
-            .read(guid=step_input.guid)
-            .instances
-        }
-        return step_input.instance_id in instance_ids
+        crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
+        return crdb.has_instance(instance_id=step_input.instance_id)
 
     def _presence_of(self, *, local: LocalDatabase) -> DatabasePresence:
         return read_database_presence(databases=self._databases, cluster=local.cluster, uid=local.db_uid)
