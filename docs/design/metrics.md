@@ -50,3 +50,14 @@
 - מונים והיסטוגרמות נשלחים כ-delta: כל שליחה מכילה רק את מה שקרה מאז הקודמת. ה-exporter של Elasticsearch ב-collector זורק היסטוגרמות מצטברות (cumulative), שהן ברירת המחדל של OpenTelemetry. לכן ספירה לתקופה היא **סכום** של הערכים.
 - `res.operation.running` נשלח כערך הנוכחי. מסכמים אותו בין ה-pods, לא לאורך זמן.
 - לכל pod יש `service.instance.id` משלו, שנוצר בעלייה, כדי ששני pods לא יכתבו זה על זה.
+
+המטריקות נשמרות ב-data stream בשם `metrics-redis_enterprise_services.otel-default`, בשדות `metrics.<שם המטריקה>` ו-`attributes.<תווית>`.
+למשל, פעולות שדורשות טיפול ידני בחמש הדקות האחרונות (ES|QL):
+
+```
+FROM metrics-redis_enterprise_services.otel-default
+| WHERE @timestamp > NOW() - 5 minutes AND attributes.status == "requires_manual_intervention"
+| STATS ended = SUM(metrics.res.operation.ended) BY attributes.operation
+```
+
+נבדק ב-Elasticsearch 9.2.3 עם ה-collector של ה-chart (2026-12): מספר הפעולות, הסטטוסים ומספר הצעדים זהים ללוג של השירות.
