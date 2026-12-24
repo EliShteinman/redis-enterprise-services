@@ -14,6 +14,18 @@ from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
 
 
+def unchanged_sites_reads(
+    *, sites: list[PlacedSite], creation_steps: CreationSteps, permissions_steps: PermissionsSteps
+) -> list[AnyPlannedStep]:
+    return [
+        step
+        for placed in sites
+        for step in unchanged_site_reads(
+            placed=placed, creation_steps=creation_steps, permissions_steps=permissions_steps
+        )
+    ]
+
+
 def unchanged_site_reads(
     *, placed: PlacedSite, creation_steps: CreationSteps, permissions_steps: PermissionsSteps
 ) -> list[AnyPlannedStep]:

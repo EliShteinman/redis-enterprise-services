@@ -21,7 +21,7 @@ from redis_enterprise_services.planning.planned_resource import (
     planned_resources_of,
 )
 from redis_enterprise_services.planning.site import PlacedSite, Site, Sites
-from redis_enterprise_services.planning.site_change.site_reads import unchanged_site_reads
+from redis_enterprise_services.planning.site_change.site_reads import unchanged_sites_reads
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
@@ -82,7 +82,11 @@ class SiteRemovalPlanner:
     def plan(self, *, saga_id: str, removal: SiteRemoval) -> SagaPlan:
         tree: CrdbTree = removal.tree
         steps: list[AnyPlannedStep] = [
-            *self._remaining_sites_reads(remaining=removal.remaining),
+            *unchanged_sites_reads(
+                sites=removal.remaining,
+                creation_steps=self._creation_steps,
+                permissions_steps=self._permissions_steps,
+            ),
             self._active_active_steps.existing_crdb_read_step(
                 coordinator=removal.first_remaining_site.address, guid=tree.crdb_guid
             ),
@@ -105,17 +109,6 @@ class SiteRemovalPlanner:
         return [
             self._deletion_planner.planned_step(planned=planned)
             for planned in self.user_deletions(removal=removal)
-        ]
-
-    def _remaining_sites_reads(self, *, remaining: list[PlacedSite]) -> list[AnyPlannedStep]:
-        return [
-            step
-            for placed in remaining
-            for step in unchanged_site_reads(
-                placed=placed,
-                creation_steps=self._creation_steps,
-                permissions_steps=self._permissions_steps,
-            )
         ]
 
     def planned_resources(self, *, removal: SiteRemoval) -> list[PlannedResource]:
