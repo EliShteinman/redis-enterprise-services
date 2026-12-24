@@ -10,13 +10,17 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
+from redis_enterprise_services.exceptions.base import ClusterErrorDetails, RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
     DatabaseActivationTimeoutError,
     SamePasswordUnconfirmedError,
+    UnreadableClusterResponseError,
 )
-from redis_enterprise_services.exceptions.cluster_client import ClusterClientTimeoutError
+from redis_enterprise_services.exceptions.cluster_client import (
+    ClusterClientRejectedResponseError,
+    ClusterClientTimeoutError,
+)
 from redis_enterprise_services.steps.set_default_user_password import SetDefaultUserPasswordStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput
 
@@ -33,6 +37,8 @@ STEP_INPUT: UpdateDatabaseInput = UpdateDatabaseInput(
     values=showing("new").values,
 )
 
+NOT_ACTIVE: DatabaseActivationTimeoutError = DatabaseActivationTimeoutError(message="not active")
+
 
 def ignore(*, result: DatabaseFieldsSnapshot) -> None:
     pass
@@ -44,13 +50,15 @@ def repository() -> MagicMock:
 
 
 @pytest.fixture
-def step(repository: MagicMock) -> SetDefaultUserPasswordStep:
+def activation_waiter() -> MagicMock:
+    return create_autospec(spec=DatabaseActivationWaiter, instance=True)
+
+
+@pytest.fixture
+def step(repository: MagicMock, activation_waiter: MagicMock) -> SetDefaultUserPasswordStep:
     repositories: MagicMock = create_autospec(spec=DatabaseFieldsRepositoryOpener, instance=True)
     repositories.open.return_value = repository
-    return SetDefaultUserPasswordStep(
-        repositories=repositories,
-        activation_waiter=create_autospec(spec=DatabaseActivationWaiter, instance=True),
-    )
+    return SetDefaultUserPasswordStep(repositories=repositories, activation_waiter=activation_waiter)
 
 
 def outcome_after(*, step: SetDefaultUserPasswordStep, before: str) -> DatabaseFieldsSnapshot | None:
@@ -90,9 +98,15 @@ def refused(*, status: int) -> ClusterRejectedRequestError:
         pytest.param("new", refused(status=400), ClusterRejectedRequestError, id="same_refused"),
         pytest.param(
             "new",
-            DatabaseActivationTimeoutError(message="not active"),
-            DatabaseActivationTimeoutError,
-            id="same_accepted_and_not_active",
+            UnreadableClusterResponseError(message="unreadable"),
+            SamePasswordUnconfirmedError,
+            id="same_unreadable",
+        ),
+        pytest.param(
+            "new",
+            ClusterClientRejectedResponseError(message="refused", cluster_status_code=400),
+            ClusterClientRejectedResponseError,
+            id="same_refused_behind_the_cluster_client",
         ),
         pytest.param("old", refused(status=500), ClusterRejectedRequestError, id="another_unanswered"),
     ],
@@ -108,6 +122,41 @@ def test_only_an_unanswered_change_to_the_same_password_may_be_sent_again(
     repository.update_fields_if_state_unchanged.side_effect = failure
 
     with pytest.raises(expected_exception=raised):
+        step.execute(step_input=STEP_INPUT, keep_result=ignore)
+
+
+def test_an_unanswered_change_keeps_the_error_code_of_the_cluster(
+    repository: MagicMock, step: SetDefaultUserPasswordStep
+) -> None:
+    repository.read_fields.return_value = showing("new")
+    repository.update_fields_if_state_unchanged.side_effect = ClusterRejectedRequestError(
+        message="refused", cluster_status_code=500, cluster_error_code="internal"
+    )
+
+    with pytest.raises(expected_exception=SamePasswordUnconfirmedError) as raised:
+        step.execute(step_input=STEP_INPUT, keep_result=ignore)
+
+    assert raised.value.cluster == ClusterErrorDetails(error_code="internal")
+
+
+def test_the_same_password_that_was_taken_gets_a_second_wait_and_is_not_sent_again(
+    repository: MagicMock, activation_waiter: MagicMock, step: SetDefaultUserPasswordStep
+) -> None:
+    repository.read_fields.return_value = showing("new")
+    activation_waiter.wait_until_active.side_effect = [NOT_ACTIVE, showing("new")]
+
+    step.execute(step_input=STEP_INPUT, keep_result=ignore)
+
+    repository.update_fields_if_state_unchanged.assert_called_once()
+
+
+def test_a_database_that_never_becomes_active_keeps_its_own_error(
+    repository: MagicMock, activation_waiter: MagicMock, step: SetDefaultUserPasswordStep
+) -> None:
+    repository.read_fields.return_value = showing("new")
+    activation_waiter.wait_until_active.side_effect = NOT_ACTIVE
+
+    with pytest.raises(expected_exception=DatabaseActivationTimeoutError):
         step.execute(step_input=STEP_INPUT, keep_result=ignore)
 
 
