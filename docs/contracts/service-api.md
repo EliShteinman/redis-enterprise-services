@@ -49,7 +49,7 @@
    מיידית עם קוד HTTP (סעיף 6).
 2. **קבלה:** `202` עם `{"trace_id"}`. הפעולה רצה ברקע. הפקודה לא מחזירה מצב או תוצאה.
    ה-header `Location` הוא `/v1/operations/{trace_id}`, ולפניו הכתובת של השירות כפי שהקורא רואה אותה, אם היא מוגדרת
-   בקונפיג (`api.public_url`).
+   בקונפיג (`api.public_url`, וב-Helm `publicUrl`).
 3. **תוצאה:** `GET /v1/operations/{trace_id}` עד ש-`status` סופי: `succeeded`, `rejected`, `rolled_back` או
    `requires_manual_intervention`. סטטוס שלא מוכר לקורא אינו סופי.
 
