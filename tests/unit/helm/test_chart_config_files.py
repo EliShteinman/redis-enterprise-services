@@ -12,6 +12,7 @@ from redis_enterprise_services.config.config_files import CONFIG_FILE_NAMES
 CHART_DIR: Path = Path(__file__).parent.parent.parent.parent / "helm"
 EXAMPLE_VALUES_FILE: str = "my-values.yaml"
 RELEASE: str = "release"
+PUBLIC_URL_VARIABLE: str = "RES_API__PUBLIC_URL"
 CLUSTERS_FILE: str = "clusters.yaml"
 ENVIRONMENT_CLUSTERS_FILE: str = "prep-clusters.yaml"
 ENVIRONMENT_CLUSTERS: str = "clusters:\n  prod:\n    api_port: 9443\n"
@@ -31,6 +32,10 @@ REQUIRED_VALUES: tuple[str, ...] = (
 URLS_THE_SERVICE_REFUSES: tuple[str, ...] = (
     "clusterClient.url=https://proxy.prep.example.com/?via=other",
     "secret.RES_STATE__URL=rediss://user:password@:6379",
+    "publicUrl=https://gateway.example/redis/",
+    "publicUrl=gateway.example",
+    "publicUrl=https://gateway.example:99999",
+    "publicUrl=https://שער.example",
 )
 
 type Manifest = dict[str, Any]
@@ -121,6 +126,18 @@ def test_the_cluster_client_url_variable_is_the_proxy_url_of_the_values(
 ) -> None:
     cluster_client_url: str = environment_value(container=service_container, name="RES_CLUSTER_CLIENT__URL")
     assert cluster_client_url == example_values["clusterClient"]["url"]
+
+
+def test_the_public_url_variable_is_the_public_url_of_the_values(
+    service_container: Manifest, example_values: Manifest
+) -> None:
+    public_url: str = environment_value(container=service_container, name=PUBLIC_URL_VARIABLE)
+    assert public_url == example_values["publicUrl"]
+
+
+def test_without_a_public_url_its_variable_is_not_set(helm: str, chart_dir: Path) -> None:
+    rendered: Rendering = render(helm=helm, chart_dir=chart_dir, overrides=("publicUrl=",))
+    assert (rendered.returncode, PUBLIC_URL_VARIABLE in rendered.stdout) == (0, False), rendered.stderr
 
 
 def test_the_config_dir_variable_is_the_mount_path_of_the_config_volume(service_container: Manifest) -> None:
