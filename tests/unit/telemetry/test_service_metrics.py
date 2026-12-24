@@ -16,12 +16,17 @@ from redis_enterprise_services.cluster_client.client import ClusterClient
 from redis_enterprise_services.commands.measured_operation import MeasuredOperation
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall, ClusterResponse
 from redis_enterprise_services.enums.errors import ApiErrorCode
-from redis_enterprise_services.enums.operation import OperationStatus
+from redis_enterprise_services.enums.operation import FinalizeAbandonedResult, OperationStatus
 from redis_enterprise_services.enums.operation_name import OperationName
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials
 from redis_enterprise_services.operations.errors.public_errors import internal_error
 from redis_enterprise_services.operations.operation import Operation
+from redis_enterprise_services.recovery.abandoned_candidates import AbandonedCandidates
+from redis_enterprise_services.recovery.abandoned_finalizer import AbandonedFinalizer
+from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
+from redis_enterprise_services.recovery.stored_saga import StoredSaga
+from redis_enterprise_services.recovery.stored_saga_reader import StoredSagaReader
 from redis_enterprise_services.telemetry.installed_telemetry import TEMPORALITY_ELASTICSEARCH_STORES
 
 type Points = list[dict[str, object]]
@@ -136,3 +141,21 @@ def test_a_refused_request_to_an_unknown_path_does_not_count_the_path(points_of:
     rejection_for(request=request, code=ApiErrorCode.UNAUTHENTICATED, message="m")
 
     assert points_of("res.request.refused") == [{"route": "unknown", "error_code": "unauthenticated"}]
+
+
+def test_an_operation_left_by_a_stopped_pod_is_counted_by_the_status_it_was_closed_with(
+    points_of: PointsOf,
+) -> None:
+    candidates: MagicMock = create_autospec(spec=AbandonedCandidates, instance=True)
+    candidates.trace_ids.return_value = ["closed-here", "closed-by-another-pod"]
+    saga_reader: MagicMock = create_autospec(spec=StoredSagaReader, instance=True)
+    saga_reader.find.side_effect = [StoredSaga(raw_json="{}", record=None), None]
+    finalizer: MagicMock = create_autospec(spec=AbandonedFinalizer, instance=True)
+    finalizer.finalize_if_still_abandoned.side_effect = [
+        FinalizeAbandonedResult.FINALIZED,
+        FinalizeAbandonedResult.NOT_ABANDONED,
+    ]
+
+    AbandonedSweep(candidates=candidates, saga_reader=saga_reader, finalizer=finalizer).sweep()
+
+    assert points_of("res.operation.abandoned") == [{"status": "requires_manual_intervention"}]
