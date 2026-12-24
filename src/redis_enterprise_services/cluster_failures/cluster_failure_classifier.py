@@ -15,6 +15,11 @@ from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     ClusterActionTimeoutError,
     ClusterRejectedRequestError,
+    CrdbTaskFailedError,
+    CrdbTaskIdMismatchError,
+    CrdbTaskReadRefusedError,
+    CrdbTaskTimeoutError,
+    CrdbTaskUnansweredError,
     DatabaseActivationTimeoutError,
     DatabaseCreationFailedError,
     DatabaseDeletionTimeoutError,
@@ -30,6 +35,7 @@ from redis_enterprise_services.exceptions.cluster_client import (
     ClusterClientUnansweredError,
     ClusterClientUnreachableError,
 )
+from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.saga.contract.failure import FailureClassifier
 
 
@@ -50,7 +56,12 @@ def can_read_again(error: RedisEnterpriseServicesError) -> bool:
 
 
 NEEDS_MANUAL_INTERVENTION: FailureRule = FailureRule(
-    matches=instance_of(DuplicateResourceNameError, UpdateOutcomeUnclearError),
+    matches=instance_of(
+        DuplicateResourceNameError,
+        UpdateOutcomeUnclearError,
+        CrdbTaskIdMismatchError,
+        StepNeedsManualInterventionError,
+    ),
     category=FailureCategory.REQUIRES_MANUAL_INTERVENTION,
 )
 
@@ -60,6 +71,7 @@ REPORTED_BY_THE_CLUSTER: FailureRule = FailureRule(
         DatabaseCreationFailedError,
         IncompleteClusterObjectError,
         ValuesNotHeldError,
+        CrdbTaskFailedError,
     ),
     category=FailureCategory.FAILED,
 )
@@ -77,6 +89,9 @@ STEP_ERROR_RULES: tuple[FailureRule, ...] = (
         matches=instance_of(
             ClusterClientUnansweredError,
             ClusterActionTimeoutError,
+            CrdbTaskTimeoutError,
+            CrdbTaskReadRefusedError,
+            CrdbTaskUnansweredError,
             DatabaseActivationTimeoutError,
             DatabaseDeletionTimeoutError,
             UnreadableClusterResponseError,

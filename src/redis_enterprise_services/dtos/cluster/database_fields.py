@@ -1,3 +1,4 @@
+from operator import attrgetter, is_not_none
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
@@ -35,3 +36,20 @@ class DatabaseFields(BaseModel):
     shards_placement: str | None = None
     proxy_policy: str | None = None
     slave_ha: bool | None = None
+
+    def set_fields(self) -> list[str]:
+        return [name for name, value in self if is_not_none(value)]
+
+    def only(self, *, names: list[str]) -> DatabaseFields:
+        return DatabaseFields.model_validate(obj=self.model_dump(include=set(names)))
+
+    def with_unset_permissions_as_none_given(self) -> DatabaseFields:
+        return self.model_copy(update={"roles_permissions": self.roles_permissions or []})
+
+    def in_comparable_order(self) -> DatabaseFields:
+        if not self.roles_permissions:
+            return self
+        ordered: list[RolePermission] = sorted(
+            self.roles_permissions, key=attrgetter("role_uid", "redis_acl_uid")
+        )
+        return self.model_copy(update={"roles_permissions": ordered})

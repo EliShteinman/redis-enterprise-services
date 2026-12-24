@@ -2,6 +2,7 @@ from typing import Annotated
 
 from pydantic import BeforeValidator, Field, JsonValue
 
+from redis_enterprise_services.consts.crdbs import CRDB_TASK_COMPLETED_STATUS, CRDB_TASK_FAILED_STATUSES
 from redis_enterprise_services.consts.errors import UNNAMED_CLUSTER_MESSAGE
 from redis_enterprise_services.dtos.cluster.cluster_answer import ClusterAnswer, TextOrNone
 
@@ -26,3 +27,12 @@ def list_or_empty(value: JsonValue) -> list[JsonValue]:
 class CrdbTask(ClusterAnswer):
     status: str
     errors: Annotated[list[CrdbTaskError], BeforeValidator(list_or_empty)] = Field(default_factory=list)
+    crdb_guid: TextOrNone = None
+
+    @property
+    def is_finished(self) -> bool:
+        return self.status == CRDB_TASK_COMPLETED_STATUS
+
+    @property
+    def is_running(self) -> bool:
+        return not self.is_finished and self.status not in CRDB_TASK_FAILED_STATUSES

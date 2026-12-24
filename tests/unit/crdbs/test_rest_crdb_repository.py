@@ -4,6 +4,7 @@ import pytest
 from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
 from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
@@ -23,6 +24,7 @@ def repository_answering(*, body: JsonValue) -> RestCrdbRepository:
     connection.send.return_value = SuccessfulClusterResponse(body=body, cluster_state_id=None)
     return RestCrdbRepository(
         connection=connection,
+        connections=create_autospec(spec=ClusterConnections, instance=True),
         database_body_builder=DatabaseCreationBodyBuilder(default_tags=[]),
         task_settings=CrdbTaskSettings(),
     )
@@ -72,6 +74,7 @@ def test_an_instance_update_sends_only_the_fields_that_change() -> None:
     connection.send.return_value = SuccessfulClusterResponse(body={"id": "t"}, cluster_state_id=None)
     repository: RestCrdbRepository = RestCrdbRepository(
         connection=connection,
+        connections=create_autospec(spec=ClusterConnections, instance=True),
         database_body_builder=DatabaseCreationBodyBuilder(default_tags=[]),
         task_settings=CrdbTaskSettings(),
     )
@@ -94,7 +97,10 @@ def test_a_creation_sends_the_database_as_a_single_site_creation_does() -> None:
     )
 
     RestCrdbRepository(
-        connection=connection, database_body_builder=builder, task_settings=CrdbTaskSettings()
+        connection=connection,
+        connections=create_autospec(spec=ClusterConnections, instance=True),
+        database_body_builder=builder,
+        task_settings=CrdbTaskSettings(),
     ).start_creation(members=[], database=database, settings=CrdbCreationSettings(), task_id="t")
 
     assert connection.send.call_args.kwargs["call"].body["default_db_config"] == {
