@@ -1,11 +1,11 @@
 from redis_enterprise_services.composition.command_parts import CommandParts
 from redis_enterprise_services.composition.command_starters import CommandStarters
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
-from redis_enterprise_services.planning.update.active_active_permissions_planner import (
+from redis_enterprise_services.planning.update.permissions.active_active_permissions_planner import (
     ActiveActivePermissionsPlanner,
 )
-from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
-from redis_enterprise_services.planning.update.single_site_permissions_planner import (
+from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.permissions.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
 )
 from redis_enterprise_services.resources.permission_reader import PermissionReader
