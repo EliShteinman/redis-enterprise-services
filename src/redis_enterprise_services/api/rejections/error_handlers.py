@@ -23,7 +23,7 @@ from redis_enterprise_services.consts.errors import (
 )
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorCode, PublicErrorCode
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
-from redis_enterprise_services.operations.errors.public_errors import public_code_of
+from redis_enterprise_services.operations.errors.public_codes import public_code_of
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 

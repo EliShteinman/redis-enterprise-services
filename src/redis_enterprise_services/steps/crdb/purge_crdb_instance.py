@@ -17,6 +17,7 @@ from redis_enterprise_services.resources.resource_repository_opener import Resou
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 
 class PurgeCrdbInstanceInput(BaseModel):
@@ -28,7 +29,10 @@ class PurgeCrdbInstanceInput(BaseModel):
     task_id: str
 
 
-class PurgeCrdbInstanceStep(IrreversibleStep[PurgeCrdbInstanceInput, RemovedInstance]):
+class PurgeCrdbInstanceStep(
+    IrreversibleStep[PurgeCrdbInstanceInput, RemovedInstance],
+    ReturnedOutcomeStep[PurgeCrdbInstanceInput, RemovedInstance],
+):
     def __init__(
         self,
         *,
@@ -59,12 +63,11 @@ class PurgeCrdbInstanceStep(IrreversibleStep[PurgeCrdbInstanceInput, RemovedInst
             raise ineffective_purge_error(step_input=step_input)
         keep_result(result=RemovedInstance(instance_id=step_input.instance_id, already_gone=False))
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: PurgeCrdbInstanceInput,
         kept_result: RemovedInstance | None,
-        keep_result_if_none_kept: KeepResult[RemovedInstance],
     ) -> RemovedInstance | None:
         if kept_result:
             return kept_result
@@ -74,7 +77,6 @@ class PurgeCrdbInstanceStep(IrreversibleStep[PurgeCrdbInstanceInput, RemovedInst
         result: RemovedInstance = RemovedInstance(
             instance_id=step_input.instance_id, already_gone=not was_sent
         )
-        keep_result_if_none_kept(result=result)
         return result
 
     def _purge(self, *, step_input: PurgeCrdbInstanceInput) -> None:

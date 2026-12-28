@@ -21,8 +21,9 @@ from redis_enterprise_services.dtos.cluster.database_fields import DatabaseField
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 WITHOUT_PASSWORD: DatabaseFields = DatabaseFields(authentication_redis_pass="")
 
@@ -44,7 +45,7 @@ class UpdateCrdbSettingsInput(BaseModel):
         return self.databases[0].cluster
 
 
-class UpdateCrdbSettingsStep(SagaStep[UpdateCrdbSettingsInput, CrdbSettings]):
+class UpdateCrdbSettingsStep(ReturnedOutcomeStep[UpdateCrdbSettingsInput, CrdbSettings]):
     def __init__(
         self,
         *,
@@ -66,12 +67,11 @@ class UpdateCrdbSettingsStep(SagaStep[UpdateCrdbSettingsInput, CrdbSettings]):
         keep_result(result=before_update)
         self._apply(step_input=step_input, settings=step_input.settings, task_id=step_input.task_id)
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: UpdateCrdbSettingsInput,
         kept_result: CrdbSettings | None,
-        keep_result_if_none_kept: KeepResult[CrdbSettings],
     ) -> CrdbSettings | None:
         if not kept_result:
             return None

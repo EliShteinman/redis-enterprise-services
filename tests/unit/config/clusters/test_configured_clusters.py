@@ -1,7 +1,8 @@
 import pytest
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
-from redis_enterprise_services.config.clusters.cluster_tree import ClusterTree, configured_clusters
+from redis_enterprise_services.config.clusters.configured_clusters import configured_clusters
+from redis_enterprise_services.config.clusters.tree_entries import ClusterTree
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.models.database_values import DatabaseValues

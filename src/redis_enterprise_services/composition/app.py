@@ -17,7 +17,7 @@ from redis_enterprise_services.api.authentication.basic_authentication_backend i
 )
 from redis_enterprise_services.api.authentication.unauthenticated_rejection import reject_unauthenticated
 from redis_enterprise_services.api.middleware.unexpected_error_middleware import UnexpectedErrorMiddleware
-from redis_enterprise_services.api.openapi_contract_details import openapi_with_contract_details
+from redis_enterprise_services.api.openapi.contract_details import openapi_with_contract_details
 from redis_enterprise_services.api.rejections.error_handlers import (
     handle_http_error,
     handle_service_error,

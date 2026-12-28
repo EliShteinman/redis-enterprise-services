@@ -21,7 +21,8 @@ from redis_enterprise_services.exceptions.planning import (
 )
 from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
-from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck, same_members
+from redis_enterprise_services.planning.tree_check.crdb_checks import same_members
+from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 
 GUID: str = "d71cefce-4e31-41fd-b654-37cbb2f39a01"

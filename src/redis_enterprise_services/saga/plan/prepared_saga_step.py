@@ -1,4 +1,4 @@
-from typing import Protocol
+from typing import Any, Protocol
 
 from pydantic import BaseModel, JsonValue
 
@@ -85,3 +85,6 @@ class PreparedSagaStep[TInput: BaseModel, TResult: BaseModel]:
         self._obtained_by = obtained_by
         self._step_results.keep(key=self._key, result=result)
         on_result_kept(result=result.model_dump(mode="json"), obtained_by=obtained_by)
+
+
+type AnyPreparedStep = PreparedSagaStep[Any, Any]
