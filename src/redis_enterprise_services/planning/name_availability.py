@@ -109,3 +109,12 @@ def name_lister_of(*, repositories: ResourceRepositoryOpener[Any]) -> ListNames:
         return {found.name for found in repositories.open(address=address).list_objects()}
 
     return list_names
+
+
+def name_listers_of(
+    *, repositories: dict[ClusterResourceKind, ResourceRepositoryOpener[Any]]
+) -> dict[ClusterResourceKind, ListNames]:
+    return {
+        kind: name_lister_of(repositories=repository_opener)
+        for kind, repository_opener in repositories.items()
+    }
