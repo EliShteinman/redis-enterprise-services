@@ -27,7 +27,10 @@ class PlacedCrdb(BaseModel):
 
     @property
     def databases(self) -> list[LocalDatabase]:
-        return [LocalDatabase(cluster=site.address, db_uid=tree.db_uid) for site, tree in self.placed_sites]
+        return [
+            LocalDatabase(cluster=placed.site.address, db_uid=placed.tree.db_uid)
+            for placed in self.placed_sites
+        ]
 
 
 def read_permissions_on_every_site(
@@ -35,9 +38,9 @@ def read_permissions_on_every_site(
 ) -> list[AnyPlannedStep]:
     return [
         permissions_steps.read_permissions_step(
-            key=site.keys.of(step_key=READ_PERMISSIONS_STEP_KEY),
-            address=site.address,
-            sources=[held_permission(user=user) for user in tree.permissions],
+            key=placed.site.keys.of(step_key=READ_PERMISSIONS_STEP_KEY),
+            address=placed.site.address,
+            sources=[held_permission(user=user) for user in placed.tree.permissions],
         )
-        for site, tree in crdb.placed_sites
+        for placed in crdb.placed_sites
     ]
