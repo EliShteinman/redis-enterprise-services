@@ -5,11 +5,8 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.creation.creation_result import (
-    created_active_active_result,
-    remaining_resources,
-    succeeded_creation,
-)
+from redis_enterprise_services.creation.active_active_creation_result import created_active_active_result
+from redis_enterprise_services.creation.creation_result import remaining_resources, succeeded_creation
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
 from redis_enterprise_services.databases.new_database import (
     DATA_PERSISTENCE_FIELD,
