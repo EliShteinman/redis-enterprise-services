@@ -4,32 +4,31 @@ from typing import Any
 from pydantic import ValidationError
 
 from redis_enterprise_services.config.service.saga_settings import SagaSettings
-from redis_enterprise_services.enums.saga import FailureCategory, StepKind, StepOutcome
+from redis_enterprise_services.enums.saga import FailureCategory, StepOutcome
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
-from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.saga.contract.failure import FailureClassifier
 from redis_enterprise_services.saga.contract.saga_record import StepError
+from redis_enterprise_services.saga.engine.logged_step_events import (
+    forget_kept_result,
+    mark_input_build_failed,
+    record_escalation,
+)
+from redis_enterprise_services.saga.engine.step_outcomes import (
+    FINDINGS_THAT_REPLACE_THE_STEP_ERROR,
+    OUTCOME_OF_FIND_ERROR,
+    escalated_outcome,
+    mark_outcome,
+    outcome_when_attempts_run_out,
+    outcome_when_not_found,
+)
 from redis_enterprise_services.saga.engine.step_recorder import StepRecorder
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
-from redis_enterprise_services.saga.plan.prepared_saga_step import PreparedSagaStep
+from redis_enterprise_services.saga.plan.prepared_saga_step import AnyPreparedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.timing.paced_attempts import paced_attempts
 from redis_enterprise_services.timing.sleep import Sleep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-type AnyPreparedStep = PreparedSagaStep[Any, Any]
-
-
-FINDINGS_THAT_REPLACE_THE_STEP_ERROR: frozenset[FailureCategory] = frozenset(
-    {FailureCategory.FAILED, FailureCategory.REQUIRES_MANUAL_INTERVENTION}
-)
-OUTCOME_OF_FIND_ERROR: dict[FailureCategory, StepOutcome] = {
-    FailureCategory.TRANSIENT: StepOutcome.RETRY,
-    FailureCategory.FAILED: StepOutcome.FAILED,
-    FailureCategory.OUTCOME_UNKNOWN: StepOutcome.REQUIRES_MANUAL_INTERVENTION,
-    FailureCategory.REQUIRES_MANUAL_INTERVENTION: StepOutcome.REQUIRES_MANUAL_INTERVENTION,
-}
 
 
 class StepRunner:
@@ -160,77 +159,3 @@ def attempt_execution(
     except RedisEnterpriseServicesError as error:
         return error
     return None
-
-
-def record_escalation(
-    *, step: AnyPreparedStep, recorder: StepRecorder, attempts_outcome: StepOutcome
-) -> None:
-    if attempts_outcome is StepOutcome.FAILED:
-        logger.error(
-            msg=f"step {step.key} is a {step.kind.name} step that kept a result and then failed, "
-            "so the saga cannot compensate it: it needs manual intervention; its own error stays"
-        )
-        return
-    reason: str = (
-        f"step {step.key} ended {attempts_outcome.value} without a kept result, "
-        "so the saga cannot compensate it: it needs manual intervention"
-    )
-    logger.error(msg=reason)
-    recorder.save_error(
-        error=StepError.from_exception(error=StepNeedsManualInterventionError(message=reason))
-    )
-
-
-def mark_input_build_failed(*, step: PlannedStep[Any, Any], recorder: StepRecorder, error: StepError) -> None:
-    logger.error(msg=f"step {step.key} could not start: {error.message}")
-    recorder.mark_failed_with_error(error=error)
-
-
-def forget_kept_result(*, step: AnyPreparedStep, recorder: StepRecorder) -> None:
-    if step.has_result:
-        logger.warning(msg=f"step {step.key} kept a result that was not found, it runs again without it")
-        step.forget_result()
-        recorder.clear_saved_result()
-
-
-def mark_outcome(*, recorder: StepRecorder, outcome: StepOutcome) -> None:
-    if outcome is StepOutcome.DONE:
-        recorder.mark_done()
-    elif outcome is StepOutcome.REQUIRES_MANUAL_INTERVENTION:
-        recorder.mark_unresolved()
-    else:
-        recorder.mark_failed()
-
-
-def outcome_when_not_found(*, failure: FailureCategory, has_result: bool, kind: StepKind) -> StepOutcome:
-    if not has_result:
-        return StepOutcome.RETRY
-    if failure is FailureCategory.TRANSIENT:
-        return (
-            StepOutcome.RETRY if kind is StepKind.COMPENSATABLE else StepOutcome.REQUIRES_MANUAL_INTERVENTION
-        )
-    if failure is FailureCategory.OUTCOME_UNKNOWN:
-        return StepOutcome.REQUIRES_MANUAL_INTERVENTION
-    return StepOutcome.FAILED
-
-
-def outcome_when_attempts_run_out(*, had_unknown_outcome: bool) -> StepOutcome:
-    return StepOutcome.REQUIRES_MANUAL_INTERVENTION if had_unknown_outcome else StepOutcome.FAILED
-
-
-def escalated_outcome(*, outcome: StepOutcome, has_result: bool, kind: StepKind) -> StepOutcome:
-    if is_uncompensatable_failure(outcome=outcome, has_result=has_result, kind=kind):
-        return StepOutcome.REQUIRES_MANUAL_INTERVENTION
-    if is_compensatable_success_without_result(outcome=outcome, has_result=has_result, kind=kind):
-        return StepOutcome.REQUIRES_MANUAL_INTERVENTION
-    return outcome
-
-
-def is_uncompensatable_failure(*, outcome: StepOutcome, has_result: bool, kind: StepKind) -> bool:
-    return outcome is StepOutcome.FAILED and has_result and kind is not StepKind.COMPENSATABLE
-
-
-def is_compensatable_success_without_result(
-    *, outcome: StepOutcome, has_result: bool, kind: StepKind
-) -> bool:
-    return outcome is StepOutcome.DONE and not has_result and kind is StepKind.COMPENSATABLE
