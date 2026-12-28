@@ -1,25 +1,24 @@
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
-from redis_enterprise_services.consts.resource_apis import ROLE_DATABASE_RESOURCE_TYPE
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.stored_objects import (
     StoredAcl,
     StoredDatabase,
     StoredRole,
-    StoredRoleScope,
     StoredUser,
 )
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.exceptions.base import ErrorResource
-from redis_enterprise_services.exceptions.planning import (
-    ForeignResourcesError,
-    ResourceMismatchError,
-    ResourceMissingError,
-)
-from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
+from redis_enterprise_services.planning.tree_check.database_checks import check_database
+from redis_enterprise_services.planning.tree_check.role_checks import check_role
+from redis_enterprise_services.planning.tree_check.user_checks import (
+    report_foreign_users,
+    report_mismatched_users,
+    report_missing_users,
+)
+from redis_enterprise_services.planning.tree_findings import TreeFindings
 from redis_enterprise_services.resources.models import NewAcl, NewRole, NewUser
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 
@@ -101,136 +100,3 @@ class DatabaseTreeCheck:
         report_foreign_users(findings=findings, tree=tree, listed_users=listed_users)
         report_mismatched_users(findings=findings, tree=tree, listed_users=listed_users)
         report_missing_users(findings=findings, tree=tree, listed_users=listed_users)
-
-
-def report_foreign_users(
-    *, findings: TreeFindings, tree: DatabaseTree, listed_users: list[StoredUser]
-) -> None:
-    our_user_uids: set[int] = {user.user_uid for user in tree.permissions}
-    our_roles: set[int] = {user.role_uid for user in tree.permissions}
-    for listed in listed_users:
-        if listed.uid not in our_user_uids and set(listed.role_uids or []) & our_roles:
-            findings.foreign(resource_type=ClusterResourceKind.USER, uid=listed.uid, name=listed.name)
-
-
-def report_mismatched_users(
-    *, findings: TreeFindings, tree: DatabaseTree, listed_users: list[StoredUser]
-) -> None:
-    ours_by_uid: dict[int, UserTree] = {user.user_uid: user for user in tree.permissions}
-    for listed in listed_users:
-        ours: UserTree | None = ours_by_uid.get(listed.uid)
-        if ours and user_differs(listed=listed, ours=ours):
-            findings.mismatch(resource_type=ClusterResourceKind.USER, uid=listed.uid, name=listed.name)
-
-
-def user_differs(*, listed: StoredUser, ours: UserTree) -> bool:
-    return listed.name != ours.user_name or set(listed.role_uids or []) != {ours.role_uid}
-
-
-def report_missing_users(
-    *, findings: TreeFindings, tree: DatabaseTree, listed_users: list[StoredUser]
-) -> None:
-    listed_uids: set[int] = {listed.uid for listed in listed_users}
-    for user in tree.permissions:
-        if user.user_uid not in listed_uids:
-            findings.missing(resource_type=ClusterResourceKind.USER, uid=user.user_uid, name=user.user_name)
-
-
-def check_database(*, findings: TreeFindings, tree: DatabaseTree, database: StoredDatabase) -> None:
-    permissions: list[RolePermission] = database.roles_permissions or []
-    check_database_identity(findings=findings, tree=tree, database=database)
-    report_foreign_permissions(findings=findings, tree=tree, permissions=permissions)
-    report_missing_permissions(findings=findings, tree=tree, database=database, permissions=permissions)
-
-
-def check_database_identity(*, findings: TreeFindings, tree: DatabaseTree, database: StoredDatabase) -> None:
-    if database.name != tree.name or database.crdt:
-        findings.mismatch(resource_type=ClusterResourceKind.DATABASE, uid=tree.db_uid, name=database.name)
-
-
-def report_foreign_permissions(
-    *, findings: TreeFindings, tree: DatabaseTree, permissions: list[RolePermission]
-) -> None:
-    expected: set[tuple[int, int]] = expected_permissions(tree=tree)
-    for permission in permissions:
-        if permission_pair(permission=permission) not in expected:
-            findings.foreign(resource_type=ClusterResourceKind.ROLE, uid=permission.role_uid)
-            findings.foreign(resource_type=ClusterResourceKind.ACL, uid=permission.redis_acl_uid)
-
-
-def report_missing_permissions(
-    *, findings: TreeFindings, tree: DatabaseTree, database: StoredDatabase, permissions: list[RolePermission]
-) -> None:
-    held: set[tuple[int, int]] = {permission_pair(permission=permission) for permission in permissions}
-    if expected_permissions(tree=tree) - held:
-        findings.mismatch(resource_type=ClusterResourceKind.DATABASE, uid=tree.db_uid, name=database.name)
-
-
-def permission_pair(*, permission: RolePermission) -> tuple[int, int]:
-    return (permission.role_uid, permission.redis_acl_uid)
-
-
-def check_role(*, findings: TreeFindings, tree: DatabaseTree, user: UserTree, role: StoredRole) -> None:
-    if role.name != user.role_name:
-        findings.mismatch(resource_type=ClusterResourceKind.ROLE, uid=user.role_uid, name=role.name)
-    if role.resources != [StoredRoleScope(type=ROLE_DATABASE_RESOURCE_TYPE, uids=[str(tree.db_uid)])]:
-        findings.foreign(resource_type=ClusterResourceKind.ROLE, uid=user.role_uid, name=role.name)
-
-
-def expected_permissions(*, tree: DatabaseTree) -> set[tuple[int, int]]:
-    return {(user.role_uid, user.acl_uid) for user in tree.permissions}
-
-
-class TreeFindings:
-    def __init__(self, *, cluster_url: str) -> None:
-        self._cluster_url: str = cluster_url
-        self._missing: list[ErrorResource] = []
-        self._mismatched: list[ErrorResource] = []
-        self._foreign: list[ErrorResource] = []
-
-    def missing(self, *, resource_type: ClusterResourceKind, uid: int, name: str) -> None:
-        add_once(
-            found=self._missing, resource=self._resource(resource_type=resource_type, uid=uid, name=name)
-        )
-
-    def mismatch(self, *, resource_type: ClusterResourceKind, uid: int, name: str | None = None) -> None:
-        add_once(
-            found=self._mismatched, resource=self._resource(resource_type=resource_type, uid=uid, name=name)
-        )
-
-    def foreign(self, *, resource_type: ClusterResourceKind, uid: int, name: str | None = None) -> None:
-        add_once(
-            found=self._foreign, resource=self._resource(resource_type=resource_type, uid=uid, name=name)
-        )
-
-    def raise_if_any(self, *, database_name: str) -> None:
-        if self._missing:
-            raise ResourceMissingError(
-                message=f"{len(self._missing)} objects of database {database_name} that the request names "
-                f"are not on {self._cluster_url}",
-                resources=self._missing,
-            )
-        if self._mismatched:
-            raise ResourceMismatchError(
-                message=f"{len(self._mismatched)} objects of database {database_name} on {self._cluster_url} "
-                "hold another name or kind than the request says",
-                resources=self._mismatched,
-            )
-        if self._foreign:
-            raise ForeignResourcesError(
-                message=f"{len(self._foreign)} objects that are not in the request are attached to database "
-                f"{database_name} on {self._cluster_url}",
-                resources=self._foreign,
-            )
-
-    def _resource(self, *, resource_type: ClusterResourceKind, uid: int, name: str | None) -> ErrorResource:
-        return ErrorResource(cluster_url=self._cluster_url, resource_type=resource_type, uid=uid, name=name)
-
-
-def add_once(*, found: list[ErrorResource], resource: ErrorResource) -> None:
-    if all(
-        (item.cluster_url, item.resource_type, item.uid)
-        != (resource.cluster_url, resource.resource_type, resource.uid)
-        for item in found
-    ):
-        found.append(resource)
