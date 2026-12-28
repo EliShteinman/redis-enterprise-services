@@ -1,4 +1,3 @@
-import logging
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
@@ -25,9 +24,8 @@ from redis_enterprise_services.exceptions.cluster import (
     ValuesNotHeldError,
 )
 from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-
-logger: logging.Logger = logging.getLogger(name=__name__)
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 
 
 class UpgradeDatabaseInput(BaseModel):
@@ -38,7 +36,7 @@ class UpgradeDatabaseInput(BaseModel):
     version: str
 
 
-class UpgradeDatabaseStep(SagaStep[UpgradeDatabaseInput, UpgradedVersion]):
+class UpgradeDatabaseStep(IrreversibleStep[UpgradeDatabaseInput, UpgradedVersion]):
     def __init__(
         self,
         *,
@@ -85,11 +83,6 @@ class UpgradeDatabaseStep(SagaStep[UpgradeDatabaseInput, UpgradedVersion]):
                 f"still on {held.version}"
             )
         return None
-
-    def compensate(self, *, step_input: UpgradeDatabaseInput, result: UpgradedVersion) -> None:
-        logger.info(
-            msg=f"an upgrade is not undone: database {step_input.uid} stays on Redis {result.version}"
-        )
 
     def _failure_of(
         self, *, step_input: UpgradeDatabaseInput, started: ActionStarted

@@ -7,6 +7,7 @@ from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbData
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
+from redis_enterprise_services.dtos.steps.grown_shards import GrownShards
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.planning.keys import (
     IRREVERSIBLE_SETTINGS_STEP_KEY,
@@ -27,7 +28,7 @@ from redis_enterprise_services.planning.update.placed_crdb import (
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
-from redis_enterprise_services.steps.crdb.grow_crdb_shards import GrowCrdbShardsInput, GrownShards
+from redis_enterprise_services.steps.crdb.grow_crdb_shards import GrowCrdbShardsInput
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
 from redis_enterprise_services.steps.crdb.update_crdb_settings import UpdateCrdbSettingsInput
 from redis_enterprise_services.steps.read_database import ReadDatabaseInput
@@ -110,14 +111,14 @@ class ActiveActiveSettingsPlanner:
             for step_key in changing_step_keys(update=update)
         ] + [
             PlannedResource(
-                step_key=site.keys.of(step_key=SITE_VALUES_STEP_KEY),
-                cluster_url=site.cluster.api_url,
+                step_key=placed.site.keys.of(step_key=SITE_VALUES_STEP_KEY),
+                cluster_url=placed.site.cluster.api_url,
                 resource_type=ClusterResourceKind.DATABASE,
                 name=update.tree.name,
-                uid=tree.db_uid,
+                uid=placed.tree.db_uid,
             )
-            for site, tree in update.placed_sites
-            if update.values_set_on_every_site.set_fields()
+            for placed in update.placed_sites
+            if update.values_set_on_every_site.filled_field_names()
         ]
 
     def _settings_steps(self, *, saga_id: str, update: CrdbSettingsUpdate) -> list[AnyPlannedStep]:
@@ -129,7 +130,7 @@ class ActiveActiveSettingsPlanner:
             instance_ids=[site.instance_id for site in update.tree.sites],
             settings=update.reversible_settings,
             task_id=crdb_task_id(saga_id=saga_id, step_key=SETTINGS_STEP_KEY),
-            sites_are_restored_separately=bool(update.values_set_on_every_site.set_fields()),
+            sites_are_restored_separately=bool(update.values_set_on_every_site.filled_field_names()),
         )
         return [
             PlannedStep(
@@ -140,20 +141,22 @@ class ActiveActiveSettingsPlanner:
         ]
 
     def _site_values_steps(self, *, update: CrdbSettingsUpdate) -> list[AnyPlannedStep]:
-        if not update.values_set_on_every_site.set_fields():
+        if not update.values_set_on_every_site.filled_field_names():
             return []
         return [
             PlannedStep(
-                key=site.keys.of(step_key=SITE_VALUES_STEP_KEY),
+                key=placed.site.keys.of(step_key=SITE_VALUES_STEP_KEY),
                 step=self._set_default_user_password,
                 build_input=partial(
                     fixed_input,
                     step_input=UpdateDatabaseInput(
-                        cluster=site.address, uid=tree.db_uid, values=update.values_set_on_every_site
+                        cluster=placed.site.address,
+                        uid=placed.tree.db_uid,
+                        values=update.values_set_on_every_site,
                     ),
                 ),
             )
-            for site, tree in update.placed_sites
+            for placed in update.placed_sites
         ]
 
     def _shards_steps(self, *, saga_id: str, update: CrdbSettingsUpdate) -> list[AnyPlannedStep]:
@@ -176,18 +179,18 @@ class ActiveActiveSettingsPlanner:
     def _read_database_steps(self, *, update: CrdbSettingsUpdate) -> list[AnyPlannedStep]:
         return [
             PlannedStep(
-                key=site.keys.of(step_key=READ_DATABASE_STEP_KEY),
+                key=placed.site.keys.of(step_key=READ_DATABASE_STEP_KEY),
                 step=self._read_database_after_pivot if update.new_shards_count else self._read_database,
                 build_input=partial(
                     fixed_input,
                     step_input=ReadDatabaseInput(
-                        cluster=site.address,
-                        uid=tree.db_uid,
+                        cluster=placed.site.address,
+                        uid=placed.tree.db_uid,
                         expected_values=update.settings.database,
                     ),
                 ),
             )
-            for site, tree in update.placed_sites
+            for placed in update.placed_sites
         ]
 
     def _read_crdb_step(self, *, update: CrdbSettingsUpdate) -> AnyPlannedStep:

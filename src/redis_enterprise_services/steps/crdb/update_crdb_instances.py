@@ -5,7 +5,6 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.crdb_instance_values import (
-    InstanceValues,
     held_instance_values,
     instance_values,
 )
@@ -14,6 +13,7 @@ from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.dtos.steps.crdb_instances_snapshot import CrdbInstancesSnapshot, InstanceValues
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
@@ -34,15 +34,13 @@ class UpdateCrdbInstancesInput(BaseModel):
     @model_validator(mode="after")
     def reject_an_instance_without_values(self) -> Self:
         empty: list[int] = [
-            instance_id for instance_id, values in self.values_by_instance.items() if not values.set_fields()
+            instance_id
+            for instance_id, values in self.values_by_instance.items()
+            if not values.filled_field_names()
         ]
         if empty:
             raise ValueError(f"instances {empty} have no values to change")
         return self
-
-
-class CrdbInstancesSnapshot(BaseModel):
-    values_by_instance: InstanceValues
 
 
 class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot]):
@@ -87,7 +85,7 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
     def compensate(self, *, step_input: UpdateCrdbInstancesInput, result: CrdbInstancesSnapshot) -> None:
         logger.info(msg=f"restoring the instance values of CRDB {step_input.guid}")
         undo_id: str = undo_task_id(task_id=step_input.task_id)
-        self._settle_update_and_undo(
+        self._wait_for_running_update_and_undo(
             coordinator=step_input.coordinator, task_id=step_input.task_id, undo_id=undo_id
         )
         crdb_holds: HeldValues = self._held(step_input=step_input, old=result)
@@ -104,9 +102,11 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
             case HeldValues.NEITHER:
                 raise changed_after_update_error(guid=step_input.guid)
 
-    def _settle_update_and_undo(self, *, coordinator: ClusterAddress, task_id: str, undo_id: str) -> None:
+    def _wait_for_running_update_and_undo(
+        self, *, coordinator: ClusterAddress, task_id: str, undo_id: str
+    ) -> None:
         for sent_task_id in (task_id, undo_id):
-            self._crdb_tasks.settle(cluster=coordinator, task_id=sent_task_id)
+            self._crdb_tasks.wait_if_running(cluster=coordinator, task_id=sent_task_id)
 
     def _held(self, *, step_input: UpdateCrdbInstancesInput, old: CrdbInstancesSnapshot) -> HeldValues:
         current: CrdbInstancesSnapshot = self._current(step_input=step_input)
@@ -120,7 +120,9 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
         crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
         return CrdbInstancesSnapshot(
             values_by_instance={
-                instance_id: instance_values(crdb=crdb, instance_id=instance_id, names=values.set_fields())
+                instance_id: instance_values(
+                    crdb=crdb, instance_id=instance_id, names=values.filled_field_names()
+                )
                 for instance_id, values in step_input.values_by_instance.items()
             }
         )

@@ -86,5 +86,9 @@ class CrdbTaskUnansweredError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "crdb_task_unanswered"
 
 
+class CrdbLeftoverUnknownError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "crdb_leftover_unknown"
+
+
 class CrdbTaskIdMismatchError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "crdb_task_id_mismatch"

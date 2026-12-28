@@ -144,7 +144,9 @@ def with_persistence_settings_of_its_mode(
 
 
 def fields_of_other_persistence_modes(*, values: DatabaseValues, mode: DataPersistence | None) -> list[str]:
-    return [field for field in values.set_fields() if not applies_to_persistence(field=field, mode=mode)]
+    return [
+        field for field in values.filled_field_names() if not applies_to_persistence(field=field, mode=mode)
+    ]
 
 
 def applies_to_persistence(*, field: str, mode: str | None) -> bool:

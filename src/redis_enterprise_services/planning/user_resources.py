@@ -9,7 +9,7 @@ from redis_enterprise_services.planning.keys import (
     role_step_key,
     user_step_key,
 )
-from redis_enterprise_services.planning.site import SiteKeys
+from redis_enterprise_services.planning.site import Site, SiteKeys, Sites
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 
 
@@ -44,27 +44,44 @@ class UserResources(BaseModel):
         return [self.acl, self.role, self.user]
 
 
-def user_resource_names(
-    *, resource_naming: UserResourceNaming, database_name: str, user_name: str
-) -> list[tuple[ClusterResourceKind, str]]:
-    return [
-        (ClusterResourceKind.ACL, resource_naming.acl_name(database_name=database_name, user_name=user_name)),
-        (
-            ClusterResourceKind.ROLE,
-            resource_naming.role_name(database_name=database_name, user_name=user_name),
-        ),
-        (ClusterResourceKind.USER, user_name),
-    ]
+class SiteUserResources(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    site: Site
+    resources_of_users: list[UserResources]
 
 
 def resources_of_users(
     *, resource_naming: UserResourceNaming, spec: DatabaseSpec, keys: SiteKeys
 ) -> list[UserResources]:
+    return resources_of_named_users(
+        resource_naming=resource_naming,
+        database_name=spec.database.name,
+        user_names=[user.name for user in spec.users],
+        keys=keys,
+    )
+
+
+def resources_of_named_users(
+    *, resource_naming: UserResourceNaming, database_name: str, user_names: list[str], keys: SiteKeys
+) -> list[UserResources]:
     return [
         user_resources(
-            resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name, keys=keys
+            resource_naming=resource_naming, database_name=database_name, user_name=user_name, keys=keys
         )
-        for user in spec.users
+        for user_name in user_names
+    ]
+
+
+def user_resources_on_every_site(
+    *, resource_naming: UserResourceNaming, spec: DatabaseSpec, sites: Sites
+) -> list[SiteUserResources]:
+    return [
+        SiteUserResources(
+            site=site,
+            resources_of_users=resources_of_users(resource_naming=resource_naming, spec=spec, keys=site.keys),
+        )
+        for site in sites.members
     ]
 
 
