@@ -1,4 +1,4 @@
-from redis_enterprise_services.config.clusters.cluster_tree import CLUSTERS_SECTION
+from redis_enterprise_services.config.clusters.configured_clusters import CLUSTERS_SECTION
 from redis_enterprise_services.config.config_files import reject_unknown_sections
 from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
 from redis_enterprise_services.config.defaults.naming_settings import NamingSettings
