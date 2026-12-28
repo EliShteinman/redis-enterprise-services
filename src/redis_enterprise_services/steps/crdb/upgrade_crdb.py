@@ -86,20 +86,25 @@ class UpgradeCrdbStep(IrreversibleStep[UpgradeCrdbInput, UpgradedVersion]):
     ) -> UpgradedVersion | None:
         if kept_result:
             return kept_result
+        if not self._was_sent_and_upgraded_every_site(step_input=step_input):
+            return None
+        upgraded: UpgradedVersion = UpgradedVersion(version=step_input.version)
+        keep_result_if_none_kept(result=upgraded)
+        return upgraded
+
+    def _was_sent_and_upgraded_every_site(self, *, step_input: UpgradeCrdbInput) -> bool:
         failure: CrdbTaskFailedError | None = None
         try:
             if not self._crdb_tasks.finish_if_sent(
                 cluster=step_input.coordinator, task_id=step_input.task_id
             ):
-                return None
+                return False
         except CrdbTaskFailedError as error:
             failure = error
         raise_unless_every_site_is_upgraded(
             step_input=step_input, sites=self._site_outcomes(step_input=step_input), failure=failure
         )
-        upgraded: UpgradedVersion = UpgradedVersion(version=step_input.version)
-        keep_result_if_none_kept(result=upgraded)
-        return upgraded
+        return True
 
     def _send(self, *, step_input: UpgradeCrdbInput) -> None:
         self._crdbs.open(address=step_input.coordinator).start_upgrade(

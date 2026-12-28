@@ -1,7 +1,6 @@
 import logging
 from typing import override
 
-from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.cluster.rejection_kind import is_definite_refusal, is_server_failure
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
@@ -36,21 +35,17 @@ class SetDefaultUserPasswordStep(UpdateDatabaseStep):
             already_shown: bool = any(before.values == step_input.values for before in kept)
             if not already_shown or not is_unanswered(error=error):
                 raise
-            raise SamePasswordUnconfirmedError(
-                message=f"database {step_input.uid} already showed this password, so an unanswered change "
-                f"to it is sent again: {error.coded_message()}",
-                cluster=error.cluster,
-            ) from error
+            raise same_password_unconfirmed_error(uid=step_input.uid, error=error) from error
 
     @override
-    def _apply_values(
-        self, *, cluster: ClusterAddress, uid: int, values: DatabaseFields, cluster_state_id: int
+    def _apply(
+        self, *, step_input: UpdateDatabaseInput, values: DatabaseFields, last_read: DatabaseFieldsSnapshot
     ) -> None:
         try:
-            super()._apply_values(cluster=cluster, uid=uid, values=values, cluster_state_id=cluster_state_id)
+            super()._apply(step_input=step_input, values=values, last_read=last_read)
         except DatabaseActivationTimeoutError:
-            logger.info(msg=f"database {uid} took its password, waiting for it once more")
-            self._activation_waiter.wait_until_active(cluster=cluster, uid=uid)
+            logger.info(msg=f"database {step_input.uid} took its password, waiting for it once more")
+            self._activation_waiter.wait_until_active(cluster=step_input.cluster, uid=step_input.uid)
 
     @override
     def find_outcome(
@@ -70,19 +65,12 @@ class SetDefaultUserPasswordStep(UpdateDatabaseStep):
 
     @override
     def compensate(self, *, step_input: UpdateDatabaseInput, result: DatabaseFieldsSnapshot) -> None:
-        current: DatabaseFieldsSnapshot = self._read_fields(
-            cluster=step_input.cluster, uid=step_input.uid, field_names=result.values.filled_field_names()
-        )
+        current: DatabaseFieldsSnapshot = self._current(step_input=step_input)
         if current.values == result.values:
             logger.info(msg=f"database {step_input.uid} already shows its old password")
             return
         logger.info(msg=f"restoring the default user's password of database {step_input.uid}")
-        self._apply_values(
-            cluster=step_input.cluster,
-            uid=step_input.uid,
-            values=result.values,
-            cluster_state_id=current.cluster_state_id,
-        )
+        self._apply(step_input=step_input, values=result.values, last_read=current)
 
 
 def is_unanswered(*, error: RedisEnterpriseServicesError) -> bool:
@@ -91,3 +79,13 @@ def is_unanswered(*, error: RedisEnterpriseServicesError) -> bool:
     if isinstance(error, ClusterRejectedRequestError):
         return is_server_failure(error=error)
     return isinstance(error, (ClusterClientUnansweredError, UnreadableClusterResponseError))
+
+
+def same_password_unconfirmed_error(
+    *, uid: int, error: RedisEnterpriseServicesError
+) -> SamePasswordUnconfirmedError:
+    return SamePasswordUnconfirmedError(
+        message=f"database {uid} already showed this password, so an unanswered change "
+        f"to it is sent again: {error.coded_message()}",
+        cluster=error.cluster,
+    )
