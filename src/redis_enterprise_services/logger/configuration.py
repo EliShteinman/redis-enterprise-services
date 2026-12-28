@@ -32,23 +32,8 @@ def build_logging_dict_config(*, settings: LogSettings) -> dict[str, object]:
     return {
         "version": 1,
         "disable_existing_loggers": False,
-        "formatters": {
-            "line": {
-                "format": LINE_FORMAT,
-                "datefmt": DATE_FORMAT,
-                "defaults": dict(LINE_FORMAT_DEFAULTS),
-            },
-            "json": {
-                "()": JsonFormatter,
-                "dropped_fields": list(JSON_DROPPED_FIELDS),
-            },
-        },
-        "filters": {
-            "quiet": {
-                "()": QuietRequestFilter,
-                "kept_level": settings.quiet_kept_level,
-            }
-        },
+        "formatters": {"line": line_formatter(), "json": json_formatter()},
+        "filters": {"quiet": {"()": QuietRequestFilter, "kept_level": settings.quiet_kept_level}},
         "handlers": handlers,
         "root": {"level": settings.level, "handlers": list(handlers)},
         "loggers": {
@@ -56,6 +41,14 @@ def build_logging_dict_config(*, settings: LogSettings) -> dict[str, object]:
             for name in ROOT_PROPAGATING_LOGGERS
         },
     }
+
+
+def line_formatter() -> dict[str, object]:
+    return {"format": LINE_FORMAT, "datefmt": DATE_FORMAT, "defaults": dict(LINE_FORMAT_DEFAULTS)}
+
+
+def json_formatter() -> dict[str, object]:
+    return {"()": JsonFormatter, "dropped_fields": list(JSON_DROPPED_FIELDS)}
 
 
 def console_handler(*, settings: LogSettings) -> dict[str, object]:
