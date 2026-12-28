@@ -26,9 +26,9 @@ from redis_enterprise_services.planning.spec.differing_defaults import (
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.update.active_active_settings_planner import (
     ActiveActiveSettingsPlanner,
-    CrdbSettingsUpdate,
 )
 from redis_enterprise_services.planning.update.crdb_settings_check import CrdbSettingsCheck
+from redis_enterprise_services.planning.update.crdb_settings_update import CrdbSettingsUpdate
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.update.requests.update_crdb_settings_request import UpdateCrdbSettingsRequest

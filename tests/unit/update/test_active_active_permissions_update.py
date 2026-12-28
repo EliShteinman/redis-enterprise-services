@@ -31,11 +31,11 @@ from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
-from redis_enterprise_services.planning.update.active_active_permissions_planner import (
+from redis_enterprise_services.planning.update.permissions.active_active_permissions_planner import (
     ActiveActivePermissionsPlanner,
 )
-from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
-from redis_enterprise_services.planning.update.single_site_permissions_planner import (
+from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.permissions.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
 )
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
