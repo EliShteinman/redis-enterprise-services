@@ -46,15 +46,33 @@ class ActiveActivePermissionsPlanner:
         planned: list[SitePermissions] = [
             self._site_planner.site_permissions(update=update) for update in updates
         ]
-        steps: list[AnyPlannedStep] = [
+        role_permissions: list[AnyPlannedStep] = self._role_permissions_steps(
+            saga_id=saga_id,
+            coordinator=sites.coordinator.address,
+            guid=str(tree.crdb_guid),
+            sources_by_instance=changed_sources_by_instance(tree=tree, updates=updates, planned=planned),
+        )
+        steps: list[AnyPlannedStep] = self._steps_in_order(
+            sites=sites, tree=tree, planned=planned, role_permissions=role_permissions
+        )
+        logger.info(msg=f"updating the permissions of Active-Active {tree.name} plans {len(steps)} steps")
+        keys: list[str] = permissions_lock_keys(
+            sites=sites, database_name=tree.name, updates=updates, users=users
+        )
+        return SagaPlan(steps=steps, lock_keys=keys)
+
+    def _steps_in_order(
+        self,
+        *,
+        sites: Sites,
+        tree: CrdbTree,
+        planned: list[SitePermissions],
+        role_permissions: list[AnyPlannedStep],
+    ) -> list[AnyPlannedStep]:
+        return [
             *(step for site in planned for step in site.creations),
             *(step for site in planned for step in site.acl_updates),
-            *self._role_permissions_steps(
-                saga_id=saga_id,
-                coordinator=sites.coordinator.address,
-                guid=str(tree.crdb_guid),
-                sources_by_instance=changed_sources_by_instance(tree=tree, updates=updates, planned=planned),
-            ),
+            *role_permissions,
             *(step for site in planned for step in site.reads),
             self._active_active_steps.existing_crdb_read_step(
                 coordinator=sites.coordinator.address, guid=tree.crdb_guid
@@ -62,15 +80,6 @@ class ActiveActivePermissionsPlanner:
             *(step for site in planned for step in site.passwords),
             *(step for site in planned for step in site.removals),
         ]
-        logger.info(msg=f"updating the permissions of Active-Active {tree.name} plans {len(steps)} steps")
-        return SagaPlan(
-            steps=steps,
-            lock_keys=lock_keys(
-                clusters=sites.clusters,
-                database_name=tree.name,
-                user_names=locked_user_names(trees=[update.tree for update in updates], users=users),
-            ),
-        )
 
     def role_permissions_change(
         self, *, coordinator: ConfiguredCluster, tree: CrdbTree, updates: list[SiteUpdate]
@@ -110,6 +119,16 @@ class ActiveActivePermissionsPlanner:
                 ),
             )
         ]
+
+
+def permissions_lock_keys(
+    *, sites: Sites, database_name: str, updates: list[SiteUpdate], users: list[DesiredUser]
+) -> list[str]:
+    return lock_keys(
+        clusters=sites.clusters,
+        database_name=database_name,
+        user_names=locked_user_names(trees=[update.tree for update in updates], users=users),
+    )
 
 
 def changed_sources_by_instance(
