@@ -7,10 +7,7 @@ from redis_enterprise_services.commands.outcome_translator import OutcomeTransla
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.operations.errors.public_error import PublicError
-from redis_enterprise_services.operations.errors.public_errors import (
-    rejection_error_of,
-    unexpected_error,
-)
+from redis_enterprise_services.operations.errors.public_errors import rejection_error_of, unexpected_error
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
