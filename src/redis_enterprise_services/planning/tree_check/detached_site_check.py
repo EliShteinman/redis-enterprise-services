@@ -12,13 +12,13 @@ from redis_enterprise_services.inventory.configured_cluster import ConfiguredClu
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.spec.database_tree import SiteTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import (
+    CheckedSite,
+    CrdbTreeCheck,
     Member,
-    check_crdb,
     crdb_if_present,
 )
 from redis_enterprise_services.planning.tree_check.database_tree_check import (
     CrdbPresence,
-    DatabaseTreeCheck,
 )
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.urls.url_format import is_same_url
@@ -30,11 +30,11 @@ class DetachedSiteCheck:
         *,
         clusters: list[ConfiguredCluster],
         crdbs: CrdbRepositoryOpener,
-        database_tree_check: DatabaseTreeCheck,
+        crdb_tree_check: CrdbTreeCheck,
     ) -> None:
         self._clusters: list[ConfiguredCluster] = clusters
         self._crdbs: CrdbRepositoryOpener = crdbs
-        self._database_tree_check: DatabaseTreeCheck = database_tree_check
+        self._crdb_tree_check: CrdbTreeCheck = crdb_tree_check
 
     def ensure_detached(
         self, *, address: ClusterAddress, site: SiteTree, guid: str, database_name: str
@@ -80,19 +80,11 @@ class DetachedSiteCheck:
             *((other.id, other.cluster.url) for other in others),
         ]
         findings: TreeFindings = TreeFindings(database_name=database_name, crdb_guid=crdb.guid)
-        check_crdb(
+        self._crdb_tree_check.check_site(
             findings=findings,
-            database_name=database_name,
-            db_uid=site.db_uid,
-            cluster_url=address.api_url,
+            site=CheckedSite(database_name=database_name, address=address, site=site),
             crdb=crdb,
             members=members,
-            permissions=site.permissions,
-        )
-        self._database_tree_check.collect(
-            findings=findings,
-            address=address,
-            tree=site.database_tree(name=database_name),
             crdb_presence=CrdbPresence(guid=crdb.guid, is_gone=False),
         )
         findings.raise_if_any()
