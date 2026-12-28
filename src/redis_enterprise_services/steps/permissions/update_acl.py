@@ -15,7 +15,8 @@ from redis_enterprise_services.resources.acl_rule_body import acl_rule_of
 from redis_enterprise_services.resources.models import NewAcl
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -29,7 +30,7 @@ class UpdateAclInput(BaseModel):
     acl_rule: str
 
 
-class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
+class UpdateAclStep(ReturnedOutcomeStep[UpdateAclInput, AclRuleSnapshot]):
     def __init__(
         self,
         *,
@@ -51,12 +52,11 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
             return
         self._put_rule(step_input=step_input, rule=step_input.acl_rule)
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: UpdateAclInput,
         kept_result: AclRuleSnapshot | None,
-        keep_result_if_none_kept: KeepResult[AclRuleSnapshot],
     ) -> AclRuleSnapshot | None:
         if not kept_result:
             return None
