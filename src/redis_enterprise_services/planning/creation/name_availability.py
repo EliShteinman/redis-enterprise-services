@@ -13,8 +13,9 @@ from redis_enterprise_services.exceptions.base import (
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
+from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
-from redis_enterprise_services.planning.user_resources import UserResourceNaming, user_resource_names
+from redis_enterprise_services.planning.user_resources import UserResourceNaming, resources_of_named_users
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -107,11 +108,14 @@ def requested_user_names(
     *, database_name: str, user_names: list[str], resource_naming: UserResourceNaming
 ) -> list[RequestedName]:
     return [
-        RequestedName(kind=kind, name=name)
-        for user_name in user_names
-        for kind, name in user_resource_names(
-            resource_naming=resource_naming, database_name=database_name, user_name=user_name
+        RequestedName(kind=resource.kind, name=resource.name)
+        for resources in resources_of_named_users(
+            resource_naming=resource_naming,
+            database_name=database_name,
+            user_names=user_names,
+            keys=SINGLE_SITE_KEYS,
         )
+        for resource in resources.in_creation_order
     ]
 
 
