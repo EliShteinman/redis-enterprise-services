@@ -12,6 +12,7 @@ from redis_enterprise_services.cluster.rejection_kind import (
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.cluster.waiting.watched_crdb_task import (
     WatchedCrdbTask,
+    crdb_task_failed_error,
     read_crdb_task,
 )
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
@@ -77,12 +78,12 @@ class CrdbTasks:
             return None
         return self._finished_task(cluster=cluster, task=task, task_id=task_id)
 
-    def settle(self, *, cluster: ClusterAddress, task_id: str) -> None:
+    def wait_if_running(self, *, cluster: ClusterAddress, task_id: str) -> None:
         task: CrdbTask | None = self._read_task_unless_unknown(cluster=cluster, task_id=task_id)
         if not task or not task.is_running:
             return
         logger.info(msg=f"waiting for CRDB task {task_id} to end before deciding")
-        self._wait_unless_failed(cluster=cluster, task_id=task_id)
+        self._wait_ignoring_failure(cluster=cluster, task_id=task_id)
 
     def _read_task(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
         return read_crdb_task(connection=self._connections.open(address=cluster), task_id=task_id)
@@ -96,13 +97,17 @@ class CrdbTasks:
         return task
 
     def _finished_task(self, *, cluster: ClusterAddress, task: CrdbTask, task_id: str) -> CrdbTask:
-        if task.is_finished:
+        if task.is_completed:
             return task
-        if task.is_running:
-            logger.info(msg=f"CRDB task {task_id} is still {task.status}, waiting for it")
+        if task.is_failed:
+            raise add_cluster_url_unless_known(
+                error=crdb_task_failed_error(polled_api_url=cluster.api_url, task_id=task_id, task=task),
+                cluster_url=cluster.api_url,
+            )
+        logger.info(msg=f"CRDB task {task_id} is still {task.status}, waiting for it")
         return self.wait_until_finished(cluster=cluster, task_id=task_id)
 
-    def _wait_unless_failed(self, *, cluster: ClusterAddress, task_id: str) -> None:
+    def _wait_ignoring_failure(self, *, cluster: ClusterAddress, task_id: str) -> None:
         try:
             self.wait_until_finished(cluster=cluster, task_id=task_id)
         except CrdbTaskFailedError:
