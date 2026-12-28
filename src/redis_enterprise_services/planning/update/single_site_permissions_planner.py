@@ -89,15 +89,7 @@ class SingleSitePermissionsPlanner:
 
     def plan(self, *, site: Site, tree: DatabaseTree, users: list[DesiredUser]) -> SagaPlan:
         update: SiteUpdate = site_update(site=site, tree=tree, users=users)
-        planned: SitePermissions = self.site_permissions(update=update)
-        steps: list[AnyPlannedStep] = [
-            *planned.creations,
-            *planned.acl_updates,
-            *self._role_permissions_steps(update=update, sources=planned.sources),
-            *planned.reads,
-            *planned.passwords,
-            *planned.removals,
-        ]
+        steps: list[AnyPlannedStep] = self._planned_steps(update=update)
         logger.info(
             msg=f"updating the permissions of {tree.name} on {site.cluster.fqdn} plans {len(steps)} steps"
         )
@@ -109,6 +101,17 @@ class SingleSitePermissionsPlanner:
                 user_names=locked_user_names(trees=[tree], users=users),
             ),
         )
+
+    def _planned_steps(self, *, update: SiteUpdate) -> list[AnyPlannedStep]:
+        planned: SitePermissions = self.site_permissions(update=update)
+        return [
+            *planned.creations,
+            *planned.acl_updates,
+            *self._role_permissions_steps(update=update, sources=planned.sources),
+            *planned.reads,
+            *planned.passwords,
+            *planned.removals,
+        ]
 
     def site_permissions(self, *, update: SiteUpdate) -> SitePermissions:
         resources_by_name: dict[str, UserResources] = self._added_resources(update=update)
