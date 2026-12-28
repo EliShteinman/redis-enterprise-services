@@ -19,11 +19,11 @@ from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
-from redis_enterprise_services.planning.update.permissions_steps import (
+from redis_enterprise_services.planning.update.permissions.permission_sources import (
     HeldPermission,
     PermissionSource,
-    PermissionsSteps,
 )
+from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
 from redis_enterprise_services.resources.held_permission import WantedPermission
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
