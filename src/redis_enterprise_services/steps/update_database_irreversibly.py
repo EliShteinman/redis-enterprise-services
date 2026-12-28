@@ -7,10 +7,14 @@ from redis_enterprise_services.dtos.cluster.database_fields_snapshot import Data
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput
 
 
-class UpdateDatabaseIrreversiblyStep(IrreversibleStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
+class UpdateDatabaseIrreversiblyStep(
+    IrreversibleStep[UpdateDatabaseInput, DatabaseFieldsSnapshot],
+    ReturnedOutcomeStep[UpdateDatabaseInput, DatabaseFieldsSnapshot],
+):
     def __init__(
         self, *, repositories: DatabaseFieldsRepositoryOpener, activation_waiter: DatabaseActivationWaiter
     ) -> None:
@@ -31,12 +35,11 @@ class UpdateDatabaseIrreversiblyStep(IrreversibleStep[UpdateDatabaseInput, Datab
         keep_result(result=before_update)
         self._wait_until_active(step_input=step_input)
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: UpdateDatabaseInput,
         kept_result: DatabaseFieldsSnapshot | None,
-        keep_result_if_none_kept: KeepResult[DatabaseFieldsSnapshot],
     ) -> DatabaseFieldsSnapshot | None:
         if kept_result:
             self._wait_until_active(step_input=step_input)
@@ -45,7 +48,6 @@ class UpdateDatabaseIrreversiblyStep(IrreversibleStep[UpdateDatabaseInput, Datab
         if not same_values(current=current.values, expected=step_input.values):
             return None
         self._wait_until_active(step_input=step_input)
-        keep_result_if_none_kept(result=current)
         return current
 
     def _read_fields(self, *, step_input: UpdateDatabaseInput) -> DatabaseFieldsSnapshot:

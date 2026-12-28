@@ -1,10 +1,8 @@
 import logging
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.planning.creation.creation_steps import (
-    CreationSteps,
-    created_database_uid,
-)
+from redis_enterprise_services.planning.creation.creation_inputs import created_database_uid
+from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.creation.database_to_create_on import database_to_create_on
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys
 from redis_enterprise_services.planning.site import Site
