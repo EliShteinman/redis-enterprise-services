@@ -23,7 +23,7 @@ class CrdbDatabaseConfig(DatabaseFields):
     tls_mode: str | None = None
     module_list: list[CrdbModule] | None = None
 
-    def without_cluster_marks(self) -> CrdbDatabaseConfig:
+    def without_system_tag_marks(self) -> CrdbDatabaseConfig:
         if not self.tags:
             return self
         unmarked: list[CrdbTag] = [tag.model_copy(update={"is_system": None}) for tag in self.tags]

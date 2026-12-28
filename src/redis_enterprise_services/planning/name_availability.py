@@ -12,7 +12,8 @@ from redis_enterprise_services.exceptions.base import (
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
-from redis_enterprise_services.planning.planned import UserResourceNaming, user_resources
+from redis_enterprise_services.planning.planned import UserResourceNaming, resources_of_users
+from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 
@@ -91,13 +92,15 @@ def grouped_by_kind(*, requested_names: list[RequestedName]) -> dict[ClusterReso
 def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:
     return [
         RequestedName(kind=ClusterResourceKind.DATABASE, name=spec.database.name),
-        *(
-            RequestedName(kind=resource.kind, name=resource.name)
-            for user in spec.users
-            for resource in user_resources(
-                resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
-            ).in_creation_order
-        ),
+        *requested_user_names(spec=spec, resource_naming=resource_naming),
+    ]
+
+
+def requested_user_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:
+    return [
+        RequestedName(kind=resource.kind, name=resource.name)
+        for resources in resources_of_users(resource_naming=resource_naming, spec=spec, keys=SINGLE_SITE_KEYS)
+        for resource in resources.in_creation_order
     ]
 
 
