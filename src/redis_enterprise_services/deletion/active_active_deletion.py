@@ -1,47 +1,32 @@
 import logging
 from operator import is_not_none
-from typing import ClassVar
-
-from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.step_errors import public_code_and_message
+from redis_enterprise_services.deletion.crdb_deletion_results import (
+    deleted_crdb_and_its_databases,
+    remaining_crdb_and_its_databases,
+    remaining_local_databases,
+)
 from redis_enterprise_services.deletion.deletion_result import deleted_objects, remaining_deletions
+from redis_enterprise_services.deletion.prepared_crdb_deletion import PreparedCrdbDeletion
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
-from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import StepStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
-from redis_enterprise_services.operations.results.deleted_object import DeletedObject
 from redis_enterprise_services.planning.active_active_deletion_planner import ActiveActiveDeletionPlanner
 from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY
 from redis_enterprise_services.planning.placement import distinct_clusters_named
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
-from redis_enterprise_services.planning.site import PlacedSite, Sites
-from redis_enterprise_services.planning.spec.database_tree import CrdbTree
+from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.delete_crdb import DeletedCrdb
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-
-class PreparedCrdbDeletion(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    sites: Sites
-    tree: CrdbTree
-
-    @property
-    def placed_sites(self) -> list[PlacedSite]:
-        return self.sites.placed(trees=self.tree.sites)
-
-    @property
-    def coordinator(self) -> ConfiguredCluster:
-        return self.sites.coordinator.cluster
 
 
 class ActiveActiveDeletion:
@@ -121,89 +106,6 @@ class ActiveActiveDeletion:
 
     def _children(self, *, prepared: PreparedCrdbDeletion) -> list[PlannedDeletion]:
         return self._planner.child_deletions(sites=prepared.placed_sites, tree=prepared.tree)
-
-
-def deleted_crdb_and_its_databases(
-    *, prepared: PreparedCrdbDeletion, crdb: DeletedCrdb
-) -> list[DeletedObject]:
-    return [
-        deleted_crdb(prepared=prepared, crdb=crdb),
-        *deleted_databases_of_the_crdb(prepared=prepared, crdb=crdb),
-    ]
-
-
-def deleted_crdb(*, prepared: PreparedCrdbDeletion, crdb: DeletedCrdb) -> DeletedObject:
-    return DeletedObject(
-        cluster_url=prepared.coordinator.api_url,
-        resource_type=ClusterResourceKind.CRDB,
-        uid=None,
-        crdb_guid=prepared.tree.crdb_guid,
-        name=crdb.name,
-        already_gone=crdb.already_gone,
-    )
-
-
-def deleted_databases_of_the_crdb(
-    *, prepared: PreparedCrdbDeletion, crdb: DeletedCrdb
-) -> list[DeletedObject]:
-    return [
-        DeletedObject(
-            cluster_url=placed.site.cluster.api_url,
-            resource_type=ClusterResourceKind.DATABASE,
-            uid=placed.tree.db_uid,
-            name=crdb.name,
-            already_gone=crdb.already_gone,
-        )
-        for placed in prepared.placed_sites
-    ]
-
-
-def remaining_local_databases(
-    *, prepared: PreparedCrdbDeletion, crdb: DeletedCrdb, last_error: str | None
-) -> list[RemainingResource]:
-    return [
-        RemainingResource(
-            cluster_url=local.cluster.api_url,
-            resource_type=ClusterResourceKind.DATABASE,
-            name=prepared.tree.name,
-            uid=local.db_uid,
-            last_error=last_error,
-        )
-        for local in crdb.local_databases_not_known_gone
-    ]
-
-
-def remaining_crdb_and_its_databases(
-    *, prepared: PreparedCrdbDeletion, last_error: str | None
-) -> list[RemainingResource]:
-    return [
-        crdb_not_deleted(prepared=prepared, last_error=last_error),
-        *databases_of_the_crdb_not_deleted(prepared=prepared),
-    ]
-
-
-def crdb_not_deleted(*, prepared: PreparedCrdbDeletion, last_error: str | None) -> RemainingResource:
-    return RemainingResource(
-        cluster_url=prepared.coordinator.api_url,
-        resource_type=ClusterResourceKind.CRDB,
-        name=prepared.tree.name,
-        uid=None,
-        crdb_guid=prepared.tree.crdb_guid,
-        last_error=last_error,
-    )
-
-
-def databases_of_the_crdb_not_deleted(*, prepared: PreparedCrdbDeletion) -> list[RemainingResource]:
-    return [
-        RemainingResource(
-            cluster_url=placed.site.cluster.api_url,
-            resource_type=ClusterResourceKind.DATABASE,
-            name=prepared.tree.name,
-            uid=placed.tree.db_uid,
-            last_error=None,
-        )
-        for placed in prepared.placed_sites
-    ]
 
 
 type ActiveActiveDatabaseDeletion = CommandStarter[DeleteCrdbRequest, PreparedCrdbDeletion]
