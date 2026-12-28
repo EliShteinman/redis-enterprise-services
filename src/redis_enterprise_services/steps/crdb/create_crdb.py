@@ -118,7 +118,7 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
 
 
 def created_crdb(*, task: CrdbTask, task_id: str) -> CreatedCrdb:
-    if task.crdb_guid is None:
+    if not task.crdb_guid:
         raise UnreadableClusterResponseError(
             message=f"CRDB task {task_id} finished without {CRDB_GUID_FIELD}"
         )
