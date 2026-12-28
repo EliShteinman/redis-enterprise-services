@@ -57,17 +57,17 @@ class ActiveActiveDeletionPlanner:
             name=tree.name,
             task_id=crdb_task_id(saga_id=saga_id, step_key=DELETE_CRDB_STEP_KEY),
             local_databases=[
-                LocalDatabase(cluster=site.address, db_uid=site_tree.db_uid)
-                for site, site_tree in sites.placed(trees=tree.sites)
+                LocalDatabase(cluster=placed.site.address, db_uid=placed.tree.db_uid)
+                for placed in sites.placed(trees=tree.sites)
             ],
         )
 
     def child_deletions(self, *, sites: Sites, tree: CrdbTree) -> list[PlannedDeletion]:
         return [
             planned
-            for site, site_tree in sites.placed(trees=tree.sites)
+            for placed in sites.placed(trees=tree.sites)
             for planned in self._site_planner.user_deletions(
-                site=site, tree=site_tree.database_tree(name=tree.name)
+                site=placed.site, tree=placed.tree.database_tree(name=tree.name)
             )
         ]
 

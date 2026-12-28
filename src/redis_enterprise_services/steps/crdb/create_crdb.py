@@ -14,7 +14,12 @@ from redis_enterprise_services.databases.database_to_create import DatabaseToCre
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, UnreadableClusterResponseError
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
+from redis_enterprise_services.exceptions.cluster import (
+    CrdbLeftoverUnknownError,
+    CrdbTaskFailedError,
+    UnreadableClusterResponseError,
+)
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
@@ -52,8 +57,8 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
     def execute(self, *, step_input: CreateCrdbInput, keep_result: KeepResult[CreatedCrdb]) -> None:
         try:
             task: CrdbTask = self._send_creation_and_wait(step_input=step_input)
-        except CrdbTaskFailedError:
-            self._reject_a_crdb_left_behind(step_input=step_input, why="failed")
+        except CrdbTaskFailedError as task_error:
+            self._reject_a_crdb_left_by_a_failed_send(step_input=step_input, task_error=task_error)
             raise
         keep_result(result=created_crdb(task=task, task_id=step_input.task_id))
 
@@ -108,6 +113,16 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
             self._reject_a_crdb_left_behind(step_input=step_input, why="failed")
             raise
 
+    def _reject_a_crdb_left_by_a_failed_send(
+        self, *, step_input: CreateCrdbInput, task_error: CrdbTaskFailedError
+    ) -> None:
+        try:
+            self._reject_a_crdb_left_behind(step_input=step_input, why="failed")
+        except StepNeedsManualInterventionError:
+            raise
+        except RedisEnterpriseServicesError as error:
+            raise leftover_unknown_error(task_error=task_error, error=error) from error
+
     def _reject_a_crdb_left_behind(self, *, step_input: CreateCrdbInput, why: str) -> None:
         name: str = step_input.database.name
         if name in self._crdbs.open(address=step_input.coordinator).list_crdb_names():
@@ -118,11 +133,20 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
 
 
 def created_crdb(*, task: CrdbTask, task_id: str) -> CreatedCrdb:
-    if task.crdb_guid is None:
+    if not task.crdb_guid:
         raise UnreadableClusterResponseError(
             message=f"CRDB task {task_id} finished without {CRDB_GUID_FIELD}"
         )
     return CreatedCrdb(guid=task.crdb_guid)
+
+
+def leftover_unknown_error(
+    *, task_error: CrdbTaskFailedError, error: RedisEnterpriseServicesError
+) -> CrdbLeftoverUnknownError:
+    return CrdbLeftoverUnknownError(
+        message=f"{task_error.message}, and whether it left a CRDB behind could not be read: {error.message}",
+        cluster=error.cluster,
+    )
 
 
 def left_behind_error(*, task_id: str, why: str, name: str) -> StepNeedsManualInterventionError:
