@@ -44,7 +44,7 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
         repository: RestResourceRepository[TSpec, Any] = self._repositories.open(address=step_input.cluster)
         created: CreatedResource = repository.start_creation(spec=step_input.spec)
         keep_result(result=created)
-        self._ensure_complete(repository=repository, step_input=step_input, created=created)
+        self._wait_until_complete(repository=repository, step_input=step_input, created=created)
 
     def find_outcome(
         self,
@@ -96,10 +96,10 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
         if not current:
             return None
         keep_result(result=current)
-        self._ensure_complete(repository=repository, step_input=step_input, created=current)
+        self._wait_until_complete(repository=repository, step_input=step_input, created=current)
         return current
 
-    def _ensure_complete(
+    def _wait_until_complete(
         self,
         *,
         repository: RestResourceRepository[TSpec, Any],
