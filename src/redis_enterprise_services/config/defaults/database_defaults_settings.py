@@ -62,7 +62,9 @@ class CrdbCreationSettings(BaseModel):
     compression: int = Field(default=3, ge=CRDB_COMPRESSION_MIN, le=CRDB_COMPRESSION_MAX)
 
     def overridden_by(self, *, other: CrdbValues) -> CrdbCreationSettings:
-        return self.model_copy(update=other.model_dump(exclude_none=True))
+        return CrdbCreationSettings.model_validate(
+            obj=self.model_dump() | other.model_dump(exclude_none=True)
+        )
 
 
 class ActiveActiveDefaults(DatabaseKindDefaults):

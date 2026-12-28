@@ -93,7 +93,7 @@ def reject_sharding_values_that_do_not_complete_sharding(*, sharding_values: Dat
     missing: list[str] = sorted(
         field
         for field in (SHARD_KEY_REGEX_FIELD, SHARDS_COUNT_FIELD)
-        if field not in sharding_values.set_fields()
+        if field not in sharding_values.filled_field_names()
     )
     if missing:
         raise ConfigurationError(message=f"database_defaults.sharding_values needs {missing}")
@@ -115,6 +115,6 @@ def reject_invalid_options(*, values: DatabaseValues) -> None:
         DatabaseOptions.model_validate(obj=values.model_dump())
     except ValidationError as error:
         raise ConfigurationError(
-            message=f"database defaults {sorted(values.set_fields())} are not valid: "
+            message=f"database defaults {sorted(values.filled_field_names())} are not valid: "
             f"{issues_text(error=error)}"
         ) from error
