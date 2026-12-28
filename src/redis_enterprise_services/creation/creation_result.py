@@ -110,17 +110,30 @@ def created_active_active_result(
         guid=UUID(created_crdb_guid(record=record)),
         crdb=crdb,
         first_database_fields=database_read(record=record, keys=sites.coordinator.keys),
-        clusters=[
-            created_cluster_result(
-                site=site,
-                instances=crdb.instances,
-                record=record,
-                spec=spec,
-                resource_naming=resource_naming,
-            )
-            for site in sites.members
-        ],
+        clusters=created_cluster_results(
+            sites=sites, crdb=crdb, spec=spec, record=record, resource_naming=resource_naming
+        ),
     )
+
+
+def created_cluster_results(
+    *,
+    sites: Sites,
+    crdb: CrdbConfigSnapshot,
+    spec: ActiveActiveSpec,
+    record: SagaRecord,
+    resource_naming: UserResourceNaming,
+) -> list[ActiveActiveClusterResult]:
+    return [
+        created_cluster_result(
+            site=site,
+            instances=crdb.instances,
+            record=record,
+            spec=spec,
+            resource_naming=resource_naming,
+        )
+        for site in sites.members
+    ]
 
 
 def created_cluster_result(
