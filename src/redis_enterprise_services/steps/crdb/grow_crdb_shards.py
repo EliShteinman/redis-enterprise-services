@@ -1,4 +1,3 @@
-import logging
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,13 +10,13 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
     DatabaseFieldsRepositoryOpener,
 )
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.dtos.steps.grown_shards import GrownShards
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError, UpdateOutcomeUnclearError
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
+from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 from redis_enterprise_services.steps.read_after_send import read_after_send
-
-logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class GrowCrdbShardsInput(BaseModel):
@@ -33,11 +32,7 @@ class GrowCrdbShardsInput(BaseModel):
         return self.databases[0].cluster
 
 
-class GrownShards(BaseModel):
-    shards_count: int
-
-
-class GrowCrdbShardsStep(SagaStep[GrowCrdbShardsInput, GrownShards]):
+class GrowCrdbShardsStep(IrreversibleStep[GrowCrdbShardsInput, GrownShards]):
     def __init__(
         self,
         *,
@@ -92,9 +87,6 @@ class GrowCrdbShardsStep(SagaStep[GrowCrdbShardsInput, GrownShards]):
         grown: GrownShards = GrownShards(shards_count=step_input.shards_count)
         keep_result_if_none_kept(result=grown)
         return grown
-
-    def compensate(self, *, step_input: GrowCrdbShardsInput, result: GrownShards) -> None:
-        logger.info(msg=f"more shards are not undone: CRDB {step_input.guid} keeps {result.shards_count}")
 
     def _send(self, *, step_input: GrowCrdbShardsInput) -> None:
         self._crdbs.open(address=step_input.coordinator).start_update(

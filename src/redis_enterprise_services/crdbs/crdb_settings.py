@@ -38,11 +38,11 @@ def compression_changes(
 
 
 def held_settings(*, crdb: Crdb, local: DatabaseFields, wanted: CrdbSettings) -> CrdbSettings:
-    changing: list[str] = wanted.database.set_fields()
-    stored: DatabaseFields = crdb.default_db_config.only(names=changing)
+    changing: list[str] = wanted.database.filled_field_names()
+    stored: DatabaseFields = crdb.default_db_config.with_only_fields(names=changing)
     return CrdbSettings(
-        database=stored.completed_by(other=local.only(names=changing)),
-        crdb=stored_crdb_values(crdb=crdb).only(names=wanted.crdb.set_fields()),
+        database=stored.completed_by(other=local.with_only_fields(names=changing)),
+        crdb=stored_crdb_values(crdb=crdb).with_only_fields(names=wanted.crdb.filled_field_names()),
     )
 
 
@@ -63,9 +63,10 @@ def compression_shared_by_every_instance(*, crdb: Crdb) -> int | None:
 
 
 def raise_if_unrestorable(*, guid: str, held: CrdbSettings, wanted: CrdbSettings) -> None:
-    unrestorable: set[str] = {*wanted.database.set_fields(), *wanted.crdb.set_fields()}.difference(
-        held.database.set_fields(), held.crdb.set_fields()
-    )
+    unrestorable: set[str] = {
+        *wanted.database.filled_field_names(),
+        *wanted.crdb.filled_field_names(),
+    }.difference(held.database.filled_field_names(), held.crdb.filled_field_names())
     if unrestorable:
         raise UnrestorableFieldsError(
             message=f"CRDB {guid} has no single value of {sorted(unrestorable)}, so an undo could not put "
