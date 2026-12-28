@@ -14,7 +14,7 @@ from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaSt
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
-DB_UID: re.Pattern[str] = re.compile(pattern=r"[0-9]+")
+DB_UID_PATTERN: re.Pattern[str] = re.compile(pattern=r"[0-9]+")
 
 
 class FindLocalCrdbInstanceInput(BaseModel):
@@ -66,7 +66,7 @@ class FindLocalCrdbInstanceStep(SagaStep[FindLocalCrdbInstanceInput, LocalCrdbIn
 
 def local_instance(*, crdb: Crdb, api_url: str) -> LocalCrdbInstance:
     instance: CrdbInstance | None = crdb.instance_on(api_url=api_url)
-    if not instance or not instance.db_uid or not DB_UID.fullmatch(instance.db_uid):
+    if not instance or not instance.db_uid or not DB_UID_PATTERN.fullmatch(instance.db_uid):
         raise IncompleteClusterObjectError(
             message=f"CRDB {crdb.guid} read on {api_url} has no local database there"
         )
