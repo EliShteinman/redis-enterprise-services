@@ -19,7 +19,7 @@ from redis_enterprise_services.commands.outcome_translator import OutcomeTransla
 from redis_enterprise_services.composition.config_checks import reject_inconsistent_config
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.composition.resource_repository_openers import ResourceRepositoryOpeners
-from redis_enterprise_services.config.clusters.cluster_tree import (
+from redis_enterprise_services.config.clusters.configured_clusters import (
     cluster_tree_from_files,
     configured_clusters,
 )
@@ -86,8 +86,8 @@ from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
-from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
-from redis_enterprise_services.planning.update.single_site_permissions_planner import (
+from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.permissions.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
 )
 from redis_enterprise_services.recovery.abandoned_sweep import AbandonedSweep
