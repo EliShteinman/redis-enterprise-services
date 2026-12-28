@@ -88,7 +88,7 @@ class UpdateCrdbSettingsStep(SagaStep[UpdateCrdbSettingsInput, CrdbSettings]):
         logger.info(msg=f"restoring the settings of CRDB {step_input.guid}")
         undo_id: str = undo_task_id(task_id=step_input.task_id)
         for sent_task_id in (step_input.task_id, undo_id):
-            self._crdb_tasks.settle(cluster=step_input.coordinator, task_id=sent_task_id)
+            self._crdb_tasks.wait_if_running(cluster=step_input.coordinator, task_id=sent_task_id)
         match self._held(step_input=step_input, old=result):
             case HeldValues.OLD | HeldValues.BOTH:
                 logger.info(msg=f"CRDB {step_input.guid} already has its old settings")

@@ -11,6 +11,7 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
 )
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
+from redis_enterprise_services.dtos.steps.grown_shards import GrownShards
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
@@ -18,11 +19,7 @@ from redis_enterprise_services.exceptions.cluster import (
     UpdateOutcomeUnclearError,
     UpdateUnconfirmedError,
 )
-from redis_enterprise_services.steps.crdb.grow_crdb_shards import (
-    GrowCrdbShardsInput,
-    GrowCrdbShardsStep,
-    GrownShards,
-)
+from redis_enterprise_services.steps.crdb.grow_crdb_shards import GrowCrdbShardsInput, GrowCrdbShardsStep
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 
 STEP_INPUT: GrowCrdbShardsInput = GrowCrdbShardsInput(

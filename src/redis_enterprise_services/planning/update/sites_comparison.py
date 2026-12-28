@@ -65,7 +65,7 @@ def diverged_database_fields(*, crdb: Crdb, sites: list[SiteSettings]) -> list[D
 
 
 def is_overridden(*, field: str, crdb: Crdb) -> bool:
-    return any(field in instance.db_config.set_fields() for instance in crdb.instances)
+    return any(field in instance.db_config.filled_field_names() for instance in crdb.instances)
 
 
 def is_in_effect(*, field: str, sites: list[SiteSettings]) -> bool:

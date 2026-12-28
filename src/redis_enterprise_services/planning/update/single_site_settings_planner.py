@@ -49,7 +49,7 @@ class SettingsUpdate(BaseModel):
 
     @property
     def irreversible_values(self) -> DatabaseFields:
-        return self.values.only(names=sorted(IRREVERSIBLE_DATABASE_FIELDS))
+        return self.values.with_only_fields(names=sorted(IRREVERSIBLE_DATABASE_FIELDS))
 
 
 class SingleSiteSettingsPlanner:
@@ -96,11 +96,11 @@ class SingleSiteSettingsPlanner:
                 uid=update.tree.db_uid,
             )
             for step_key, values in settings_steps_values(update=update).items()
-            if values.set_fields()
+            if values.filled_field_names()
         ]
 
     def _reversible_steps(self, *, update: SettingsUpdate) -> list[AnyPlannedStep]:
-        if not update.reversible_values.set_fields():
+        if not update.reversible_values.filled_field_names():
             return []
         return [
             self._database_update_step(
@@ -112,7 +112,7 @@ class SingleSiteSettingsPlanner:
         ]
 
     def _irreversible_steps(self, *, update: SettingsUpdate) -> list[AnyPlannedStep]:
-        if not update.irreversible_values.set_fields():
+        if not update.irreversible_values.filled_field_names():
             return []
         return [
             self._database_update_step(

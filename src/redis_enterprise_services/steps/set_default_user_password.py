@@ -71,7 +71,7 @@ class SetDefaultUserPasswordStep(UpdateDatabaseStep):
     @override
     def compensate(self, *, step_input: UpdateDatabaseInput, result: DatabaseFieldsSnapshot) -> None:
         current: DatabaseFieldsSnapshot = self._read_fields(
-            cluster=step_input.cluster, uid=step_input.uid, field_names=result.values.set_fields()
+            cluster=step_input.cluster, uid=step_input.uid, field_names=result.values.filled_field_names()
         )
         if current.values == result.values:
             logger.info(msg=f"database {step_input.uid} already shows its old password")
