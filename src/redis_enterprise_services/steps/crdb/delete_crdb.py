@@ -1,4 +1,3 @@
-import logging
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,9 +12,8 @@ from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-
-logger: logging.Logger = logging.getLogger(name=__name__)
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 
 
 class LocalDatabase(BaseModel):
@@ -42,7 +40,7 @@ class DeletedCrdb(BaseModel):
     local_databases_not_known_gone: list[LocalDatabase] = Field(default_factory=list)
 
 
-class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
+class DeleteCrdbStep(IrreversibleStep[DeleteCrdbInput, DeletedCrdb]):
     def __init__(
         self,
         *,
@@ -82,9 +80,6 @@ class DeleteCrdbStep(SagaStep[DeleteCrdbInput, DeletedCrdb]):
         return self._keep_what_the_delete_left(
             step_input=step_input, already_gone=False, keep=keep_result_if_none_kept
         )
-
-    def compensate(self, *, step_input: DeleteCrdbInput, result: DeletedCrdb) -> None:
-        logger.info(msg=f"a deletion is not undone: CRDB {step_input.name} stays deleted")
 
     def _reject_a_partial_delete(self, *, step_input: DeleteCrdbInput) -> None:
         gone_or_unreadable_uids: list[int] = [
