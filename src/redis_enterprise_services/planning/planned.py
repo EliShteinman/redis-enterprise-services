@@ -11,6 +11,7 @@ from redis_enterprise_services.planning.keys import (
     role_step_key,
     user_step_key,
 )
+from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS, SiteKeys
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 
 
@@ -53,22 +54,35 @@ class PlannedResource(BaseModel):
     uid_step_key: str
 
 
+def resources_of_users(
+    *, resource_naming: UserResourceNaming, spec: DatabaseSpec, keys: SiteKeys
+) -> list[UserResources]:
+    return [
+        user_resources(
+            resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name, keys=keys
+        )
+        for user in spec.users
+    ]
+
+
 def user_resources(
-    *, resource_naming: UserResourceNaming, database_name: str, user_name: str
+    *, resource_naming: UserResourceNaming, database_name: str, user_name: str, keys: SiteKeys
 ) -> UserResources:
     return UserResources(
         acl=UserResource(
             kind=ClusterResourceKind.ACL,
             name=resource_naming.acl_name(database_name=database_name, user_name=user_name),
-            step_key=acl_step_key(user_name=user_name),
+            step_key=keys.of(step_key=acl_step_key(user_name=user_name)),
         ),
         role=UserResource(
             kind=ClusterResourceKind.ROLE,
             name=resource_naming.role_name(database_name=database_name, user_name=user_name),
-            step_key=role_step_key(user_name=user_name),
+            step_key=keys.of(step_key=role_step_key(user_name=user_name)),
         ),
         user=UserResource(
-            kind=ClusterResourceKind.USER, name=user_name, step_key=user_step_key(user_name=user_name)
+            kind=ClusterResourceKind.USER,
+            name=user_name,
+            step_key=keys.of(step_key=user_step_key(user_name=user_name)),
         ),
     )
 
@@ -100,10 +114,8 @@ def planned_user_resources(
         resource.step_key: PlannedResource(
             resource_type=resource.kind, name=resource.name, uid_step_key=resource.step_key
         )
-        for user in spec.users
-        for resource in user_resources(
-            resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
-        ).in_creation_order
+        for resources in resources_of_users(resource_naming=resource_naming, spec=spec, keys=SINGLE_SITE_KEYS)
+        for resource in resources.in_creation_order
     }
 
 

@@ -11,6 +11,7 @@ from redis_enterprise_services.planning.creation_steps import CreationSteps
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY
 from redis_enterprise_services.planning.planned import UserResourceNaming, planned_resources_by_step_key
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
@@ -81,7 +82,7 @@ CREATED_UIDS_BY_STEP_KEY: dict[str, int] = {
 
 
 def plan(*, users: list[DatabaseUserSpec]) -> SagaPlan:
-    return PLANNER.plan(cluster=CLUSTER, spec=DatabaseSpec(database=DATABASE, users=users))
+    return PLANNER.plan(site=Site.alone(cluster=CLUSTER), spec=DatabaseSpec(database=DATABASE, users=users))
 
 
 def step_inputs_by_key() -> dict[str, JsonValue]:

@@ -16,6 +16,7 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.planning.name_availability import NameAvailability, requested_names
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.engine.saga_executor import SagaExecutor
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
@@ -53,7 +54,7 @@ class CreationExecution:
     ) -> Operation:
         try:
             plan: SagaPlan = self._planner.plan(
-                cluster=prepared_creation.cluster, spec=prepared_creation.spec
+                site=Site.alone(cluster=prepared_creation.cluster), spec=prepared_creation.spec
             )
             record: SagaRecord = self._saga_executor.run(
                 saga_id=trace_id,
