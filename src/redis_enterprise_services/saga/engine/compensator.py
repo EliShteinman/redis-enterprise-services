@@ -6,7 +6,7 @@ from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesErr
 from redis_enterprise_services.saga.contract.failure import FailureClassifier
 from redis_enterprise_services.saga.contract.saga_record import StepError
 from redis_enterprise_services.saga.engine.step_recorder import StepRecorder
-from redis_enterprise_services.saga.engine.step_runner import AnyPreparedStep
+from redis_enterprise_services.saga.plan.prepared_saga_step import AnyPreparedStep
 from redis_enterprise_services.timing.paced_attempts import paced_attempts
 from redis_enterprise_services.timing.sleep import Sleep
 
