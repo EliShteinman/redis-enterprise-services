@@ -90,11 +90,7 @@ class DeleteCrdbStep(IrreversibleStep[DeleteCrdbInput, DeletedCrdb]):
     def _keep_what_the_delete_left(
         self, *, step_input: DeleteCrdbInput, already_gone: bool, keep: KeepResult[DeletedCrdb]
     ) -> DeletedCrdb:
-        not_known_gone: list[LocalDatabase] = [
-            local
-            for local in step_input.local_databases
-            if self._presence_of(local=local) is not DatabasePresence.GONE
-        ]
+        not_known_gone: list[LocalDatabase] = self._databases_not_known_gone(step_input=step_input)
         result: DeletedCrdb = DeletedCrdb(
             guid=step_input.guid,
             name=step_input.name,
@@ -103,11 +99,22 @@ class DeleteCrdbStep(IrreversibleStep[DeleteCrdbInput, DeletedCrdb]):
         )
         keep(result=result)
         if not_known_gone:
-            raise StepNeedsManualInterventionError(
-                message=f"CRDB {step_input.guid} is deleted, but the local databases "
-                f"{[local.db_uid for local in not_known_gone]} are still there or cannot be read"
-            )
+            raise databases_left_error(guid=step_input.guid, databases=not_known_gone)
         return result
+
+    def _databases_not_known_gone(self, *, step_input: DeleteCrdbInput) -> list[LocalDatabase]:
+        return [
+            local
+            for local in step_input.local_databases
+            if self._presence_of(local=local) is not DatabasePresence.GONE
+        ]
 
     def _presence_of(self, *, local: LocalDatabase) -> DatabasePresence:
         return read_database_presence(databases=self._databases, cluster=local.cluster, uid=local.db_uid)
+
+
+def databases_left_error(*, guid: str, databases: list[LocalDatabase]) -> StepNeedsManualInterventionError:
+    return StepNeedsManualInterventionError(
+        message=f"CRDB {guid} is deleted, but the local databases "
+        f"{[local.db_uid for local in databases]} are still there or cannot be read"
+    )
