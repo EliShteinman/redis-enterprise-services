@@ -13,6 +13,7 @@ from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -26,7 +27,10 @@ class ForceRemoveCrdbInstanceInput(BaseModel):
     task_id: str
 
 
-class ForceRemoveCrdbInstanceStep(IrreversibleStep[ForceRemoveCrdbInstanceInput, RemovedInstance]):
+class ForceRemoveCrdbInstanceStep(
+    IrreversibleStep[ForceRemoveCrdbInstanceInput, RemovedInstance],
+    ReturnedOutcomeStep[ForceRemoveCrdbInstanceInput, RemovedInstance],
+):
     def __init__(self, *, crdbs: CrdbRepositoryOpener, crdb_tasks: CrdbTasks) -> None:
         self._crdbs: CrdbRepositoryOpener = crdbs
         self._crdb_tasks: CrdbTasks = crdb_tasks
@@ -49,12 +53,11 @@ class ForceRemoveCrdbInstanceStep(IrreversibleStep[ForceRemoveCrdbInstanceInput,
                 raise
         keep_result(result=RemovedInstance(instance_id=step_input.instance_id, already_gone=False))
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: ForceRemoveCrdbInstanceInput,
         kept_result: RemovedInstance | None,
-        keep_result_if_none_kept: KeepResult[RemovedInstance],
     ) -> RemovedInstance | None:
         if kept_result:
             return kept_result
@@ -64,7 +67,6 @@ class ForceRemoveCrdbInstanceStep(IrreversibleStep[ForceRemoveCrdbInstanceInput,
         result: RemovedInstance = RemovedInstance(
             instance_id=step_input.instance_id, already_gone=not was_sent
         )
-        keep_result_if_none_kept(result=result)
         return result
 
     def _remove(self, *, step_input: ForceRemoveCrdbInstanceInput) -> None:

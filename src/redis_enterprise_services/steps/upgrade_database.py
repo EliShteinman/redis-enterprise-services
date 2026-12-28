@@ -26,6 +26,7 @@ from redis_enterprise_services.exceptions.cluster import (
 from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 
 class UpgradeDatabaseInput(BaseModel):
@@ -36,7 +37,10 @@ class UpgradeDatabaseInput(BaseModel):
     version: str
 
 
-class UpgradeDatabaseStep(IrreversibleStep[UpgradeDatabaseInput, UpgradedVersion]):
+class UpgradeDatabaseStep(
+    IrreversibleStep[UpgradeDatabaseInput, UpgradedVersion],
+    ReturnedOutcomeStep[UpgradeDatabaseInput, UpgradedVersion],
+):
     def __init__(
         self,
         *,
@@ -63,19 +67,17 @@ class UpgradeDatabaseStep(IrreversibleStep[UpgradeDatabaseInput, UpgradedVersion
         raise_unless_upgraded(step_input=step_input, held=held, failure=failure)
         keep_result(result=UpgradedVersion(version=step_input.version))
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: UpgradeDatabaseInput,
         kept_result: UpgradedVersion | None,
-        keep_result_if_none_kept: KeepResult[UpgradedVersion],
     ) -> UpgradedVersion | None:
         if kept_result:
             return kept_result
         held: DatabaseFields = self._active_database(step_input=step_input)
         if is_on_version(database=held, version=step_input.version):
             upgraded: UpgradedVersion = UpgradedVersion(version=step_input.version)
-            keep_result_if_none_kept(result=upgraded)
             return upgraded
         if is_moving_to_version(database=held, version=step_input.version):
             raise still_upgrading_error(step_input=step_input, held=held)
