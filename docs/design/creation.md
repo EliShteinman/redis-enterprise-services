@@ -204,6 +204,8 @@ POST /v1/databases/create                              (Active-Active: POST /v1/
   `requires_manual_intervention`. קוד השגיאה של הקלאסטר נשמר. שגיאה זמנית (`5xx`, קוד זמני, cluster-client שלא עונה) נקראת
   שוב כמו קודם. אם אף קריאה לא הצליחה לאורך כל ההמתנה אחרי השליחה ⇐ גם זו תוצאה לא ידועה
   (`crdb_task_unanswered`), ולא `rolled_back`.
+- task של יצירה שנכשל, ולא היה אפשר לקרוא אם נשאר אחריו CRDB: התוצאה לא ידועה (`crdb_leftover_unknown`),
+  ולא `rolled_back`.
 - **תוצאה לא ידועה של היצירה:** מאתרים לפי ה-`X-Task-ID` שלנו, לא לפי השם, כי שמות CRDB כפולים מותרים. task
   שעוד רץ ⇐ מחכים לו עד `crdb.task.wait.timeout`, ואז ממשיכים לפי מה שהוא הסתיים. task שלא נמצא (`404`) כשקיים
   CRDB באותו שם ⇐ `requires_manual_intervention`, כי ייתכן שהוא של היצירה הזו. task שלא נמצא בלי CRDB באותו שם
