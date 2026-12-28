@@ -29,6 +29,7 @@ from redis_enterprise_services.planning.active_active_creation_planner import Ac
 from redis_enterprise_services.planning.name_availability import NameAvailability
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.request_rules import SpecRules
+from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, DatabaseUserSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
@@ -96,10 +97,10 @@ REQUEST: CreateCrdbRequest = CreateCrdbRequest.model_validate(
     }
 )
 WITHOUT_USERS: PreparedActiveActiveCreation = PreparedActiveActiveCreation(
-    clusters=[NY, TLV], spec=ActiveActiveSpec(database=DATABASE, users=[])
+    sites=Sites.of_crdb(clusters=[NY, TLV]), spec=ActiveActiveSpec(database=DATABASE, users=[])
 )
 WITH_A_USER: PreparedActiveActiveCreation = PreparedActiveActiveCreation(
-    clusters=[NY, TLV], spec=ActiveActiveSpec(database=DATABASE, users=[APP_USER])
+    sites=Sites.of_crdb(clusters=[NY, TLV]), spec=ActiveActiveSpec(database=DATABASE, users=[APP_USER])
 )
 
 
@@ -144,7 +145,7 @@ def test_an_active_active_creation_is_prepared_on_every_site_in_request_order() 
         clusters=[NY, TLV], filled=[DATABASE, DATABASE]
     ).prepare(creation_request=REQUEST)
 
-    assert [cluster.fqdn for cluster in prepared.clusters] == [NY_FQDN, TLV_FQDN]
+    assert [cluster.fqdn for cluster in prepared.sites.clusters] == [NY_FQDN, TLV_FQDN]
 
 
 def test_sites_on_more_than_one_network_are_refused() -> None:
