@@ -79,28 +79,13 @@ class SingleSiteDeletionPlanner:
         self, *, address: ClusterAddress, database_name: str, user: UserTree
     ) -> list[PlannedDeletion]:
         acl_name: str = self._resource_naming.acl_name(database_name=database_name, user_name=user.user_name)
+        deletion_of: partial[PlannedDeletion] = partial(
+            user_resource_deletion, address=address, user_name=user.user_name
+        )
         return [
-            user_resource_deletion(
-                address=address,
-                user_name=user.user_name,
-                resource_type=ClusterResourceKind.USER,
-                uid=user.user_uid,
-                name=user.user_name,
-            ),
-            user_resource_deletion(
-                address=address,
-                user_name=user.user_name,
-                resource_type=ClusterResourceKind.ROLE,
-                uid=user.role_uid,
-                name=user.role_name,
-            ),
-            user_resource_deletion(
-                address=address,
-                user_name=user.user_name,
-                resource_type=ClusterResourceKind.ACL,
-                uid=user.acl_uid,
-                name=acl_name,
-            ),
+            deletion_of(resource_type=ClusterResourceKind.USER, uid=user.user_uid, name=user.user_name),
+            deletion_of(resource_type=ClusterResourceKind.ROLE, uid=user.role_uid, name=user.role_name),
+            deletion_of(resource_type=ClusterResourceKind.ACL, uid=user.acl_uid, name=acl_name),
         ]
 
 
