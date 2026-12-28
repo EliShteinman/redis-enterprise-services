@@ -34,7 +34,7 @@ class CrdbSettingsCheck:
     def ensure_reachable(self, *, sites: Sites, tree: CrdbTree, changes: CrdbChanges) -> None:
         crdb: Crdb = self._crdbs.open(address=sites.coordinator.address).read(guid=str(tree.crdb_guid))
         site_settings: list[SiteSettings] = [
-            self._settings_on(site=site, tree=site_tree) for site, site_tree in sites.placed(trees=tree.sites)
+            self._settings_on(site=placed.site, tree=placed.tree) for placed in sites.placed(trees=tree.sites)
         ]
         ensure_sites_hold_the_stored_settings(database_name=tree.name, crdb=crdb, sites=site_settings)
         ensure_reachable_changes(

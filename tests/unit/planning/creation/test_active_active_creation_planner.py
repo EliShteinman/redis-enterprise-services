@@ -14,6 +14,7 @@ from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResour
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
+from redis_enterprise_services.dtos.steps.local_crdb_instance import LocalCrdbInstance
 from redis_enterprise_services.enums.cluster import ClusterType, Environment, RoleManagement
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
@@ -32,7 +33,6 @@ from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
-from redis_enterprise_services.steps.crdb.find_local_crdb_instance import LocalCrdbInstance
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
 from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
 
