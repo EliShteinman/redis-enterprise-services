@@ -12,7 +12,6 @@ CRDB_STEP_KEY: str = "crdb"
 LOCAL_DATABASE_STEP_KEY: str = "local-database"
 DELETE_DATABASE_STEP_KEY: str = "delete-database"
 READ_CRDB_STEP_KEY: str = "read-crdb"
-SITE_KEY_SEPARATOR: str = "/"
 DELETE_CRDB_STEP_KEY: str = "delete-crdb"
 
 
@@ -59,10 +58,6 @@ def cluster_lock_keys(*, cluster: ConfiguredCluster, database_name: str, user_na
         USER_LOCK_KEY.format(api_url=cluster.api_url, name=user_name) for user_name in user_names
     ]
     return [database_key, *user_keys]
-
-
-def on_site(*, cluster_fqdn: str, step_key: str) -> str:
-    return f"{cluster_fqdn}{SITE_KEY_SEPARATOR}{step_key}"
 
 
 def crdb_task_id(*, saga_id: str, step_key: str) -> str:

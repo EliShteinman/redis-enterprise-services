@@ -24,10 +24,10 @@ def held_values_of(*, holds_new: bool, holds_old: bool) -> HeldValues:
 
 
 def same_values(*, current: DatabaseFields, expected: DatabaseFields) -> bool:
-    return current.in_comparable_order() == expected.in_comparable_order()
+    return current.with_sorted_permissions() == expected.with_sorted_permissions()
 
 
 def fields_not_holding(*, current: DatabaseFields, expected: DatabaseFields) -> list[str]:
-    held: DatabaseFields = current.in_comparable_order()
-    wanted: DatabaseFields = expected.in_comparable_order()
-    return [name for name in wanted.set_fields() if getattr(held, name) != getattr(wanted, name)]
+    held: DatabaseFields = current.with_sorted_permissions()
+    wanted: DatabaseFields = expected.with_sorted_permissions()
+    return [name for name in wanted.filled_field_names() if getattr(held, name) != getattr(wanted, name)]
