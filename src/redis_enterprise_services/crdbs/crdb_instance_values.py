@@ -1,10 +1,9 @@
 from redis_enterprise_services.databases.value_comparison import held_values_of
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.dtos.steps.crdb_instances_snapshot import InstanceValues
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError, UnrestorableFieldsError
-
-type InstanceValues = dict[int, DatabaseFields]
 
 
 def held_instance_values(

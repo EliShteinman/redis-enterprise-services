@@ -8,6 +8,7 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.databases.database_activation_waiter import DatabaseActivationWaiter
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
+from redis_enterprise_services.dtos.steps.local_crdb_instance import LocalCrdbInstance
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
@@ -22,11 +23,6 @@ class FindLocalCrdbInstanceInput(BaseModel):
 
     cluster: ClusterAddress
     guid: str
-
-
-class LocalCrdbInstance(BaseModel):
-    instance_id: int
-    db_uid: int
 
 
 class FindLocalCrdbInstanceStep(SagaStep[FindLocalCrdbInstanceInput, LocalCrdbInstance]):

@@ -5,7 +5,6 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.crdbs.crdb_instance_values import (
-    InstanceValues,
     held_instance_values,
     instance_values,
 )
@@ -14,6 +13,7 @@ from redis_enterprise_services.crdbs.crdb_tasks import CrdbTasks, undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.dtos.steps.crdb_instances_snapshot import CrdbInstancesSnapshot, InstanceValues
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
@@ -41,10 +41,6 @@ class UpdateCrdbInstancesInput(BaseModel):
         if empty:
             raise ValueError(f"instances {empty} have no values to change")
         return self
-
-
-class CrdbInstancesSnapshot(BaseModel):
-    values_by_instance: InstanceValues
 
 
 class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot]):
