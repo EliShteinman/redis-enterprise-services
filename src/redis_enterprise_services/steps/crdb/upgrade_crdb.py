@@ -86,13 +86,13 @@ class UpgradeCrdbStep(IrreversibleStep[UpgradeCrdbInput, UpgradedVersion]):
     ) -> UpgradedVersion | None:
         if kept_result:
             return kept_result
-        if not self._was_sent_and_upgraded_every_site(step_input=step_input):
+        if not self._ensure_upgraded_if_sent(step_input=step_input):
             return None
         upgraded: UpgradedVersion = UpgradedVersion(version=step_input.version)
         keep_result_if_none_kept(result=upgraded)
         return upgraded
 
-    def _was_sent_and_upgraded_every_site(self, *, step_input: UpgradeCrdbInput) -> bool:
+    def _ensure_upgraded_if_sent(self, *, step_input: UpgradeCrdbInput) -> bool:
         failure: CrdbTaskFailedError | None = None
         try:
             if not self._crdb_tasks.finish_if_sent(
