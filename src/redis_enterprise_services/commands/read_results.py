@@ -13,6 +13,7 @@ from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfig
 from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.results.active_active_database_result import (
+    ActiveActiveClusterResult,
     ActiveActiveDatabaseResult,
 )
 from redis_enterprise_services.operations.results.database_result import (
@@ -65,14 +66,17 @@ def active_active_read_result(
         guid=guid,
         crdb=crdb,
         first_database_fields=database_read(record=record, keys=first_site.keys),
-        clusters=[
-            active_active_cluster_result(
-                cluster=entry.site.cluster,
-                instances=crdb.instances,
-                cluster_result=read_cluster_result(
-                    cluster=entry.site.cluster, record=record, keys=entry.site.keys, passwords=entry.passwords
-                ),
-            )
-            for entry in sites
-        ],
+        clusters=[read_site_result(entry=entry, crdb=crdb, record=record) for entry in sites],
+    )
+
+
+def read_site_result(
+    *, entry: SitePasswords, crdb: CrdbConfigSnapshot, record: SagaRecord
+) -> ActiveActiveClusterResult:
+    return active_active_cluster_result(
+        cluster=entry.site.cluster,
+        instances=crdb.instances,
+        cluster_result=read_cluster_result(
+            cluster=entry.site.cluster, record=record, keys=entry.site.keys, passwords=entry.passwords
+        ),
     )
