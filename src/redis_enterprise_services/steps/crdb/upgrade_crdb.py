@@ -22,6 +22,7 @@ from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 from redis_enterprise_services.steps.read_after_send import read_after_send
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 
 class UpgradeCrdbInput(BaseModel):
@@ -44,7 +45,10 @@ class SiteOutcome(BaseModel):
     is_untouched: bool
 
 
-class UpgradeCrdbStep(IrreversibleStep[UpgradeCrdbInput, UpgradedVersion]):
+class UpgradeCrdbStep(
+    IrreversibleStep[UpgradeCrdbInput, UpgradedVersion],
+    ReturnedOutcomeStep[UpgradeCrdbInput, UpgradedVersion],
+):
     def __init__(
         self,
         *,
@@ -77,19 +81,17 @@ class UpgradeCrdbStep(IrreversibleStep[UpgradeCrdbInput, UpgradedVersion]):
         raise_unless_every_site_is_upgraded(step_input=step_input, sites=sites, failure=failure)
         keep_result(result=UpgradedVersion(version=step_input.version))
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: UpgradeCrdbInput,
         kept_result: UpgradedVersion | None,
-        keep_result_if_none_kept: KeepResult[UpgradedVersion],
     ) -> UpgradedVersion | None:
         if kept_result:
             return kept_result
         if not self._ensure_upgraded_if_sent(step_input=step_input):
             return None
         upgraded: UpgradedVersion = UpgradedVersion(version=step_input.version)
-        keep_result_if_none_kept(result=upgraded)
         return upgraded
 
     def _ensure_upgraded_if_sent(self, *, step_input: UpgradeCrdbInput) -> bool:

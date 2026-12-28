@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict
 from redis_enterprise_services.planning.keys import READ_PERMISSIONS_STEP_KEY
 from redis_enterprise_services.planning.site import PlacedSite, Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
-from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.update.single_site_settings_planner import held_permission
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
