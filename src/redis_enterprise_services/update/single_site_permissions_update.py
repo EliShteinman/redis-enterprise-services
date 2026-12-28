@@ -20,13 +20,13 @@ from redis_enterprise_services.planning.creation.name_availability import (
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.placement import address_of, cluster_named
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.update.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
     SiteUpdate,
-    same_key,
     site_update,
 )
 from redis_enterprise_services.planning.update.users_diff import UsersDiff, added_without_password, users_diff
@@ -56,7 +56,7 @@ class PreparedPermissionsUpdate(BaseModel):
 
     @property
     def update(self) -> SiteUpdate:
-        return site_update(cluster=self.cluster, tree=self.tree, users=self.users, key_of=same_key)
+        return site_update(site=Site.alone(cluster=self.cluster), tree=self.tree, users=self.users)
 
 
 class SingleSitePermissionsUpdate:
@@ -93,7 +93,9 @@ class SingleSitePermissionsUpdate:
         return f"updating the permissions of {prepared.tree.name}"
 
     def plan(self, *, trace_id: str, prepared: PreparedPermissionsUpdate) -> SagaPlan:
-        return self._planner.plan(cluster=prepared.cluster, tree=prepared.tree, users=prepared.users)
+        return self._planner.plan(
+            site=Site.alone(cluster=prepared.cluster), tree=prepared.tree, users=prepared.users
+        )
 
     def check_before_start(self, *, prepared: PreparedPermissionsUpdate) -> None:
         update: SiteUpdate = prepared.update
@@ -163,9 +165,9 @@ class SingleSitePermissionsUpdate:
         )
         return database_result(
             cluster=prepared.cluster,
-            database_fields=database_read(record=record, key_of=update.key_of),
+            database_fields=database_read(record=record, keys=update.site.keys),
             permissions=updated_permissions(
-                record=record, users=prepared.users, passwords_set=passwords_set, key_of=update.key_of
+                record=record, users=prepared.users, passwords_set=passwords_set, keys=update.site.keys
             ),
         )
 

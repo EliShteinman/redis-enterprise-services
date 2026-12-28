@@ -27,7 +27,7 @@ def raise_if_values_differ(*, uid: int, values: DatabaseFields, expected_values:
 
 
 def raise_if_fields_are_unset(*, uid: int, field_names: list[str], values: DatabaseFields) -> None:
-    unset: set[str] = set(field_names) - set(values.set_fields())
+    unset: set[str] = set(field_names) - set(values.filled_field_names())
     if unset:
         raise UnrestorableFieldsError(
             message=f"fields {sorted(unset)} are not set on database {uid}, cannot restore"
