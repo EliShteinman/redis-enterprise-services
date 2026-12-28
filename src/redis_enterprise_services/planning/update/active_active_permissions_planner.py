@@ -124,6 +124,6 @@ def changed_sources_by_instance(
 
 def site_updates(*, sites: Sites, tree: CrdbTree, users: list[DesiredUser]) -> list[SiteUpdate]:
     return [
-        site_update(site=site, tree=site_tree.database_tree(name=tree.name), users=users)
-        for site, site_tree in sites.placed(trees=tree.sites)
+        site_update(site=placed.site, tree=placed.tree.database_tree(name=tree.name), users=users)
+        for placed in sites.placed(trees=tree.sites)
     ]

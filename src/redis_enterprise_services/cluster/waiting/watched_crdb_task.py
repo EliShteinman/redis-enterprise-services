@@ -37,18 +37,9 @@ class WatchedCrdbTask:
         return answer.status
 
     def failure_error(self, *, status: str, last_read: CrdbTask) -> CrdbTaskFailedError:
-        logger.warning(msg=f"the body of {status} {self.subject}: {last_read}")
-        return CrdbTaskFailedError(
-            message=self._failure_message(status=status, errors=last_read.errors),
-            cluster_error_code=error_code_of_the_polled_cluster(
-                polled_api_url=self._connection.api_url, errors=last_read.errors
-            ),
+        return crdb_task_failed_error(
+            polled_api_url=self._connection.api_url, task_id=self._task_id, task=last_read
         )
-
-    def _failure_message(self, *, status: str, errors: list[CrdbTaskError]) -> str:
-        ended: str = f"{self.subject} ended as {status}"
-        distinct_failing_sites: list[str] = list(dict.fromkeys(error.failing_site for error in errors))
-        return f"{ended} on {', '.join(distinct_failing_sites)}" if distinct_failing_sites else ended
 
     def timeout_error(self) -> CrdbTaskTimeoutError:
         return CrdbTaskTimeoutError(
@@ -65,6 +56,22 @@ def read_crdb_task(*, connection: ClusterConnection, task_id: str) -> CrdbTask:
 
 def crdb_task_of(*, body: JsonValue, subject: str) -> CrdbTask:
     return parse_cluster_body(body=body, adapter=CRDB_TASK, message_prefix=f"{subject} answered without")
+
+
+def crdb_task_failed_error(*, polled_api_url: str, task_id: str, task: CrdbTask) -> CrdbTaskFailedError:
+    logger.warning(msg=f"the body of {task.status} CRDB task {task_id}: {task}")
+    return CrdbTaskFailedError(
+        message=crdb_task_failure_message(task_id=task_id, task=task),
+        cluster_error_code=error_code_of_the_polled_cluster(
+            polled_api_url=polled_api_url, errors=task.errors
+        ),
+    )
+
+
+def crdb_task_failure_message(*, task_id: str, task: CrdbTask) -> str:
+    ended: str = f"CRDB task {task_id} ended as {task.status}"
+    distinct_failing_sites: list[str] = list(dict.fromkeys(error.failing_site for error in task.errors))
+    return f"{ended} on {', '.join(distinct_failing_sites)}" if distinct_failing_sites else ended
 
 
 def error_code_of_the_polled_cluster(*, polled_api_url: str, errors: list[CrdbTaskError]) -> str | None:
