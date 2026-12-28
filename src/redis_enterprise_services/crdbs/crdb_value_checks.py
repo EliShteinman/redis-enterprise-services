@@ -45,7 +45,7 @@ def returned_setting[TValue](*, crdb: Crdb, name: str, value: TValue | None) -> 
 
 def config_fields_not_holding(*, stored: CrdbDatabaseConfig, expected: CrdbDatabaseConfig) -> list[str]:
     return fields_not_holding(
-        current=stored.without_cluster_marks(), expected=expected.without_cluster_marks()
+        current=stored.without_system_tag_marks(), expected=expected.without_system_tag_marks()
     )
 
 
