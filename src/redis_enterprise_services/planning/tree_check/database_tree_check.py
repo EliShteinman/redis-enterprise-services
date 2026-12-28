@@ -155,7 +155,7 @@ class DatabaseTreeCheck:
             call=lambda: self._acls.open(address=address).read(uid=user.acl_uid)
         )
         expected_name: str = self._resource_naming.acl_name(database_name=tree.name, user_name=user.user_name)
-        report_acl(
+        check_acl_name(
             findings=findings,
             cluster_url=address.api_url,
             uid=user.acl_uid,
@@ -173,7 +173,7 @@ class DatabaseTreeCheck:
         report_missing_users(findings=findings, cluster_url=cluster_url, tree=tree, listed_users=listed_users)
 
 
-def report_acl(
+def check_acl_name(
     *, findings: TreeFindings, cluster_url: str, uid: int, expected_name: str, held_name: str | None
 ) -> None:
     if is_none(held_name):
