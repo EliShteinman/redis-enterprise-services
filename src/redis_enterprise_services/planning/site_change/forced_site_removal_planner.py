@@ -14,7 +14,7 @@ from redis_enterprise_services.planning.site_change.site_removal_planner import 
     removed_instance_resource,
 )
 from redis_enterprise_services.planning.step_inputs import fixed_input
-from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan

@@ -12,7 +12,7 @@ from redis_enterprise_services.composition.settings_update_wiring import Setting
 from redis_enterprise_services.composition.site_change_wiring import SiteChangeWiring
 from redis_enterprise_services.composition.state_wiring import StateWiring
 from redis_enterprise_services.composition.upgrade_wiring import UpgradeWiring
-from redis_enterprise_services.config.clusters.cluster_tree import (
+from redis_enterprise_services.config.clusters.configured_clusters import (
     cluster_tree_from_files,
     configured_clusters,
 )

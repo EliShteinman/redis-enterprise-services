@@ -58,7 +58,6 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
             )
             return None
         found: AddedInstance = AddedInstance(instance_id=instance.id)
-        keep_result_if_none_kept(result=found)
         return found
 
     def compensate(self, *, step_input: AddCrdbInstanceInput, result: AddedInstance) -> None:

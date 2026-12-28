@@ -3,12 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from redis_enterprise_services.commands.database_results import (
-    active_active_cluster_result,
-    active_active_result,
-    database_read,
-    site_cluster_result,
-)
+from redis_enterprise_services.commands.crdb_results import active_active_cluster_result, active_active_result
+from redis_enterprise_services.commands.database_results import database_read, site_cluster_result
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.dtos.steps.permissions_snapshot import PermissionsSnapshot
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
