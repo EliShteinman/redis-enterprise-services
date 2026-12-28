@@ -1,89 +1,34 @@
 from collections.abc import Iterator
-from typing import Annotated
 
-from pydantic import (
-    BaseModel,
-    BeforeValidator,
-    ConfigDict,
-    Field,
-    JsonValue,
-    SecretStr,
-    TypeAdapter,
-    ValidationError,
+from pydantic import BaseModel, ConfigDict, TypeAdapter
+
+from redis_enterprise_services.config.clusters.cluster_access import ClusterAccess, cluster_access
+from redis_enterprise_services.config.clusters.tree_entries import (
+    ActiveActiveValues,
+    ClusterEntry,
+    ClusterTree,
+    EnvironmentEntry,
+    EnvironmentOrNetworkValues,
+    LevelValues,
+    NetworkEntry,
+    SiteEntry,
 )
-
 from redis_enterprise_services.config.config_files import config_section
-from redis_enterprise_services.config.field_types import Port
 from redis_enterprise_services.consts.cluster_api import CLUSTER_API_SCHEME
-from redis_enterprise_services.enums.cluster import ClusterType, Environment
+from redis_enterprise_services.enums.cluster import Environment
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.models.crdb_values import CrdbValues
-from redis_enterprise_services.models.database_values import DatabaseValues
-from redis_enterprise_services.models.non_empty import NonEmptyMap, NonEmptySecret, NonEmptyStr
 from redis_enterprise_services.sequences.repeated_values import reject_repeated
 from redis_enterprise_services.urls.url_format import comparable_url
 
 PORT_SEPARATOR: str = ":"
+
+
 CLUSTERS_SECTION: str = "clusters"
-
-type ClusterFqdn = Annotated[
-    str, Field(pattern=r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[1-9][0-9]{0,4})?$")
-]
-
-
-class LevelValues(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    username: NonEmptyStr | None = None
-    password: NonEmptySecret | None = None
-    default_user_password: NonEmptySecret | None = None
-    api_port: Port | None = None
-    database: DatabaseValues = DatabaseValues()
-
-
-class ActiveActiveValues(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    database: DatabaseValues = DatabaseValues()
-    crdb: CrdbValues = CrdbValues()
-
-
-class EnvironmentOrNetworkValues(LevelValues):
-    active_active: ActiveActiveValues = ActiveActiveValues()
-
-
-class ClusterEntry(LevelValues):
-    type: ClusterType = ClusterType.GENERIC
-
-
-class SiteEntry(LevelValues):
-    clusters: NonEmptyMap[ClusterFqdn, ClusterEntry]
-
-
-class NetworkEntry(EnvironmentOrNetworkValues):
-    sites: NonEmptyMap[str, SiteEntry]
-
-
-class EnvironmentEntry(EnvironmentOrNetworkValues):
-    networks: NonEmptyMap[str, NetworkEntry]
-
-
-def upper_keys(tree: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    return {key.upper(): value for key, value in tree.items()}
-
-
-type ClusterTree = Annotated[NonEmptyMap[Environment, EnvironmentEntry], BeforeValidator(upper_keys)]
 
 
 def cluster_tree_from_files() -> ClusterTree:
     return TypeAdapter(ClusterTree).validate_python(config_section(section=CLUSTERS_SECTION))
-
-
-class ClusterAccess(BaseModel):
-    username: str
-    password: SecretStr
-    default_user_password: SecretStr
-    api_port: Port = 9443
 
 
 class TreePath(BaseModel):
@@ -167,19 +112,6 @@ def merged_crdb_values(*, levels: list[ActiveActiveValues]) -> CrdbValues:
     for level in levels:
         merged = merged.overridden_by(other=level.crdb)
     return merged
-
-
-def cluster_access(*, fqdn: str, levels: list[LevelValues]) -> ClusterAccess:
-    merged: dict[str, object] = {}
-    for level in levels:
-        merged.update(level.model_dump(include=set(ClusterAccess.model_fields), exclude_none=True))
-    try:
-        return ClusterAccess.model_validate(merged)
-    except ValidationError as error:
-        missing: list[str] = [str(detail["loc"][0]) for detail in error.errors()]
-        raise ValueError(
-            f"cluster {fqdn} has no {', '.join(missing)}: set it on the cluster or on a level above it"
-        ) from None
 
 
 def api_url_of(*, fqdn: str, api_port: int) -> str:
