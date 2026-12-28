@@ -34,22 +34,25 @@ class SingleSiteCreationPlanner:
             ),
         )
 
+    def _database_step(self, *, site: Site, spec: DatabaseSpec) -> AnyPlannedStep:
+        return self._steps.database_step(
+            address=site.address,
+            database=database_to_create_on(cluster=site.cluster, database=spec.database),
+        )
+
     def _planned_steps(self, *, site: Site, spec: DatabaseSpec) -> list[AnyPlannedStep]:
-        address: ClusterAddress = site.address
         users_resources: list[UserResources] = resources_of_users(
             resource_naming=self._resource_naming, spec=spec, keys=site.keys
         )
         return [
-            self._steps.database_step(
-                address=address, database=database_to_create_on(cluster=site.cluster, database=spec.database)
-            ),
-            *self._users_steps(address=address, spec=spec, users_resources=users_resources),
+            self._database_step(site=site, spec=spec),
+            *self._users_steps(address=site.address, spec=spec, users_resources=users_resources),
             *self._steps.permissions_steps(
-                address=address, database_uid_of=created_database_uid, resources_of_users=users_resources
+                address=site.address, database_uid_of=created_database_uid, resources_of_users=users_resources
             ),
             self._steps.read_database_step(
                 key=READ_DATABASE_STEP_KEY,
-                address=address,
+                address=site.address,
                 database_uid_of=created_database_uid,
                 resources_of_users=users_resources,
             ),
