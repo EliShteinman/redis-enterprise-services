@@ -16,7 +16,7 @@ from redis_enterprise_services.planning.update.active_active_settings_planner im
     ActiveActiveSettingsPlanner,
     CrdbSettingsUpdate,
 )
-from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.grow_crdb_shards import GrowCrdbShardsStep
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbAfterPivotStep, ReadCrdbStep

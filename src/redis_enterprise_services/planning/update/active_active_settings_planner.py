@@ -18,7 +18,7 @@ from redis_enterprise_services.planning.keys import (
 )
 from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.step_inputs import fixed_input
-from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.update.placed_crdb import (
     PlacedCrdb,
     read_permissions_on_every_site,
