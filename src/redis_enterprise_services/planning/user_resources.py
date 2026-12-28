@@ -88,20 +88,13 @@ def user_resources_on_every_site(
 def user_resources(
     *, resource_naming: UserResourceNaming, database_name: str, user_name: str, keys: SiteKeys
 ) -> UserResources:
+    acl_name: str = resource_naming.acl_name(database_name=database_name, user_name=user_name)
+    role_name: str = resource_naming.role_name(database_name=database_name, user_name=user_name)
+    acl_key: str = keys.of(step_key=acl_step_key(user_name=user_name))
+    role_key: str = keys.of(step_key=role_step_key(user_name=user_name))
+    user_key: str = keys.of(step_key=user_step_key(user_name=user_name))
     return UserResources(
-        acl=UserResource(
-            kind=ClusterResourceKind.ACL,
-            name=resource_naming.acl_name(database_name=database_name, user_name=user_name),
-            step_key=keys.of(step_key=acl_step_key(user_name=user_name)),
-        ),
-        role=UserResource(
-            kind=ClusterResourceKind.ROLE,
-            name=resource_naming.role_name(database_name=database_name, user_name=user_name),
-            step_key=keys.of(step_key=role_step_key(user_name=user_name)),
-        ),
-        user=UserResource(
-            kind=ClusterResourceKind.USER,
-            name=user_name,
-            step_key=keys.of(step_key=user_step_key(user_name=user_name)),
-        ),
+        acl=UserResource(kind=ClusterResourceKind.ACL, name=acl_name, step_key=acl_key),
+        role=UserResource(kind=ClusterResourceKind.ROLE, name=role_name, step_key=role_key),
+        user=UserResource(kind=ClusterResourceKind.USER, name=user_name, step_key=user_key),
     )
