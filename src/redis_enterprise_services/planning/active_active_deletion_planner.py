@@ -1,7 +1,7 @@
 import logging
 from functools import partial
 
-from redis_enterprise_services.planning.creation_steps import fixed_input
+from redis_enterprise_services.planning.creation_inputs import fixed_input
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, crdb_task_id, lock_keys
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.single_site_deletion_planner import SingleSiteDeletionPlanner
