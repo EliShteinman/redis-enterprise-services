@@ -1,44 +1,54 @@
 from functools import partial
-from typing import Any
+from typing import ClassVar
+
+from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
-from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
+from redis_enterprise_services.dtos.steps.crdb_instances_snapshot import CrdbInstancesSnapshot, InstanceValues
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.dtos.steps.local_crdb_instance import LocalCrdbInstance
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     LOCAL_DATABASE_STEP_KEY,
     PERMISSIONS_STEP_KEY,
     READ_CRDB_STEP_KEY,
     crdb_task_id,
-    on_site,
 )
-from redis_enterprise_services.planning.placement import address_of
-from redis_enterprise_services.planning.planned import UserResources
+from redis_enterprise_services.planning.planned import SiteUserResources
 from redis_enterprise_services.planning.role_permissions import (
     created_permission_fields,
 )
+from redis_enterprise_services.planning.site import Site, SiteKeys, Sites
 from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput
-from redis_enterprise_services.steps.crdb.find_local_crdb_instance import (
-    FindLocalCrdbInstanceInput,
-    LocalCrdbInstance,
-)
+from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceInput
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput
-from redis_enterprise_services.steps.crdb.update_crdb_instances import (
-    CrdbInstancesSnapshot,
-    UpdateCrdbInstancesInput,
-)
+from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
 
-type AnyPlannedStep = PlannedStep[Any, Any]
+
+class CrdbToCreate(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    saga_id: str
+    sites: Sites
+    database: DatabaseToCreate
+    settings: CrdbCreationSettings
+
+    @property
+    def coordinator(self) -> ClusterAddress:
+        return self.sites.coordinator.address
+
+    def task_id(self, *, step_key: str) -> str:
+        return crdb_task_id(saga_id=self.saga_id, step_key=step_key)
 
 
 class ActiveActiveSteps:
@@ -59,45 +69,24 @@ class ActiveActiveSteps:
         self.read_crdb: SagaStep[ReadCrdbInput, CrdbConfigSnapshot] = read_crdb
         self.database_body_builder: DatabaseCreationBodyBuilder = database_body_builder
 
-    def creation_step(
-        self,
-        *,
-        saga_id: str,
-        coordinator: ClusterAddress,
-        members: list[ClusterAddress],
-        database: DatabaseToCreate,
-        settings: CrdbCreationSettings,
-    ) -> AnyPlannedStep:
+    def creation_step(self, *, crdb: CrdbToCreate) -> AnyPlannedStep:
         return PlannedStep(
             key=CRDB_STEP_KEY,
             step=self.create_crdb,
-            build_input=partial(
-                fixed_input,
-                step_input=CreateCrdbInput(
-                    coordinator=coordinator,
-                    members=members,
-                    database=database,
-                    settings=settings,
-                    task_id=crdb_task_id(saga_id=saga_id, step_key=CRDB_STEP_KEY),
-                ),
-            ),
+            build_input=partial(fixed_input, step_input=creation_input(crdb=crdb)),
         )
 
-    def local_instance_step(self, *, cluster: ConfiguredCluster) -> AnyPlannedStep:
+    def local_instance_step(self, *, site: Site) -> AnyPlannedStep:
         return PlannedStep(
-            key=on_site(cluster_fqdn=cluster.fqdn, step_key=LOCAL_DATABASE_STEP_KEY),
+            key=site.keys.of(step_key=LOCAL_DATABASE_STEP_KEY),
             step=self.find_local_instance,
-            build_input=partial(local_instance_input, address=address_of(cluster=cluster)),
+            build_input=partial(local_instance_input, address=site.address),
         )
 
     def permissions_steps(
-        self,
-        *,
-        saga_id: str,
-        coordinator: ClusterAddress,
-        resources_of_users_by_fqdn: dict[str, list[UserResources]],
+        self, *, crdb: CrdbToCreate, resources_by_site: list[SiteUserResources]
     ) -> list[AnyPlannedStep]:
-        if not any(resources_of_users_by_fqdn.values()):
+        if not any(on_site.resources_of_users for on_site in resources_by_site):
             return []
         return [
             PlannedStep(
@@ -105,45 +94,53 @@ class ActiveActiveSteps:
                 step=self.update_instances,
                 build_input=partial(
                     crdb_permissions_input,
-                    coordinator=coordinator,
-                    resources_of_users_by_fqdn=resources_of_users_by_fqdn,
-                    task_id=crdb_task_id(saga_id=saga_id, step_key=PERMISSIONS_STEP_KEY),
+                    crdb=crdb,
+                    resources_by_site=resources_by_site,
                 ),
             )
         ]
 
-    def read_crdb_step(
-        self, *, coordinator: ClusterAddress, database: DatabaseToCreate, settings: CrdbCreationSettings
-    ) -> AnyPlannedStep:
+    def read_crdb_step(self, *, crdb: CrdbToCreate) -> AnyPlannedStep:
         return PlannedStep(
             key=READ_CRDB_STEP_KEY,
             step=self.read_crdb,
             build_input=partial(
                 read_crdb_input,
-                coordinator=coordinator,
-                expected_config=CrdbDatabaseConfig.sent_in(body=self.database_body_builder(spec=database)),
-                expected_settings=settings,
+                crdb=crdb,
+                expected_config=CrdbDatabaseConfig.sent_in(
+                    body=self.database_body_builder(spec=crdb.database)
+                ),
             ),
         )
+
+
+def creation_input(*, crdb: CrdbToCreate) -> CreateCrdbInput:
+    return CreateCrdbInput(
+        coordinator=crdb.coordinator,
+        members=crdb.sites.addresses,
+        database=crdb.database,
+        settings=crdb.settings,
+        task_id=crdb.task_id(step_key=CRDB_STEP_KEY),
+    )
 
 
 def created_crdb_of(*, step_results: StepResults) -> CreatedCrdb:
     return step_results.result_of(key=CRDB_STEP_KEY, result_type=CreatedCrdb)
 
 
-def local_instance_of(*, step_results: StepResults, cluster_fqdn: str) -> LocalCrdbInstance:
+def local_instance_of(*, step_results: StepResults, keys: SiteKeys) -> LocalCrdbInstance:
     return step_results.result_of(
-        key=on_site(cluster_fqdn=cluster_fqdn, step_key=LOCAL_DATABASE_STEP_KEY),
+        key=keys.of(step_key=LOCAL_DATABASE_STEP_KEY),
         result_type=LocalCrdbInstance,
     )
 
 
-def local_database_uid(*, step_results: StepResults, cluster_fqdn: str) -> int:
-    return local_instance_of(step_results=step_results, cluster_fqdn=cluster_fqdn).db_uid
+def local_database_uid(*, step_results: StepResults, keys: SiteKeys) -> int:
+    return local_instance_of(step_results=step_results, keys=keys).db_uid
 
 
-def local_instance_id(*, step_results: StepResults, cluster_fqdn: str) -> int:
-    return local_instance_of(step_results=step_results, cluster_fqdn=cluster_fqdn).instance_id
+def local_instance_id(*, step_results: StepResults, keys: SiteKeys) -> int:
+    return local_instance_of(step_results=step_results, keys=keys).instance_id
 
 
 def local_instance_input(*, step_results: StepResults, address: ClusterAddress) -> FindLocalCrdbInstanceInput:
@@ -151,43 +148,35 @@ def local_instance_input(*, step_results: StepResults, address: ClusterAddress) 
 
 
 def crdb_permissions_input(
-    *,
-    step_results: StepResults,
-    coordinator: ClusterAddress,
-    resources_of_users_by_fqdn: dict[str, list[UserResources]],
-    task_id: str,
+    *, step_results: StepResults, crdb: CrdbToCreate, resources_by_site: list[SiteUserResources]
 ) -> UpdateCrdbInstancesInput:
     return UpdateCrdbInstancesInput(
-        coordinator=coordinator,
+        coordinator=crdb.coordinator,
         guid=created_crdb_of(step_results=step_results).guid,
         values_by_instance=permissions_by_instance(
-            step_results=step_results, resources_of_users_by_fqdn=resources_of_users_by_fqdn
+            step_results=step_results, resources_by_site=resources_by_site
         ),
-        task_id=task_id,
+        task_id=crdb.task_id(step_key=PERMISSIONS_STEP_KEY),
     )
 
 
 def permissions_by_instance(
-    *, step_results: StepResults, resources_of_users_by_fqdn: dict[str, list[UserResources]]
-) -> dict[int, DatabaseFields]:
+    *, step_results: StepResults, resources_by_site: list[SiteUserResources]
+) -> InstanceValues:
     return {
-        local_instance_id(step_results=step_results, cluster_fqdn=cluster_fqdn): created_permission_fields(
-            step_results=step_results, resources_of_users=resources_of_users
+        local_instance_id(step_results=step_results, keys=on_site.site.keys): created_permission_fields(
+            step_results=step_results, resources_of_users=on_site.resources_of_users
         )
-        for cluster_fqdn, resources_of_users in resources_of_users_by_fqdn.items()
+        for on_site in resources_by_site
     }
 
 
 def read_crdb_input(
-    *,
-    step_results: StepResults,
-    coordinator: ClusterAddress,
-    expected_config: CrdbDatabaseConfig,
-    expected_settings: CrdbCreationSettings,
+    *, step_results: StepResults, crdb: CrdbToCreate, expected_config: CrdbDatabaseConfig
 ) -> ReadCrdbInput:
     return ReadCrdbInput(
-        coordinator=coordinator,
+        coordinator=crdb.coordinator,
         guid=created_crdb_of(step_results=step_results).guid,
         expected_config=expected_config,
-        expected_settings=expected_settings,
+        expected_settings=crdb.settings,
     )
