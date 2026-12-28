@@ -11,15 +11,9 @@ from redis_enterprise_services.exceptions.planning import (
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.spec.database_tree import SiteTree
-from redis_enterprise_services.planning.tree_check.crdb_tree_check import (
-    CheckedSite,
-    CrdbTreeCheck,
-    Member,
-    crdb_if_present,
-)
-from redis_enterprise_services.planning.tree_check.database_tree_check import (
-    CrdbPresence,
-)
+from redis_enterprise_services.planning.tree_check.crdb_checks import CheckedSite, Member, crdb_if_present
+from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
+from redis_enterprise_services.planning.tree_check.database_checks import CrdbPresence
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.urls.url_format import is_same_url
 

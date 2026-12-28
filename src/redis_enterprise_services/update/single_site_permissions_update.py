@@ -24,12 +24,17 @@ from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
-from redis_enterprise_services.planning.update.single_site_permissions_planner import (
-    SingleSitePermissionsPlanner,
-    SiteUpdate,
-    site_update,
+from redis_enterprise_services.planning.update.permissions.permissions_changes import (
+    new_acl_rules,
+    password_changes,
+    reversible_changes,
+    role_permissions_change,
 )
-from redis_enterprise_services.planning.update.users_diff import (
+from redis_enterprise_services.planning.update.permissions.single_site_permissions_planner import (
+    SingleSitePermissionsPlanner,
+)
+from redis_enterprise_services.planning.update.permissions.site_update import SiteUpdate, site_update
+from redis_enterprise_services.planning.update.permissions.users_diff import (
     UsersDiff,
     reject_added_users_without_a_password,
     users_diff,
@@ -147,7 +152,7 @@ class SingleSitePermissionsUpdate:
     def _changes_not_done(self, *, update: SiteUpdate, record: SagaRecord) -> list[RemainingResource]:
         return remaining_not_done(
             planned=[
-                *self._planner.password_changes(update=update),
+                *password_changes(update=update),
                 *planned_resources_of(deletions=self._planner.removals(update=update)),
             ],
             record=record,
@@ -156,10 +161,10 @@ class SingleSitePermissionsUpdate:
     def _changes_not_undone(self, *, update: SiteUpdate, record: SagaRecord) -> list[RemainingResource]:
         return remaining_not_undone(
             changes=[
-                *self._planner.reversible_changes(update=update),
-                *self._planner.role_permissions_change(update=update),
+                *reversible_changes(update=update, resource_naming=self._resource_naming),
+                *role_permissions_change(update=update),
             ],
-            new_acl_rules=self._planner.new_acl_rules(update=update),
+            new_acl_rules=new_acl_rules(update=update),
             record=record,
         )
 
@@ -168,7 +173,7 @@ class SingleSitePermissionsUpdate:
         passwords_set: dict[str, str] = passwords_set_by_the_update(
             users=prepared.users,
             added_names={user.name for user in update.diff.added},
-            password_changes=self._planner.password_changes(update=update),
+            password_changes=password_changes(update=update),
             record=record,
         )
         return database_result(

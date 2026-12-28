@@ -15,10 +15,8 @@ from redis_enterprise_services.dtos.cluster.database_fields import DatabaseField
 from redis_enterprise_services.dtos.steps.local_crdb_instance import LocalCrdbInstance
 from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.site import Site, Sites
-from redis_enterprise_services.planning.site_change.site_addition_planner import (
-    SiteAddition,
-    SiteAdditionPlanner,
-)
+from redis_enterprise_services.planning.site_change.site_addition import SiteAddition
+from redis_enterprise_services.planning.site_change.site_addition_planner import SiteAdditionPlanner
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.user_resources import UserResourceNaming

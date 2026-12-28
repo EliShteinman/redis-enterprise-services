@@ -4,9 +4,11 @@ from redis_enterprise_services.planning.creation.creation_steps import CreationS
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, READ_PERMISSIONS_STEP_KEY
 from redis_enterprise_services.planning.site import PlacedSite
 from redis_enterprise_services.planning.spec.database_tree import SiteTree
-from redis_enterprise_services.planning.update.permissions_steps import (
+from redis_enterprise_services.planning.update.permissions.permission_sources import (
     HeldPermission,
     PermissionSource,
+)
+from redis_enterprise_services.planning.update.permissions.permissions_steps import (
     PermissionsSteps,
     read_database_input,
 )

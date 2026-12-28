@@ -54,7 +54,7 @@
 
 - **יישור של אתר שונה** ב-CRDB, אחרי `sites_diverged`: route נפרד, שרק אדם מפעיל.
 - **`sharding` ו-`shard_key_regex`:** לא בעריכה עד שייבדקו במעבדה על DB עם נתונים.
-- `UpdateDatabaseStep` משווה את הערכים בקלאסטר לערכים שנשלחו בשוויון מלא (רק סדר ברשימות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS`
+- `UpdateDatabaseStep` משווה את הערכים בקלאסטר לערכים שנשלחו בשוויון מלא (רק סדר ההרשאות ב-`roles_permissions`
   לא משנה). שדה שהקלאסטר מנרמל, למשל `tags` שמקבל `isSystem: false`, לא ייראה כמו הערך החדש, ו-`find_outcome` יחזיר
   `UpdateOutcomeUnclearError`. לפני שעורכים שדות כאלה צריך כלל השוואה ב-`consts/`.
 
