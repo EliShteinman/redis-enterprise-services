@@ -11,7 +11,8 @@ from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.steps.removed_instance import RemovedInstance
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -25,7 +26,7 @@ class ForceRemoveCrdbInstanceInput(BaseModel):
     task_id: str
 
 
-class ForceRemoveCrdbInstanceStep(SagaStep[ForceRemoveCrdbInstanceInput, RemovedInstance]):
+class ForceRemoveCrdbInstanceStep(IrreversibleStep[ForceRemoveCrdbInstanceInput, RemovedInstance]):
     def __init__(self, *, crdbs: CrdbRepositoryOpener, crdb_tasks: CrdbTasks) -> None:
         self._crdbs: CrdbRepositoryOpener = crdbs
         self._crdb_tasks: CrdbTasks = crdb_tasks
@@ -65,12 +66,6 @@ class ForceRemoveCrdbInstanceStep(SagaStep[ForceRemoveCrdbInstanceInput, Removed
         )
         keep_result_if_none_kept(result=result)
         return result
-
-    def compensate(self, *, step_input: ForceRemoveCrdbInstanceInput, result: RemovedInstance) -> None:
-        logger.info(
-            msg=f"a forced removal is not undone: instance {result.instance_id} stays out of CRDB "
-            f"{step_input.guid}"
-        )
 
     def _remove(self, *, step_input: ForceRemoveCrdbInstanceInput) -> None:
         coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)

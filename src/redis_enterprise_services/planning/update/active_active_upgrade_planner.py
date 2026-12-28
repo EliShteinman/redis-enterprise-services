@@ -95,18 +95,18 @@ class ActiveActiveUpgradePlanner:
     def _read_database_steps(self, *, upgrade: CrdbUpgrade) -> list[AnyPlannedStep]:
         return [
             PlannedStep(
-                key=site.keys.of(step_key=READ_DATABASE_STEP_KEY),
+                key=placed.site.keys.of(step_key=READ_DATABASE_STEP_KEY),
                 step=self._read_database_after_pivot,
                 build_input=partial(
                     fixed_input,
                     step_input=ReadDatabaseInput(
-                        cluster=site.address,
-                        uid=tree.db_uid,
+                        cluster=placed.site.address,
+                        uid=placed.tree.db_uid,
                         expected_values=DatabaseFields(),
                     ),
                 ),
             )
-            for site, tree in upgrade.placed_sites
+            for placed in upgrade.placed_sites
         ]
 
     def _read_crdb_step(self, *, upgrade: CrdbUpgrade) -> AnyPlannedStep:
