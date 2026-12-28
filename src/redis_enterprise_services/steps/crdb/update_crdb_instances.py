@@ -87,7 +87,7 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
     def compensate(self, *, step_input: UpdateCrdbInstancesInput, result: CrdbInstancesSnapshot) -> None:
         logger.info(msg=f"restoring the instance values of CRDB {step_input.guid}")
         undo_id: str = undo_task_id(task_id=step_input.task_id)
-        self._settle_update_and_undo(
+        self._wait_for_running_update_and_undo(
             coordinator=step_input.coordinator, task_id=step_input.task_id, undo_id=undo_id
         )
         crdb_holds: HeldValues = self._held(step_input=step_input, old=result)
@@ -104,9 +104,11 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
             case HeldValues.NEITHER:
                 raise changed_after_update_error(guid=step_input.guid)
 
-    def _settle_update_and_undo(self, *, coordinator: ClusterAddress, task_id: str, undo_id: str) -> None:
+    def _wait_for_running_update_and_undo(
+        self, *, coordinator: ClusterAddress, task_id: str, undo_id: str
+    ) -> None:
         for sent_task_id in (task_id, undo_id):
-            self._crdb_tasks.settle(cluster=coordinator, task_id=sent_task_id)
+            self._crdb_tasks.wait_if_running(cluster=coordinator, task_id=sent_task_id)
 
     def _held(self, *, step_input: UpdateCrdbInstancesInput, old: CrdbInstancesSnapshot) -> HeldValues:
         current: CrdbInstancesSnapshot = self._current(step_input=step_input)

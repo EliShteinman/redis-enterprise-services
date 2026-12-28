@@ -78,12 +78,12 @@ class CrdbTasks:
             return None
         return self._finished_task(cluster=cluster, task=task, task_id=task_id)
 
-    def settle(self, *, cluster: ClusterAddress, task_id: str) -> None:
+    def wait_if_running(self, *, cluster: ClusterAddress, task_id: str) -> None:
         task: CrdbTask | None = self._read_task_unless_unknown(cluster=cluster, task_id=task_id)
         if not task or not task.is_running:
             return
         logger.info(msg=f"waiting for CRDB task {task_id} to end before deciding")
-        self._wait_unless_failed(cluster=cluster, task_id=task_id)
+        self._wait_ignoring_failure(cluster=cluster, task_id=task_id)
 
     def _read_task(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
         return read_crdb_task(connection=self._connections.open(address=cluster), task_id=task_id)
@@ -108,7 +108,7 @@ class CrdbTasks:
         logger.info(msg=f"CRDB task {task_id} is still {task.status}, waiting for it")
         return self.wait_until_finished(cluster=cluster, task_id=task_id)
 
-    def _wait_unless_failed(self, *, cluster: ClusterAddress, task_id: str) -> None:
+    def _wait_ignoring_failure(self, *, cluster: ClusterAddress, task_id: str) -> None:
         try:
             self.wait_until_finished(cluster=cluster, task_id=task_id)
         except CrdbTaskFailedError:
