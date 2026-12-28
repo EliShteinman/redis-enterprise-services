@@ -23,8 +23,9 @@ from redis_enterprise_services.planning.placement import resolve_cluster
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
-    planned_resources_by_step_key,
+    planned_single_site_creation,
 )
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
@@ -71,7 +72,7 @@ class SingleSiteCreation:
         return f"creating {prepared.spec.database.name}"
 
     def plan(self, *, trace_id: str, prepared: PreparedCreation) -> SagaPlan:
-        return self._planner.plan(cluster=prepared.cluster, spec=prepared.spec)
+        return self._planner.plan(site=Site.alone(cluster=prepared.cluster), spec=prepared.spec)
 
     def check_before_start(self, *, prepared: PreparedCreation) -> None:
         self._name_availability.ensure_free(
@@ -100,15 +101,13 @@ class SingleSiteCreation:
     def remaining_resources(
         self, *, prepared: PreparedCreation, record: SagaRecord
     ) -> list[RemainingResource]:
-        return remaining_resources(
-            planned_by_step_key=self._planned_resources(prepared=prepared), record=record
-        )
+        return remaining_resources(planned=self._planned_resources(prepared=prepared), record=record)
 
-    def _planned_resources(self, *, prepared: PreparedCreation) -> dict[str, PlannedResource]:
-        return planned_resources_by_step_key(
+    def _planned_resources(self, *, prepared: PreparedCreation) -> list[PlannedResource]:
+        return planned_single_site_creation(
             spec=prepared.spec,
             resource_naming=self._resource_naming,
-            cluster=prepared.cluster,
+            site=Site.alone(cluster=prepared.cluster),
         )
 
     def cluster_of_step(self, *, prepared: PreparedCreation, step_key: str) -> ConfiguredCluster:

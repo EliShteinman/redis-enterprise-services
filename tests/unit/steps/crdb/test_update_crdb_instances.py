@@ -9,13 +9,13 @@ from redis_enterprise_services.crdbs.crdb_tasks import undo_task_id
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.dtos.steps.crdb_instances_snapshot import CrdbInstancesSnapshot
 from redis_enterprise_services.exceptions.cluster import (
     UnrestorableFieldsError,
     UpdateOutcomeUnclearError,
 )
 from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.steps.crdb.update_crdb_instances import (
-    CrdbInstancesSnapshot,
     UpdateCrdbInstancesInput,
     UpdateCrdbInstancesStep,
 )
