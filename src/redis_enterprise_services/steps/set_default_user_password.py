@@ -35,11 +35,7 @@ class SetDefaultUserPasswordStep(UpdateDatabaseStep):
             already_shown: bool = any(before.values == step_input.values for before in kept)
             if not already_shown or not is_unanswered(error=error):
                 raise
-            raise SamePasswordUnconfirmedError(
-                message=f"database {step_input.uid} already showed this password, so an unanswered change "
-                f"to it is sent again: {error.coded_message()}",
-                cluster=error.cluster,
-            ) from error
+            raise same_password_unconfirmed_error(uid=step_input.uid, error=error) from error
 
     @override
     def _apply(
@@ -83,3 +79,13 @@ def is_unanswered(*, error: RedisEnterpriseServicesError) -> bool:
     if isinstance(error, ClusterRejectedRequestError):
         return is_server_failure(error=error)
     return isinstance(error, (ClusterClientUnansweredError, UnreadableClusterResponseError))
+
+
+def same_password_unconfirmed_error(
+    *, uid: int, error: RedisEnterpriseServicesError
+) -> SamePasswordUnconfirmedError:
+    return SamePasswordUnconfirmedError(
+        message=f"database {uid} already showed this password, so an unanswered change "
+        f"to it is sent again: {error.coded_message()}",
+        cluster=error.cluster,
+    )

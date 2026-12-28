@@ -100,26 +100,7 @@ class ActiveActiveSettingsPlanner:
         )
 
     def planned_changes(self, *, update: CrdbSettingsUpdate) -> list[PlannedResource]:
-        return [
-            PlannedResource(
-                step_key=step_key,
-                cluster_url=update.sites.coordinator.cluster.api_url,
-                resource_type=ClusterResourceKind.CRDB,
-                name=update.tree.name,
-                crdb_guid=update.tree.crdb_guid,
-            )
-            for step_key in changing_step_keys(update=update)
-        ] + [
-            PlannedResource(
-                step_key=placed.site.keys.of(step_key=SITE_VALUES_STEP_KEY),
-                cluster_url=placed.site.cluster.api_url,
-                resource_type=ClusterResourceKind.DATABASE,
-                name=update.tree.name,
-                uid=placed.tree.db_uid,
-            )
-            for placed in update.placed_sites
-            if update.values_set_on_every_site.filled_field_names()
-        ]
+        return crdb_changes(update=update) + database_changes_on_every_site(update=update)
 
     def _settings_steps(self, *, saga_id: str, update: CrdbSettingsUpdate) -> list[AnyPlannedStep]:
         if update.reversible_settings.is_empty:
@@ -205,6 +186,34 @@ class ActiveActiveSettingsPlanner:
             step=self._read_crdb_after_pivot if update.new_shards_count else self._read_crdb,
             build_input=partial(fixed_input, step_input=step_input),
         )
+
+
+def crdb_changes(*, update: CrdbSettingsUpdate) -> list[PlannedResource]:
+    return [
+        PlannedResource(
+            step_key=step_key,
+            cluster_url=update.sites.coordinator.cluster.api_url,
+            resource_type=ClusterResourceKind.CRDB,
+            name=update.tree.name,
+            crdb_guid=update.tree.crdb_guid,
+        )
+        for step_key in changing_step_keys(update=update)
+    ]
+
+
+def database_changes_on_every_site(*, update: CrdbSettingsUpdate) -> list[PlannedResource]:
+    if not update.values_set_on_every_site.filled_field_names():
+        return []
+    return [
+        PlannedResource(
+            step_key=placed.site.keys.of(step_key=SITE_VALUES_STEP_KEY),
+            cluster_url=placed.site.cluster.api_url,
+            resource_type=ClusterResourceKind.DATABASE,
+            name=update.tree.name,
+            uid=placed.tree.db_uid,
+        )
+        for placed in update.placed_sites
+    ]
 
 
 def changing_step_keys(*, update: CrdbSettingsUpdate) -> list[str]:
