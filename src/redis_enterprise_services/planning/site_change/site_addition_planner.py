@@ -37,7 +37,7 @@ from redis_enterprise_services.planning.update.single_site_permissions_planner i
 from redis_enterprise_services.planning.user_resources import (
     UserResourceNaming,
     UserResources,
-    user_resources,
+    resources_of_named_users,
 )
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
@@ -105,15 +105,12 @@ class SiteAdditionPlanner:
         ]
 
     def users_resources(self, *, addition: SiteAddition) -> list[UserResources]:
-        return [
-            user_resources(
-                resource_naming=self._resource_naming,
-                database_name=addition.tree.name,
-                user_name=user.name,
-                keys=addition.new_site.keys,
-            )
-            for user in addition.users
-        ]
+        return resources_of_named_users(
+            resource_naming=self._resource_naming,
+            database_name=addition.tree.name,
+            user_names=[user.name for user in addition.users],
+            keys=addition.new_site.keys,
+        )
 
     def _new_site_user_resources(self, *, addition: SiteAddition) -> list[PlannedResource]:
         return [

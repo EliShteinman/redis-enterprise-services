@@ -6,6 +6,7 @@ from pydantic import BaseModel, SecretStr
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.dtos.steps.local_crdb_instance import LocalCrdbInstance
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
@@ -26,10 +27,7 @@ from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.add_crdb_instance import AddCrdbInstanceStep
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
-from redis_enterprise_services.steps.crdb.find_local_crdb_instance import (
-    FindLocalCrdbInstanceStep,
-    LocalCrdbInstance,
-)
+from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceStep
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbStep
 from redis_enterprise_services.steps.crdb.update_crdb_instances import (
     UpdateCrdbInstancesInput,
