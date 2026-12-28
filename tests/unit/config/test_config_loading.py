@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from redis_enterprise_services.composition.config_checks import CONFIG_TOPICS
-from redis_enterprise_services.config.clusters.cluster_tree import (
+from redis_enterprise_services.config.clusters.configured_clusters import (
     cluster_tree_from_files,
     configured_clusters,
 )

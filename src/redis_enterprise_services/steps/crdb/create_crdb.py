@@ -21,7 +21,8 @@ from redis_enterprise_services.exceptions.cluster import (
     UnreadableClusterResponseError,
 )
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -42,7 +43,7 @@ class CreateCrdbInput(BaseModel):
         return self
 
 
-class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
+class CreateCrdbStep(ReturnedOutcomeStep[CreateCrdbInput, CreatedCrdb]):
     def __init__(self, *, crdbs: CrdbRepositoryOpener, crdb_tasks: CrdbTasks) -> None:
         self._crdbs: CrdbRepositoryOpener = crdbs
         self._crdb_tasks: CrdbTasks = crdb_tasks
@@ -59,12 +60,11 @@ class CreateCrdbStep(SagaStep[CreateCrdbInput, CreatedCrdb]):
             raise
         keep_result(result=created_crdb(task=task, task_id=step_input.task_id))
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: CreateCrdbInput,
         kept_result: CreatedCrdb | None,
-        keep_result_if_none_kept: KeepResult[CreatedCrdb],
     ) -> CreatedCrdb | None:
         if kept_result:
             return (
