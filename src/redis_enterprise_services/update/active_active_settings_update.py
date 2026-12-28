@@ -72,19 +72,17 @@ class ActiveActiveSettingsUpdate:
         clusters: list[ConfiguredCluster] = distinct_clusters_named(
             clusters=self._clusters, fqdns=[site.cluster for site in request.crdb.sites]
         )
-        database_values: DatabaseFields = self._same_values_on_every_site(
-            clusters=clusters, changes=request.changes
+        prepared: PreparedCrdbSettingsUpdate = PreparedCrdbSettingsUpdate(
+            sites=Sites.of_crdb(clusters=clusters),
+            tree=request.crdb,
+            changes=request.changes,
+            database_values=self._same_values_on_every_site(clusters=clusters, changes=request.changes),
         )
         logger.info(
             msg=f"updating the settings of Active-Active {request.crdb.name} on "
             f"{[cluster.fqdn for cluster in clusters]} is prepared"
         )
-        return PreparedCrdbSettingsUpdate(
-            sites=Sites.of_crdb(clusters=clusters),
-            tree=request.crdb,
-            changes=request.changes,
-            database_values=database_values,
-        )
+        return prepared
 
     def task_name(self, *, prepared: PreparedCrdbSettingsUpdate) -> str:
         return f"updating the settings of Active-Active {prepared.tree.name}"

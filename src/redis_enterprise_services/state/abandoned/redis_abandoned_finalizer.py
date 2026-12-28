@@ -41,6 +41,13 @@ class RedisAbandonedFinalizer(AbandonedFinalizer):
         logger.debug(msg=f"operation {finalization.operation.trace_id}: {result.value}")
         return result
 
+    def _expiry_options(self, *, operation: Operation) -> str:
+        return set_expiry_options(
+            ttl=ttl_if_ended_cleanly(
+                has_ended_cleanly=operation.has_ended_cleanly(), ttl=self._finished_record_ttl
+            )
+        )
+
     def _finalize_call(self, *, finalization: AbandonedFinalization) -> FinalizeIfStillAbandonedCall:
         operation: Operation = finalization.operation
         trace_id: str = operation.trace_id
@@ -53,11 +60,7 @@ class RedisAbandonedFinalizer(AbandonedFinalizer):
             lock_keys=self._held_lock_keys(trace_id=trace_id) if finalization.releases_locks else [],
             operation_json=operation.model_dump_json(),
             trace_id=trace_id,
-            operation_expiry=set_expiry_options(
-                ttl=ttl_if_ended_cleanly(
-                    has_ended_cleanly=operation.has_ended_cleanly(), ttl=self._finished_record_ttl
-                )
-            ),
+            operation_expiry=self._expiry_options(operation=operation),
             open_set_command=open_set_command(status=operation.status),
             interrupted_saga_json=interrupted_saga_json(saga=finalization.interrupted_saga),
             expected_saga_json=expected_saga_json(saga=finalization.expected_saga),
