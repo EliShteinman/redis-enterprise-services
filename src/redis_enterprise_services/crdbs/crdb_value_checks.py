@@ -19,9 +19,9 @@ def raise_if_crdb_differs(
 
 
 def config_fields_not_holding(*, stored: CrdbDatabaseConfig, expected: CrdbDatabaseConfig) -> list[str]:
-    held: CrdbDatabaseConfig = stored.without_cluster_marks()
-    sent: CrdbDatabaseConfig = expected.without_cluster_marks()
-    return [name for name in sent.set_fields() if getattr(held, name) != getattr(sent, name)]
+    held: CrdbDatabaseConfig = stored.without_system_tag_marks()
+    sent: CrdbDatabaseConfig = expected.without_system_tag_marks()
+    return [name for name in sent.filled_field_names() if getattr(held, name) != getattr(sent, name)]
 
 
 def sync_settings_not_holding(*, crdb: Crdb, expected: CrdbCreationSettings) -> list[str]:

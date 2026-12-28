@@ -18,14 +18,16 @@ def held_instance_values(
 
 def same_instance_values(*, current: InstanceValues, expected: InstanceValues) -> bool:
     return current.keys() == expected.keys() and all(
-        current[instance_id].in_comparable_order() == values.in_comparable_order()
+        current[instance_id].with_sorted_permissions() == values.with_sorted_permissions()
         for instance_id, values in expected.items()
     )
 
 
 def instance_values(*, crdb: Crdb, instance_id: int, names: list[str]) -> DatabaseFields:
     instance: CrdbInstance = instance_with_id(crdb=crdb, instance_id=instance_id)
-    held: DatabaseFields = instance.db_config.with_unset_permissions_as_none_given().only(names=names)
+    held: DatabaseFields = instance.db_config.with_missing_permissions_as_empty().with_only_fields(
+        names=names
+    )
     raise_if_unrestorable(crdb_guid=crdb.guid, instance_id=instance_id, held=held, names=names)
     return held
 
@@ -42,7 +44,7 @@ def instance_with_id(*, crdb: Crdb, instance_id: int) -> CrdbInstance:
 def raise_if_unrestorable(
     *, crdb_guid: str, instance_id: int, held: DatabaseFields, names: list[str]
 ) -> None:
-    unrestorable: set[str] = set(names).difference(held.set_fields())
+    unrestorable: set[str] = set(names).difference(held.filled_field_names())
     if unrestorable:
         raise UnrestorableFieldsError(
             message=f"CRDB {crdb_guid} instance {instance_id} has no {sorted(unrestorable)}, "

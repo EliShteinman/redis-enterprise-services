@@ -34,7 +34,9 @@ class UpdateCrdbInstancesInput(BaseModel):
     @model_validator(mode="after")
     def reject_an_instance_without_values(self) -> Self:
         empty: list[int] = [
-            instance_id for instance_id, values in self.values_by_instance.items() if not values.set_fields()
+            instance_id
+            for instance_id, values in self.values_by_instance.items()
+            if not values.filled_field_names()
         ]
         if empty:
             raise ValueError(f"instances {empty} have no values to change")
@@ -122,7 +124,9 @@ class UpdateCrdbInstancesStep(SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSn
         crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
         return CrdbInstancesSnapshot(
             values_by_instance={
-                instance_id: instance_values(crdb=crdb, instance_id=instance_id, names=values.set_fields())
+                instance_id: instance_values(
+                    crdb=crdb, instance_id=instance_id, names=values.filled_field_names()
+                )
                 for instance_id, values in step_input.values_by_instance.items()
             }
         )
