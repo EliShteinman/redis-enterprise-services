@@ -3,8 +3,9 @@ import logging
 from redis_enterprise_services.consts.redis_names import ACL_AND_ROLE_NAME_LIMIT, USER_NAME_LIMIT
 from redis_enterprise_services.exceptions.planning import InvalidNameError
 from redis_enterprise_services.models.name_limit import NameLimit
+from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
-from redis_enterprise_services.planning.user_resources import UserResourceNaming
+from redis_enterprise_services.planning.user_resources import UserResourceNaming, resources_of_named_users
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -37,13 +38,12 @@ def ensure_valid_spec_user_names(*, spec: DatabaseSpec, resource_naming: UserRes
 def ensure_valid_database_user_names(
     *, database_name: str, user_names: list[str], resource_naming: UserResourceNaming
 ) -> None:
-    for user_name in user_names:
-        ensure_valid_name(name=user_name, limit=USER_NAME_LIMIT)
-        ensure_valid_name(
-            name=resource_naming.acl_name(database_name=database_name, user_name=user_name),
-            limit=ACL_AND_ROLE_NAME_LIMIT,
-        )
-        ensure_valid_name(
-            name=resource_naming.role_name(database_name=database_name, user_name=user_name),
-            limit=ACL_AND_ROLE_NAME_LIMIT,
-        )
+    for resources in resources_of_named_users(
+        resource_naming=resource_naming,
+        database_name=database_name,
+        user_names=user_names,
+        keys=SINGLE_SITE_KEYS,
+    ):
+        ensure_valid_name(name=resources.user.name, limit=USER_NAME_LIMIT)
+        for derived in (resources.acl, resources.role):
+            ensure_valid_name(name=derived.name, limit=ACL_AND_ROLE_NAME_LIMIT)
