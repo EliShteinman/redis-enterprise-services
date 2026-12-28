@@ -48,24 +48,20 @@ class ActiveActivePermissionsPlanner:
         planned: list[SitePermissions] = [
             self._site_planner.site_permissions(update=update) for update in updates
         ]
-        steps: list[AnyPlannedStep] = self._steps_in_order(
+        role_permissions: list[AnyPlannedStep] = self._role_permissions_steps(
+            saga_id=saga_id,
             sites=sites,
             tree=tree,
-            planned=planned,
-            role_permissions=self._role_permissions_steps(
-                saga_id=saga_id,
-                sites=sites,
-                tree=tree,
-                sources_by_instance=changed_sources_by_instance(tree=tree, updates=updates, planned=planned),
-            ),
+            sources_by_instance=changed_sources_by_instance(tree=tree, updates=updates, planned=planned),
+        )
+        steps: list[AnyPlannedStep] = self._steps_in_order(
+            sites=sites, tree=tree, planned=planned, role_permissions=role_permissions
         )
         logger.info(msg=f"updating the permissions of Active-Active {tree.name} plans {len(steps)} steps")
-        return SagaPlan(
-            steps=steps,
-            lock_keys=permissions_lock_keys(
-                sites=sites, database_name=tree.name, updates=updates, users=users
-            ),
+        keys: list[str] = permissions_lock_keys(
+            sites=sites, database_name=tree.name, updates=updates, users=users
         )
+        return SagaPlan(steps=steps, lock_keys=keys)
 
     def _steps_in_order(
         self,
