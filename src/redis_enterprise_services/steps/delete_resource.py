@@ -10,11 +10,15 @@ from redis_enterprise_services.resources.resource_repository_opener import Resou
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
-class DeleteResourceStep[TSpec: NamedSpec](IrreversibleStep[DeleteResourceInput, DeletedResource]):
+class DeleteResourceStep[TSpec: NamedSpec](
+    IrreversibleStep[DeleteResourceInput, DeletedResource],
+    ReturnedOutcomeStep[DeleteResourceInput, DeletedResource],
+):
     def __init__(
         self,
         *,
@@ -42,12 +46,11 @@ class DeleteResourceStep[TSpec: NamedSpec](IrreversibleStep[DeleteResourceInput,
         )
         keep_result(result=deleted(step_input=step_input, already_gone=False))
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: DeleteResourceInput,
         kept_result: DeletedResource | None,
-        keep_result_if_none_kept: KeepResult[DeletedResource],
     ) -> DeletedResource | None:
         if kept_result:
             return kept_result
@@ -55,7 +58,6 @@ class DeleteResourceStep[TSpec: NamedSpec](IrreversibleStep[DeleteResourceInput,
         if not is_gone(call=lambda: repository.read(uid=step_input.uid)):
             return None
         found: DeletedResource = deleted(step_input=step_input, already_gone=False)
-        keep_result_if_none_kept(result=found)
         return found
 
 
