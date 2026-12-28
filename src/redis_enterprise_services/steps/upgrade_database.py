@@ -78,10 +78,7 @@ class UpgradeDatabaseStep(IrreversibleStep[UpgradeDatabaseInput, UpgradedVersion
             keep_result_if_none_kept(result=upgraded)
             return upgraded
         if is_moving_to_version(database=held, version=step_input.version):
-            raise UpdateUnconfirmedError(
-                message=f"database {step_input.uid} took the upgrade to Redis {step_input.version}, and is "
-                f"still on {held.version}"
-            )
+            raise still_upgrading_error(step_input=step_input, held=held)
         return None
 
     def _failure_of(
@@ -135,3 +132,12 @@ def raise_unless_upgraded(
 
 def ending_of(*, failure: RedisEnterpriseServicesError | None) -> str:
     return f"did not end well ({failure.message})" if failure else "ended"
+
+
+def still_upgrading_error(
+    *, step_input: UpgradeDatabaseInput, held: DatabaseFields
+) -> UpdateUnconfirmedError:
+    return UpdateUnconfirmedError(
+        message=f"database {step_input.uid} took the upgrade to Redis {step_input.version}, and is "
+        f"still on {held.version}"
+    )
