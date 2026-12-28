@@ -12,6 +12,7 @@ from redis_enterprise_services.cluster.rejection_kind import (
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.cluster.waiting.watched_crdb_task import (
     WatchedCrdbTask,
+    crdb_task_failed_error,
     read_crdb_task,
 )
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
@@ -97,10 +98,14 @@ class CrdbTasks:
             return None
 
     def _finished_task(self, *, cluster: ClusterAddress, task: CrdbTask, task_id: str) -> CrdbTask:
-        if task.is_finished:
+        if task.is_completed:
             return task
-        if task.is_running:
-            logger.info(msg=f"CRDB task {task_id} is still {task.status}, waiting for it")
+        if task.is_failed:
+            raise add_cluster_url_unless_known(
+                error=crdb_task_failed_error(polled_api_url=cluster.api_url, task_id=task_id, task=task),
+                cluster_url=cluster.api_url,
+            )
+        logger.info(msg=f"CRDB task {task_id} is still {task.status}, waiting for it")
         return self.wait_until_finished(cluster=cluster, task_id=task_id)
 
     def _wait_unless_failed(self, *, cluster: ClusterAddress, task_id: str) -> None:
