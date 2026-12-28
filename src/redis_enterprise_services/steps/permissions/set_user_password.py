@@ -1,4 +1,3 @@
-import logging
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,9 +10,8 @@ from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.resources.models import NewUser
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-
-logger: logging.Logger = logging.getLogger(name=__name__)
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 
 
 class SetUserPasswordInput(BaseModel):
@@ -25,7 +23,7 @@ class SetUserPasswordInput(BaseModel):
     password: str = Field(repr=False)
 
 
-class SetUserPasswordStep(SagaStep[SetUserPasswordInput, PasswordSet]):
+class SetUserPasswordStep(IrreversibleStep[SetUserPasswordInput, PasswordSet]):
     def __init__(
         self,
         *,
@@ -51,11 +49,6 @@ class SetUserPasswordStep(SagaStep[SetUserPasswordInput, PasswordSet]):
         keep_result_if_none_kept: KeepResult[PasswordSet],
     ) -> PasswordSet | None:
         return kept_result
-
-    def compensate(self, *, step_input: SetUserPasswordInput, result: PasswordSet) -> None:
-        logger.info(
-            msg=f"a password is not undone: user {step_input.name} (uid {step_input.uid}) keeps the new one"
-        )
 
     def _put_password(self, *, step_input: SetUserPasswordInput) -> None:
         started: ActionStarted = self._repositories.open(address=step_input.cluster).start_update(

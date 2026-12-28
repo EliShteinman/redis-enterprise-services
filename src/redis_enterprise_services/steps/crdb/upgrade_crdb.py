@@ -1,4 +1,3 @@
-import logging
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,11 +18,10 @@ from redis_enterprise_services.exceptions.cluster import (
     UpdateOutcomeUnclearError,
     ValuesNotHeldError,
 )
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
+from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 from redis_enterprise_services.steps.read_after_send import read_after_send
-
-logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class UpgradeCrdbInput(BaseModel):
@@ -46,7 +44,7 @@ class SiteOutcome(BaseModel):
     is_untouched: bool
 
 
-class UpgradeCrdbStep(SagaStep[UpgradeCrdbInput, UpgradedVersion]):
+class UpgradeCrdbStep(IrreversibleStep[UpgradeCrdbInput, UpgradedVersion]):
     def __init__(
         self,
         *,
@@ -102,9 +100,6 @@ class UpgradeCrdbStep(SagaStep[UpgradeCrdbInput, UpgradedVersion]):
         upgraded: UpgradedVersion = UpgradedVersion(version=step_input.version)
         keep_result_if_none_kept(result=upgraded)
         return upgraded
-
-    def compensate(self, *, step_input: UpgradeCrdbInput, result: UpgradedVersion) -> None:
-        logger.info(msg=f"an upgrade is not undone: CRDB {step_input.guid} stays on Redis {result.version}")
 
     def _send(self, *, step_input: UpgradeCrdbInput) -> None:
         self._crdbs.open(address=step_input.coordinator).start_upgrade(
