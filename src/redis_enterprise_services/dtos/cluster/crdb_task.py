@@ -30,9 +30,13 @@ class CrdbTask(ClusterAnswer):
     crdb_guid: TextOrNone = None
 
     @property
-    def is_finished(self) -> bool:
+    def is_completed(self) -> bool:
         return self.status == CRDB_TASK_COMPLETED_STATUS
 
     @property
+    def is_failed(self) -> bool:
+        return self.status in CRDB_TASK_FAILED_STATUSES
+
+    @property
     def is_running(self) -> bool:
-        return not self.is_finished and self.status not in CRDB_TASK_FAILED_STATUSES
+        return not self.is_completed and not self.is_failed
