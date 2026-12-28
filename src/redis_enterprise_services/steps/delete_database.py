@@ -43,9 +43,7 @@ class DeleteDatabaseStep(IrreversibleStep[DeleteResourceInput, DeletedResource])
             keep_result(result=deleted_resource(step_input=step_input, already_gone=True))
             return
         keep_result(result=deleted_resource(step_input=step_input, already_gone=False))
-        self._deletion_waiter.wait_for_pending_deletion(
-            cluster=step_input.cluster, uid=step_input.uid, action_uid=None
-        )
+        self._wait_until_gone(step_input=step_input)
 
     def find_outcome(
         self,
@@ -55,9 +53,7 @@ class DeleteDatabaseStep(IrreversibleStep[DeleteResourceInput, DeletedResource])
         keep_result_if_none_kept: KeepResult[DeletedResource],
     ) -> DeletedResource | None:
         if kept_result:
-            self._deletion_waiter.wait_for_pending_deletion(
-                cluster=step_input.cluster, uid=step_input.uid, action_uid=None
-            )
+            self._wait_until_gone(step_input=step_input)
             return kept_result
         repository: RestResourceRepository[DatabaseToCreate, StoredDatabase] = self._repositories.open(
             address=step_input.cluster
@@ -67,3 +63,8 @@ class DeleteDatabaseStep(IrreversibleStep[DeleteResourceInput, DeletedResource])
         found: DeletedResource = deleted_resource(step_input=step_input, already_gone=False)
         keep_result_if_none_kept(result=found)
         return found
+
+    def _wait_until_gone(self, *, step_input: DeleteResourceInput) -> None:
+        self._deletion_waiter.wait_for_pending_deletion(
+            cluster=step_input.cluster, uid=step_input.uid, action_uid=None
+        )
