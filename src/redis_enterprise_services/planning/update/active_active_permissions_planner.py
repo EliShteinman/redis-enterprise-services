@@ -9,13 +9,11 @@ from redis_enterprise_services.planning.keys import (
     PERMISSIONS_STEP_KEY,
     crdb_task_id,
     lock_keys,
-    on_site,
 )
-from redis_enterprise_services.planning.placement import PlacedSite, address_of, coordinator_of
+from redis_enterprise_services.planning.site import PlacedSite
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.permissions_steps import (
-    AnyPlannedStep,
     PermissionSource,
     crdb_role_permissions_input,
 )
@@ -28,7 +26,7 @@ from redis_enterprise_services.planning.update.single_site_permissions_planner i
     site_update,
 )
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
-from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -50,9 +48,7 @@ class ActiveActivePermissionsPlanner:
         planned: list[SitePermissions] = [
             self._site_planner.site_permissions(update=update) for update in updates
         ]
-        coordinator: ClusterAddress = address_of(
-            cluster=coordinator_of(clusters=[cluster for cluster, _ in sites])
-        )
+        coordinator: ClusterAddress = sites[0].site.address
         steps: list[AnyPlannedStep] = [
             *(step for site in planned for step in site.creations),
             *(step for site in planned for step in site.acl_updates),
@@ -73,10 +69,10 @@ class ActiveActivePermissionsPlanner:
         return SagaPlan(
             steps=steps,
             lock_keys=lock_keys(
-                clusters=[cluster for cluster, _ in sites],
+                clusters=[placed.site.cluster for placed in sites],
                 database_name=tree.name,
                 user_names=locked_user_names(
-                    trees=[site.database_tree(name=tree.name) for _, site in sites], users=users
+                    trees=[placed.tree.database_tree(name=tree.name) for placed in sites], users=users
                 ),
             ),
         )
@@ -126,8 +122,8 @@ def changed_sources_by_instance(
     *, sites: list[PlacedSite], updates: list[SiteUpdate], planned: list[SitePermissions]
 ) -> dict[int, list[PermissionSource]]:
     return {
-        site.instance_id: permissions.sources
-        for (_, site), update, permissions in zip(sites, updates, planned, strict=True)
+        placed.tree.instance_id: permissions.sources
+        for placed, update, permissions in zip(sites, updates, planned, strict=True)
         if update.diff.changes_the_role_permissions
     }
 
@@ -135,10 +131,9 @@ def changed_sources_by_instance(
 def site_updates(*, sites: list[PlacedSite], tree: CrdbTree, users: list[DesiredUser]) -> list[SiteUpdate]:
     return [
         site_update(
-            cluster=cluster,
-            tree=site.database_tree(name=tree.name),
+            site=placed.site,
+            tree=placed.tree.database_tree(name=tree.name),
             users=users,
-            key_of=partial(on_site, cluster_fqdn=cluster.fqdn),
         )
-        for cluster, site in sites
+        for placed in sites
     ]

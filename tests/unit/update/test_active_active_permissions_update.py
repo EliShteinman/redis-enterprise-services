@@ -27,6 +27,7 @@ from redis_enterprise_services.planning.creation.name_availability import (
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
 from redis_enterprise_services.planning.planned import UserResourceNaming
+from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
@@ -95,10 +96,10 @@ TREE: CrdbTree = CrdbTree(
 PASSWORD: str = "N3w-Passw0rd"
 USERS: list[DesiredUser] = [DesiredUser(name="app", acl_rule="+@all ~orders:*", password=PASSWORD)]
 PREPARED: PreparedCrdbPermissionsUpdate = PreparedCrdbPermissionsUpdate(
-    clusters=[CLUSTER_A, CLUSTER_B], tree=TREE, users=USERS
+    sites=Sites.of_crdb(clusters=[CLUSTER_A, CLUSTER_B]), tree=TREE, users=USERS
 )
 PREPARED_WITH_A_NEW_USER: PreparedCrdbPermissionsUpdate = PreparedCrdbPermissionsUpdate(
-    clusters=[CLUSTER_A, CLUSTER_B],
+    sites=Sites.of_crdb(clusters=[CLUSTER_A, CLUSTER_B]),
     tree=TREE,
     users=[*USERS, DesiredUser(name="new", acl_rule="+@read ~orders:*", password="Fr3sh-Passw0rd")],
 )

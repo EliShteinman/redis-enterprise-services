@@ -12,9 +12,9 @@ from redis_enterprise_services.enums.saga import StepKind, StepStatus
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.database_result import DatabasePermissionResult
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, READ_PERMISSIONS_STEP_KEY
+from redis_enterprise_services.planning.site import SiteKeys
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.planned_change import PlannedChange
-from redis_enterprise_services.planning.update.single_site_permissions_planner import KeyOf
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 
 ROLLBACK_STEP_STATUSES: frozenset[StepStatus] = frozenset(
@@ -23,10 +23,10 @@ ROLLBACK_STEP_STATUSES: frozenset[StepStatus] = frozenset(
 
 
 def updated_permissions(
-    *, record: SagaRecord, users: list[DesiredUser], passwords_set: dict[str, str], key_of: KeyOf
+    *, record: SagaRecord, users: list[DesiredUser], passwords_set: dict[str, str], keys: SiteKeys
 ) -> list[DatabasePermissionResult]:
     read_permissions: PermissionsSnapshot = record.result_of(
-        key=key_of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
+        key=keys.of(step_key=READ_PERMISSIONS_STEP_KEY), result_type=PermissionsSnapshot
     )
     return [
         DatabasePermissionResult(**read.model_dump(), user_password=passwords_set.get(user.name))
@@ -34,9 +34,9 @@ def updated_permissions(
     ]
 
 
-def database_read(*, record: SagaRecord, key_of: KeyOf) -> DatabaseFields:
+def database_read(*, record: SagaRecord, keys: SiteKeys) -> DatabaseFields:
     return record.result_of(
-        key=key_of(step_key=READ_DATABASE_STEP_KEY), result_type=DatabaseFieldsSnapshot
+        key=keys.of(step_key=READ_DATABASE_STEP_KEY), result_type=DatabaseFieldsSnapshot
     ).values
 
 

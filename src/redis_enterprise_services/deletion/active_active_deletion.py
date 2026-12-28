@@ -19,14 +19,10 @@ from redis_enterprise_services.operations.results.deleted_object import DeletedO
 from redis_enterprise_services.planning.deletion.active_active_deletion_planner import (
     ActiveActiveDeletionPlanner,
 )
-from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY, SITE_KEY_SEPARATOR
-from redis_enterprise_services.planning.placement import (
-    PlacedSite,
-    address_of,
-    coordinator_of,
-    distinct_clusters_named,
-)
+from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY
+from redis_enterprise_services.planning.placement import distinct_clusters_named
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
+from redis_enterprise_services.planning.site import PlacedSite, Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
@@ -39,16 +35,16 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 class PreparedCrdbDeletion(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    clusters: list[ConfiguredCluster]
+    sites: Sites
     tree: CrdbTree
 
     @property
     def placed_sites(self) -> list[PlacedSite]:
-        return list(zip(self.clusters, self.tree.sites, strict=True))
+        return self.sites.placed(trees=self.tree.sites)
 
     @property
     def coordinator(self) -> ConfiguredCluster:
-        return coordinator_of(clusters=self.clusters)
+        return self.sites.coordinator.cluster
 
 
 class ActiveActiveDeletion:
@@ -71,7 +67,7 @@ class ActiveActiveDeletion:
             msg=f"deleting Active-Active {request.crdb.name} on {[cluster.fqdn for cluster in clusters]} "
             "is prepared"
         )
-        return PreparedCrdbDeletion(clusters=clusters, tree=request.crdb)
+        return PreparedCrdbDeletion(sites=Sites.of_crdb(clusters=clusters), tree=request.crdb)
 
     def task_name(self, *, prepared: PreparedCrdbDeletion) -> str:
         return f"deleting Active-Active {prepared.tree.name}"
@@ -82,7 +78,7 @@ class ActiveActiveDeletion:
     def check_before_start(self, *, prepared: PreparedCrdbDeletion) -> None:
         self._tree_check.ensure_exactly_the_tree(
             tree=prepared.tree,
-            addresses=[address_of(cluster=cluster) for cluster in prepared.clusters],
+            addresses=prepared.sites.addresses,
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedCrdbDeletion) -> str:
@@ -127,10 +123,7 @@ class ActiveActiveDeletion:
         return None
 
     def cluster_of_step(self, *, prepared: PreparedCrdbDeletion, step_key: str) -> ConfiguredCluster:
-        for cluster in prepared.clusters:
-            if step_key.startswith(f"{cluster.fqdn}{SITE_KEY_SEPARATOR}"):
-                return cluster
-        return prepared.coordinator
+        return prepared.sites.cluster_of_step(step_key=step_key)
 
     def _children(self, *, prepared: PreparedCrdbDeletion) -> list[PlannedDeletion]:
         return self._planner.child_deletions(sites=prepared.placed_sites, tree=prepared.tree)
@@ -150,13 +143,13 @@ def deleted_crdb_and_its_databases(
         ),
         *(
             DeletedObject(
-                cluster_url=cluster.api_url,
+                cluster_url=placed.site.cluster.api_url,
                 resource_type=ClusterResourceKind.DATABASE,
-                uid=site.db_uid,
+                uid=placed.tree.db_uid,
                 name=crdb.name,
                 already_gone=crdb.already_gone,
             )
-            for cluster, site in prepared.placed_sites
+            for placed in prepared.placed_sites
         ),
     ]
 
@@ -190,13 +183,13 @@ def remaining_crdb_and_its_databases(
         ),
         *(
             RemainingResource(
-                cluster_url=cluster.api_url,
+                cluster_url=placed.site.cluster.api_url,
                 resource_type=ClusterResourceKind.DATABASE,
                 name=prepared.tree.name,
-                uid=site.db_uid,
+                uid=placed.tree.db_uid,
                 last_error=None,
             )
-            for cluster, site in prepared.placed_sites
+            for placed in prepared.placed_sites
         ),
     ]
 
