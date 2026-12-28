@@ -31,12 +31,12 @@ class RestDatabaseFieldsRepository:
 
     def read_fields(self, *, uid: int, field_names: list[str]) -> DatabaseFieldsSnapshot:
         whole: DatabaseFieldsSnapshot = self.read(uid=uid)
-        return whole.model_copy(update={"values": whole.values.only(names=field_names)})
+        return whole.model_copy(update={"values": whole.values.with_only_fields(names=field_names)})
 
     def update_fields_if_state_unchanged(
         self, *, uid: int, values: DatabaseFields, cluster_state_id: int
     ) -> DatabaseFields:
-        logger.info(msg=f"updating {sorted(values.set_fields())} of database {uid}")
+        logger.info(msg=f"updating {sorted(values.filled_field_names())} of database {uid}")
         response_body: JsonValue = self._connection.send(
             call=ClusterCall(
                 method=HTTPMethod.PUT,
