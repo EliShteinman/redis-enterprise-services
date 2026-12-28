@@ -10,11 +10,10 @@ from redis_enterprise_services.planning.keys import (
     DATABASE_STEP_KEY,
     PERMISSIONS_STEP_KEY,
     acl_step_key,
-    on_site,
     role_step_key,
     user_step_key,
 )
-from redis_enterprise_services.planning.placement import coordinator_of
+from redis_enterprise_services.planning.site import Site, SiteKeys, Sites
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 
 
@@ -49,154 +48,146 @@ class UserResources(BaseModel):
         return [self.acl, self.role, self.user]
 
 
+class SiteUserResources(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    site: Site
+    resources_of_users: list[UserResources]
+
+
 class PlannedResource(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    cluster: ConfiguredCluster
+    step_key: str
+    cluster_url: str
     resource_type: ClusterResourceKind
     name: str
     uid_step_key: str
 
 
+def resources_of_users(
+    *, resource_naming: UserResourceNaming, spec: DatabaseSpec, keys: SiteKeys
+) -> list[UserResources]:
+    return [
+        user_resources(
+            resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name, keys=keys
+        )
+        for user in spec.users
+    ]
+
+
+def user_resources_on_every_site(
+    *, resource_naming: UserResourceNaming, spec: DatabaseSpec, sites: Sites
+) -> list[SiteUserResources]:
+    return [
+        SiteUserResources(
+            site=site,
+            resources_of_users=resources_of_users(resource_naming=resource_naming, spec=spec, keys=site.keys),
+        )
+        for site in sites.members
+    ]
+
+
 def user_resources(
-    *, resource_naming: UserResourceNaming, database_name: str, user_name: str
+    *, resource_naming: UserResourceNaming, database_name: str, user_name: str, keys: SiteKeys
 ) -> UserResources:
     return UserResources(
         acl=UserResource(
             kind=ClusterResourceKind.ACL,
             name=resource_naming.acl_name(database_name=database_name, user_name=user_name),
-            step_key=acl_step_key(user_name=user_name),
+            step_key=keys.of(step_key=acl_step_key(user_name=user_name)),
         ),
         role=UserResource(
             kind=ClusterResourceKind.ROLE,
             name=resource_naming.role_name(database_name=database_name, user_name=user_name),
-            step_key=role_step_key(user_name=user_name),
+            step_key=keys.of(step_key=role_step_key(user_name=user_name)),
         ),
         user=UserResource(
-            kind=ClusterResourceKind.USER, name=user_name, step_key=user_step_key(user_name=user_name)
+            kind=ClusterResourceKind.USER,
+            name=user_name,
+            step_key=keys.of(step_key=user_step_key(user_name=user_name)),
         ),
     )
 
 
-def site_user_resources(
-    *, resource_naming: UserResourceNaming, database_name: str, user_name: str, cluster_fqdn: str
-) -> UserResources:
-    resources: UserResources = user_resources(
-        resource_naming=resource_naming, database_name=database_name, user_name=user_name
-    )
-    return UserResources(
-        acl=on_site_resource(cluster_fqdn=cluster_fqdn, resource=resources.acl),
-        role=on_site_resource(cluster_fqdn=cluster_fqdn, resource=resources.role),
-        user=on_site_resource(cluster_fqdn=cluster_fqdn, resource=resources.user),
-    )
+def planned_single_site_creation(
+    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, site: Site
+) -> list[PlannedResource]:
+    return [
+        planned_database(spec=spec, cluster=site.cluster),
+        *planned_users(spec=spec, resource_naming=resource_naming, site=site),
+        *planned_permissions(spec=spec, cluster=site.cluster, uid_step_key=DATABASE_STEP_KEY),
+    ]
 
 
-def on_site_resource(*, cluster_fqdn: str, resource: UserResource) -> UserResource:
-    return resource.model_copy(
-        update={"step_key": on_site(cluster_fqdn=cluster_fqdn, step_key=resource.step_key)}
-    )
+def planned_active_active_creation(
+    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, sites: Sites
+) -> list[PlannedResource]:
+    coordinator: ConfiguredCluster = sites.coordinator.cluster
+    return [
+        planned_crdb(spec=spec, coordinator=coordinator),
+        *planned_users_on_every_site(spec=spec, resource_naming=resource_naming, sites=sites),
+        *planned_permissions(spec=spec, cluster=coordinator, uid_step_key=CRDB_STEP_KEY),
+    ]
 
 
-def planned_resources_by_step_key(
-    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, cluster: ConfiguredCluster
-) -> dict[str, PlannedResource]:
-    return {
-        **planned_database(spec=spec, cluster=cluster),
-        **planned_user_resources(spec=spec, resource_naming=resource_naming, cluster=cluster),
-        **planned_permissions(spec=spec, cluster=cluster),
-    }
-
-
-def planned_database(*, spec: DatabaseSpec, cluster: ConfiguredCluster) -> dict[str, PlannedResource]:
-    return {
-        DATABASE_STEP_KEY: PlannedResource(
-            cluster=cluster,
-            resource_type=ClusterResourceKind.DATABASE,
-            name=spec.database.name,
-            uid_step_key=DATABASE_STEP_KEY,
-        )
-    }
-
-
-def planned_user_resources(
-    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, cluster: ConfiguredCluster
-) -> dict[str, PlannedResource]:
-    return {
-        resource.step_key: PlannedResource(
-            cluster=cluster, resource_type=resource.kind, name=resource.name, uid_step_key=resource.step_key
-        )
-        for user in spec.users
-        for resource in user_resources(
-            resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
-        ).in_creation_order
-    }
-
-
-def planned_permissions(*, spec: DatabaseSpec, cluster: ConfiguredCluster) -> dict[str, PlannedResource]:
-    return (
-        {
-            PERMISSIONS_STEP_KEY: PlannedResource(
-                cluster=cluster,
-                resource_type=ClusterResourceKind.PERMISSIONS,
-                name=spec.database.name,
-                uid_step_key=DATABASE_STEP_KEY,
-            )
-        }
-        if spec.users
-        else {}
+def planned_database(*, spec: DatabaseSpec, cluster: ConfiguredCluster) -> PlannedResource:
+    return PlannedResource(
+        step_key=DATABASE_STEP_KEY,
+        cluster_url=cluster.api_url,
+        resource_type=ClusterResourceKind.DATABASE,
+        name=spec.database.name,
+        uid_step_key=DATABASE_STEP_KEY,
     )
 
 
-def active_active_planned_resources(
-    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, clusters: list[ConfiguredCluster]
-) -> dict[str, PlannedResource]:
-    coordinator: ConfiguredCluster = coordinator_of(clusters=clusters)
-    return {
-        **planned_crdb(spec=spec, coordinator=coordinator),
-        **planned_site_user_resources(spec=spec, resource_naming=resource_naming, clusters=clusters),
-        **planned_crdb_permissions(spec=spec, coordinator=coordinator),
-    }
+def planned_crdb(*, spec: DatabaseSpec, coordinator: ConfiguredCluster) -> PlannedResource:
+    return PlannedResource(
+        step_key=CRDB_STEP_KEY,
+        cluster_url=coordinator.api_url,
+        resource_type=ClusterResourceKind.CRDB,
+        name=spec.database.name,
+        uid_step_key=CRDB_STEP_KEY,
+    )
 
 
-def planned_crdb(*, spec: DatabaseSpec, coordinator: ConfiguredCluster) -> dict[str, PlannedResource]:
-    return {
-        CRDB_STEP_KEY: PlannedResource(
-            cluster=coordinator,
-            resource_type=ClusterResourceKind.CRDB,
-            name=spec.database.name,
-            uid_step_key=CRDB_STEP_KEY,
+def planned_users_on_every_site(
+    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, sites: Sites
+) -> list[PlannedResource]:
+    return [
+        planned
+        for site in sites.members
+        for planned in planned_users(spec=spec, resource_naming=resource_naming, site=site)
+    ]
+
+
+def planned_users(
+    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, site: Site
+) -> list[PlannedResource]:
+    return [
+        PlannedResource(
+            step_key=resource.step_key,
+            cluster_url=site.cluster.api_url,
+            resource_type=resource.kind,
+            name=resource.name,
+            uid_step_key=resource.step_key,
         )
-    }
+        for resources in resources_of_users(resource_naming=resource_naming, spec=spec, keys=site.keys)
+        for resource in resources.in_creation_order
+    ]
 
 
-def planned_site_user_resources(
-    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, clusters: list[ConfiguredCluster]
-) -> dict[str, PlannedResource]:
-    return {
-        resource.step_key: PlannedResource(
-            cluster=cluster, resource_type=resource.kind, name=resource.name, uid_step_key=resource.step_key
-        )
-        for cluster in clusters
-        for user in spec.users
-        for resource in site_user_resources(
-            resource_naming=resource_naming,
-            database_name=spec.database.name,
-            user_name=user.name,
-            cluster_fqdn=cluster.fqdn,
-        ).in_creation_order
-    }
-
-
-def planned_crdb_permissions(
-    *, spec: DatabaseSpec, coordinator: ConfiguredCluster
-) -> dict[str, PlannedResource]:
+def planned_permissions(
+    *, spec: DatabaseSpec, cluster: ConfiguredCluster, uid_step_key: str
+) -> list[PlannedResource]:
     if not spec.users:
-        return {}
-    return {
-        PERMISSIONS_STEP_KEY: PlannedResource(
-            cluster=coordinator,
+        return []
+    return [
+        PlannedResource(
+            step_key=PERMISSIONS_STEP_KEY,
+            cluster_url=cluster.api_url,
             resource_type=ClusterResourceKind.PERMISSIONS,
             name=spec.database.name,
-            uid_step_key=CRDB_STEP_KEY,
+            uid_step_key=uid_step_key,
         )
-    }
+    ]
