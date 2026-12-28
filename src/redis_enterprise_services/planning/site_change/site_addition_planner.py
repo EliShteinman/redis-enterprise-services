@@ -80,10 +80,18 @@ class SiteAdditionPlanner:
         self._permissions_steps: PermissionsSteps = permissions_steps
 
     def plan(self, *, saga_id: str, addition: SiteAddition) -> SagaPlan:
+        steps: list[AnyPlannedStep] = self._planned_steps(saga_id=saga_id, addition=addition)
+        logger.info(
+            msg=f"adding {addition.new_site.cluster.fqdn} to Active-Active {addition.tree.name} plans "
+            f"{len(steps)} steps"
+        )
+        return SagaPlan(steps=steps, lock_keys=addition_lock_keys(addition=addition))
+
+    def _planned_steps(self, *, saga_id: str, addition: SiteAddition) -> list[AnyPlannedStep]:
         new_site: Site = addition.new_site
         tree: CrdbTree = addition.tree
         resources_of_users: list[UserResources] = self.users_resources(addition=addition)
-        steps: list[AnyPlannedStep] = [
+        return [
             self._add_instance_step(saga_id=saga_id, addition=addition),
             self._local_database_step(new_site=new_site, tree=tree),
             *self._new_site_user_steps(new_site=new_site, users=addition.users, resources=resources_of_users),
@@ -96,10 +104,6 @@ class SiteAdditionPlanner:
                 coordinator=addition.sites.coordinator.address, guid=tree.crdb_guid
             ),
         ]
-        logger.info(
-            msg=f"adding {new_site.cluster.fqdn} to Active-Active {tree.name} plans {len(steps)} steps"
-        )
-        return SagaPlan(steps=steps, lock_keys=addition_lock_keys(addition=addition))
 
     def planned_resources(self, *, addition: SiteAddition) -> list[PlannedResource]:
         return [
