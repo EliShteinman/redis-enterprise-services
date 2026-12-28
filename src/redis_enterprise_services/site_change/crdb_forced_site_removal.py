@@ -7,7 +7,7 @@ from redis_enterprise_services.inventory.configured_cluster import ConfiguredClu
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.detached_site import DetachedSite
-from redis_enterprise_services.planning.site import Sites
+from redis_enterprise_services.planning.site import PlacedSite, Sites
 from redis_enterprise_services.planning.site_change.forced_site_removal_planner import (
     ForcedSiteRemovalPlanner,
 )
@@ -86,8 +86,8 @@ class CrdbForcedSiteRemoval:
 
 
 def detached_site_of(*, removal: SiteRemoval) -> DetachedSite:
-    _, site_tree = removal.leaving
-    return DetachedSite.model_validate(obj=site_tree.model_dump())
+    leaving: PlacedSite = removal.leaving
+    return DetachedSite.model_validate(obj=leaving.tree.model_dump())
 
 
 type CrdbForcedSiteRemovalStarter = CommandStarter[ForceRemoveCrdbSiteRequest, SiteRemoval]

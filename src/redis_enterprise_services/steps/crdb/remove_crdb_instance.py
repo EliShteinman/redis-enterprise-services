@@ -18,8 +18,9 @@ from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
+from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -34,7 +35,7 @@ class RemoveCrdbInstanceInput(BaseModel):
     task_id: str
 
 
-class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance]):
+class RemoveCrdbInstanceStep(IrreversibleStep[RemoveCrdbInstanceInput, RemovedInstance]):
     def __init__(
         self,
         *,
@@ -81,11 +82,6 @@ class RemoveCrdbInstanceStep(SagaStep[RemoveCrdbInstanceInput, RemovedInstance])
             return None
         return self._keep_after_removal(
             step_input=step_input, already_gone=not task, keep=keep_result_if_none_kept
-        )
-
-    def compensate(self, *, step_input: RemoveCrdbInstanceInput, result: RemovedInstance) -> None:
-        logger.info(
-            msg=f"a removal is not undone: instance {result.instance_id} stays out of CRDB {step_input.guid}"
         )
 
     def _remove(self, *, step_input: RemoveCrdbInstanceInput) -> None:
