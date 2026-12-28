@@ -211,22 +211,26 @@ class ActiveActivePermissionsUpdate:
     def _database_result(
         self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
     ) -> ActiveActiveDatabaseResult:
-        updates: list[SiteUpdate] = prepared.site_updates
         return active_active_read_result(
             guid=prepared.tree.crdb_guid,
             sites=[
-                SitePasswords(
-                    site=update.site,
-                    passwords=passwords_set_by_the_update(
-                        users=prepared.users,
-                        added_names={user.name for user in update.diff.added},
-                        password_changes=self._site_planner.password_changes(update=update),
-                        record=record,
-                    ),
-                )
-                for update in updates
+                self._site_passwords(update=update, users=prepared.users, record=record)
+                for update in prepared.site_updates
             ],
             record=record,
+        )
+
+    def _site_passwords(
+        self, *, update: SiteUpdate, users: list[DesiredUser], record: SagaRecord
+    ) -> SitePasswords:
+        return SitePasswords(
+            site=update.site,
+            passwords=passwords_set_by_the_update(
+                users=users,
+                added_names={user.name for user in update.diff.added},
+                password_changes=self._site_planner.password_changes(update=update),
+                record=record,
+            ),
         )
 
 
