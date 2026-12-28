@@ -3,25 +3,20 @@ from functools import partial
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
-from redis_enterprise_services.planning.keys import (
-    PERMISSIONS_STEP_KEY,
-    crdb_task_id,
-    lock_keys,
-)
+from redis_enterprise_services.planning.keys import PERMISSIONS_STEP_KEY, crdb_task_id, lock_keys
 from redis_enterprise_services.planning.site import PlacedSite
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
-from redis_enterprise_services.planning.update.permissions_steps import (
-    PermissionSource,
+from redis_enterprise_services.planning.update.permissions.permission_sources import PermissionSource
+from redis_enterprise_services.planning.update.permissions.permissions_steps import (
     crdb_role_permissions_input,
 )
-from redis_enterprise_services.planning.update.single_site_permissions_planner import (
+from redis_enterprise_services.planning.update.permissions.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
     SitePermissions,
-    SiteUpdate,
     locked_user_names,
-    site_update,
 )
+from redis_enterprise_services.planning.update.permissions.site_update import SiteUpdate, site_update
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 
