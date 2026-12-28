@@ -50,11 +50,7 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
         kept_result: AddedInstance | None,
         keep_result_if_none_kept: KeepResult[AddedInstance],
     ) -> AddedInstance | None:
-        try:
-            self._crdb_tasks.finish_if_sent(cluster=step_input.coordinator, task_id=step_input.task_id)
-        except CrdbTaskFailedError:
-            self._keep_a_partial_add(step_input=step_input, keep=keep_result_if_none_kept)
-            raise
+        self._finish_if_sent(step_input=step_input, keep=keep_result_if_none_kept)
         instance: CrdbInstance | None = self._member_instance(step_input=step_input)
         if not instance:
             logger.info(
@@ -105,6 +101,13 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
             cluster=step_input.coordinator,
             task_id=undo_id,
         )
+
+    def _finish_if_sent(self, *, step_input: AddCrdbInstanceInput, keep: KeepResult[AddedInstance]) -> None:
+        try:
+            self._crdb_tasks.finish_if_sent(cluster=step_input.coordinator, task_id=step_input.task_id)
+        except CrdbTaskFailedError:
+            self._keep_a_partial_add(step_input=step_input, keep=keep)
+            raise
 
     def _keep_a_partial_add(
         self, *, step_input: AddCrdbInstanceInput, keep: KeepResult[AddedInstance]
