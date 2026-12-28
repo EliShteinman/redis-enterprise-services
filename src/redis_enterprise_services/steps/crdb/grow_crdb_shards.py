@@ -73,8 +73,15 @@ class GrowCrdbShardsStep(IrreversibleStep[GrowCrdbShardsInput, GrownShards]):
     ) -> GrownShards | None:
         if kept_result:
             return kept_result
+        if not self._was_sent_and_finished(step_input=step_input):
+            return None
+        grown: GrownShards = GrownShards(shards_count=step_input.shards_count)
+        keep_result_if_none_kept(result=grown)
+        return grown
+
+    def _was_sent_and_finished(self, *, step_input: GrowCrdbShardsInput) -> bool:
         try:
-            sent: bool = bool(
+            return bool(
                 self._crdb_tasks.finish_if_sent(cluster=step_input.coordinator, task_id=step_input.task_id)
             )
         except CrdbTaskFailedError as error:
@@ -82,11 +89,6 @@ class GrowCrdbShardsStep(IrreversibleStep[GrowCrdbShardsInput, GrownShards]):
                 step_input=step_input, shards_counts=self._shards_counts(step_input=step_input), error=error
             )
             raise
-        if not sent:
-            return None
-        grown: GrownShards = GrownShards(shards_count=step_input.shards_count)
-        keep_result_if_none_kept(result=grown)
-        return grown
 
     def _send(self, *, step_input: GrowCrdbShardsInput) -> None:
         self._crdbs.open(address=step_input.coordinator).start_update(
