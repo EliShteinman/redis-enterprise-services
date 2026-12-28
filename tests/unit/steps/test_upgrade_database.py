@@ -103,10 +103,8 @@ def test_an_upgrade_that_did_not_end_well_keeps_no_result(
 def test_an_unknown_outcome_is_decided_by_the_version_on_the_cluster(
     version: str, found: UpgradedVersion | None
 ) -> None:
-    kept: list[UpgradedVersion] = []
-
     outcome: UpgradedVersion | None = step_ending_on(version=version).find_outcome(
-        step_input=STEP_INPUT, kept_result=None, keep_result_if_none_kept=lambda result: kept.append(result)
+        step_input=STEP_INPUT, kept_result=None, keep_result_if_none_kept=lambda result: None
     )
 
     assert outcome == found

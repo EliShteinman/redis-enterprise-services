@@ -19,9 +19,9 @@ from redis_enterprise_services.planning.spec.database_tree import CrdbTree, Site
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.update.active_active_settings_planner import (
     ActiveActiveSettingsPlanner,
-    CrdbSettingsUpdate,
 )
 from redis_enterprise_services.planning.update.crdb_settings_check import CrdbSettingsCheck
+from redis_enterprise_services.planning.update.crdb_settings_update import CrdbSettingsUpdate
 from redis_enterprise_services.update.active_active_settings_update import (
     ActiveActiveSettingsUpdate,
     PreparedCrdbSettingsUpdate,
