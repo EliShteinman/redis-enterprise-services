@@ -40,18 +40,22 @@ from redis_enterprise_services.logger.quiet import QuietPathsMiddleware
 from redis_enterprise_services.telemetry.installed_telemetry import installed_telemetry
 
 
-def create_app() -> FastAPI:
-    configure_logging(settings=LogSettings.load())
-    telemetry: TelemetrySettings = TelemetrySettings.load()
-    api: ApiSettings = ApiSettings.load()
-    app: FastAPI = FastAPI(
-        title=telemetry.service_name,
+def documented_app(*, title: str) -> FastAPI:
+    return FastAPI(
+        title=title,
         lifespan=lifespan,
         openapi_tags=OPENAPI_TAGS,
         openapi_url=OPENAPI_PATH,
         docs_url=DOCS_PATH,
         redoc_url=None,
     )
+
+
+def create_app() -> FastAPI:
+    configure_logging(settings=LogSettings.load())
+    telemetry: TelemetrySettings = TelemetrySettings.load()
+    api: ApiSettings = ApiSettings.load()
+    app: FastAPI = documented_app(title=telemetry.service_name)
     app.state.telemetry = telemetry
     app.state.wiring = ServiceWiring()
     app.openapi = openapi_with_contract_details(app=app, limits=RequestLimitsSettings.load())
