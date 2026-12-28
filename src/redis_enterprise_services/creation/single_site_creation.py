@@ -15,10 +15,11 @@ from redis_enterprise_services.planning.placement import resolve_cluster
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
-    planned_resources_by_step_key,
+    planned_single_site_creation,
 )
 from redis_enterprise_services.planning.request_rules import SpecRules
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
@@ -69,7 +70,9 @@ class SingleSiteCreation:
         return f"creating {prepared_creation.spec.database.name}"
 
     def plan(self, *, trace_id: str, prepared_creation: PreparedCreation) -> SagaPlan:
-        return self._planner.plan(cluster=prepared_creation.cluster, spec=prepared_creation.spec)
+        return self._planner.plan(
+            site=Site.alone(cluster=prepared_creation.cluster), spec=prepared_creation.spec
+        )
 
     def ensure_names_free(self, *, prepared_creation: PreparedCreation) -> None:
         self._name_availability.ensure_free(
@@ -90,11 +93,11 @@ class SingleSiteCreation:
             resource_naming=self._resource_naming,
         )
 
-    def planned_resources(self, *, prepared_creation: PreparedCreation) -> dict[str, PlannedResource]:
-        return planned_resources_by_step_key(
+    def planned_resources(self, *, prepared_creation: PreparedCreation) -> list[PlannedResource]:
+        return planned_single_site_creation(
             spec=prepared_creation.spec,
             resource_naming=self._resource_naming,
-            cluster=prepared_creation.cluster,
+            site=Site.alone(cluster=prepared_creation.cluster),
         )
 
     def cluster_of_step(self, *, prepared_creation: PreparedCreation, step_key: str) -> ConfiguredCluster:
