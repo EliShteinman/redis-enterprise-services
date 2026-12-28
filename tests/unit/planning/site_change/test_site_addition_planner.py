@@ -14,13 +14,11 @@ from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.site import Site, Sites
-from redis_enterprise_services.planning.site_change.site_addition_planner import (
-    SiteAddition,
-    SiteAdditionPlanner,
-)
+from redis_enterprise_services.planning.site_change.site_addition import SiteAddition
+from redis_enterprise_services.planning.site_change.site_addition_planner import SiteAdditionPlanner
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree, UserTree
-from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.resources.held_permission import WantedPermission
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
