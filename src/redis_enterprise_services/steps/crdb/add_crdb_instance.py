@@ -68,7 +68,7 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
     def compensate(self, *, step_input: AddCrdbInstanceInput, result: AddedInstance) -> None:
         undo_id: str = undo_task_id(task_id=step_input.task_id)
         for task_id in (step_input.task_id, undo_id):
-            self._crdb_tasks.settle(cluster=step_input.coordinator, task_id=task_id)
+            self._crdb_tasks.wait_if_running(cluster=step_input.coordinator, task_id=task_id)
         instance: CrdbInstance | None = self._member_instance(step_input=step_input)
         if not instance:
             logger.info(msg=f"{step_input.member.api_url} already left CRDB {step_input.guid}")

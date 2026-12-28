@@ -6,6 +6,7 @@ from redis_enterprise_services.planning.creation.active_active_steps import Acti
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.keys import REMOVE_INSTANCE_STEP_KEY, crdb_task_id
 from redis_enterprise_services.planning.planned_resource import PlannedResource
+from redis_enterprise_services.planning.site import PlacedSite
 from redis_enterprise_services.planning.site_change.site_reads import unchanged_sites_reads
 from redis_enterprise_services.planning.site_change.site_removal_planner import (
     SiteRemoval,
@@ -60,7 +61,7 @@ class ForcedSiteRemovalPlanner:
         return [removed_instance_resource(removal=removal)]
 
     def _force_remove_instance_step(self, *, saga_id: str, removal: SiteRemoval) -> AnyPlannedStep:
-        _, site_tree = removal.leaving
+        leaving: PlacedSite = removal.leaving
         return PlannedStep(
             key=REMOVE_INSTANCE_STEP_KEY,
             step=self._force_remove_instance,
@@ -69,7 +70,7 @@ class ForcedSiteRemovalPlanner:
                 step_input=ForceRemoveCrdbInstanceInput(
                     coordinator=removal.first_remaining_site.address,
                     guid=str(removal.tree.crdb_guid),
-                    instance_id=site_tree.instance_id,
+                    instance_id=leaving.tree.instance_id,
                     task_id=crdb_task_id(saga_id=saga_id, step_key=REMOVE_INSTANCE_STEP_KEY),
                 ),
             ),

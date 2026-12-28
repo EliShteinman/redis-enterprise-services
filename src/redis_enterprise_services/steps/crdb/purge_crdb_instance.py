@@ -1,4 +1,3 @@
-import logging
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
@@ -15,10 +14,9 @@ from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
-
-logger: logging.Logger = logging.getLogger(name=__name__)
+from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 
 
 class PurgeCrdbInstanceInput(BaseModel):
@@ -30,7 +28,7 @@ class PurgeCrdbInstanceInput(BaseModel):
     task_id: str
 
 
-class PurgeCrdbInstanceStep(SagaStep[PurgeCrdbInstanceInput, RemovedInstance]):
+class PurgeCrdbInstanceStep(IrreversibleStep[PurgeCrdbInstanceInput, RemovedInstance]):
     def __init__(
         self,
         *,
@@ -78,9 +76,6 @@ class PurgeCrdbInstanceStep(SagaStep[PurgeCrdbInstanceInput, RemovedInstance]):
         )
         keep_result_if_none_kept(result=result)
         return result
-
-    def compensate(self, *, step_input: PurgeCrdbInstanceInput, result: RemovedInstance) -> None:
-        logger.info(msg=f"a purge is not undone: instance {result.instance_id} of {step_input.guid} is gone")
 
     def _purge(self, *, step_input: PurgeCrdbInstanceInput) -> None:
         repository: RestCrdbRepository = self._crdbs.open(address=step_input.local_database.cluster)

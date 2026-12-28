@@ -56,7 +56,7 @@ class SiteRemoval(BaseModel):
 
     @property
     def remaining_sites(self) -> list[Site]:
-        return [site for site, _ in self.remaining]
+        return [placed.site for placed in self.remaining]
 
     @property
     def first_remaining_site(self) -> Site:
@@ -100,9 +100,9 @@ class SiteRemovalPlanner:
         return SagaPlan(steps=steps, lock_keys=removal_lock_keys(removal=removal))
 
     def user_deletions(self, *, removal: SiteRemoval) -> list[PlannedDeletion]:
-        site, site_tree = removal.leaving
+        leaving: PlacedSite = removal.leaving
         return self._deletion_planner.user_deletions(
-            site=site, tree=site_tree.database_tree(name=removal.tree.name)
+            site=leaving.site, tree=leaving.tree.database_tree(name=removal.tree.name)
         )
 
     def _user_deletion_steps(self, *, removal: SiteRemoval) -> list[AnyPlannedStep]:
@@ -118,7 +118,7 @@ class SiteRemovalPlanner:
         ]
 
     def _remove_instance_step(self, *, saga_id: str, removal: SiteRemoval) -> AnyPlannedStep:
-        site, site_tree = removal.leaving
+        leaving: PlacedSite = removal.leaving
         return PlannedStep(
             key=REMOVE_INSTANCE_STEP_KEY,
             step=self._remove_instance,
@@ -127,8 +127,8 @@ class SiteRemovalPlanner:
                 step_input=RemoveCrdbInstanceInput(
                     coordinator=removal.first_remaining_site.address,
                     guid=str(removal.tree.crdb_guid),
-                    instance_id=site_tree.instance_id,
-                    local_database=LocalDatabase(cluster=site.address, db_uid=site_tree.db_uid),
+                    instance_id=leaving.tree.instance_id,
+                    local_database=LocalDatabase(cluster=leaving.site.address, db_uid=leaving.tree.db_uid),
                     task_id=crdb_task_id(saga_id=saga_id, step_key=REMOVE_INSTANCE_STEP_KEY),
                 ),
             ),
@@ -136,13 +136,13 @@ class SiteRemovalPlanner:
 
 
 def removed_instance_resource(*, removal: SiteRemoval) -> PlannedResource:
-    site, site_tree = removal.leaving
+    leaving: PlacedSite = removal.leaving
     return PlannedResource(
         step_key=REMOVE_INSTANCE_STEP_KEY,
-        cluster_url=site.cluster.api_url,
+        cluster_url=leaving.site.cluster.api_url,
         resource_type=ClusterResourceKind.DATABASE,
         name=removal.tree.name,
-        uid=site_tree.db_uid,
+        uid=leaving.tree.db_uid,
         crdb_guid=removal.tree.crdb_guid,
     )
 
