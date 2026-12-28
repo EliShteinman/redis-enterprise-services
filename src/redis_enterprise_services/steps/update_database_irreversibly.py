@@ -1,5 +1,3 @@
-import logging
-
 from redis_enterprise_services.databases.database_activation_waiter import DatabaseActivationWaiter
 from redis_enterprise_services.databases.database_fields_repository_opener import (
     DatabaseFieldsRepositoryOpener,
@@ -7,13 +5,12 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
 from redis_enterprise_services.databases.value_comparison import same_values
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput
 
-logger: logging.Logger = logging.getLogger(name=__name__)
 
-
-class UpdateDatabaseIrreversiblyStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
+class UpdateDatabaseIrreversiblyStep(IrreversibleStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
     def __init__(
         self, *, repositories: DatabaseFieldsRepositoryOpener, activation_waiter: DatabaseActivationWaiter
     ) -> None:
@@ -51,15 +48,9 @@ class UpdateDatabaseIrreversiblyStep(SagaStep[UpdateDatabaseInput, DatabaseField
         keep_result_if_none_kept(result=current)
         return current
 
-    def compensate(self, *, step_input: UpdateDatabaseInput, result: DatabaseFieldsSnapshot) -> None:
-        logger.info(
-            msg=f"an irreversible update is not undone: database {step_input.uid} keeps "
-            f"{sorted(step_input.values.set_fields())}"
-        )
-
     def _read_fields(self, *, step_input: UpdateDatabaseInput) -> DatabaseFieldsSnapshot:
         return self._repositories.open(address=step_input.cluster).read_fields(
-            uid=step_input.uid, field_names=step_input.values.set_fields()
+            uid=step_input.uid, field_names=step_input.values.filled_field_names()
         )
 
     def _wait_until_active(self, *, step_input: UpdateDatabaseInput) -> None:
