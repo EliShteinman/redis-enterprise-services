@@ -44,7 +44,11 @@ class Site(BaseModel):
         return address_of(cluster=self.cluster)
 
 
-type PlacedSite = tuple[Site, SiteTree]
+class PlacedSite(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    site: Site
+    tree: SiteTree
 
 
 class Sites(BaseModel):
@@ -69,7 +73,7 @@ class Sites(BaseModel):
         return [site.address for site in self.members]
 
     def placed(self, *, trees: list[SiteTree]) -> list[PlacedSite]:
-        return list(zip(self.members, trees, strict=True))
+        return [PlacedSite(site=site, tree=tree) for site, tree in zip(self.members, trees, strict=True)]
 
     def cluster_of_step(self, *, step_key: str) -> ConfiguredCluster:
         for site in self.members:

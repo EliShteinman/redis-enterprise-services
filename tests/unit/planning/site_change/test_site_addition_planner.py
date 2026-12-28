@@ -12,6 +12,7 @@ from tests.unit.planning.site_change.site_change_fixtures import (
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource, NamedResource
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.dtos.steps.local_crdb_instance import LocalCrdbInstance
 from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.site import Site, Sites
 from redis_enterprise_services.planning.site_change.site_addition_planner import (
@@ -25,9 +26,6 @@ from redis_enterprise_services.resources.held_permission import WantedPermission
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.add_crdb_instance import AddCrdbInstanceStep
-from redis_enterprise_services.steps.crdb.find_local_crdb_instance import (
-    LocalCrdbInstance,
-)
 from redis_enterprise_services.steps.crdb.update_crdb_instances import (
     UpdateCrdbInstancesInput,
 )
