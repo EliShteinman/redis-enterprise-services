@@ -14,8 +14,8 @@ from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.update.active_active_settings_planner import (
     ActiveActiveSettingsPlanner,
-    CrdbSettingsUpdate,
 )
+from redis_enterprise_services.planning.update.crdb_settings_update import CrdbSettingsUpdate
 from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.grow_crdb_shards import GrowCrdbShardsStep
