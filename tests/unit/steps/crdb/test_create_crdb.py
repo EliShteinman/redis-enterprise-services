@@ -9,12 +9,15 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
+from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
     ClusterRejectedRequestError,
+    CrdbLeftoverUnknownError,
     CrdbTaskFailedError,
     CrdbTaskTimeoutError,
     UnreadableClusterResponseError,
 )
+from redis_enterprise_services.exceptions.cluster_client import ClusterClientUnreachableError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput, CreateCrdbStep
 
@@ -107,6 +110,23 @@ def test_a_failed_creation_that_left_a_crdb_of_its_name_needs_manual_interventio
     failed_task_harness(harness=harness, crdb_names={"orders"})
 
     with pytest.raises(expected_exception=StepNeedsManualInterventionError):
+        harness.step.execute(step_input=STEP_INPUT, keep_result=harness.keep)
+
+
+@pytest.mark.parametrize(
+    argnames="read_error",
+    argvalues=[
+        ClusterClientUnreachableError(message="no answer"),
+        ClusterRejectedRequestError(message="refused", cluster_status_code=403, cluster_error_code=None),
+    ],
+)
+def test_a_failed_creation_whose_leftovers_cannot_be_read_has_an_unknown_outcome(
+    harness: StepHarness, read_error: RedisEnterpriseServicesError
+) -> None:
+    failed_task_harness(harness=harness, crdb_names=set())
+    harness.repository.list_crdb_names.side_effect = read_error
+
+    with pytest.raises(expected_exception=CrdbLeftoverUnknownError):
         harness.step.execute(step_input=STEP_INPUT, keep_result=harness.keep)
 
 
