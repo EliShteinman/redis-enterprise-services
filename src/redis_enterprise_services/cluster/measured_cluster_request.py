@@ -27,14 +27,27 @@ def measured_cluster_request(*, api_url: str, call: ClusterCall) -> Generator[No
         result = result_of_failure(error=error)
         raise
     finally:
-        count_cluster_request(
-            cluster=urlsplit(api_url).hostname or api_url,
-            method=call.method,
-            route=route_without_uids(path=call.path),
-            result=result,
-            error=failure,
-            seconds=monotonic() - started_at,
+        count_call(
+            api_url=api_url, call=call, result=result, failure=failure, seconds=monotonic() - started_at
         )
+
+
+def count_call(
+    *,
+    api_url: str,
+    call: ClusterCall,
+    result: ClusterRequestResult,
+    failure: RedisEnterpriseServicesError | None,
+    seconds: float,
+) -> None:
+    count_cluster_request(
+        cluster=urlsplit(api_url).hostname or api_url,
+        method=call.method,
+        route=route_without_uids(path=call.path),
+        result=result,
+        error=failure,
+        seconds=seconds,
+    )
 
 
 def result_of_failure(*, error: RedisEnterpriseServicesError) -> ClusterRequestResult:

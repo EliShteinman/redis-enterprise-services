@@ -150,10 +150,16 @@ def count_cluster_request(
             "method": method,
             "route": route,
             "result": result,
-            "error_code": error.code if error else "",
-            "cluster_error_code": cluster_error_code_of(error=error) if error else "",
+            **error_codes(error=error),
         },
     )
+
+
+def error_codes(*, error: RedisEnterpriseServicesError | None) -> dict[str, str]:
+    return {
+        "error_code": error.code if error else "",
+        "cluster_error_code": cluster_error_code_of(error=error) if error else "",
+    }
 
 
 def cluster_error_code_of(*, error: RedisEnterpriseServicesError) -> str:
