@@ -1,17 +1,10 @@
 import logging
 from functools import partial
-from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict
-
-from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.added_instance import AddedInstance
-from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.crdb_step_results import (
     local_database_uid,
-    local_instance_of,
 )
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.keys import (
@@ -21,22 +14,24 @@ from redis_enterprise_services.planning.keys import (
     READ_DATABASE_STEP_KEY,
     READ_PERMISSIONS_STEP_KEY,
     crdb_task_id,
-    lock_keys,
 )
 from redis_enterprise_services.planning.planned_resource import PlannedResource
-from redis_enterprise_services.planning.role_permissions import (
-    created_permission_fields,
+from redis_enterprise_services.planning.site import Site, Sites
+from redis_enterprise_services.planning.site_change.new_instance_permissions import (
+    new_instance_permissions_input,
+    new_instance_permissions_resources,
 )
-from redis_enterprise_services.planning.site import Site, SiteKeys, Sites
+from redis_enterprise_services.planning.site_change.site_addition import (
+    SiteAddition,
+    added_instance_resource,
+    addition_lock_keys,
+)
 from redis_enterprise_services.planning.site_change.site_reads import unchanged_site_reads
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.planning.update.permissions.permission_sources import CreatedPermission
 from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
-from redis_enterprise_services.planning.update.permissions.single_site_permissions_planner import (
-    locked_user_names,
-)
 from redis_enterprise_services.planning.user_resources import (
     UserResourceNaming,
     UserResources,
@@ -45,21 +40,10 @@ from redis_enterprise_services.planning.user_resources import (
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
-from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.add_crdb_instance import AddCrdbInstanceInput
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceInput
-from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-
-class SiteAddition(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    sites: Sites
-    new_site: Site
-    tree: CrdbTree
-    users: list[DatabaseUserSpec]
 
 
 class SiteAdditionPlanner:
@@ -221,59 +205,3 @@ class SiteAdditionPlanner:
                 ],
             ),
         ]
-
-
-def added_instance_resource(*, new_site: Site, tree: CrdbTree) -> PlannedResource:
-    return PlannedResource(
-        step_key=ADD_INSTANCE_STEP_KEY,
-        cluster_url=new_site.cluster.api_url,
-        resource_type=ClusterResourceKind.DATABASE,
-        name=tree.name,
-        crdb_guid=tree.crdb_guid,
-    )
-
-
-def new_instance_permissions_resources(*, addition: SiteAddition) -> list[PlannedResource]:
-    if not addition.users:
-        return []
-    return [
-        PlannedResource(
-            step_key=PERMISSIONS_STEP_KEY,
-            cluster_url=addition.sites.coordinator.cluster.api_url,
-            resource_type=ClusterResourceKind.PERMISSIONS,
-            name=addition.tree.name,
-            crdb_guid=addition.tree.crdb_guid,
-        )
-    ]
-
-
-def addition_lock_keys(*, addition: SiteAddition) -> list[str]:
-    tree: CrdbTree = addition.tree
-    return lock_keys(
-        clusters=[*addition.sites.clusters, addition.new_site.cluster],
-        database_name=tree.name,
-        user_names=locked_user_names(
-            trees=[site_tree.database_tree(name=tree.name) for site_tree in tree.sites],
-            user_names=[user.name for user in addition.users],
-        ),
-    )
-
-
-def new_instance_permissions_input(
-    *,
-    step_results: StepResults,
-    coordinator: ClusterAddress,
-    guid: str,
-    keys: SiteKeys,
-    resources_of_users: list[UserResources],
-    task_id: str,
-) -> UpdateCrdbInstancesInput:
-    values: DatabaseFields = created_permission_fields(
-        step_results=step_results, resources_of_users=resources_of_users
-    )
-    return UpdateCrdbInstancesInput(
-        coordinator=coordinator,
-        guid=guid,
-        values_by_instance={local_instance_of(step_results=step_results, keys=keys).instance_id: values},
-        task_id=task_id,
-    )
