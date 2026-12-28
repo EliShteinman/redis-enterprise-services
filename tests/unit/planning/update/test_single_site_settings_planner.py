@@ -9,7 +9,7 @@ from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
-from redis_enterprise_services.planning.update.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
 from redis_enterprise_services.planning.update.single_site_settings_planner import (
     SettingsUpdate,
     SingleSiteSettingsPlanner,

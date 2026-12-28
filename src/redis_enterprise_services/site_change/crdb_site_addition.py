@@ -19,12 +19,10 @@ from redis_enterprise_services.planning.placement import (
     reject_clusters_that_cannot_share_a_crdb,
 )
 from redis_enterprise_services.planning.site import Site, Sites
-from redis_enterprise_services.planning.site_change.site_addition_planner import (
-    SiteAddition,
-    SiteAdditionPlanner,
-)
+from redis_enterprise_services.planning.site_change.site_addition import SiteAddition
+from redis_enterprise_services.planning.site_change.site_addition_planner import SiteAdditionPlanner
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
-from redis_enterprise_services.planning.update.users_diff import as_new_user
+from redis_enterprise_services.planning.update.permissions.users_diff import as_new_user
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan

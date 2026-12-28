@@ -10,10 +10,8 @@ from redis_enterprise_services.exceptions.planning import DuplicateSitesError, M
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
-from redis_enterprise_services.planning.site_change.site_addition_planner import (
-    SiteAddition,
-    SiteAdditionPlanner,
-)
+from redis_enterprise_services.planning.site_change.site_addition import SiteAddition
+from redis_enterprise_services.planning.site_change.site_addition_planner import SiteAdditionPlanner
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
