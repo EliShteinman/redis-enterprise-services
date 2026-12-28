@@ -17,6 +17,7 @@ from redis_enterprise_services.exceptions.planning import (
     ResourceMissingError,
 )
 from redis_enterprise_services.planning.spec.database_tree import SiteTree
+from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.tree_check.detached_site_check import DetachedSiteCheck
 
@@ -70,7 +71,10 @@ def check(
     DetachedSiteCheck(
         clusters=[cluster(name="a"), cluster(name="b"), cluster(name="c")],
         crdbs=crdbs,
-        database_tree_check=database_tree_check or create_autospec(spec=DatabaseTreeCheck, instance=True),
+        crdb_tree_check=CrdbTreeCheck(
+            crdbs=crdbs,
+            database_tree_check=database_tree_check or create_autospec(spec=DatabaseTreeCheck, instance=True),
+        ),
     ).ensure_detached(
         address=ClusterAddress(network="net-a", api_url=url_of("b")),
         site=site,

@@ -84,7 +84,7 @@ class SiteChangeWiring:
                 detached_site_check=DetachedSiteCheck(
                     clusters=parts.clusters,
                     crdbs=parts.crdbs,
-                    database_tree_check=parts.database_tree_check,
+                    crdb_tree_check=parts.crdb_tree_check,
                 ),
                 planner=SitePurgePlanner(
                     purge_instance=PurgeCrdbInstanceStep(
