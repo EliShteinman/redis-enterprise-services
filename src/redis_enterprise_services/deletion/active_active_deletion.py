@@ -139,13 +139,13 @@ def deleted_crdb_and_its_databases(
         ),
         *(
             DeletedObject(
-                cluster_url=site.cluster.api_url,
+                cluster_url=placed.site.cluster.api_url,
                 resource_type=ClusterResourceKind.DATABASE,
-                uid=site_tree.db_uid,
+                uid=placed.tree.db_uid,
                 name=crdb.name,
                 already_gone=crdb.already_gone,
             )
-            for site, site_tree in prepared.placed_sites
+            for placed in prepared.placed_sites
         ),
     ]
 
@@ -179,13 +179,13 @@ def remaining_crdb_and_its_databases(
         ),
         *(
             RemainingResource(
-                cluster_url=site.cluster.api_url,
+                cluster_url=placed.site.cluster.api_url,
                 resource_type=ClusterResourceKind.DATABASE,
                 name=prepared.tree.name,
-                uid=site_tree.db_uid,
+                uid=placed.tree.db_uid,
                 last_error=None,
             )
-            for site, site_tree in prepared.placed_sites
+            for placed in prepared.placed_sites
         ),
     ]
 

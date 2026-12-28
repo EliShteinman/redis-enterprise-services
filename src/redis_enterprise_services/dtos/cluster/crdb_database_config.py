@@ -28,7 +28,7 @@ class CrdbDatabaseConfig(DatabaseFields):
     def sent_in(cls, *, body: DatabaseCreationBody) -> CrdbDatabaseConfig:
         return cls.model_validate(obj=body.model_dump(mode="json", by_alias=True, exclude_none=True))
 
-    def without_cluster_marks(self) -> CrdbDatabaseConfig:
+    def without_system_tag_marks(self) -> CrdbDatabaseConfig:
         if not self.tags:
             return self
         unmarked: list[CrdbTag] = [tag.model_copy(update={"is_system": None}) for tag in self.tags]

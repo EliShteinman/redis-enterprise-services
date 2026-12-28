@@ -54,7 +54,7 @@ def execute_and_collect_kept(*, step: UpdateDatabaseStep) -> list[DatabaseFields
 def test_execute_reads_only_the_fields_it_changes(repository: MagicMock, step: UpdateDatabaseStep) -> None:
     execute_and_collect_kept(step=step)
 
-    repository.read_fields.assert_called_once_with(uid=UID, field_names=NEW_VALUES.set_fields())
+    repository.read_fields.assert_called_once_with(uid=UID, field_names=NEW_VALUES.filled_field_names())
 
 
 def test_execute_hands_the_snapshot_to_the_saga(step: UpdateDatabaseStep) -> None:
