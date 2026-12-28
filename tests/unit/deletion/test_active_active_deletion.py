@@ -5,10 +5,8 @@ import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
-from redis_enterprise_services.deletion.active_active_deletion import (
-    ActiveActiveDeletion,
-    PreparedCrdbDeletion,
-)
+from redis_enterprise_services.deletion.active_active_deletion import ActiveActiveDeletion
+from redis_enterprise_services.deletion.prepared_crdb_deletion import PreparedCrdbDeletion
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.enums.cluster import ClusterResourceKind, ClusterType, Environment
 from redis_enterprise_services.enums.saga import SagaStatus, StepKind, StepStatus
