@@ -8,12 +8,13 @@ from redis_enterprise_services.resources.models import DeletedResource, DeleteRe
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
-class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, DeletedResource]):
+class DeleteResourceStep[TSpec: NamedSpec](IrreversibleStep[DeleteResourceInput, DeletedResource]):
     def __init__(
         self,
         *,
@@ -56,9 +57,6 @@ class DeleteResourceStep[TSpec: NamedSpec](SagaStep[DeleteResourceInput, Deleted
         found: DeletedResource = deleted(step_input=step_input, already_gone=False)
         keep_result_if_none_kept(result=found)
         return found
-
-    def compensate(self, *, step_input: DeleteResourceInput, result: DeletedResource) -> None:
-        logger.info(msg=f"a deletion is not undone: {step_input.name} (uid {step_input.uid}) stays deleted")
 
 
 def deleted(*, step_input: DeleteResourceInput, already_gone: bool) -> DeletedResource:
