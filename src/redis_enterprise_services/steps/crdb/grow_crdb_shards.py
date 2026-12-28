@@ -17,6 +17,7 @@ from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
 from redis_enterprise_services.steps.read_after_send import read_after_send
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 
 class GrowCrdbShardsInput(BaseModel):
@@ -32,7 +33,9 @@ class GrowCrdbShardsInput(BaseModel):
         return self.databases[0].cluster
 
 
-class GrowCrdbShardsStep(IrreversibleStep[GrowCrdbShardsInput, GrownShards]):
+class GrowCrdbShardsStep(
+    IrreversibleStep[GrowCrdbShardsInput, GrownShards], ReturnedOutcomeStep[GrowCrdbShardsInput, GrownShards]
+):
     def __init__(
         self,
         *,
@@ -64,19 +67,17 @@ class GrowCrdbShardsStep(IrreversibleStep[GrowCrdbShardsInput, GrownShards]):
             raise
         keep_result(result=GrownShards(shards_count=step_input.shards_count))
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: GrowCrdbShardsInput,
         kept_result: GrownShards | None,
-        keep_result_if_none_kept: KeepResult[GrownShards],
     ) -> GrownShards | None:
         if kept_result:
             return kept_result
         if not self._was_sent_and_finished(step_input=step_input):
             return None
         grown: GrownShards = GrownShards(shards_count=step_input.shards_count)
-        keep_result_if_none_kept(result=grown)
         return grown
 
     def _was_sent_and_finished(self, *, step_input: GrowCrdbShardsInput) -> bool:
