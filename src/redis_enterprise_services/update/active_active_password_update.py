@@ -14,8 +14,8 @@ from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.planning.update.active_active_settings_planner import (
     ActiveActiveSettingsPlanner,
-    CrdbSettingsUpdate,
 )
+from redis_enterprise_services.planning.update.crdb_settings_update import CrdbSettingsUpdate
 from redis_enterprise_services.planning.update.default_user_password_rules import DefaultUserPasswordRules
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan

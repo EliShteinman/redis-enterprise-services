@@ -48,19 +48,17 @@ class SetDefaultUserPasswordStep(UpdateDatabaseStep):
             self._activation_waiter.wait_until_active(cluster=step_input.cluster, uid=step_input.uid)
 
     @override
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: UpdateDatabaseInput,
         kept_result: DatabaseFieldsSnapshot | None,
-        keep_result_if_none_kept: KeepResult[DatabaseFieldsSnapshot],
     ) -> DatabaseFieldsSnapshot | None:
         if kept_result and kept_result.values == step_input.values:
             return None
-        return super().find_outcome(
+        return super().look_up_outcome(
             step_input=step_input,
             kept_result=kept_result,
-            keep_result_if_none_kept=keep_result_if_none_kept,
         )
 
     @override
