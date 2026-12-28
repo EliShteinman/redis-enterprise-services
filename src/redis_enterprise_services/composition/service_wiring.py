@@ -15,7 +15,7 @@ from redis_enterprise_services.cluster_failures.cluster_failure_classifier impor
 from redis_enterprise_services.composition.config_checks import reject_inconsistent_config
 from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.composition.resource_repository_openers import ResourceRepositoryOpeners
-from redis_enterprise_services.config.clusters.cluster_tree import (
+from redis_enterprise_services.config.clusters.configured_clusters import (
     cluster_tree_from_files,
     configured_clusters,
 )

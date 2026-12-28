@@ -1,8 +1,9 @@
 import logging
 from typing import Any
 
+from redis_enterprise_services.creation.created_crdb_guid import created_crdb_guid_or_none
 from redis_enterprise_services.creation.creation_kind import CreationKind
-from redis_enterprise_services.creation.creation_result import created_crdb_guid_or_none, created_uid_or_none
+from redis_enterprise_services.creation.creation_result import created_uid_or_none
 from redis_enterprise_services.enums.errors import operation_error_code
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
