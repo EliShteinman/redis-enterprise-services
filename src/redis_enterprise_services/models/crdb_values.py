@@ -12,11 +12,11 @@ class CrdbValues(BaseModel):
     encryption: bool | None = None
     compression: int | None = Field(default=None, ge=CRDB_COMPRESSION_MIN, le=CRDB_COMPRESSION_MAX)
 
-    def set_fields(self) -> list[str]:
+    def filled_field_names(self) -> list[str]:
         return [name for name, value in self if is_not_none(value)]
 
-    def only(self, *, names: list[str]) -> CrdbValues:
+    def with_only_fields(self, *, names: list[str]) -> CrdbValues:
         return CrdbValues.model_validate(obj=self.model_dump(include=set(names)))
 
     def overridden_by(self, *, other: CrdbValues) -> CrdbValues:
-        return self.model_copy(update=other.model_dump(exclude_none=True))
+        return CrdbValues.model_validate(obj=self.model_dump() | other.model_dump(exclude_none=True))

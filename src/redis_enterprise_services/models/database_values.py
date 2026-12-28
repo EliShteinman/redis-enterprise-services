@@ -121,5 +121,5 @@ class DatabaseValues(BaseModel):
     def overridden_by(self, *, other: DatabaseValues) -> DatabaseValues:
         return self.model_copy(update={name: value for name, value in other if is_not_none(value)})
 
-    def set_fields(self) -> list[str]:
+    def filled_field_names(self) -> list[str]:
         return [name for name, value in self if is_not_none(value)]

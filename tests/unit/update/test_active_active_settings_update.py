@@ -100,7 +100,7 @@ def test_a_new_persistence_mode_brings_its_configured_policy_and_the_crdb_settin
         request=request_changing(changes=CrdbChanges(data_persistence="aof", compression=6))
     ).update
 
-    assert (update.settings.database.set_fields(), update.settings.database.aof_policy) == (
+    assert (update.settings.database.filled_field_names(), update.settings.database.aof_policy) == (
         ["data_persistence", "aof_policy"],
         ALWAYS,
     )
