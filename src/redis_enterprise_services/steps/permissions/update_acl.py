@@ -15,7 +15,6 @@ from redis_enterprise_services.resources.cluster_object_fields import acl_rule_o
 from redis_enterprise_services.resources.models import NewAcl
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter
-from redis_enterprise_services.resources.rest_resource_repository import RestResourceRepository
 from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -45,15 +44,12 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
         return StepKind.COMPENSATABLE
 
     def execute(self, *, step_input: UpdateAclInput, keep_result: KeepResult[AclRuleSnapshot]) -> None:
-        repository: RestResourceRepository[NewAcl, StoredAcl] = self._repositories.open(
-            address=step_input.cluster
-        )
-        held_rule: str = acl_rule_of(acl=repository.read(uid=step_input.uid).fields)
+        held_rule: str = self._held_rule(step_input=step_input)
         keep_result(result=AclRuleSnapshot(uid=step_input.uid, name=step_input.name, old_rule=held_rule))
         if held_rule == step_input.acl_rule:
             logger.info(msg=f"ACL {step_input.name} (uid {step_input.uid}) already holds its rule")
             return
-        self._put_rule(repository=repository, step_input=step_input, rule=step_input.acl_rule)
+        self._put_rule(step_input=step_input, rule=step_input.acl_rule)
 
     def find_outcome(
         self,
@@ -64,14 +60,9 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
     ) -> AclRuleSnapshot | None:
         if not kept_result:
             return None
-        repository: RestResourceRepository[NewAcl, StoredAcl] = self._repositories.open(
-            address=step_input.cluster
-        )
-        match self._which_rule_is_held(
-            repository=repository, step_input=step_input, old_rule=kept_result.old_rule
-        ):
+        match self._which_rule_is_held(step_input=step_input, old_rule=kept_result.old_rule):
             case HeldValues.NEW:
-                self._finish_interrupted_rule_update(repository=repository, step_input=step_input)
+                self._finish_interrupted_rule_update(step_input=step_input)
                 return kept_result
             case HeldValues.BOTH:
                 return kept_result
@@ -81,39 +72,31 @@ class UpdateAclStep(SagaStep[UpdateAclInput, AclRuleSnapshot]):
                 raise holds_neither_rule_error(name=step_input.name, uid=step_input.uid)
 
     def compensate(self, *, step_input: UpdateAclInput, result: AclRuleSnapshot) -> None:
-        repository: RestResourceRepository[NewAcl, StoredAcl] = self._repositories.open(
-            address=step_input.cluster
-        )
-        match self._which_rule_is_held(
-            repository=repository, step_input=step_input, old_rule=result.old_rule
-        ):
+        match self._which_rule_is_held(step_input=step_input, old_rule=result.old_rule):
             case HeldValues.OLD | HeldValues.BOTH:
                 logger.info(msg=f"ACL {step_input.name} (uid {step_input.uid}) already holds its old rule")
             case HeldValues.NEW:
                 logger.info(msg=f"restoring the rule of ACL {step_input.name} (uid {step_input.uid})")
-                self._put_rule(repository=repository, step_input=step_input, rule=result.old_rule)
+                self._put_rule(step_input=step_input, rule=result.old_rule)
             case HeldValues.NEITHER:
                 raise changed_after_update_error(name=step_input.name, uid=step_input.uid)
 
-    def _which_rule_is_held(
-        self,
-        *,
-        repository: RestResourceRepository[NewAcl, StoredAcl],
-        step_input: UpdateAclInput,
-        old_rule: str,
-    ) -> HeldValues:
-        held_rule: str = acl_rule_of(acl=repository.read(uid=step_input.uid).fields)
+    def _held_rule(self, *, step_input: UpdateAclInput) -> str:
+        return acl_rule_of(
+            acl=self._repositories.open(address=step_input.cluster).read(uid=step_input.uid).fields
+        )
+
+    def _which_rule_is_held(self, *, step_input: UpdateAclInput, old_rule: str) -> HeldValues:
+        held_rule: str = self._held_rule(step_input=step_input)
         return held_values_of(holds_new=held_rule == step_input.acl_rule, holds_old=held_rule == old_rule)
 
-    def _finish_interrupted_rule_update(
-        self, *, repository: RestResourceRepository[NewAcl, StoredAcl], step_input: UpdateAclInput
-    ) -> None:
-        self._put_rule(repository=repository, step_input=step_input, rule=step_input.acl_rule)
+    def _finish_interrupted_rule_update(self, *, step_input: UpdateAclInput) -> None:
+        self._put_rule(step_input=step_input, rule=step_input.acl_rule)
 
-    def _put_rule(
-        self, *, repository: RestResourceRepository[NewAcl, StoredAcl], step_input: UpdateAclInput, rule: str
-    ) -> None:
-        started: ActionStarted = repository.start_update(uid=step_input.uid, change=AclRule(acl=rule))
+    def _put_rule(self, *, step_input: UpdateAclInput, rule: str) -> None:
+        started: ActionStarted = self._repositories.open(address=step_input.cluster).start_update(
+            uid=step_input.uid, change=AclRule(acl=rule)
+        )
         self._update_waiter.wait_for_pending_update(cluster=step_input.cluster, action_uid=started.action_uid)
 
 
