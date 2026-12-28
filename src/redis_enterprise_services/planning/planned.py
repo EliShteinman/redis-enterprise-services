@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
+from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.keys import (
     DATABASE_STEP_KEY,
     PERMISSIONS_STEP_KEY,
@@ -11,7 +12,7 @@ from redis_enterprise_services.planning.keys import (
     role_step_key,
     user_step_key,
 )
-from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS, SiteKeys
+from redis_enterprise_services.planning.site import Site, SiteKeys
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 
 
@@ -49,6 +50,8 @@ class UserResources(BaseModel):
 class PlannedResource(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
+    step_key: str
+    cluster_url: str
     resource_type: ClusterResourceKind
     name: str
     uid_step_key: str
@@ -87,47 +90,53 @@ def user_resources(
     )
 
 
-def planned_resources_by_step_key(
-    *, spec: DatabaseSpec, resource_naming: UserResourceNaming
-) -> dict[str, PlannedResource]:
-    return {
-        **planned_database(spec=spec),
-        **planned_user_resources(spec=spec, resource_naming=resource_naming),
-        **planned_permissions(spec=spec),
-    }
+def planned_single_site_creation(
+    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, site: Site
+) -> list[PlannedResource]:
+    return [
+        planned_database(spec=spec, cluster=site.cluster),
+        *planned_users(spec=spec, resource_naming=resource_naming, site=site),
+        *planned_permissions(spec=spec, cluster=site.cluster, uid_step_key=DATABASE_STEP_KEY),
+    ]
 
 
-def planned_database(*, spec: DatabaseSpec) -> dict[str, PlannedResource]:
-    return {
-        DATABASE_STEP_KEY: PlannedResource(
-            resource_type=ClusterResourceKind.DATABASE,
-            name=spec.database.name,
-            uid_step_key=DATABASE_STEP_KEY,
-        )
-    }
-
-
-def planned_user_resources(
-    *, spec: DatabaseSpec, resource_naming: UserResourceNaming
-) -> dict[str, PlannedResource]:
-    return {
-        resource.step_key: PlannedResource(
-            resource_type=resource.kind, name=resource.name, uid_step_key=resource.step_key
-        )
-        for resources in resources_of_users(resource_naming=resource_naming, spec=spec, keys=SINGLE_SITE_KEYS)
-        for resource in resources.in_creation_order
-    }
-
-
-def planned_permissions(*, spec: DatabaseSpec) -> dict[str, PlannedResource]:
-    return (
-        {
-            PERMISSIONS_STEP_KEY: PlannedResource(
-                resource_type=ClusterResourceKind.PERMISSIONS,
-                name=spec.database.name,
-                uid_step_key=DATABASE_STEP_KEY,
-            )
-        }
-        if spec.users
-        else {}
+def planned_database(*, spec: DatabaseSpec, cluster: ConfiguredCluster) -> PlannedResource:
+    return PlannedResource(
+        step_key=DATABASE_STEP_KEY,
+        cluster_url=cluster.api_url,
+        resource_type=ClusterResourceKind.DATABASE,
+        name=spec.database.name,
+        uid_step_key=DATABASE_STEP_KEY,
     )
+
+
+def planned_users(
+    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, site: Site
+) -> list[PlannedResource]:
+    return [
+        PlannedResource(
+            step_key=resource.step_key,
+            cluster_url=site.cluster.api_url,
+            resource_type=resource.kind,
+            name=resource.name,
+            uid_step_key=resource.step_key,
+        )
+        for resources in resources_of_users(resource_naming=resource_naming, spec=spec, keys=site.keys)
+        for resource in resources.in_creation_order
+    ]
+
+
+def planned_permissions(
+    *, spec: DatabaseSpec, cluster: ConfiguredCluster, uid_step_key: str
+) -> list[PlannedResource]:
+    if not spec.users:
+        return []
+    return [
+        PlannedResource(
+            step_key=PERMISSIONS_STEP_KEY,
+            cluster_url=cluster.api_url,
+            resource_type=ClusterResourceKind.PERMISSIONS,
+            name=spec.database.name,
+            uid_step_key=uid_step_key,
+        )
+    ]
