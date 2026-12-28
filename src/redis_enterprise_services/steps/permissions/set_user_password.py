@@ -12,6 +12,7 @@ from redis_enterprise_services.resources.resource_repository_opener import Resou
 from redis_enterprise_services.resources.resource_update_waiter import ResourceUpdateWaiter
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 
 class SetUserPasswordInput(BaseModel):
@@ -23,7 +24,10 @@ class SetUserPasswordInput(BaseModel):
     password: str = Field(repr=False)
 
 
-class SetUserPasswordStep(IrreversibleStep[SetUserPasswordInput, PasswordSet]):
+class SetUserPasswordStep(
+    IrreversibleStep[SetUserPasswordInput, PasswordSet],
+    ReturnedOutcomeStep[SetUserPasswordInput, PasswordSet],
+):
     def __init__(
         self,
         *,
@@ -41,12 +45,11 @@ class SetUserPasswordStep(IrreversibleStep[SetUserPasswordInput, PasswordSet]):
         self._put_password(step_input=step_input)
         keep_result(result=PasswordSet(uid=step_input.uid, name=step_input.name))
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: SetUserPasswordInput,
         kept_result: PasswordSet | None,
-        keep_result_if_none_kept: KeepResult[PasswordSet],
     ) -> PasswordSet | None:
         return kept_result
 
