@@ -86,9 +86,5 @@ def cluster_named(*, clusters: list[ConfiguredCluster], fqdn: str) -> Configured
     raise NoMatchingClusterError(message=message)
 
 
-def coordinator_of(*, clusters: list[ConfiguredCluster]) -> ConfiguredCluster:
-    return clusters[0]
-
-
 def address_of(*, cluster: ConfiguredCluster) -> ClusterAddress:
     return ClusterAddress(network=cluster.network, api_url=cluster.api_url)
