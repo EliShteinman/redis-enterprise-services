@@ -1,15 +1,16 @@
 import logging
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
 from pydantic import BaseModel
 
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
 
-class ReadOnlyStep[TInput: BaseModel, TResult: BaseModel](SagaStep[TInput, TResult], ABC):
+class ReadOnlyStep[TInput: BaseModel, TResult: BaseModel](ReturnedOutcomeStep[TInput, TResult]):
     @abstractmethod
     def read(self, *, step_input: TInput) -> TResult: ...
 
@@ -20,12 +21,11 @@ class ReadOnlyStep[TInput: BaseModel, TResult: BaseModel](SagaStep[TInput, TResu
     def execute(self, *, step_input: TInput, keep_result: KeepResult[TResult]) -> None:
         keep_result(result=self.read(step_input=step_input))
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: TInput,
         kept_result: TResult | None,
-        keep_result_if_none_kept: KeepResult[TResult],
     ) -> TResult | None:
         return kept_result if kept_result else self.read(step_input=step_input)
 

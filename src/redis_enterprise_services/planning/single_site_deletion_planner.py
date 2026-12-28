@@ -4,7 +4,7 @@ from functools import partial
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.creation_steps import fixed_input
+from redis_enterprise_services.planning.creation_inputs import fixed_input
 from redis_enterprise_services.planning.keys import DELETE_DATABASE_STEP_KEY, delete_step_key, lock_keys
 from redis_enterprise_services.planning.placement import address_of
 from redis_enterprise_services.planning.planned import UserResourceNaming
