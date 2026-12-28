@@ -760,7 +760,7 @@ instance שייך לאחד הענפים.
 אלה הקודים היחידים שחוזרים. בסכמה הם רשימות סגורות (`enum`): ב-`error` של הסטטוס `PublicErrorCode`, כלומר כל
 הקודים חוץ מששת הקודים של ה-API (`validation_error`, `unauthenticated`, `not_found`, `operation_not_found`, `method_not_allowed`,
 `http_error`; `invalid_name`, `no_matching_cluster`, `mixed_networks` ו-`duplicate_sites` חוזרים בפועל רק מיד); בתשובה
-המיידית כל הקודים. המיפוי מקוד פנימי לקוד ציבורי ב-`operations/errors/public_errors.py`
+המיידית כל הקודים. המיפוי מקוד פנימי לקוד ציבורי ב-`operations/errors/public_codes.py`
 (`PUBLIC_CODE_BY_INTERNAL_CODE`), הקודים ב-`consts/errors.py` (`ERROR_CODE_RULES`), והטקסטים של הדחיות המיידיות לכל route ב-OpenAPI ב-
 `consts/error_descriptions.py` (`ROUTE_REJECTION_DESCRIPTIONS`).
 
