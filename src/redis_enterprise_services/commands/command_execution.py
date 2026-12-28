@@ -42,25 +42,26 @@ class CommandExecution[TPrepared]:
 
     def _run_saga_and_translate_outcome(self, *, trace_id: str, prepared: TPrepared) -> Operation:
         try:
-            plan: SagaPlan = self._kind.plan(trace_id=trace_id, prepared=prepared)
-            record: SagaRecord = self._saga_executor.run(
-                saga_id=trace_id,
-                plan=plan,
-                check_before_start=partial(self._kind.check_before_start, prepared=prepared),
-            )
+            record: SagaRecord = self._run_saga(trace_id=trace_id, prepared=prepared)
         except RedisEnterpriseServicesError as error:
+            fallback_cluster_url: str = self._kind.fallback_cluster_url(prepared=prepared)
             return rejected_operation(
                 trace_id=trace_id,
-                error=rejection_error_of(
-                    error=error,
-                    fallback_cluster_url=self._kind.fallback_cluster_url(prepared=prepared),
-                ),
+                error=rejection_error_of(error=error, fallback_cluster_url=fallback_cluster_url),
             )
         except Exception as error:
             logger.critical(msg=f"operation {trace_id} did not start on an unexpected error", exc_info=True)
             return rejected_operation(trace_id=trace_id, error=unexpected_error(error=error))
         return self._translated_or_manual_intervention_operation(
             trace_id=trace_id, prepared=prepared, record=record
+        )
+
+    def _run_saga(self, *, trace_id: str, prepared: TPrepared) -> SagaRecord:
+        plan: SagaPlan = self._kind.plan(trace_id=trace_id, prepared=prepared)
+        return self._saga_executor.run(
+            saga_id=trace_id,
+            plan=plan,
+            check_before_start=partial(self._kind.check_before_start, prepared=prepared),
         )
 
     def _translated_or_manual_intervention_operation(
@@ -75,14 +76,21 @@ class CommandExecution[TPrepared]:
                 msg=f"saga {trace_id} ended {record.status.value}, but its result cannot be read",
                 exc_info=True,
             )
-            return Operation.failed(
-                trace_id=trace_id,
-                status=OperationStatus.REQUIRES_MANUAL_INTERVENTION,
-                error=unexpected_error(error=error),
-                not_rolled_back=self._remaining_resources_if_readable(
-                    trace_id=trace_id, prepared=prepared, record=record
-                ),
+            return self._unreadable_result_operation(
+                trace_id=trace_id, prepared=prepared, record=record, error=error
             )
+
+    def _unreadable_result_operation(
+        self, *, trace_id: str, prepared: TPrepared, record: SagaRecord, error: Exception
+    ) -> Operation:
+        return Operation.failed(
+            trace_id=trace_id,
+            status=OperationStatus.REQUIRES_MANUAL_INTERVENTION,
+            error=unexpected_error(error=error),
+            not_rolled_back=self._remaining_resources_if_readable(
+                trace_id=trace_id, prepared=prepared, record=record
+            ),
+        )
 
     def _remaining_resources_if_readable(
         self, *, trace_id: str, prepared: TPrepared, record: SagaRecord

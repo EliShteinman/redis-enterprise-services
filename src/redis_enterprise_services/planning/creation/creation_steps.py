@@ -117,18 +117,13 @@ class CreationSteps:
     ) -> list[AnyPlannedStep]:
         if not resources_of_users:
             return []
-        return [
-            PlannedStep(
-                key=PERMISSIONS_STEP_KEY,
-                step=self.update_database,
-                build_input=partial(
-                    permissions_input,
-                    address=address,
-                    database_uid_of=database_uid_of,
-                    resources_of_users=resources_of_users,
-                ),
-            )
-        ]
+        build_input: partial[UpdateDatabaseInput] = partial(
+            permissions_input,
+            address=address,
+            database_uid_of=database_uid_of,
+            resources_of_users=resources_of_users,
+        )
+        return [PlannedStep(key=PERMISSIONS_STEP_KEY, step=self.update_database, build_input=build_input)]
 
     def read_database_step(
         self,
