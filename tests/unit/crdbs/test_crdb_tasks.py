@@ -244,3 +244,21 @@ def test_a_temporary_error_for_the_whole_wait_after_a_send_leaves_the_outcome_un
         tasks(connection=connection_failing_with(error=temporary)).wait_after_send(
             cluster=CLUSTER, task_id=TASK_ID
         )
+
+
+def test_a_sent_task_that_already_failed_is_not_read_again() -> None:
+    connection: MagicMock = connection_answering(task_body=FAILED_TASK)
+
+    with pytest.raises(CrdbTaskFailedError):
+        tasks(connection=connection).finish_if_sent(cluster=CLUSTER, task_id=TASK_ID)
+
+    connection.send.assert_called_once()
+
+
+def test_a_sent_task_that_already_failed_names_the_cluster_it_was_read_from() -> None:
+    with pytest.raises(CrdbTaskFailedError) as failure:
+        tasks(connection=connection_answering(task_body=FAILED_TASK)).finish_if_sent(
+            cluster=CLUSTER, task_id=TASK_ID
+        )
+
+    assert failure.value.cluster == ClusterErrorDetails(url=API_URL, error_code=None)

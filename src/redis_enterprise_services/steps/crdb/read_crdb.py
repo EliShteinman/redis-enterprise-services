@@ -1,4 +1,3 @@
-import logging
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
@@ -15,10 +14,7 @@ from redis_enterprise_services.crdbs.crdb_value_checks import (
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
-from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
-
-logger: logging.Logger = logging.getLogger(name=__name__)
+from redis_enterprise_services.steps.read_only_step import ReadOnlyStep
 
 
 class ReadCrdbInput(BaseModel):
@@ -30,32 +26,11 @@ class ReadCrdbInput(BaseModel):
     expected_settings: CrdbCreationSettings | None = None
 
 
-class ReadCrdbStep(SagaStep[ReadCrdbInput, CrdbConfigSnapshot]):
+class ReadCrdbStep(ReadOnlyStep[ReadCrdbInput, CrdbConfigSnapshot]):
     def __init__(self, *, crdbs: CrdbRepositoryOpener) -> None:
         self._crdbs: CrdbRepositoryOpener = crdbs
 
-    @property
-    def kind(self) -> StepKind:
-        return StepKind.COMPENSATABLE
-
-    def execute(self, *, step_input: ReadCrdbInput, keep_result: KeepResult[CrdbConfigSnapshot]) -> None:
-        keep_result(result=self._checked_config(step_input=step_input))
-
-    def find_outcome(
-        self,
-        *,
-        step_input: ReadCrdbInput,
-        kept_result: CrdbConfigSnapshot | None,
-        keep_result_if_none_kept: KeepResult[CrdbConfigSnapshot],
-    ) -> CrdbConfigSnapshot | None:
-        if kept_result:
-            return kept_result
-        return self._checked_config(step_input=step_input)
-
-    def compensate(self, *, step_input: ReadCrdbInput, result: CrdbConfigSnapshot) -> None:
-        logger.info(msg=f"nothing to undo for the read of CRDB {step_input.guid}")
-
-    def _checked_config(self, *, step_input: ReadCrdbInput) -> CrdbConfigSnapshot:
+    def read(self, *, step_input: ReadCrdbInput) -> CrdbConfigSnapshot:
         crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
         raise_if_crdb_differs(
             guid=step_input.guid,
