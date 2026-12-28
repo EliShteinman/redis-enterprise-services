@@ -54,14 +54,9 @@ class CreationOutcomeTranslator[TPrepared]:
     def remaining_resources(
         self, *, prepared_creation: TPrepared, record: SagaRecord
     ) -> list[RemainingResource]:
-        planned_by_step_key: dict[str, PlannedResource] = self._kind.planned_resources(
-            prepared_creation=prepared_creation
+        return remaining_of(
+            planned=self._kind.planned_resources(prepared_creation=prepared_creation), record=record
         )
-        return [
-            remaining_resource(planned=planned_by_step_key[step.key], record=record, step=step)
-            for step in record.not_rolled_back_steps()
-            if step.key in planned_by_step_key
-        ]
 
     def _stopped_step_error(self, *, prepared_creation: TPrepared, record: SagaRecord) -> PublicError:
         stopped_step: StepRecord | None = record.stopped_step()
@@ -82,11 +77,20 @@ class CreationOutcomeTranslator[TPrepared]:
         )
 
 
+def remaining_of(*, planned: list[PlannedResource], record: SagaRecord) -> list[RemainingResource]:
+    return [
+        remaining_resource(planned=resource, record=record, step=step)
+        for step in record.not_rolled_back_steps()
+        for resource in planned
+        if resource.step_key == step.key
+    ]
+
+
 def remaining_resource(
     *, planned: PlannedResource, record: SagaRecord, step: StepRecord
 ) -> RemainingResource:
     return RemainingResource(
-        cluster_url=planned.cluster.api_url,
+        cluster_url=planned.cluster_url,
         resource_type=planned.resource_type,
         name=planned.name,
         uid=created_uid_or_none(record=record, step_key=planned.uid_step_key),

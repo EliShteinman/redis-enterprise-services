@@ -30,15 +30,14 @@ from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     READ_CRDB_STEP_KEY,
     READ_DATABASE_STEP_KEY,
-    on_site,
 )
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
     UserResources,
-    site_user_resources,
-    user_resources,
+    resources_of_users,
 )
+from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS, Site, SiteKeys, Sites
 from redis_enterprise_services.planning.spec.database_spec import (
     ActiveActiveSpec,
     DatabaseSpec,
@@ -70,7 +69,9 @@ def created_database_result(
     return database_result(
         cluster=cluster,
         database_fields=read_database_fields(record=record),
-        permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
+        permissions=created_permissions(
+            record=record, spec=spec, resource_naming=resource_naming, keys=SINGLE_SITE_KEYS
+        ),
     )
 
 
@@ -99,17 +100,19 @@ def database_result(
 
 
 def created_permissions(
-    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming
+    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming, keys: SiteKeys
 ) -> list[DatabasePermissionResult]:
     return [
         created_permission(
             record=record,
             user=user,
-            resources=user_resources(
-                resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
-            ),
+            resources=resources,
         )
-        for user in spec.users
+        for user, resources in zip(
+            spec.users,
+            resources_of_users(resource_naming=resource_naming, spec=spec, keys=keys),
+            strict=True,
+        )
     ]
 
 
@@ -177,7 +180,7 @@ class SiteDatabase(BaseModel):
 
 def created_active_active_result(
     *,
-    clusters: list[ConfiguredCluster],
+    sites: Sites,
     spec: ActiveActiveSpec,
     record: SagaRecord,
     resource_naming: UserResourceNaming,
@@ -187,13 +190,13 @@ def created_active_active_result(
         crdb=record.result_of(key=READ_CRDB_STEP_KEY, result_type=CrdbConfigSnapshot),
         sites=[
             SiteDatabase(
-                cluster=cluster,
-                database=database_read_on(cluster=cluster, record=record),
-                permissions=created_site_permissions(
-                    record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
+                cluster=site.cluster,
+                database=database_read_on(site=site, record=record),
+                permissions=created_permissions(
+                    record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
                 ),
             )
-            for cluster in clusters
+            for site in sites.members
         ],
     )
 
@@ -238,31 +241,10 @@ def active_active_cluster_result(
     )
 
 
-def created_site_permissions(
-    *,
-    record: SagaRecord,
-    spec: ActiveActiveSpec,
-    resource_naming: UserResourceNaming,
-    cluster: ConfiguredCluster,
-) -> list[DatabasePermissionResult]:
-    return [
-        created_permission(
-            record=record,
-            user=user,
-            resources=site_user_resources(
-                resource_naming=resource_naming,
-                database_name=spec.database.name,
-                user_name=user.name,
-                cluster_fqdn=cluster.fqdn,
-            ),
-        )
-        for user in spec.users
-    ]
-
-
-def database_read_on(*, cluster: ConfiguredCluster, record: SagaRecord) -> DatabaseFieldsSnapshot:
-    read_step_key: str = on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY)
-    return record.result_of(key=read_step_key, result_type=DatabaseFieldsSnapshot)
+def database_read_on(*, site: Site, record: SagaRecord) -> DatabaseFieldsSnapshot:
+    return record.result_of(
+        key=site.keys.of(step_key=READ_DATABASE_STEP_KEY), result_type=DatabaseFieldsSnapshot
+    )
 
 
 def crdb_instance_of_cluster(
