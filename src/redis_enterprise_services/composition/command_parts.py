@@ -5,6 +5,7 @@ from redis_enterprise_services.config.defaults.user_resources_settings import Us
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings, DatabaseSettings
 from redis_enterprise_services.crdbs.crdb_deleter import CrdbDeleter
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
+from redis_enterprise_services.dtos.cluster.cluster_objects import NamedResource
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
@@ -17,6 +18,8 @@ from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTr
 from redis_enterprise_services.planning.tree_check.database_tree_check import DatabaseTreeCheck
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
+from redis_enterprise_services.resources.models import NamedSpec
+from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbStep
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceStep
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbStep
@@ -68,20 +71,19 @@ class CommandParts:
     def action_waiter(self) -> ActionCompletionWaiter:
         return self._access.action_waiter
 
+    def _create_user_resource_step[TSpec: NamedSpec, TStored: NamedResource](
+        self, *, repositories: ResourceRepositoryOpener[TSpec, TStored]
+    ) -> CreateResourceStep[TSpec]:
+        return CreateResourceStep(repositories=repositories, completion_waiter=self.action_waiter)
+
     def _creation_steps(self) -> CreationSteps:
         return CreationSteps(
             create_database=CreateResourceStep(
                 repositories=self.repositories.database, completion_waiter=self._access.database_waiter
             ),
-            create_acl=CreateResourceStep(
-                repositories=self.repositories.acl, completion_waiter=self.action_waiter
-            ),
-            create_role=CreateResourceStep(
-                repositories=self.repositories.role, completion_waiter=self.action_waiter
-            ),
-            create_user=CreateResourceStep(
-                repositories=self.repositories.user, completion_waiter=self.action_waiter
-            ),
+            create_acl=self._create_user_resource_step(repositories=self.repositories.acl),
+            create_role=self._create_user_resource_step(repositories=self.repositories.role),
+            create_user=self._create_user_resource_step(repositories=self.repositories.user),
             update_database=UpdateDatabaseStep(
                 repositories=self._access.database_fields, activation_waiter=self._access.database_waiter
             ),
