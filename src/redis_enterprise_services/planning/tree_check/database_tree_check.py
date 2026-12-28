@@ -1,3 +1,4 @@
+from operator import is_none
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
@@ -106,20 +107,12 @@ class DatabaseTreeCheck:
                 findings=findings, cluster_url=cluster_url, tree=tree, crdb_presence=crdb_presence
             )
             return
-        if crdb_presence.is_gone:
-            findings.mismatch(
-                cluster_url=cluster_url,
-                resource_type=ClusterResourceKind.DATABASE,
-                uid=tree.db_uid,
-                name=database.name,
-            )
-            return
-        check_database(
+        check_present_database(
             findings=findings,
             cluster_url=cluster_url,
             tree=tree,
-            database=database.fields,
-            crdb_guid=crdb_presence.guid,
+            database=database,
+            crdb_presence=crdb_presence,
         )
 
     def _check_other_databases(
@@ -162,20 +155,13 @@ class DatabaseTreeCheck:
             call=lambda: self._acls.open(address=address).read(uid=user.acl_uid)
         )
         expected_name: str = self._resource_naming.acl_name(database_name=tree.name, user_name=user.user_name)
-        if not acl:
-            findings.missing(
-                cluster_url=address.api_url,
-                resource_type=ClusterResourceKind.ACL,
-                uid=user.acl_uid,
-                name=expected_name,
-            )
-        elif acl.name != expected_name:
-            findings.mismatch(
-                cluster_url=address.api_url,
-                resource_type=ClusterResourceKind.ACL,
-                uid=user.acl_uid,
-                name=acl.name,
-            )
+        report_acl(
+            findings=findings,
+            cluster_url=address.api_url,
+            uid=user.acl_uid,
+            expected_name=expected_name,
+            held_name=acl.name if acl else None,
+        )
 
     def _check_users(self, *, findings: TreeFindings, address: ClusterAddress, tree: DatabaseTree) -> None:
         cluster_url: str = address.api_url
@@ -185,6 +171,19 @@ class DatabaseTreeCheck:
             findings=findings, cluster_url=cluster_url, tree=tree, listed_users=listed_users
         )
         report_missing_users(findings=findings, cluster_url=cluster_url, tree=tree, listed_users=listed_users)
+
+
+def report_acl(
+    *, findings: TreeFindings, cluster_url: str, uid: int, expected_name: str, held_name: str | None
+) -> None:
+    if is_none(held_name):
+        findings.missing(
+            cluster_url=cluster_url, resource_type=ClusterResourceKind.ACL, uid=uid, name=expected_name
+        )
+    elif held_name != expected_name:
+        findings.mismatch(
+            cluster_url=cluster_url, resource_type=ClusterResourceKind.ACL, uid=uid, name=held_name
+        )
 
 
 def report_missing_database(
@@ -198,6 +197,31 @@ def report_missing_database(
         resource_type=ClusterResourceKind.DATABASE,
         uid=tree.db_uid,
         name=tree.name,
+    )
+
+
+def check_present_database(
+    *,
+    findings: TreeFindings,
+    cluster_url: str,
+    tree: DatabaseTree,
+    database: CreatedResource[StoredDatabase],
+    crdb_presence: CrdbPresence,
+) -> None:
+    if crdb_presence.is_gone:
+        findings.mismatch(
+            cluster_url=cluster_url,
+            resource_type=ClusterResourceKind.DATABASE,
+            uid=tree.db_uid,
+            name=database.name,
+        )
+        return
+    check_database(
+        findings=findings,
+        cluster_url=cluster_url,
+        tree=tree,
+        database=database.fields,
+        crdb_guid=crdb_presence.guid,
     )
 
 
