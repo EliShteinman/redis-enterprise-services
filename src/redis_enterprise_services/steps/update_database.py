@@ -15,7 +15,8 @@ from redis_enterprise_services.dtos.cluster.database_fields_snapshot import Data
 from redis_enterprise_services.enums.database import HeldValues
 from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.exceptions.cluster import UpdateOutcomeUnclearError
-from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
+from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -28,7 +29,7 @@ class UpdateDatabaseInput(BaseModel):
     values: DatabaseFields
 
 
-class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
+class UpdateDatabaseStep(ReturnedOutcomeStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
     def __init__(
         self, *, repositories: DatabaseFieldsRepositoryOpener, activation_waiter: DatabaseActivationWaiter
     ) -> None:
@@ -51,12 +52,11 @@ class UpdateDatabaseStep(SagaStep[UpdateDatabaseInput, DatabaseFieldsSnapshot]):
         keep_result(result=before_update)
         self._apply(step_input=step_input, values=step_input.values, last_read=before_update)
 
-    def find_outcome(
+    def look_up_outcome(
         self,
         *,
         step_input: UpdateDatabaseInput,
         kept_result: DatabaseFieldsSnapshot | None,
-        keep_result_if_none_kept: KeepResult[DatabaseFieldsSnapshot],
     ) -> DatabaseFieldsSnapshot | None:
         if not kept_result:
             return None

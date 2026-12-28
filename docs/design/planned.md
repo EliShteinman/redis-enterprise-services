@@ -57,7 +57,7 @@
 - **`sharding` ו-`shard_key_regex`:** לא בעריכה עד שייבדקו במעבדה על DB עם נתונים.
 - **הסיסמה של `default_user`:** `/v1/bdbs/{uid}/passwords` מוסיף, מחליף או מוחק סיסמה, ואפשר להחזיק שתיים במקביל בזמן
   ההחלפה.
-- `UpdateDatabaseStep` משווה את הערכים בקלאסטר לערכים שנשלחו בשוויון מלא (רק סדר ברשימות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS`
+- `UpdateDatabaseStep` משווה את הערכים בקלאסטר לערכים שנשלחו בשוויון מלא (רק סדר ההרשאות ב-`roles_permissions`
   לא משנה). שדה שהקלאסטר מנרמל, למשל `tags` שמקבל `isSystem: false`, לא ייראה כמו הערך החדש, ו-`find_outcome` יחזיר
   `UpdateOutcomeUnclearError`. לפני שעורכים שדות כאלה צריך כלל השוואה ב-`consts/`.
 
