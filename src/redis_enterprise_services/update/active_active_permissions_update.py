@@ -4,11 +4,8 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.database_results import (
-    active_active_cluster_result,
-    active_active_result,
-    site_cluster_result,
-)
+from redis_enterprise_services.commands.crdb_results import active_active_cluster_result, active_active_result
+from redis_enterprise_services.commands.database_results import site_cluster_result
 from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -35,16 +32,25 @@ from redis_enterprise_services.planning.site import PlacedSite, Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
-from redis_enterprise_services.planning.update.active_active_permissions_planner import (
+from redis_enterprise_services.planning.update.permissions.active_active_permissions_planner import (
     ActiveActivePermissionsPlanner,
     site_updates,
 )
-from redis_enterprise_services.planning.update.planned_change import PlannedChange
-from redis_enterprise_services.planning.update.single_site_permissions_planner import (
-    SingleSitePermissionsPlanner,
-    SiteUpdate,
+from redis_enterprise_services.planning.update.permissions.changes_on_every_site import (
+    crdb_role_permissions_change,
+    password_changes_on_every_site,
+    reversible_changes_on_every_site,
 )
-from redis_enterprise_services.planning.update.users_diff import reject_added_users_without_a_password
+from redis_enterprise_services.planning.update.permissions.permissions_changes import (
+    password_changes,
+)
+from redis_enterprise_services.planning.update.permissions.single_site_permissions_planner import (
+    SingleSitePermissionsPlanner,
+)
+from redis_enterprise_services.planning.update.permissions.site_update import SiteUpdate
+from redis_enterprise_services.planning.update.permissions.users_diff import (
+    reject_added_users_without_a_password,
+)
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.update.permissions_update_result import (
@@ -180,7 +186,7 @@ class ActiveActivePermissionsUpdate:
 
     def _changes_not_done(self, *, updates: list[SiteUpdate], record: SagaRecord) -> list[RemainingResource]:
         return changes_not_done(
-            changes=self._password_changes(updates=updates), record=record
+            changes=password_changes_on_every_site(updates=updates), record=record
         ) + remaining_deletions(planned_deletions=self._removals(updates=updates), record=record)
 
     def _changes_not_undone(
@@ -189,24 +195,16 @@ class ActiveActivePermissionsUpdate:
         updates: list[SiteUpdate] = prepared.site_updates
         return changes_not_undone(
             changes=[
-                *self._reversible_changes(updates=updates),
-                *self._planner.role_permissions_change(
+                *reversible_changes_on_every_site(updates=updates, resource_naming=self._resource_naming),
+                *crdb_role_permissions_change(
                     coordinator=prepared.coordinator, tree=prepared.tree, updates=updates
                 ),
             ],
             record=record,
         )
 
-    def _password_changes(self, *, updates: list[SiteUpdate]) -> list[PlannedChange]:
-        return [change for update in updates for change in self._site_planner.password_changes(update=update)]
-
     def _removals(self, *, updates: list[SiteUpdate]) -> list[PlannedDeletion]:
         return [planned for update in updates for planned in self._site_planner.removals(update=update)]
-
-    def _reversible_changes(self, *, updates: list[SiteUpdate]) -> list[PlannedChange]:
-        return [
-            change for update in updates for change in self._site_planner.reversible_changes(update=update)
-        ]
 
     def cluster_of_step(self, *, prepared: PreparedCrdbPermissionsUpdate, step_key: str) -> ConfiguredCluster:
         return prepared.sites.cluster_of_step(step_key=step_key)
@@ -239,7 +237,7 @@ class ActiveActivePermissionsUpdate:
         passwords_set: dict[str, str] = passwords_set_by_the_update(
             users=users,
             added_names={user.name for user in update.diff.added},
-            password_changes=self._site_planner.password_changes(update=update),
+            password_changes=password_changes(update=update),
             record=record,
         )
         return active_active_cluster_result(

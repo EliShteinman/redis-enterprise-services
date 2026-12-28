@@ -2,29 +2,21 @@ import logging
 from functools import partial
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
-from redis_enterprise_services.planning.keys import (
-    PERMISSIONS_STEP_KEY,
-    crdb_task_id,
-    lock_keys,
-)
+from redis_enterprise_services.planning.keys import PERMISSIONS_STEP_KEY, crdb_task_id, lock_keys
 from redis_enterprise_services.planning.site import PlacedSite
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
-from redis_enterprise_services.planning.update.permissions_steps import (
-    PermissionSource,
+from redis_enterprise_services.planning.update.permissions.permission_sources import PermissionSource
+from redis_enterprise_services.planning.update.permissions.permissions_steps import (
     crdb_role_permissions_input,
 )
-from redis_enterprise_services.planning.update.planned_change import PlannedChange
-from redis_enterprise_services.planning.update.single_site_permissions_planner import (
+from redis_enterprise_services.planning.update.permissions.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
     SitePermissions,
-    SiteUpdate,
     locked_user_names,
-    site_update,
 )
+from redis_enterprise_services.planning.update.permissions.site_update import SiteUpdate, site_update
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 
@@ -78,22 +70,6 @@ class ActiveActivePermissionsPlanner:
             self._active_active_steps.existing_crdb_read_step(coordinator=coordinator, guid=tree.crdb_guid),
             *(step for site in planned for step in site.passwords),
             *(step for site in planned for step in site.removals),
-        ]
-
-    def role_permissions_change(
-        self, *, coordinator: ConfiguredCluster, tree: CrdbTree, updates: list[SiteUpdate]
-    ) -> list[PlannedChange]:
-        if not any(update.diff.changes_the_role_permissions for update in updates):
-            return []
-        return [
-            PlannedChange(
-                step_key=PERMISSIONS_STEP_KEY,
-                cluster=coordinator,
-                resource_type=ClusterResourceKind.PERMISSIONS,
-                name=tree.name,
-                uid=None,
-                crdb_guid=tree.crdb_guid,
-            )
         ]
 
     def _role_permissions_steps(
