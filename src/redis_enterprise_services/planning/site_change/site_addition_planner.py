@@ -8,8 +8,8 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.added_instance import AddedInstance
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.planning.creation.active_active_steps import (
-    ActiveActiveSteps,
+from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
+from redis_enterprise_services.planning.creation.crdb_step_results import (
     local_database_uid,
     local_instance_of,
 )
@@ -32,8 +32,11 @@ from redis_enterprise_services.planning.site_change.site_reads import unchanged_
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.step_inputs import fixed_input
-from redis_enterprise_services.planning.update.permissions_steps import CreatedPermission, PermissionsSteps
-from redis_enterprise_services.planning.update.single_site_permissions_planner import locked_user_names
+from redis_enterprise_services.planning.update.permissions.permission_sources import CreatedPermission
+from redis_enterprise_services.planning.update.permissions.permissions_steps import PermissionsSteps
+from redis_enterprise_services.planning.update.permissions.single_site_permissions_planner import (
+    locked_user_names,
+)
 from redis_enterprise_services.planning.user_resources import (
     UserResourceNaming,
     UserResources,
