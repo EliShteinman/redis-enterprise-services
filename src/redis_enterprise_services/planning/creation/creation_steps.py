@@ -1,5 +1,5 @@
 from functools import partial
-from typing import Any, Protocol
+from typing import Protocol
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
@@ -17,11 +17,10 @@ from redis_enterprise_services.planning.step_inputs import fixed_input, uid_crea
 from redis_enterprise_services.resources.models import CreateResourceInput, NewAcl, NewRole, NewUser
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.read_database import ReadDatabaseInput
 from redis_enterprise_services.steps.update_database import UpdateDatabaseInput
-
-type AnyPlannedStep = PlannedStep[Any, Any]
 
 
 class UidFromStepResults(Protocol):
