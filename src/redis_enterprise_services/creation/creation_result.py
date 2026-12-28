@@ -36,15 +36,14 @@ from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     READ_CRDB_STEP_KEY,
     READ_DATABASE_STEP_KEY,
-    on_site,
 )
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
     UserResources,
-    site_user_resources,
-    user_resources,
+    resources_of_users,
 )
+from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS, Site, SiteKeys, Sites
 from redis_enterprise_services.planning.spec.database_spec import (
     ActiveActiveSpec,
     DatabaseSpec,
@@ -66,7 +65,9 @@ def created_database_result(
     return database_result(
         cluster=cluster,
         database_fields=read_database_fields(record=record),
-        permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
+        permissions=created_permissions(
+            record=record, spec=spec, resource_naming=resource_naming, keys=SINGLE_SITE_KEYS
+        ),
     )
 
 
@@ -75,17 +76,19 @@ def read_database_fields(*, record: SagaRecord) -> DatabaseFields:
 
 
 def created_permissions(
-    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming
+    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming, keys: SiteKeys
 ) -> list[DatabasePermissionResult]:
     return [
         created_permission(
             record=record,
             user=user,
-            resources=user_resources(
-                resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
-            ),
+            resources=resources,
         )
-        for user in spec.users
+        for user, resources in zip(
+            spec.users,
+            resources_of_users(resource_naming=resource_naming, spec=spec, keys=keys),
+            strict=True,
+        )
     ]
 
 
@@ -114,7 +117,7 @@ def acl_rule_of(*, created_acl: CreatedResource[StoredAcl]) -> str:
 
 def created_active_active_result(
     *,
-    clusters: list[ConfiguredCluster],
+    sites: Sites,
     spec: ActiveActiveSpec,
     record: SagaRecord,
     resource_naming: UserResourceNaming,
@@ -123,66 +126,45 @@ def created_active_active_result(
     return active_active_result(
         guid=UUID(created_crdb_guid(record=record)),
         crdb=crdb,
-        first_database_fields=database_read_on(cluster=clusters[0], record=record),
+        first_database_fields=database_read_on(site=sites.coordinator, record=record),
         clusters=[
             created_cluster_result(
-                cluster=cluster,
+                site=site,
                 instances=crdb.instances,
                 record=record,
                 spec=spec,
                 resource_naming=resource_naming,
             )
-            for cluster in clusters
+            for site in sites.members
         ],
     )
 
 
 def created_cluster_result(
     *,
-    cluster: ConfiguredCluster,
+    site: Site,
     instances: list[CrdbInstanceSettings],
     record: SagaRecord,
     spec: ActiveActiveSpec,
     resource_naming: UserResourceNaming,
 ) -> ActiveActiveClusterResult:
     return active_active_cluster_result(
-        cluster=cluster,
+        cluster=site.cluster,
         instances=instances,
         cluster_result=site_cluster_result(
-            cluster=cluster,
-            database_fields=database_read_on(cluster=cluster, record=record),
-            permissions=created_site_permissions(
-                record=record, spec=spec, resource_naming=resource_naming, cluster=cluster
+            cluster=site.cluster,
+            database_fields=database_read_on(site=site, record=record),
+            permissions=created_permissions(
+                record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
             ),
         ),
     )
 
 
-def created_site_permissions(
-    *,
-    record: SagaRecord,
-    spec: ActiveActiveSpec,
-    resource_naming: UserResourceNaming,
-    cluster: ConfiguredCluster,
-) -> list[DatabasePermissionResult]:
-    return [
-        created_permission(
-            record=record,
-            user=user,
-            resources=site_user_resources(
-                resource_naming=resource_naming,
-                database_name=spec.database.name,
-                user_name=user.name,
-                cluster_fqdn=cluster.fqdn,
-            ),
-        )
-        for user in spec.users
-    ]
-
-
-def database_read_on(*, cluster: ConfiguredCluster, record: SagaRecord) -> DatabaseFields:
-    read_step_key: str = on_site(cluster_fqdn=cluster.fqdn, step_key=READ_DATABASE_STEP_KEY)
-    return record.result_of(key=read_step_key, result_type=DatabaseFieldsSnapshot).values
+def database_read_on(*, site: Site, record: SagaRecord) -> DatabaseFields:
+    return record.result_of(
+        key=site.keys.of(step_key=READ_DATABASE_STEP_KEY), result_type=DatabaseFieldsSnapshot
+    ).values
 
 
 def created_crdb_guid(*, record: SagaRecord) -> str:
@@ -215,13 +197,12 @@ def succeeded_creation(*, trace_id: str, database: AnyDatabaseResult) -> Operati
     return Operation(trace_id=trace_id, status=OperationStatus.SUCCEEDED, database=database)
 
 
-def remaining_resources(
-    *, planned_by_step_key: dict[str, PlannedResource], record: SagaRecord
-) -> list[RemainingResource]:
+def remaining_resources(*, planned: list[PlannedResource], record: SagaRecord) -> list[RemainingResource]:
     return [
-        remaining_resource(planned=planned_by_step_key[step.key], record=record, step=step)
+        remaining_resource(planned=resource, record=record, step=step)
         for step in record.not_rolled_back_steps()
-        if step.key in planned_by_step_key
+        for resource in planned
+        if resource.step_key == step.key
     ]
 
 
@@ -229,7 +210,7 @@ def remaining_resource(
     *, planned: PlannedResource, record: SagaRecord, step: StepRecord
 ) -> RemainingResource:
     return RemainingResource(
-        cluster_url=planned.cluster.api_url,
+        cluster_url=planned.cluster_url,
         resource_type=planned.resource_type,
         name=planned.name,
         uid=created_uid_or_none(record=record, step_key=planned.uid_step_key),
