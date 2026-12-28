@@ -2,11 +2,9 @@ import logging
 from functools import partial
 
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.planning.active_active_steps import (
-    ActiveActiveSteps,
-    CrdbToCreate,
-    local_database_uid,
-)
+from redis_enterprise_services.planning.active_active_inputs import CrdbToCreate
+from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
+from redis_enterprise_services.planning.crdb_step_results import local_database_uid
 from redis_enterprise_services.planning.creation_steps import CreationSteps
 from redis_enterprise_services.planning.database_to_create_on import database_to_create
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys
