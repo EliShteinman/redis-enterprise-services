@@ -22,7 +22,7 @@ from redis_enterprise_services.planning.placement import (
     distinct_clusters_named,
     index_of_site,
 )
-from redis_enterprise_services.planning.site import Sites
+from redis_enterprise_services.planning.site import PlacedSite, Sites
 from redis_enterprise_services.planning.site_change.site_removal_planner import (
     SiteRemoval,
     SiteRemovalPlanner,
@@ -119,12 +119,12 @@ def only_site_error(*, leaving: ConfiguredCluster, database_name: str) -> Invali
 
 
 def deleted_local_database(*, prepared: SiteRemoval, record: SagaRecord) -> DeletedObject:
-    site, site_tree = prepared.leaving
+    leaving: PlacedSite = prepared.leaving
     removed: RemovedInstance = record.result_of(key=REMOVE_INSTANCE_STEP_KEY, result_type=RemovedInstance)
     return DeletedObject(
-        cluster_url=site.cluster.api_url,
+        cluster_url=leaving.site.cluster.api_url,
         resource_type=ClusterResourceKind.DATABASE,
-        uid=site_tree.db_uid,
+        uid=leaving.tree.db_uid,
         name=prepared.tree.name,
         already_gone=removed.already_gone,
     )

@@ -37,19 +37,19 @@ class DatabaseFields(BaseModel):
     proxy_policy: str | None = None
     slave_ha: bool | None = None
 
-    def set_fields(self) -> list[str]:
+    def filled_field_names(self) -> list[str]:
         return [name for name, value in self if is_not_none(value)]
 
-    def only(self, *, names: list[str]) -> DatabaseFields:
+    def with_only_fields(self, *, names: list[str]) -> DatabaseFields:
         return DatabaseFields.model_validate(obj=self.model_dump(include=set(names)))
 
     def without(self, *, names: list[str]) -> DatabaseFields:
         return self.model_copy(update=dict.fromkeys(names))
 
-    def with_unset_permissions_as_none_given(self) -> DatabaseFields:
+    def with_missing_permissions_as_empty(self) -> DatabaseFields:
         return self.model_copy(update={"roles_permissions": self.roles_permissions or []})
 
-    def in_comparable_order(self) -> DatabaseFields:
+    def with_sorted_permissions(self) -> DatabaseFields:
         if not self.roles_permissions:
             return self
         ordered: list[RolePermission] = sorted(
