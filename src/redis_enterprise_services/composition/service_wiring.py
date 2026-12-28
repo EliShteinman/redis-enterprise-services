@@ -9,7 +9,7 @@ from redis_enterprise_services.composition.creation_wiring import CreationWiring
 from redis_enterprise_services.composition.deletion_wiring import DeletionWiring
 from redis_enterprise_services.composition.permissions_update_wiring import PermissionsUpdateWiring
 from redis_enterprise_services.composition.state_wiring import StateWiring
-from redis_enterprise_services.config.clusters.cluster_tree import (
+from redis_enterprise_services.config.clusters.configured_clusters import (
     cluster_tree_from_files,
     configured_clusters,
 )
