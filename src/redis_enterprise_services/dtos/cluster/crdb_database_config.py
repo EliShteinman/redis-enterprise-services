@@ -34,7 +34,7 @@ class CrdbDatabaseConfig(DatabaseFields):
     def without_password(self) -> CrdbDatabaseConfig:
         return self.without(names=["authentication_redis_pass"])
 
-    def without_cluster_marks(self) -> CrdbDatabaseConfig:
+    def without_system_tag_marks(self) -> CrdbDatabaseConfig:
         if not self.tags:
             return self
         unmarked: list[CrdbTag] = [tag.model_copy(update={"is_system": None}) for tag in self.tags]
