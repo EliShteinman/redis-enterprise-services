@@ -1,6 +1,7 @@
 from uuid import UUID
 
-from redis_enterprise_services.commands.database_results import SiteDatabase, active_active_result
+from redis_enterprise_services.commands.crdb_results import active_active_result
+from redis_enterprise_services.commands.database_results import SiteDatabase
 from redis_enterprise_services.creation.created_crdb_guid import created_crdb_guid
 from redis_enterprise_services.creation.creation_result import created_permissions
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
