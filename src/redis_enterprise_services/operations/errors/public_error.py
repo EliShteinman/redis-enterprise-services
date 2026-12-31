@@ -1,9 +1,11 @@
 # The field docstrings below are the field descriptions in the OpenAPI contract.
+from operator import is_none
 from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
+from redis_enterprise_services.exceptions.base import ErrorResource
 
 
 class PublicError(BaseModel):
@@ -27,6 +29,11 @@ class PublicError(BaseModel):
         default=None, exclude_if=lambda value: value is None, examples=["insufficient_resources"]
     )
     """The cluster's own error code. Only for errors from a cluster."""
+
+    resources: list[ErrorResource] | None = Field(default=None, exclude_if=is_none)
+    """The cluster objects the error is about, when it is about objects: their cluster, type, uid and name.
+    For example, the object that holds another name than the request, or the object that is attached to the
+    database but is not in the request."""
 
     def needing_investigation(self) -> Self:
         return self.model_copy(update={"kind": ErrorKind.NEEDS_INVESTIGATION})

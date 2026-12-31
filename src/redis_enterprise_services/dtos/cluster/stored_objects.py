@@ -2,6 +2,7 @@ from pydantic import BaseModel
 
 from redis_enterprise_services.dtos.cluster.cluster_objects import NamedResource
 from redis_enterprise_services.models.database_values import ShardKeyRegex, SnapshotRule
+from redis_enterprise_services.models.role_permission import RolePermission
 
 
 class StoredAcl(NamedResource, frozen=True):
@@ -43,3 +44,5 @@ class StoredDatabase(NamedResource, frozen=True):
     slave_ha: bool | None = None
     default_user: bool | None = None
     tags: list[StoredTag] | None = None
+    crdt: bool | None = None
+    roles_permissions: list[RolePermission] | None = None

@@ -109,3 +109,16 @@ def test_a_stored_database_never_holds_the_password_the_cluster_returned() -> No
     )
 
     assert "s3cret" not in repository.read(uid=1).model_dump_json()
+
+
+@pytest.mark.parametrize(argnames="permissions", argvalues=[[{"role_uid": 4}], "oops"])
+def test_a_permission_list_that_cannot_be_read_refuses_the_whole_read(permissions: JsonValue) -> None:
+    connection: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
+    connection.send.return_value = SuccessfulClusterResponse(
+        body={"uid": 7, "name": "orders", "roles_permissions": permissions}, cluster_state_id=None
+    )
+
+    with pytest.raises(expected_exception=UnreadableClusterResponseError):
+        RestResourceRepository(connection=connection, kind=ResourceKinds(default_tags=[]).database).read(
+            uid=7
+        )
