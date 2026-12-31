@@ -57,18 +57,17 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
                 msg=f"{step_input.member.api_url} is not in CRDB {step_input.guid}, so it was not added"
             )
             return None
-        found: AddedInstance = AddedInstance(instance_id=instance.id)
-        return found
+        return AddedInstance(instance_id=instance.id)
 
     def compensate(self, *, step_input: AddCrdbInstanceInput, result: AddedInstance) -> None:
-        undo_id: str = undo_task_id(task_id=step_input.task_id)
-        for task_id in (step_input.task_id, undo_id):
-            self._crdb_tasks.wait_if_running(cluster=step_input.coordinator, task_id=task_id)
+        self._crdb_tasks.wait_if_task_or_undo_is_running(
+            cluster=step_input.coordinator, task_id=step_input.task_id
+        )
         instance: CrdbInstance | None = self._member_instance(step_input=step_input)
         if not instance:
             logger.info(msg=f"{step_input.member.api_url} already left CRDB {step_input.guid}")
             return
-        self._send_removal_and_wait(step_input=step_input, instance_id=instance.id, undo_id=undo_id)
+        self._send_removal_and_wait(step_input=step_input, instance_id=instance.id)
 
     def _send_addition_and_wait(self, *, step_input: AddCrdbInstanceInput) -> None:
         coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
@@ -86,9 +85,8 @@ class AddCrdbInstanceStep(SagaStep[AddCrdbInstanceInput, AddedInstance]):
             task_id=step_input.task_id,
         )
 
-    def _send_removal_and_wait(
-        self, *, step_input: AddCrdbInstanceInput, instance_id: int, undo_id: str
-    ) -> None:
+    def _send_removal_and_wait(self, *, step_input: AddCrdbInstanceInput, instance_id: int) -> None:
+        undo_id: str = undo_task_id(task_id=step_input.task_id)
         logger.info(
             msg=f"removing instance {instance_id} of {step_input.member.api_url} from CRDB {step_input.guid}"
         )
