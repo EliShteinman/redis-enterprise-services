@@ -53,7 +53,7 @@
 ב-`docs/contracts/service-api.md`, סעיף 3ה. מה שלא בנוי:
 
 - **יישור של אתר שונה** ב-CRDB, אחרי `sites_diverged`: route נפרד, שרק אדם מפעיל.
-- **שדרוג גרסה:** route נפרד.
+- **שדרוג גרסה:** route נפרד. העיצוב: `version-upgrade.md`.
 - **`sharding` ו-`shard_key_regex`:** לא בעריכה עד שייבדקו במעבדה על DB עם נתונים.
 - **הסיסמה של `default_user`:** `/v1/bdbs/{uid}/passwords` מוסיף, מחליף או מוחק סיסמה, ואפשר להחזיק שתיים במקביל בזמן
   ההחלפה.
