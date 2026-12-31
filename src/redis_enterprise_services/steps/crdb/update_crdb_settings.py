@@ -99,7 +99,7 @@ class UpdateCrdbSettingsStep(ReturnedOutcomeStep[UpdateCrdbSettingsInput, CrdbSe
                     task_id=undo_task_id(task_id=step_input.task_id),
                 )
             case HeldValues.NEITHER:
-                raise changed_after_update_error(guid=step_input.guid)
+                raise holds_neither_error(guid=step_input.guid)
         if not step_input.sites_are_restored_separately:
             self._raise_if_a_site_is_not_restored(step_input=step_input, old=result)
 
@@ -148,9 +148,3 @@ class UpdateCrdbSettingsStep(ReturnedOutcomeStep[UpdateCrdbSettingsInput, CrdbSe
 
 def holds_neither_error(*, guid: str) -> UpdateOutcomeUnclearError:
     return UpdateOutcomeUnclearError(message=f"CRDB {guid} holds neither the old nor the new settings")
-
-
-def changed_after_update_error(*, guid: str) -> UpdateOutcomeUnclearError:
-    return UpdateOutcomeUnclearError(
-        message=f"CRDB {guid} changed after the update, not restored over that change"
-    )
