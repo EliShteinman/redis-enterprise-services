@@ -6,11 +6,13 @@ from pydantic import JsonValue, TypeAdapter
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
-from redis_enterprise_services.consts.resource_apis import DATABASE_API
+from redis_enterprise_services.consts.resource_apis import CLUSTER_DATABASE_UPGRADE_PATH, DATABASE_API
 from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
+from redis_enterprise_services.dtos.cluster.cluster_objects import ActionStarted
 from redis_enterprise_services.dtos.cluster.crdb_site_database import CrdbSiteDatabase
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
+from redis_enterprise_services.dtos.cluster.version_upgrade_body import VersionUpgradeBody
 
 DATABASE_FIELDS_ADAPTER: TypeAdapter[DatabaseFields] = TypeAdapter(type=DatabaseFields)
 CRDB_SITE_DATABASE_ADAPTER: TypeAdapter[CrdbSiteDatabase] = TypeAdapter(type=CrdbSiteDatabase)
@@ -56,6 +58,17 @@ class RestDatabaseFieldsRepository:
             adapter=DATABASE_FIELDS_ADAPTER,
             message_prefix=f"updated database {uid}, unreadable answer",
         )
+
+    def start_upgrade(self, *, uid: int, version: str) -> ActionStarted:
+        logger.info(msg=f"upgrading database {uid} to Redis {version}")
+        response: SuccessfulClusterResponse = self._connection.send(
+            call=ClusterCall(
+                method=HTTPMethod.POST,
+                path=CLUSTER_DATABASE_UPGRADE_PATH.format(uid=uid),
+                body=VersionUpgradeBody(redis_version=version).model_dump(mode="json"),
+            )
+        )
+        return ActionStarted.model_validate(obj=response.body)
 
     def _answer_about(self, *, uid: int) -> SuccessfulClusterResponse:
         return self._connection.send(

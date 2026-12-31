@@ -19,6 +19,7 @@ ADD_INSTANCE_STEP_KEY: str = "add-instance"
 REMOVE_INSTANCE_STEP_KEY: str = "remove-instance"
 SETTINGS_STEP_KEY: str = "settings"
 IRREVERSIBLE_SETTINGS_STEP_KEY: str = "irreversible-settings"
+UPGRADE_STEP_KEY: str = "upgrade"
 
 
 def acl_step_key(*, user_name: str) -> str:

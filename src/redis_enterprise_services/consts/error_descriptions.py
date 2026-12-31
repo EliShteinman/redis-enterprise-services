@@ -11,6 +11,7 @@ from redis_enterprise_services.consts.api_paths import (
     DATABASE_DELETION_PATH,
     DATABASE_PERMISSIONS_UPDATE_PATH,
     DATABASE_SETTINGS_UPDATE_PATH,
+    DATABASE_UPGRADE_PATH,
     OPERATION_PATH,
 )
 
@@ -135,6 +136,17 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
             "between the sites, and the message says what in the configuration is wrong; sending the policy "
             "in the request avoids a difference) or internal_error (a fixed message; the details are in the "
             "service log, by trace_id)."
+        ),
+    },
+    DATABASE_UPGRADE_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
+        HTTPStatus.UNPROCESSABLE_CONTENT: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error; also a version that is not major.minor), or no configured cluster "
+            "has the FQDN of target.cluster (no_matching_cluster)."
+        ),
+        HTTPStatus.INTERNAL_SERVER_ERROR: (
+            "internal_error (a fixed message; the details are in the service log, by trace_id)."
         ),
     },
     CRDB_SITE_ADDITION_PATH: {

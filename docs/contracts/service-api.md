@@ -32,6 +32,7 @@
 | `POST /v1/crdbs/sites/remove` | הסרה של קלאסטר מ-CRDB (סעיף 3ד) |
 | `POST /v1/databases/settings/update` | עדכון ההגדרות של DB באתר אחד (סעיף 3ה) |
 | `POST /v1/crdbs/settings/update` | אותו עדכון ב-Active-Active (סעיף 3ה) |
+| `POST /v1/databases/upgrade` | שדרוג גרסת Redis של DB באתר אחד (סעיף 3ו) |
 | `GET /v1/operations/{trace_id}` | סטטוס ותוצאה של כל פעולה |
 | `GET /health` | `200 {"status": "ok"}`. בלי `traceparent` ובלי הזדהות |
 
@@ -361,7 +362,7 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - **`changes`** חובה, לפחות שדה אחד, ורק השדות שהמשתמש שינה, עם הערך החדש. שדה שלא נשלח (או `null`) לא משתנה. מותר:
   `memory_size`, `replication`, `shards_count`, `data_persistence`, `aof_policy`, `snapshot_policy`, `eviction_policy`,
   `shards_placement`, `proxy_policy`, `slave_ha`, עם אותם ערכים מותרים של היצירה (סעיף 3).
-- **לא מותר לערוך:** `name`, `version` (שדרוג גרסה הוא route נפרד, לא בנוי), `sharding` ו-`shard_key_regex`.
+- **לא מותר לערוך:** `name`, `version` (שדרוג גרסה הוא route נפרד, סעיף 3ו), `sharding` ו-`shard_key_regex`.
 - **מצב שמירה:** `aof_policy` רק עם `aof` ו-`snapshot_policy` רק עם `snapshot`, כמו ביצירה. בקשה שמשנה את
   `data_persistence` ולא שולחת את המדיניות של המצב החדש מקבלת אותה מהקונפיג, כמו ביצירה.
 - **`shards_count`** רק עולה, ורק לכפולה של המספר הנוכחי (כלל של Redis): מ-1 לכל מספר, מ-2 ל-4, 6, 8…, מ-3 ל-6, 9,
@@ -405,6 +406,29 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
   (`sites_diverged`, עם הערך בכל אתר ב-`error.diverged_fields[]`, סעיף 4), ואז `invalid_change` ו-`already_held`.
 - **`shards_count`** ב-CRDB שנוצר בלי Sharding ⇐ `invalid_change`: Redis לא מדליק Sharding ב-CRDB קיים.
 - **הצלחה:** `database` מסוג `active_active`, שנקרא מכל האתרים ומה-CRDB, עם `user_password: null`.
+
+## 3ו. שדרוג גרסה: `POST /v1/databases/upgrade`
+
+משדרג את גרסת Redis של DB קיים. הגוף הוא אותו עץ ואותו `target` של עדכון ההגדרות (סעיף 3ה), ועוד `version`. מה שלא
+כתוב כאן זהה לעדכון ההגדרות. העיצוב: `docs/design/version-upgrade.md`.
+
+```json
+{
+  "target": {"cluster": "cluster-a.net-a"},
+  "database": {"db_uid": 7, "name": "orders", "permissions": []},
+  "version": "8.6"
+}
+```
+
+- **`version`** חובה, בצורה `major.minor`. אין ברירת מחדל. צורה אחרת ⇐ `422 validation_error`.
+- **אי אפשר להחזיר שדרוג:** Redis לא מוריד גרסה.
+- **נדחה, שום דבר לא השתנה** (`rejected`), לפי הסדר: בדיקת העץ של המחיקה, ואז:
+  - `invalid_change`: ה-DB בגרסה גבוהה מהמבוקשת, או שהקלאסטר לא תומך בגרסה. הגרסה ב-`error.fields[]`.
+  - `already_held`: ה-DB כבר בגרסה המבוקשת.
+  - `resource_not_ready`: ה-DB לא `active`. ה-DB ב-`error.resources[]`.
+- **בזמן השדרוג** הנתונים נשארים, גם בלי replication ובלי שמירה לדיסק. בלי replication הלקוחות מקבלים ניתוק או שגיאות
+  `LOADING` לזמן קצר, ולכן הם צריכים לנסות שוב.
+- **הצלחה:** `database` בצורה של תוצאת היצירה, עם הגרסה המלאה ב-`settings.version`.
 
 ## 4. התשובה
 
@@ -576,11 +600,11 @@ instance שייך לאחד הענפים.
 **`error`:** השגיאה של הצעד שעצר את הפעולה. `cluster_url` ו-`cluster_error_code` מופיעים רק ב-`cluster_request_failed`,
 `cluster_unavailable` ו-`cluster_timeout`. `cluster_error_code` מופיע רק כשהקלאסטר החזיר קוד שגיאה משלו.
 
-**`error.resources[]`:** רק בשגיאה על אובייקטים מסוימים (היום בבדיקת העץ של מחיקה ושל העדכונים): לכל אובייקט `cluster_url`,
+**`error.resources[]`:** רק בשגיאה על אובייקטים מסוימים (היום בבדיקת העץ של מחיקה, העדכונים והשדרוג, וב-`resource_not_ready`): לכל אובייקט `cluster_url`,
 `resource_type`, `uid` ו-`name` (השם כפי שנקרא בקלאסטר, כשנקרא).
 
-**`error.fields[]`:** רק בשגיאה על ערכים של שדות (היום `invalid_change` ו-`already_held` בעדכון ההגדרות): לכל שדה
-`field` (השם שלו ב-`changes`), `current` (הערך בקלאסטר) ו-`requested` (הערך שבבקשה). אלה הגדרות של ה-DB, בלי
+**`error.fields[]`:** רק בשגיאה על ערכים של שדות (היום `invalid_change` ו-`already_held` בעדכון ההגדרות ובשדרוג גרסה): לכל שדה
+`field` (השם שלו בבקשה), `current` (הערך בקלאסטר) ו-`requested` (הערך שבבקשה). אלה הגדרות של ה-DB, בלי
 סודות.
 
 **`error.diverged_fields[]`:** רק ב-`sites_diverged`: לכל שדה שונה `field`, `stored` (הערך השמור ב-CRDB, או `null` כשאין

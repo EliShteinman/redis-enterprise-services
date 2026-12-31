@@ -17,6 +17,7 @@ from redis_enterprise_services.databases.database_fields_repository_opener impor
     DatabaseFieldsRepositoryOpener,
 )
 from redis_enterprise_services.databases.polling_database_waiter import PollingDatabaseWaiter
+from redis_enterprise_services.databases.supported_versions_reader import SupportedVersionsReader
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.resources.action_completion_waiter import ActionCompletionWaiter
 from redis_enterprise_services.timing.deadline_polling import DeadlinePolling
@@ -52,8 +53,17 @@ class ClusterAccessWiring:
             fields_repositories=self.database_fields,
         )
         self.action_waiter: ActionCompletionWaiter = ActionCompletionWaiter(
-            action_waiter=PollingActionWaiter(status_polling=status_polling, settings=ActionSettings.load()),
+            action_waiter=PollingActionWaiter(status_polling=status_polling, wait=ActionSettings.load().wait),
             connections=self.connections,
+        )
+        self.database_upgrade_waiter: ActionCompletionWaiter = ActionCompletionWaiter(
+            action_waiter=PollingActionWaiter(
+                status_polling=status_polling, wait=database_settings.upgrade_wait
+            ),
+            connections=self.connections,
+        )
+        self.supported_versions: SupportedVersionsReader = SupportedVersionsReader(
+            connections=self.connections
         )
         self.crdb_tasks: CrdbTasks = CrdbTasks(
             status_polling=status_polling, settings=crdb_task_settings, connections=self.connections
