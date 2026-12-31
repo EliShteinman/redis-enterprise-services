@@ -3,14 +3,11 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.planning.keys import ADD_INSTANCE_STEP_KEY, lock_keys
+from redis_enterprise_services.planning.keys import ADD_INSTANCE_STEP_KEY, lock_keys, locked_user_names
 from redis_enterprise_services.planning.planned_resource import PlannedResource
 from redis_enterprise_services.planning.site import Site, Sites
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
-from redis_enterprise_services.planning.update.permissions.single_site_permissions_planner import (
-    locked_user_names,
-)
 
 
 class SiteAddition(BaseModel):
@@ -20,6 +17,10 @@ class SiteAddition(BaseModel):
     new_site: Site
     tree: CrdbTree
     users: list[DatabaseUserSpec]
+
+    @property
+    def all_sites(self) -> Sites:
+        return Sites(members=[*self.sites.members, self.new_site])
 
 
 def added_instance_resource(*, new_site: Site, tree: CrdbTree) -> PlannedResource:

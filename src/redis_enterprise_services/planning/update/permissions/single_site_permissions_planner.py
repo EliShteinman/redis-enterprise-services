@@ -11,6 +11,7 @@ from redis_enterprise_services.planning.keys import (
     READ_DATABASE_STEP_KEY,
     READ_PERMISSIONS_STEP_KEY,
     lock_keys,
+    locked_user_names,
     password_step_key,
 )
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
@@ -211,8 +212,3 @@ class SingleSitePermissionsPlanner:
 
 def fixed_uid(*, step_results: StepResults, uid: int) -> int:
     return uid
-
-
-def locked_user_names(*, trees: list[DatabaseTree], user_names: list[str]) -> list[str]:
-    held_names: list[str] = [user.user_name for tree in trees for user in tree.permissions]
-    return list(dict.fromkeys([*held_names, *user_names]))

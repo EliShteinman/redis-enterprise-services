@@ -4,6 +4,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_CREATION_PATH,
     CRDB_DELETION_PATH,
     CRDB_PERMISSIONS_UPDATE_PATH,
+    CRDB_SITE_ADDITION_PATH,
     DATABASE_CREATION_PATH,
     DATABASE_DELETION_PATH,
     DATABASE_PERMISSIONS_UPDATE_PATH,
@@ -101,6 +102,9 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         HTTPStatus.INTERNAL_SERVER_ERROR: (
             "internal_error (a fixed message; the details are in the service log, by trace_id)."
         ),
+    },
+    CRDB_SITE_ADDITION_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
     },
     OPERATION_PATH: {
         HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,

@@ -28,7 +28,7 @@ def crdb_with(*, urls: list[str]) -> Crdb:
             "name": "orders",
             "default_db_config": {},
             "instances": [
-                {"id": number, "cluster": {"url": url}, "compression": 5}
+                {"id": number, "cluster": {"url": url}, "compression": 5 if url == COORDINATOR_URL else 1}
                 for number, url in enumerate(urls, start=1)
             ],
         }

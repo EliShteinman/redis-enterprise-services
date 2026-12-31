@@ -71,7 +71,7 @@ exhaustive = true
 layers = [
     "composition",
     "api",
-    "creation | deletion | update",
+    "creation | deletion | update | site_change",
     "commands",
     "planning",
     "steps | state",
