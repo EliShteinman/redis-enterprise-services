@@ -17,3 +17,15 @@ def field_schema(*, schema: OpenApiSchema, model: type[BaseModel], field: str) -
             message=f"the OpenAPI schema of {model.__name__} has no field {field}"
         )
     return properties[field]
+
+
+def typed_schema(
+    *, schema: OpenApiSchema, model: type[BaseModel], field: str, json_type: str
+) -> OpenApiSchema:
+    found: OpenApiSchema = field_schema(schema=schema, model=model, field=field)
+    for candidate in (found, *found.get("anyOf", [])):
+        if candidate.get("type") == json_type:
+            return candidate
+    raise OpenApiContractMismatchError(
+        message=f"the OpenAPI schema of {model.__name__}.{field} is not {json_type}"
+    )
