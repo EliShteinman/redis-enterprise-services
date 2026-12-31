@@ -68,6 +68,18 @@ class CrdbInstancesChange(BaseModel):
     instances: list[CrdbInstanceChange]
 
 
+class CrdbCompressionChange(BaseModel):
+    id: int
+    compression: int
+
+
+class CrdbSettingsChange(BaseModel):
+    default_db_config: DatabaseFields | None = None
+    causal_consistency: bool | None = None
+    encryption: bool | None = None
+    instances: list[CrdbCompressionChange] | None = None
+
+
 class CrdbClusterCredentials(BaseModel):
     username: str
     password: str = Field(repr=False)

@@ -7,6 +7,7 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.dtos.steps.crdb_instances_snapshot import InstanceValues
+from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.planning.creation.crdb_step_results import created_crdb_of, local_instance_id
 from redis_enterprise_services.planning.keys import CRDB_STEP_KEY, PERMISSIONS_STEP_KEY, crdb_task_id
 from redis_enterprise_services.planning.role_permissions import created_permission_fields
@@ -80,5 +81,5 @@ def read_crdb_input(
         coordinator=crdb.coordinator,
         guid=created_crdb_of(step_results=step_results).guid,
         expected_config=expected_config,
-        expected_settings=crdb.settings,
+        expected_settings=CrdbValues.model_validate(obj=crdb.settings.model_dump()),
     )

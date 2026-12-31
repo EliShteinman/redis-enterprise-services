@@ -5,12 +5,12 @@ from pydantic import JsonValue
 from tests.unit.steps.crdb.conftest import crdbs_returning
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig, CrdbTag
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.exceptions.cluster import ValuesNotHeldError
+from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.steps.crdb.read_crdb import ReadCrdbInput, ReadCrdbStep
 
 SENT: dict[str, JsonValue] = {
@@ -21,9 +21,7 @@ SENT: dict[str, JsonValue] = {
 }
 
 SENT_CONFIG: CrdbDatabaseConfig = CrdbDatabaseConfig.model_validate(obj=SENT)
-SENT_SETTINGS: CrdbCreationSettings = CrdbCreationSettings(
-    causal_consistency=False, encryption=False, compression=3
-)
+SENT_SETTINGS: CrdbValues = CrdbValues(causal_consistency=False, encryption=False, compression=3)
 STORED_SETTINGS: dict[str, JsonValue] = {"causal_consistency": False, "encryption": False, "compression": 3}
 
 
@@ -51,7 +49,7 @@ def read_with(
     stored: dict[str, JsonValue],
     settings: dict[str, JsonValue] = STORED_SETTINGS,
     expected_config: CrdbDatabaseConfig | None = SENT_CONFIG,
-    expected_settings: CrdbCreationSettings | None = SENT_SETTINGS,
+    expected_settings: CrdbValues | None = SENT_SETTINGS,
 ) -> CrdbConfigSnapshot:
     repository: MagicMock = create_autospec(spec=RestCrdbRepository, instance=True)
     repository.read.return_value = crdb_with(default_db_config=stored, settings=settings)
