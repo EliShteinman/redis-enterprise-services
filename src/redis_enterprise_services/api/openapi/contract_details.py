@@ -7,7 +7,8 @@ from redis_enterprise_services.api.openapi.error_descriptions import (
     describe_route_rejections,
 )
 from redis_enterprise_services.api.openapi.schema_fields import OpenApiSchema
-from redis_enterprise_services.api.openapi.value_limits import add_redis_rules
+from redis_enterprise_services.api.openapi.value_limits import add_redis_rules, add_request_limits
+from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.consts.trace_formats import (
     TRACE_ID_LOCATION,
     TRACE_ID_PATTERN,
@@ -17,20 +18,23 @@ from redis_enterprise_services.consts.trace_formats import (
 from redis_enterprise_services.exceptions.contract import OpenApiContractMismatchError
 
 
-def openapi_with_contract_details(*, app: FastAPI) -> Callable[[], OpenApiSchema]:
+def openapi_with_contract_details(
+    *, app: FastAPI, limits: RequestLimitsSettings
+) -> Callable[[], OpenApiSchema]:
     def openapi() -> OpenApiSchema:
         if not app.openapi_schema:
-            app.openapi_schema = contract_schema(app=app)
+            app.openapi_schema = contract_schema(app=app, limits=limits)
         return app.openapi_schema
 
     return openapi
 
 
-def contract_schema(*, app: FastAPI) -> OpenApiSchema:
+def contract_schema(*, app: FastAPI, limits: RequestLimitsSettings) -> OpenApiSchema:
     schema: OpenApiSchema = uncached_fastapi_schema(app=app)
     describe_errors(schema=schema)
     describe_route_rejections(schema=schema)
     add_redis_rules(schema=schema)
+    add_request_limits(schema=schema, limits=limits)
     add_parameter_patterns(schema=schema)
     return schema
 

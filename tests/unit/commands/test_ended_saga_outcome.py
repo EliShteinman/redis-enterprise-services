@@ -4,6 +4,7 @@ import pytest
 from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.commands.ended_saga_outcome import operation_from_ended_record
+from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.creation.single_site_creation import PreparedCreation, SingleSiteCreation
@@ -43,6 +44,7 @@ def kind() -> SingleSiteCreation:
         spec_rules=SpecRules(
             database_name_limit=DATABASE_NAME_LIMIT,
             resource_naming=UserResourceNaming(settings=USER_RESOURCES),
+            limits=RequestLimitsSettings(),
         ),
         resource_naming=UserResourceNaming(settings=USER_RESOURCES),
         clusters=[],

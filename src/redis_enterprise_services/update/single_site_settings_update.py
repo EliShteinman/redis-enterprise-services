@@ -14,6 +14,7 @@ from redis_enterprise_services.inventory.configured_cluster import ConfiguredClu
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.database_result import DatabaseResult
+from redis_enterprise_services.planning.database_size_limits import DatabaseSizeLimits
 from redis_enterprise_services.planning.placement import cluster_named
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_changes import DatabaseChanges
@@ -52,18 +53,23 @@ class SingleSiteSettingsUpdate:
         self,
         *,
         clusters: list[ConfiguredCluster],
+        size_limits: DatabaseSizeLimits,
         database_defaults: DatabaseDefaults,
         tree_check: DatabaseTreeCheck,
         settings_check: DatabaseSettingsCheck,
         planner: SingleSiteSettingsPlanner,
     ) -> None:
         self._clusters: list[ConfiguredCluster] = clusters
+        self._size_limits: DatabaseSizeLimits = size_limits
         self._database_defaults: DatabaseDefaults = database_defaults
         self._tree_check: DatabaseTreeCheck = tree_check
         self._settings_check: DatabaseSettingsCheck = settings_check
         self._planner: SingleSiteSettingsPlanner = planner
 
     def prepare(self, *, request: UpdateDatabaseSettingsRequest) -> PreparedSettingsUpdate:
+        self._size_limits.ensure_within(
+            memory_size=request.changes.memory_size, shards_count=request.changes.shards_count
+        )
         cluster: ConfiguredCluster = cluster_named(clusters=self._clusters, fqdn=request.target.cluster)
         values_to_send: DatabaseFields = self._database_defaults.fill_in_changes(
             cluster=cluster, changes=request.changes, kind=DatabaseKind.SINGLE_SITE

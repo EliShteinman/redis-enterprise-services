@@ -41,10 +41,11 @@ class DatabaseUserSpec(BaseModel):
 
     acl_rule: str = Field(examples=["+@all ~orders:*"])
     """A Redis ACL rule for this user on this database: which commands and which keys. Words separated by
-    spaces: +@category, -@category, +command, -command|subcommand, ~keys, %R~keys, %W~keys, %RW~keys,
-    &channels, allkeys, allcommands, nocommands, resetkeys, allchannels, resetchannels, on, off, and
-    selectors in parentheses. Password settings (>, <, #, nopass, resetpass, reset) are refused: the
-    password comes from the password field. The cluster checks that the commands and categories exist."""
+    spaces: +@category, -@category, +command, -command, ~keys, %R~keys, %W~keys, %RW~keys, &channels,
+    allkeys, allcommands, nocommands, resetkeys, allchannels, resetchannels, on, off. Password settings (>,
+    <, #, nopass, resetpass, reset) are refused: the password comes from the password field. The cluster
+    checks that the commands and categories exist. Up to the configured length, and only with letters,
+    digits and the configured symbols."""
 
 
 def reject_repeated_users(users: list[DatabaseUserSpec]) -> list[DatabaseUserSpec]:

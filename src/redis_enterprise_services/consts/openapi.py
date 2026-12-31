@@ -1,6 +1,7 @@
 from redis_enterprise_services.enums.route_group import RouteGroup
 
 STRING_TYPE: str = "string"
+INTEGER_TYPE: str = "integer"
 ROUTE_GROUP_MEANINGS: dict[RouteGroup, str] = {
     RouteGroup.DATABASES: "Commands on a database on one site.",
     RouteGroup.CRDBS: "Commands on one database that lives on several sites.",

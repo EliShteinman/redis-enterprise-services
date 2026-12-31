@@ -5,6 +5,7 @@ from pydantic import JsonValue, SecretStr
 
 from redis_enterprise_services.commands.ended_saga_outcome import operation_from_ended_record
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
+from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.creation.active_active_creation import (
@@ -111,6 +112,7 @@ def creation_kind(*, database_defaults: DatabaseDefaults | MagicMock) -> ActiveA
         spec_rules=SpecRules(
             database_name_limit=DATABASE_NAME_LIMIT,
             resource_naming=NAMING,
+            limits=RequestLimitsSettings(),
         ),
         resource_naming=NAMING,
         clusters=[],

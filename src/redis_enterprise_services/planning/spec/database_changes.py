@@ -22,14 +22,15 @@ class DatabaseChanges(BaseModel):
     )
 
     memory_size: PositiveInt | None = Field(default=None, examples=[2147483648])
-    """The new memory limit of the database, in bytes."""
+    """The new memory limit of the database, in bytes, up to the configured limit."""
 
     replication: bool | None = Field(default=None, examples=[True])
     """Keep a replica of every shard on another node."""
 
     shards_count: int | None = Field(default=None, ge=1, le=SHARDS_COUNT_MAX, examples=[4])
-    """The new number of primary shards, up to 512: a multiple of the current count, above it. A database
-    without sharding becomes sharded. It cannot be undone, so it changes last, after every other field."""
+    """The new number of primary shards, up to the configured limit: a multiple of the current count, above
+    it. A database without sharding becomes sharded. It cannot be undone, so it changes last, after every
+    other field."""
 
     data_persistence: DataPersistence | None = Field(default=None, examples=["aof"])
     """How the data survives a restart. When aof_policy or snapshot_policy of the new mode is not sent, the

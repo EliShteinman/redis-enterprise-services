@@ -1,7 +1,11 @@
 import asyncio
+import re
+import shutil
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from copy import deepcopy
 from http import HTTPStatus
+from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
 
@@ -20,7 +24,19 @@ from redis_enterprise_services.api.app_state_dependencies import operation_store
 from redis_enterprise_services.background.thread_pool_task_runner import ThreadPoolTaskRunner
 from redis_enterprise_services.composition import background_wiring, state_wiring
 from redis_enterprise_services.composition.app import create_app
-from redis_enterprise_services.consts.api_paths import DOCS_PATH, OPENAPI_PATH, OPERATION_PATH
+from redis_enterprise_services.config.config_files import CONFIG_DIR_VARIABLE
+from redis_enterprise_services.consts.api_paths import (
+    CRDB_CREATION_PATH,
+    CRDB_PERMISSIONS_UPDATE_PATH,
+    CRDB_SETTINGS_UPDATE_PATH,
+    CRDB_SITE_ADDITION_PATH,
+    DATABASE_CREATION_PATH,
+    DATABASE_PERMISSIONS_UPDATE_PATH,
+    DATABASE_SETTINGS_UPDATE_PATH,
+    DOCS_PATH,
+    OPENAPI_PATH,
+    OPERATION_PATH,
+)
 from redis_enterprise_services.consts.authentication import BASIC_CHALLENGE, WWW_AUTHENTICATE_HEADER
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
@@ -173,3 +189,103 @@ def test_every_versioned_route_refuses_a_call_without_credentials_before_reading
 )
 def test_only_the_listed_paths_are_open(app_without_backends: FastAPI, path: str, status: HTTPStatus) -> None:
     assert status_without_credentials(app=app_without_backends, method="GET", path=path) == status
+
+
+EXAMPLE_CLUSTERS: str = """
+clusters:
+  prod:
+    username: admin
+    password: unused
+    default_user_password: unused
+    api_port: 9443
+    networks:
+      net-a:
+        sites:
+          NY:
+            clusters:
+              cluster-a.net-a: {type: generic}
+              cluster-b.net-a: {type: generic}
+              cluster-c.net-a: {type: generic}
+"""
+
+
+@pytest.fixture
+def example_clusters(monkeypatch: pytest.MonkeyPatch, config_dir: Path, tmp_path: Path) -> None:
+    directory: Path = tmp_path / "config"
+    shutil.copytree(src=config_dir, dst=directory)
+    (directory / "clusters.yaml").write_text(data=EXAMPLE_CLUSTERS)
+    monkeypatch.setenv(name=CONFIG_DIR_VARIABLE, value=str(directory))
+
+
+TOO_LONG_ACL_RULE: str = "+get " * 100
+CREATION_SPEC: tuple[str, ...] = ("spec", "database")
+
+
+@pytest.mark.usefixtures("example_clusters")
+@pytest.mark.parametrize(
+    argnames=("path", "place", "value", "message"),
+    argvalues=[
+        (DATABASE_CREATION_PATH, (*CREATION_SPEC, "shards_count"), 51, "shards_count"),
+        (DATABASE_CREATION_PATH, ("spec", "users", 0, "acl_rule"), TOO_LONG_ACL_RULE, "acl_rule"),
+        (CRDB_CREATION_PATH, (*CREATION_SPEC, "memory_size"), 10**15, "memory_size"),
+        (CRDB_CREATION_PATH, ("spec", "users", 0, "acl_rule"), "+get|x", "acl_rule"),
+        (DATABASE_SETTINGS_UPDATE_PATH, ("changes", "shards_count"), 51, "shards_count"),
+        (CRDB_SETTINGS_UPDATE_PATH, ("changes", "memory_size"), 10**15, "memory_size"),
+        (DATABASE_PERMISSIONS_UPDATE_PATH, ("users", 0, "acl_rule"), TOO_LONG_ACL_RULE, "acl_rule"),
+        (CRDB_PERMISSIONS_UPDATE_PATH, ("users", 0, "acl_rule"), "+get|x", "acl_rule"),
+        (CRDB_SITE_ADDITION_PATH, ("users", 0, "acl_rule"), TOO_LONG_ACL_RULE, "acl_rule"),
+    ],
+)
+def test_a_command_above_a_request_limit_is_refused(
+    api_schema: BaseSchema,
+    caller_credentials: dict[str, str],
+    path: str,
+    place: tuple[str | int, ...],
+    value: str | int,
+    message: str,
+) -> None:
+    body: dict[str, Any] = example_with(api_schema=api_schema, path=path, place=place, value=value)
+    response: Response = post_case(
+        api_schema=api_schema, path=path, headers=caller_credentials | TRACEPARENT, body=body
+    )
+
+    assert (response.status_code, message in response.json()["error"]["message"]) == (
+        HTTPStatus.UNPROCESSABLE_ENTITY,
+        True,
+    ), response.json()
+
+
+def post_case(
+    *, api_schema: BaseSchema, path: str, headers: dict[str, str], body: dict[str, Any]
+) -> Response:
+    operation: Any = api_schema[path]["POST"]  # pyright: ignore[reportUnknownVariableType]
+    return operation.Case(headers=headers, media_type="application/json", body=body).call()
+
+
+def example_with(
+    *, api_schema: BaseSchema, path: str, place: tuple[str | int, ...], value: str | int
+) -> dict[str, Any]:
+    content: dict[str, Any] = api_schema.raw_schema["paths"][path]["post"]["requestBody"]["content"]
+    examples: dict[str, Any] = content["application/json"]["examples"]
+    body: dict[str, Any] = deepcopy(next(iter(examples.values()))["value"])
+    parent: Any = body
+    for step in place[:-1]:
+        parent = parent[step]
+    parent[place[-1]] = value
+    return body
+
+
+def test_the_contract_shows_the_request_limits(app_without_backends: FastAPI) -> None:
+    models: dict[str, Any] = app_without_backends.openapi()["components"]["schemas"]
+    acl_rule: dict[str, Any] = models["DatabaseUserSpec"]["properties"]["acl_rule"]
+
+    assert (
+        maximum_of(field=models["NewDatabase"]["properties"]["shards_count"]),
+        maximum_of(field=models["DatabaseChanges"]["properties"]["memory_size"]),
+        acl_rule["maxLength"],
+        [bool(re.search(rule["pattern"], "+get|x")) for rule in acl_rule["allOf"]],
+    ) == (50, 805306368000, 256, [False])
+
+
+def maximum_of(*, field: dict[str, Any]) -> int:
+    return next(option["maximum"] for option in [field, *field.get("anyOf", [])] if "maximum" in option)

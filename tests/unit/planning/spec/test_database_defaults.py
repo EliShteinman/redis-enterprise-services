@@ -16,6 +16,7 @@ from redis_enterprise_services.models.database_values import DatabaseValues, Sna
 from redis_enterprise_services.planning.spec.database_changes import DatabaseChanges
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_defaults_validation import (
+    reject_configured_shards_above_limit,
     reject_invalid_defaults_on_any_cluster,
 )
 from redis_enterprise_services.planning.spec.database_spec import CrdbSpec
@@ -572,3 +573,23 @@ def test_persistence_values_that_name_another_mode_stop_the_startup() -> None:
 
     with pytest.raises(expected_exception=ConfigurationError):
         reject_invalid_defaults_on_any_cluster(settings=settings, clusters=[])
+
+
+def reject_shards_above_four(*, cluster: ConfiguredCluster) -> None:
+    reject_configured_shards_above_limit(
+        settings=DatabaseDefaultsSettings.load(), clusters=[cluster], limit=4
+    )
+
+
+def test_a_shards_count_above_the_limit_on_a_cluster_stops_the_service() -> None:
+    with pytest.raises(expected_exception=ConfigurationError, match="shards_count 5"):
+        reject_shards_above_four(cluster=leveled_cluster({"shards_count": 5}))
+
+
+@pytest.mark.parametrize(
+    argnames="closer_level", argvalues=[{"shards_count": 4}, {"sharding": False}], ids=["lowered", "dropped"]
+)
+def test_a_shards_count_that_a_closer_level_replaces_is_not_held_to_the_limit(
+    closer_level: dict[str, JsonValue],
+) -> None:
+    reject_shards_above_four(cluster=leveled_cluster({"shards_count": 5}, closer_level))

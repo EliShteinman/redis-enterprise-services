@@ -74,7 +74,7 @@ mounts the files into (`mounts.config`).
 | File | What | Changed when |
 |---|---|---|
 | `helm/files/clusters.yaml` | the clusters, as a tree of environment, network, site and cluster, with their admin users and the settings of each level | a cluster, site or network is added, or a value differs for one place |
-| `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, and the service's own database name length limit | the defaults change |
+| `helm/files/defaults.yaml` | what a database and its users get when nothing overrides it, the service's own database name length limit, and the largest values a request may ask for | the defaults change |
 | `helm/files/service.yaml` | how the service runs: the liveness path, server, logs, telemetry, the cluster client timeouts, saga state, retries, background work, liveness | the service is tuned |
 | `helm/files/redis_api.yaml` | the waits on the Redis REST API, how long a CRDB task result is kept, and the default database tags | the waits, the task result time or the tags are tuned |
 

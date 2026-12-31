@@ -46,7 +46,7 @@ class NewDatabase(NamedSpec, DatabaseOptions):
     the operation as rejected with name_taken."""
 
     memory_size: PositiveInt = Field(examples=[1073741824])
-    """The memory limit of the database, in bytes."""
+    """The memory limit of the database, in bytes, up to the configured limit."""
 
 
 def contradicts_sharding_off(*, sharding: object, shard_key_regex: object, shards_count: object) -> bool:

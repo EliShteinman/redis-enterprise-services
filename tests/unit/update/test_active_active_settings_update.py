@@ -5,12 +5,14 @@ import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
+from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.planning import ResourceMissingError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.models.database_values import DatabaseValues
+from redis_enterprise_services.planning.database_size_limits import DatabaseSizeLimits
 from redis_enterprise_services.planning.spec.crdb_changes import CrdbChanges
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, SiteTree
@@ -61,6 +63,7 @@ def kind_with(
         clusters=[
             cluster(name=name, aof_policy=policy) for name, policy in zip(("a", "b"), policies, strict=True)
         ],
+        size_limits=DatabaseSizeLimits(limits=RequestLimitsSettings()),
         database_defaults=DatabaseDefaults(settings=DatabaseDefaultsSettings.load()),
         tree_check=tree_check,
         settings_check=settings_check,

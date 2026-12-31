@@ -44,6 +44,12 @@ naming:
   database:
     max_length: 20
 
+request_limits:
+  acl_rule_max_length: 256
+  acl_rule_symbols: "+-@~%&*.:_{}"
+  shards_count_max: 50
+  memory_size_max: 805306368000
+
 user_resources:
   acl_name_template: "{database}-{user}-acl"
   role_name_template: "{database}-{user}-role"

@@ -74,8 +74,8 @@ class DatabaseValues(BaseModel):
     on; false is refused together with either of them."""
 
     shards_count: int | None = Field(default=None, ge=1, le=SHARDS_COUNT_MAX, examples=[1])
-    """The number of primary shards, up to 512, the Redis limit. Above 1 turns sharding on; 1 neither turns it
-    on nor off. When omitted or null, a sharded database gets the service's configured shards count for the
+    """The number of primary shards, up to the configured limit. Above 1 turns sharding on; 1 neither turns
+    it on nor off. When omitted or null, a sharded database gets the service's configured shards count for the
     target, and a database without sharding gets 1."""
 
     shard_key_regex: NonEmptyList[ShardKeyRegex] | None = Field(

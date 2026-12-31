@@ -2,6 +2,7 @@ from redis_enterprise_services.composition.command_parts import CommandParts
 from redis_enterprise_services.composition.command_starters import CommandStarters
 from redis_enterprise_services.config.defaults.database_defaults_settings import DatabaseDefaultsSettings
 from redis_enterprise_services.config.defaults.naming_settings import NamingSettings
+from redis_enterprise_services.config.defaults.request_limits_settings import RequestLimitsSettings
 from redis_enterprise_services.consts.redis_names import DATABASE_NAME_LIMIT
 from redis_enterprise_services.creation.active_active_creation import (
     ActiveActiveCreation,
@@ -24,7 +25,9 @@ from redis_enterprise_services.planning.user_resources import UserResourceNaming
 class CreationWiring:
     def __init__(self, *, parts: CommandParts, starters: CommandStarters) -> None:
         database_defaults: DatabaseDefaults = DatabaseDefaults(settings=DatabaseDefaultsSettings.load())
-        spec_rules: SpecRules = spec_rules_of(resource_naming=parts.resource_naming)
+        spec_rules: SpecRules = spec_rules_of(
+            resource_naming=parts.resource_naming, limits=parts.request_limits
+        )
         self.database_creation: SingleSiteDatabaseCreation = starters.of(
             kind=SingleSiteCreation(
                 spec_rules=spec_rules,
@@ -54,10 +57,11 @@ class CreationWiring:
         )
 
 
-def spec_rules_of(*, resource_naming: UserResourceNaming) -> SpecRules:
+def spec_rules_of(*, resource_naming: UserResourceNaming, limits: RequestLimitsSettings) -> SpecRules:
     return SpecRules(
         database_name_limit=NameLimit(
             pattern=DATABASE_NAME_LIMIT.pattern, max_length=NamingSettings.load().database.max_length
         ),
         resource_naming=resource_naming,
+        limits=limits,
     )
