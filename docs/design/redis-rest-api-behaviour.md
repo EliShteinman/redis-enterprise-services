@@ -82,6 +82,17 @@ cluster-client. מה בנוי ומה מתוכנן: `creation.md`, `planned.md`. 
   אחרי בדיקת השלמות.
 - `default_user: true` עם `authentication_redis_pass` ⇐ חיבור בלי סיסמה נדחה (`NOAUTH`), ועם הסיסמה עובד. בלי
   סיסמה, כל אחד מתחבר.
+- **החלפת הסיסמה של `default_user`** (`/v1/bdbs/{uid}/passwords`, גוף `{"password"}`; נבדק ב-8.2.0-25, 2026-12-23). לכל DB כמה
+  סיסמאות במקביל, וכל שינוי בתוקף תוך פחות משנייה:
+  - `POST` מוסיף: הישנה והחדשה עובדות יחד. סיסמה שכבר קיימת ⇐ `406 new_password_same_as_current`.
+  - `DELETE` מסיר ישנה. את האחרונה שנוספה, כשיש עוד אחת, אי אפשר להסיר: `406 not_supported_action`. לכן ביטול של הוספה הוא `PUT` עם
+    הישנה. סיסמה שלא קיימת ⇐ `200` בלי שינוי. **הסרת הסיסמה היחידה ⇐ `200`, וה-DB נפתח בלי סיסמה.**
+  - `PUT` משאיר רק את הסיסמה שנשלחה. כך גם `PUT /v1/bdbs/{uid}` עם `authentication_redis_pass`. עריכה של שדה אחר לא נוגעת בסיסמאות.
+  - `authentication_redis_pass` מחזיר רק את האחרונה שנוספה. לא ראינו שדה שמראה שיש עוד סיסמאות.
+  - חיבור פתוח נשאר פתוח גם אחרי שהסיסמה שלו הוסרה, אלא אם `disconnect_clients_on_password_removal` דלוק (ברירת המחדל: כבוי).
+  - **ב-AA:** `PATCH` ל-CRDB עם `default_db_config.authentication_redis_pass` משאיר בכל האתרים רק את החדשה. `POST` ל-`/passwords` הוא
+    לכל אתר בנפרד, וה-CRDB ממשיך להחזיק את הישנה עד ה-`PATCH`. `PATCH` עם הערך שה-CRDB כבר מחזיק לא מיישר אתר ששונה מקומית.
+    הסנכרון בין האתרים תקין בכל המצבים, גם כשלכל אתר סיסמה אחרת.
 - `GET /v1/bdbs/{uid}?fields=a,b` מחזיר רק את השדות. שם שדה לא קיים ⇐ `406 invalid_fields_query_param`. שדה קיים שלא
   הוגדר ב-DB (למשל `tags` לפני שהוגדר) לא חוזר בכלל, ולכן אין לו snapshot.
 - `PUT` עם שדות בודדים ⇐ `200` וה-bdb המלא, `active-change-pending`. גם `PUT` עם אותו ערך עובר ל-`active-change-pending`.
