@@ -1,12 +1,20 @@
 from pydantic import ValidationError
 
+from redis_enterprise_services.creation.created_crdb_guid import created_crdb_guid_or_none
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.cluster.stored_objects import StoredAcl
 from redis_enterprise_services.dtos.cluster.whole_database import WholeDatabase
+from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.models.stored_database_settings import StoredDatabaseSettings
+from redis_enterprise_services.operations.errors.public_errors import public_code_of
+from redis_enterprise_services.operations.operation import Operation
+from redis_enterprise_services.operations.remaining_resource import RemainingResource
+from redis_enterprise_services.operations.results.active_active_database_result import (
+    AnyDatabaseResult,
+)
 from redis_enterprise_services.operations.results.database_result import (
     ClusterDatabaseResult,
     DatabaseAccessResult,
@@ -19,6 +27,7 @@ from redis_enterprise_services.planning.keys import (
     READ_DATABASE_STEP_KEY,
 )
 from redis_enterprise_services.planning.planned import (
+    PlannedResource,
     UserResourceNaming,
     UserResources,
     resources_of_users,
@@ -29,7 +38,7 @@ from redis_enterprise_services.planning.spec.database_spec import (
     DatabaseUserSpec,
 )
 from redis_enterprise_services.resources.models import NewAcl
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
 
 def created_database_result(
@@ -158,3 +167,33 @@ def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:
         return created_resource(record=record, step_key=step_key).uid
     except ValidationError:
         return None
+
+
+def succeeded_creation(*, trace_id: str, database: AnyDatabaseResult) -> Operation:
+    return Operation(trace_id=trace_id, status=OperationStatus.SUCCEEDED, database=database)
+
+
+def remaining_resources(*, planned: list[PlannedResource], record: SagaRecord) -> list[RemainingResource]:
+    return [
+        remaining_resource(planned=resource, record=record, step=step)
+        for step in record.not_rolled_back_steps()
+        for resource in planned
+        if resource.step_key == step.key
+    ]
+
+
+def remaining_resource(
+    *, planned: PlannedResource, record: SagaRecord, step: StepRecord
+) -> RemainingResource:
+    return RemainingResource(
+        cluster_url=planned.cluster_url,
+        resource_type=planned.resource_type,
+        name=planned.name,
+        uid=created_uid_or_none(record=record, step_key=planned.uid_step_key),
+        crdb_guid=created_crdb_guid_or_none(record=record, planned=planned),
+        last_error=public_code_and_message(error=step.last_error()),
+    )
+
+
+def public_code_and_message(*, error: StepError | None) -> str | None:
+    return f"{public_code_of(internal_code=error.code)}: {error.message}" if error else None

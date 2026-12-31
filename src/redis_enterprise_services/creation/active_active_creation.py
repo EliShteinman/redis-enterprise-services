@@ -4,8 +4,9 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
+from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.creation.active_active_creation_result import created_active_active_result
-from redis_enterprise_services.creation.database_creation import DatabaseCreation
+from redis_enterprise_services.creation.creation_result import remaining_resources, succeeded_creation
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
 from redis_enterprise_services.databases.new_database import (
     DATA_PERSISTENCE_FIELD,
@@ -16,6 +17,8 @@ from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.exceptions.planning import DuplicateSitesError, MixedNetworksError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
+from redis_enterprise_services.operations.operation import Operation
+from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
     ActiveActiveDatabaseResult,
 )
@@ -63,63 +66,68 @@ class ActiveActiveCreation:
         self._name_availability: NameAvailability = name_availability
         self._planner: ActiveActiveCreationPlanner = planner
 
-    def prepare(self, *, creation_request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
-        self._spec_rules.ensure_valid(spec=creation_request.spec)
-        clusters: list[ConfiguredCluster] = self._clusters_of(sites=creation_request.target.sites)
+    def prepare(self, *, request: CreateCrdbRequest) -> PreparedActiveActiveCreation:
+        self._spec_rules.ensure_valid(spec=request.spec)
+        clusters: list[ConfiguredCluster] = self._clusters_of(sites=request.target.sites)
         reject_clusters_that_cannot_share_a_crdb(clusters=clusters)
         filled_database: NewDatabase = self._same_database_on_every_site(
-            clusters=clusters, requested=creation_request.spec.database
+            clusters=clusters, requested=request.spec.database
         )
-        self._ensure_same_crdb_settings_on_every_site(clusters=clusters, requested=creation_request.spec.crdb)
+        self._ensure_same_crdb_settings_on_every_site(clusters=clusters, requested=request.spec.crdb)
         logger.info(
             msg=f"creating Active-Active {filled_database.name} on {[cluster.fqdn for cluster in clusters]} "
             "is prepared"
         )
         return PreparedActiveActiveCreation(
-            sites=Sites.of_crdb(clusters=clusters),
-            spec=creation_request.spec.with_database(database=filled_database),
+            sites=Sites.of_crdb(clusters=clusters), spec=request.spec.with_database(database=filled_database)
         )
 
-    def task_name(self, *, prepared_creation: PreparedActiveActiveCreation) -> str:
-        return f"creating Active-Active {prepared_creation.spec.database.name}"
+    def task_name(self, *, prepared: PreparedActiveActiveCreation) -> str:
+        return f"creating Active-Active {prepared.spec.database.name}"
 
-    def plan(self, *, trace_id: str, prepared_creation: PreparedActiveActiveCreation) -> SagaPlan:
-        return self._planner.plan(
-            saga_id=trace_id, sites=prepared_creation.sites, spec=prepared_creation.spec
-        )
+    def plan(self, *, trace_id: str, prepared: PreparedActiveActiveCreation) -> SagaPlan:
+        return self._planner.plan(saga_id=trace_id, sites=prepared.sites, spec=prepared.spec)
 
-    def ensure_names_free(self, *, prepared_creation: PreparedActiveActiveCreation) -> None:
+    def check_before_start(self, *, prepared: PreparedActiveActiveCreation) -> None:
         self._name_availability.ensure_free(
-            clusters=prepared_creation.sites.clusters,
-            requested_names=requested_names(
-                spec=prepared_creation.spec, resource_naming=self._resource_naming
-            ),
+            clusters=prepared.sites.clusters,
+            requested_names=requested_names(spec=prepared.spec, resource_naming=self._resource_naming),
         )
 
-    def fallback_cluster_url(self, *, prepared_creation: PreparedActiveActiveCreation) -> str:
-        return prepared_creation.sites.coordinator.cluster.api_url
+    def fallback_cluster_url(self, *, prepared: PreparedActiveActiveCreation) -> str:
+        return prepared.sites.coordinator.cluster.api_url
 
-    def database_result(
-        self, *, prepared_creation: PreparedActiveActiveCreation, record: SagaRecord
+    def succeeded_operation(
+        self, *, trace_id: str, prepared: PreparedActiveActiveCreation, record: SagaRecord
+    ) -> Operation:
+        return succeeded_creation(
+            trace_id=trace_id, database=self._database_result(prepared=prepared, record=record)
+        )
+
+    def _database_result(
+        self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord
     ) -> ActiveActiveDatabaseResult:
         return created_active_active_result(
-            sites=prepared_creation.sites,
-            spec=prepared_creation.spec,
+            sites=prepared.sites,
+            spec=prepared.spec,
             record=record,
             resource_naming=self._resource_naming,
         )
 
-    def planned_resources(self, *, prepared_creation: PreparedActiveActiveCreation) -> list[PlannedResource]:
+    def remaining_resources(
+        self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord
+    ) -> list[RemainingResource]:
+        return remaining_resources(planned=self._planned_resources(prepared=prepared), record=record)
+
+    def _planned_resources(self, *, prepared: PreparedActiveActiveCreation) -> list[PlannedResource]:
         return planned_active_active_creation(
-            spec=prepared_creation.spec,
+            spec=prepared.spec,
             resource_naming=self._resource_naming,
-            sites=prepared_creation.sites,
+            sites=prepared.sites,
         )
 
-    def cluster_of_step(
-        self, *, prepared_creation: PreparedActiveActiveCreation, step_key: str
-    ) -> ConfiguredCluster:
-        return prepared_creation.sites.cluster_of_step(step_key=step_key)
+    def cluster_of_step(self, *, prepared: PreparedActiveActiveCreation, step_key: str) -> ConfiguredCluster:
+        return prepared.sites.cluster_of_step(step_key=step_key)
 
     def _clusters_of(self, *, sites: list[SitePlacement]) -> list[ConfiguredCluster]:
         return [resolve_cluster(clusters=self._clusters, placement=site) for site in sites]
@@ -212,4 +220,4 @@ def database_differences_to_report(*, differing: list[str]) -> list[str]:
     return differing
 
 
-type ActiveActiveDatabaseCreation = DatabaseCreation[CreateCrdbRequest, PreparedActiveActiveCreation]
+type ActiveActiveDatabaseCreation = CommandStarter[CreateCrdbRequest, PreparedActiveActiveCreation]
