@@ -22,8 +22,8 @@ from redis_enterprise_services.exceptions.cluster import (
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
 from redis_enterprise_services.steps.crdb.crdb_left_behind import (
     SentCrdbCreation,
-    ensure_a_failed_send_left_no_crdb,
     ensure_a_failed_task_left_no_crdb,
+    ensure_a_failed_task_surely_left_no_crdb,
     ensure_an_unknown_task_left_no_crdb,
 )
 from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
@@ -64,7 +64,7 @@ class CreateCrdbStep(ReturnedOutcomeStep[CreateCrdbInput, CreatedCrdb]):
         try:
             task: CrdbTask = self._send_creation_and_wait(step_input=step_input)
         except CrdbTaskFailedError as task_error:
-            ensure_a_failed_send_left_no_crdb(
+            ensure_a_failed_task_surely_left_no_crdb(
                 crdbs=self._crdbs, creation=step_input.sent_creation, task_error=task_error
             )
             raise
