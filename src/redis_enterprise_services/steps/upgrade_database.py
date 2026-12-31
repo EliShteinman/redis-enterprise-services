@@ -77,8 +77,7 @@ class UpgradeDatabaseStep(
             return kept_result
         held: DatabaseFields = self._active_database(step_input=step_input)
         if is_on_version(database=held, version=step_input.version):
-            upgraded: UpgradedVersion = UpgradedVersion(version=step_input.version)
-            return upgraded
+            return UpgradedVersion(version=step_input.version)
         if is_moving_to_version(database=held, version=step_input.version):
             raise still_upgrading_error(step_input=step_input, held=held)
         return None

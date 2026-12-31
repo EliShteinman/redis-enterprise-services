@@ -14,7 +14,6 @@ from redis_enterprise_services.models.crdb_values import CrdbValues
 
 def raise_if_crdb_differs(
     *,
-    guid: str,
     crdb: Crdb,
     expected_config: CrdbDatabaseConfig | None,
     expected_settings: CrdbValues | None,
@@ -23,7 +22,7 @@ def raise_if_crdb_differs(
         crdb=crdb, expected_config=expected_config, expected_settings=expected_settings
     )
     if differing:
-        raise ValuesNotHeldError(message=f"CRDB {guid} does not hold what was sent for {differing}")
+        raise ValuesNotHeldError(message=f"CRDB {crdb.guid} does not hold what was sent for {differing}")
 
 
 def unmet_expectations(
