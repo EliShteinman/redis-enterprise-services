@@ -110,6 +110,9 @@ class SingleSiteCreation:
             site=Site.alone(cluster=prepared.cluster),
         )
 
+    def database_after_failure(self, *, prepared: PreparedCreation, record: SagaRecord) -> None:
+        return None
+
     def cluster_of_step(self, *, prepared: PreparedCreation, step_key: str) -> ConfiguredCluster:
         return prepared.cluster
 

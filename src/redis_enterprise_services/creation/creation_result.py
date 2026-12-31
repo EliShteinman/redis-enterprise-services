@@ -1,8 +1,7 @@
-from pydantic import ValidationError
-
 from redis_enterprise_services.commands.database_results import (
-    database_cluster_result,
-    whole_database,
+    created_resource,
+    created_uid_or_none,
+    database_result,
 )
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.creation.created_crdb_guid import created_crdb_guid_or_none
@@ -10,7 +9,6 @@ from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResour
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.cluster.stored_objects import StoredAcl
-from redis_enterprise_services.dtos.cluster.whole_database import WholeDatabase
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
@@ -60,25 +58,6 @@ def read_database_fields(*, record: SagaRecord) -> DatabaseFields:
     return record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values
 
 
-def database_result(
-    *,
-    cluster: ConfiguredCluster,
-    database_fields: DatabaseFields,
-    permissions: list[DatabasePermissionResult],
-) -> DatabaseResult:
-    read_database: WholeDatabase = whole_database(fields=database_fields)
-    return DatabaseResult(
-        kind="single_site",
-        name=read_database.name,
-        memory_size=read_database.memory_size,
-        cluster=database_cluster_result(
-            cluster=cluster,
-            read_database=read_database,
-            permissions=permissions,
-        ),
-    )
-
-
 def created_permissions(
     *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming, keys: SiteKeys
 ) -> list[DatabasePermissionResult]:
@@ -115,19 +94,8 @@ def created_permission(
     )
 
 
-def created_resource(*, record: SagaRecord, step_key: str) -> CreatedResource:
-    return record.result_of(key=step_key, result_type=CreatedResource)
-
-
 def acl_rule_of(*, created_acl: CreatedResource[StoredAcl]) -> str:
     return NewAcl.model_validate(obj=created_acl.fields.model_dump()).acl
-
-
-def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:
-    try:
-        return created_resource(record=record, step_key=step_key).uid
-    except ValidationError:
-        return None
 
 
 def succeeded_creation(*, trace_id: str, database: AnyDatabaseResult) -> Operation:

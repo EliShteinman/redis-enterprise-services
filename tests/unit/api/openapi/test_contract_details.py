@@ -3,11 +3,9 @@ from collections.abc import Callable
 import pytest
 from pydantic import BaseModel
 
-from redis_enterprise_services.api.openapi_contract_details import (
-    OpenApiSchema,
-    add_redis_rules,
-    describe_errors,
-)
+from redis_enterprise_services.api.openapi.error_descriptions import describe_errors
+from redis_enterprise_services.api.openapi.schema_fields import OpenApiSchema
+from redis_enterprise_services.api.openapi.value_limits import add_redis_rules
 from redis_enterprise_services.api.rejections.rejection_error import RejectionError
 from redis_enterprise_services.exceptions.contract import OpenApiContractMismatchError
 from redis_enterprise_services.operations.errors.public_error import PublicError

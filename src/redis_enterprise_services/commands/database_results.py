@@ -1,3 +1,6 @@
+from pydantic import ValidationError
+
+from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.whole_database import WholeDatabase
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
@@ -8,7 +11,28 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabaseClusterResult,
     DatabaseEndpointResult,
     DatabasePermissionResult,
+    DatabaseResult,
 )
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord
+
+
+def database_result(
+    *,
+    cluster: ConfiguredCluster,
+    database_fields: DatabaseFields,
+    permissions: list[DatabasePermissionResult],
+) -> DatabaseResult:
+    read_database: WholeDatabase = whole_database(fields=database_fields)
+    return DatabaseResult(
+        kind="single_site",
+        name=read_database.name,
+        memory_size=read_database.memory_size,
+        cluster=database_cluster_result(
+            cluster=cluster,
+            read_database=read_database,
+            permissions=permissions,
+        ),
+    )
 
 
 def whole_database(*, fields: DatabaseFields) -> WholeDatabase:
@@ -47,3 +71,14 @@ def database_access(*, database: WholeDatabase) -> DatabaseAccessResult:
 
 def stored_settings(*, database: WholeDatabase) -> StoredDatabaseSettings:
     return StoredDatabaseSettings.model_validate(obj=database.model_dump())
+
+
+def created_resource(*, record: SagaRecord, step_key: str) -> CreatedResource:
+    return record.result_of(key=step_key, result_type=CreatedResource)
+
+
+def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:
+    try:
+        return created_resource(record=record, step_key=step_key).uid
+    except ValidationError:
+        return None

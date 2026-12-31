@@ -131,6 +131,9 @@ class ActiveActiveCreation:
             sites=prepared.sites,
         )
 
+    def database_after_failure(self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord) -> None:
+        return None
+
     def cluster_of_step(self, *, prepared: PreparedActiveActiveCreation, step_key: str) -> ConfiguredCluster:
         return prepared.sites.cluster_of_step(step_key=step_key)
 
