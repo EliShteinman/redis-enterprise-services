@@ -13,14 +13,8 @@ from redis_enterprise_services.exceptions.cluster import CrdbTaskFailedError
 from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.crdb.local_database import LocalDatabase
 from redis_enterprise_services.steps.irreversible_step import IrreversibleStep
-
-
-class LocalDatabase(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
-
-    cluster: ClusterAddress
-    db_uid: int
 
 
 class DeleteCrdbInput(BaseModel):
