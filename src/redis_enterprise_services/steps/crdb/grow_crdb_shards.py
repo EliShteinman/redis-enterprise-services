@@ -77,8 +77,7 @@ class GrowCrdbShardsStep(
             return kept_result
         if not self._was_sent_and_finished(step_input=step_input):
             return None
-        grown: GrownShards = GrownShards(shards_count=step_input.shards_count)
-        return grown
+        return GrownShards(shards_count=step_input.shards_count)
 
     def _was_sent_and_finished(self, *, step_input: GrowCrdbShardsInput) -> bool:
         try:
