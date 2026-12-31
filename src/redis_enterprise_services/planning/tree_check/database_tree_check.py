@@ -51,12 +51,7 @@ class DatabaseTreeCheck:
 
     def ensure_exactly_the_tree(self, *, address: ClusterAddress, tree: DatabaseTree) -> None:
         findings: TreeFindings = TreeFindings(database_name=tree.name)
-        self.collect(
-            findings=findings,
-            address=address,
-            tree=tree,
-            crdb_presence=NOT_IN_A_CRDB,
-        )
+        self.collect(findings=findings, address=address, tree=tree, crdb_presence=NOT_IN_A_CRDB)
         findings.raise_if_any()
 
     def collect(

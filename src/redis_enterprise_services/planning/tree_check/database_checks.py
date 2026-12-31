@@ -123,13 +123,14 @@ def report_missing_permissions(
     permissions: list[RolePermission],
 ) -> None:
     held: set[tuple[int, int]] = {permission_pair(permission=permission) for permission in permissions}
-    if expected_permissions(tree=tree) - held:
-        findings.mismatch(
-            cluster_url=cluster_url,
-            resource_type=ClusterResourceKind.DATABASE,
-            uid=tree.db_uid,
-            name=database.name,
-        )
+    for user in tree.permissions:
+        if (user.role_uid, user.acl_uid) not in held:
+            findings.mismatch(
+                cluster_url=cluster_url,
+                resource_type=ClusterResourceKind.DATABASE,
+                uid=tree.db_uid,
+                name=database.name,
+            )
 
 
 def permission_pair(*, permission: RolePermission) -> tuple[int, int]:
