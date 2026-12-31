@@ -6,7 +6,6 @@ from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
-from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.steps.crdb_instances_snapshot import InstanceValues
 from redis_enterprise_services.planning.crdb_step_results import created_crdb_of, local_instance_id
 from redis_enterprise_services.planning.creation_steps import roles_permissions_values
@@ -67,10 +66,8 @@ def permissions_by_instance(
     *, step_results: StepResults, resources_by_site: list[SiteUserResources]
 ) -> InstanceValues:
     return {
-        local_instance_id(step_results=step_results, keys=on_site.site.keys): DatabaseFields.model_validate(
-            obj=roles_permissions_values(
-                step_results=step_results, resources_of_users=on_site.resources_of_users
-            )
+        local_instance_id(step_results=step_results, keys=on_site.site.keys): roles_permissions_values(
+            step_results=step_results, resources_of_users=on_site.resources_of_users
         )
         for on_site in resources_by_site
     }

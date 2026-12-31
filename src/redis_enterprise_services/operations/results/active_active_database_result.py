@@ -2,9 +2,10 @@
 from typing import ClassVar, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.models.non_empty import NonEmptyList
+from redis_enterprise_services.operations.results.crdb_database_config_result import CrdbDatabaseConfigResult
 from redis_enterprise_services.operations.results.database_result import DatabaseClusterResult, DatabaseResult
 
 
@@ -26,11 +27,7 @@ class CrdbResult(BaseModel):
     protocol_version: int | None = Field(examples=[1])
     """The CRDB sync protocol version, set by Redis; null when the cluster did not report it."""
 
-    default_db_config: dict[str, JsonValue] = Field(
-        examples=[
-            {"name": "orders", "memory_size": 1073741824, "eviction_policy": "noeviction", "port": 12000}
-        ]
-    )
+    default_db_config: CrdbDatabaseConfigResult
     """The database settings every site shares, as the CRDB stored them: the settings the service sent,
     without the secrets, plus the few the cluster fills in itself (port, module_list, tls_mode, and
     isSystem on every tag)."""

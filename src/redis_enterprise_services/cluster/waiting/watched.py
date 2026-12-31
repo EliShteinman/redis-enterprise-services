@@ -1,7 +1,5 @@
 from typing import Protocol
 
-from pydantic import JsonValue
-
 from redis_enterprise_services.config.redis_api.redis_api_settings import WaitSettings
 from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 
@@ -21,7 +19,7 @@ class Watched[TRead](Protocol):
 
     def read(self) -> TRead: ...
 
-    def fields_of(self, answer: TRead) -> JsonValue: ...
+    def status_of(self, *, answer: TRead) -> str: ...
 
     def failure_error(self, *, status: str, last_read: TRead) -> RedisEnterpriseServicesError: ...
 

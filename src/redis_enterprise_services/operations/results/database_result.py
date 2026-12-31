@@ -1,10 +1,11 @@
 # The field docstrings below are the field descriptions in the OpenAPI contract.
 from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.enums.cluster import Environment
 from redis_enterprise_services.models.non_empty import NonEmptyList, NonEmptyStr
+from redis_enterprise_services.models.stored_database_settings import StoredDatabaseSettings
 
 
 class DatabasePermissionResult(BaseModel):
@@ -60,11 +61,7 @@ class ClusterDatabaseResult(BaseModel):
     db_uid: int = Field(examples=[7])
     """The database uid on this cluster."""
 
-    settings: dict[str, JsonValue] = Field(
-        examples=[
-            {"name": "orders", "memory_size": 1073741824, "replication": True, "data_persistence": "aof"}
-        ]
-    )
+    settings: StoredDatabaseSettings
     """Every field of the creation model (spec.database), as the database stored it on this cluster, read
     back after it became active."""
 

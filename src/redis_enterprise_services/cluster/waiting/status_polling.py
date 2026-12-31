@@ -1,9 +1,7 @@
 import logging
 
-from redis_enterprise_services.cluster.bodies import required_string_field
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.watched import Watched
-from redis_enterprise_services.consts.cluster_api import STATUS_FIELD
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -27,11 +25,7 @@ class StatusCheck[TRead]:
 
     def _read_status(self) -> str:
         self._last_read = self._watched.read()
-        status: str = required_string_field(
-            body=self._watched.fields_of(self.last_read),
-            name=STATUS_FIELD,
-            missing_message=f"{self._watched.subject} answered without {STATUS_FIELD}",
-        )
+        status: str = self._watched.status_of(answer=self.last_read)
         logger.debug(msg=f"{self._watched.subject} is {status}")
         return status
 

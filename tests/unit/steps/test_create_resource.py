@@ -4,10 +4,11 @@ import pytest
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
+    ActionStarted,
     CreatedResource,
-    DeletionStarted,
     NamedResource,
 )
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredUser
 from redis_enterprise_services.exceptions.cluster import (
     ClusterActionFailedError,
     ClusterActionTimeoutError,
@@ -25,18 +26,16 @@ ADDRESS: ClusterAddress = ClusterAddress(network="local", api_url="https://clust
 SPEC: NewUser = NewUser(name="app-user", password="Aa1!password", role_uids=[5])
 STEP_INPUT: CreateResourceInput[NewUser] = CreateResourceInput(cluster=ADDRESS, spec=SPEC)
 CREATED: CreatedResource = CreatedResource(
-    uid=6, name="app-user", action_uid="c7d4bccf", fields={"uid": 6, "name": "app-user", "role_uids": [5]}
+    uid=6, name="app-user", action_uid="c7d4bccf", fields=StoredUser(uid=6, name="app-user", role_uids=[5])
 )
-READ_BACK: CreatedResource = CreatedResource(uid=6, name="app-user", action_uid=None, fields={"uid": 6})
+READ_BACK: CreatedResource = CreatedResource(
+    uid=6, name="app-user", action_uid=None, fields=StoredUser(uid=6, name="app-user")
+)
 DELETE_ACTION_UID: str = "e85d7b88"
 
 
 def ignore_found(*, result: CreatedResource) -> None:
     pass
-
-
-def unchanged(*, created: CreatedResource) -> CreatedResource:
-    return created
 
 
 @pytest.fixture
@@ -45,8 +44,7 @@ def repository() -> MagicMock:
     repository.start_creation.return_value = CREATED
     repository.read.return_value = READ_BACK
     repository.missing_fields.return_value = []
-    repository.without_secrets.side_effect = unchanged
-    repository.start_deletion.return_value = DeletionStarted(action_uid=DELETE_ACTION_UID)
+    repository.start_deletion.return_value = ActionStarted(action_uid=DELETE_ACTION_UID)
     return repository
 
 
@@ -246,15 +244,3 @@ def test_find_outcome_checks_a_kept_object_against_a_fresh_read(
     step.find_outcome(step_input=STEP_INPUT, kept_result=CREATED, keep_result_if_none_kept=ignore_found)
 
     repository.missing_fields.assert_called_once_with(spec=SPEC, created=READ_BACK)
-
-
-def test_the_saga_keeps_the_object_without_its_secrets(
-    repository: MagicMock, step: CreateResourceStep[NewUser]
-) -> None:
-    repository.without_secrets.side_effect = None
-    repository.without_secrets.return_value = READ_BACK
-    kept: list[CreatedResource] = []
-
-    step.execute(step_input=STEP_INPUT, keep_result=lambda result: kept.append(result))
-
-    assert kept == [READ_BACK]

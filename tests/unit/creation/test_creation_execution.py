@@ -70,7 +70,18 @@ FIELDS_BY_STEP_KEY: dict[str, dict[str, JsonValue]] = {
 }
 ENDPOINT: dict[str, JsonValue] = {"dns_name": "redis-12000.c1", "port": 12000, "addr": ["10.0.0.5"]}
 READ_BACK_VALUES: dict[str, JsonValue] = {
-    **{name: f"stored {name}" for name in NewDatabase.model_fields},
+    "version": "8.4",
+    "replication": True,
+    "sharding": False,
+    "shards_count": 1,
+    "shard_key_regex": [],
+    "data_persistence": "aof",
+    "aof_policy": "appendfsync-every-sec",
+    "snapshot_policy": [],
+    "eviction_policy": "volatile-lru",
+    "shards_placement": "dense",
+    "proxy_policy": "single",
+    "slave_ha": False,
     "name": "orders",
     "memory_size": 104857700,
     "uid": 7,
@@ -172,7 +183,9 @@ def test_a_created_database_returns_the_endpoints_the_cluster_reported(created: 
 def test_a_created_database_returns_every_creation_field_as_the_cluster_stored_it(
     created: DatabaseResult,
 ) -> None:
-    assert created.cluster.db.settings == {name: READ_BACK_VALUES[name] for name in NewDatabase.model_fields}
+    stored: dict[str, JsonValue] = created.cluster.db.settings.model_dump(mode="json")
+
+    assert stored == {name: READ_BACK_VALUES[name] for name in NewDatabase.model_fields}
 
 
 def test_each_user_comes_back_with_its_acl_and_role_as_one_permission(created: DatabaseResult) -> None:

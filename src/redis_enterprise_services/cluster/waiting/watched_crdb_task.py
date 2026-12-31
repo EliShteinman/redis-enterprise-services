@@ -33,8 +33,8 @@ class WatchedCrdbTask:
     def read(self) -> CrdbTask:
         return read_crdb_task(connection=self._connection, task_id=self._task_id)
 
-    def fields_of(self, answer: CrdbTask) -> JsonValue:
-        return answer.model_dump(mode="json")
+    def status_of(self, *, answer: CrdbTask) -> str:
+        return answer.status
 
     def failure_error(self, *, status: str, last_read: CrdbTask) -> CrdbTaskFailedError:
         return crdb_task_failed_error(

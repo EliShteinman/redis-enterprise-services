@@ -6,15 +6,17 @@ from pydantic import JsonValue
 
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
 from redis_enterprise_services.cluster.models import SuccessfulClusterResponse
+from redis_enterprise_services.composition.resource_kinds import ResourceKinds
 from redis_enterprise_services.consts.resource_apis import USER_API
+from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
 from redis_enterprise_services.dtos.cluster.cluster_objects import (
-    ClusterObject,
+    ActionStarted,
     CreatedResource,
-    DeletionStarted,
 )
+from redis_enterprise_services.dtos.cluster.role_creation_body import RoleCreationBody
+from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase, StoredUser
 from redis_enterprise_services.enums.cluster import RoleManagement
 from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
-from redis_enterprise_services.resources.cluster_object_body import without_fields
 from redis_enterprise_services.resources.creation_body_builder import role_creation_body, spec_creation_body
 from redis_enterprise_services.resources.models import NewRole, NewUser
 from redis_enterprise_services.resources.resource_kind import ResourceKind
@@ -22,32 +24,34 @@ from redis_enterprise_services.resources.rest_resource_repository import RestRes
 
 USER: NewUser = NewUser(name="app-user", password="p", role_uids=[5])
 ANSWER: dict[str, JsonValue] = {"uid": 6, "name": "app-user", "role_uids": [5], "action_uid": "c7d4bccf"}
+STORED: StoredUser = StoredUser(uid=6, name="app-user", role_uids=[5])
 
 
 @pytest.fixture
-def repository_answering() -> Callable[..., RestResourceRepository[NewUser]]:
-    def answering(*, answer: JsonValue) -> RestResourceRepository[NewUser]:
+def repository_answering() -> Callable[..., RestResourceRepository[NewUser, StoredUser]]:
+    def answering(*, answer: JsonValue) -> RestResourceRepository[NewUser, StoredUser]:
         connection: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
         connection.send.return_value = SuccessfulClusterResponse(body=answer, cluster_state_id=None)
         return RestResourceRepository(
-            connection=connection, kind=ResourceKind(api=USER_API, build_body=spec_creation_body)
+            connection=connection,
+            kind=ResourceKind(api=USER_API, build_body=spec_creation_body, object_type=StoredUser),
         )
 
     return answering
 
 
-def test_start_creation_keeps_the_whole_answer(
-    repository_answering: Callable[..., RestResourceRepository[NewUser]],
+def test_start_creation_keeps_the_stored_object(
+    repository_answering: Callable[..., RestResourceRepository[NewUser, StoredUser]],
 ) -> None:
     created: CreatedResource = repository_answering(answer=ANSWER).start_creation(spec=USER)
 
-    assert created == CreatedResource(uid=6, name="app-user", action_uid="c7d4bccf", fields=ANSWER)
+    assert created == CreatedResource(uid=6, name="app-user", action_uid="c7d4bccf", fields=STORED)
 
 
 def test_an_unreadable_answer_names_the_fields_without_their_values(
-    repository_answering: Callable[..., RestResourceRepository[NewUser]],
+    repository_answering: Callable[..., RestResourceRepository[NewUser, StoredUser]],
 ) -> None:
-    repository: RestResourceRepository[NewUser] = repository_answering(
+    repository: RestResourceRepository[NewUser, StoredUser] = repository_answering(
         answer={"name": "db1", "authentication_redis_pass": "s3cret"}
     )
 
@@ -57,53 +61,51 @@ def test_an_unreadable_answer_names_the_fields_without_their_values(
     assert "s3cret" not in f"{unreadable.value.message} {unreadable.value.__cause__}"
 
 
-def test_a_list_returns_every_object_in_full(
-    repository_answering: Callable[..., RestResourceRepository[NewUser]],
+def test_a_list_returns_every_stored_object(
+    repository_answering: Callable[..., RestResourceRepository[NewUser, StoredUser]],
 ) -> None:
-    database: dict[str, JsonValue] = {"uid": 1, "name": "orders", "status": "active", "port": 12000}
-
-    assert repository_answering(answer=[database]).list_objects() == [
-        ClusterObject(uid=1, name="orders", fields=database)
-    ]
+    assert repository_answering(answer=[ANSWER]).list_objects() == [STORED]
 
 
 def test_a_deletion_keeps_only_its_action(
-    repository_answering: Callable[..., RestResourceRepository[NewUser]],
+    repository_answering: Callable[..., RestResourceRepository[NewUser, StoredUser]],
 ) -> None:
-    assert repository_answering(answer={"action_uid": "c7d4bccf"}).start_deletion(uid=6) == DeletionStarted(
+    assert repository_answering(answer={"action_uid": "c7d4bccf"}).start_deletion(uid=6) == ActionStarted(
         action_uid="c7d4bccf"
     )
 
 
 @pytest.mark.parametrize(argnames="name", argvalues=["no-such-user", "APP-USER"])
 def test_only_objects_with_exactly_that_name_are_found(
-    repository_answering: Callable[..., RestResourceRepository[NewUser]], name: str
+    repository_answering: Callable[..., RestResourceRepository[NewUser, StoredUser]], name: str
 ) -> None:
     assert repository_answering(answer=[ANSWER]).find_by_name(name=name) == []
 
 
 def test_every_sent_field_but_the_unreturned_password_must_come_back_with_a_value(
-    repository_answering: Callable[..., RestResourceRepository[NewUser]],
+    repository_answering: Callable[..., RestResourceRepository[NewUser, StoredUser]],
 ) -> None:
     created: CreatedResource = CreatedResource(
-        uid=6, name="app-user", action_uid=None, fields={"name": "app-user", "role_uids": None}
+        uid=6, name="app-user", action_uid=None, fields=StoredUser(uid=6, name="app-user")
     )
 
     assert repository_answering(answer=ANSWER).missing_fields(spec=USER, created=created) == ["role_uids"]
 
 
-def test_secret_fields_are_dropped_and_the_rest_kept() -> None:
-    fields: dict[str, JsonValue] = {"uid": 1, "authentication_admin_pass": "s", "port": 12000}
-
-    assert without_fields(fields=fields, names=frozenset({"authentication_admin_pass"})) == {
-        "uid": 1,
-        "port": 12000,
-    }
-
-
 def test_the_role_creation_body_limits_the_role_to_its_databases_by_uid_strings() -> None:
-    body: dict[str, JsonValue] = role_creation_body(
+    body: RoleCreationBody = role_creation_body(
         spec=NewRole(name="db1-app-role", management=RoleManagement.DB_VIEWER, database_uids=[1, 7])
     )
 
-    assert body["resources"] == [{"type": "db", "uids": ["1", "7"]}]
+    assert body.model_dump(by_alias=True)["resources"] == [{"type": "db", "uids": ["1", "7"]}]
+
+
+def test_a_stored_database_never_holds_the_password_the_cluster_returned() -> None:
+    answer: dict[str, JsonValue] = {"uid": 1, "name": "orders", "authentication_redis_pass": "s3cret"}
+    connection: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
+    connection.send.return_value = SuccessfulClusterResponse(body=answer, cluster_state_id=None)
+    repository: RestResourceRepository[DatabaseToCreate, StoredDatabase] = RestResourceRepository(
+        connection=connection, kind=ResourceKinds(default_tags=[]).database
+    )
+
+    assert "s3cret" not in repository.read(uid=1).model_dump_json()

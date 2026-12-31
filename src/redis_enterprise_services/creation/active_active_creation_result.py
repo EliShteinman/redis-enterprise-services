@@ -5,12 +5,13 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.creation.created_crdb_guid import created_crdb_guid
 from redis_enterprise_services.creation.creation_result import (
-    ReadDatabase,
     created_permissions,
     database_cluster_result,
-    stored_settings,
+    whole_database,
 )
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
+from redis_enterprise_services.dtos.cluster.whole_database import WholeDatabase
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
@@ -19,6 +20,7 @@ from redis_enterprise_services.operations.results.active_active_database_result 
     ActiveActiveDatabaseResult,
     CrdbResult,
 )
+from redis_enterprise_services.operations.results.crdb_database_config_result import CrdbDatabaseConfigResult
 from redis_enterprise_services.operations.results.database_result import DatabasePermissionResult
 from redis_enterprise_services.planning.keys import READ_CRDB_STEP_KEY, READ_DATABASE_STEP_KEY
 from redis_enterprise_services.planning.planned import UserResourceNaming
@@ -32,7 +34,7 @@ class SiteDatabase(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     cluster: ConfiguredCluster
-    database: DatabaseFieldsSnapshot
+    database_fields: DatabaseFields
     permissions: list[DatabasePermissionResult]
 
 
@@ -49,7 +51,7 @@ def created_active_active_result(
         sites=[
             SiteDatabase(
                 cluster=site.cluster,
-                database=database_read_on(site=site, record=record),
+                database_fields=database_read_on(site=site, record=record),
                 permissions=created_permissions(
                     record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
                 ),
@@ -62,7 +64,7 @@ def created_active_active_result(
 def active_active_result(
     *, guid: UUID, crdb: CrdbConfigSnapshot, sites: list[SiteDatabase]
 ) -> ActiveActiveDatabaseResult:
-    first_site_database: ReadDatabase = ReadDatabase.model_validate(obj=sites[0].database.values)
+    first_site_database: WholeDatabase = whole_database(fields=sites[0].database_fields)
     return ActiveActiveDatabaseResult(
         kind="active_active",
         name=first_site_database.name,
@@ -79,7 +81,7 @@ def crdb_result(*, guid: UUID, crdb: CrdbConfigSnapshot) -> CrdbResult:
         encryption=crdb.encryption,
         featureset_version=crdb.featureset_version,
         protocol_version=crdb.protocol_version,
-        default_db_config=crdb.default_db_config.model_dump(mode="json", by_alias=True, exclude_none=True),
+        default_db_config=CrdbDatabaseConfigResult.model_validate(obj=crdb.default_db_config.model_dump()),
     )
 
 
@@ -90,8 +92,7 @@ def active_active_cluster_result(
     return ActiveActiveClusterResult(
         **database_cluster_result(
             cluster=site.cluster,
-            read_database=ReadDatabase.model_validate(obj=site.database.values),
-            settings=stored_settings(database_fields=site.database.values),
+            read_database=whole_database(fields=site.database_fields),
             permissions=site.permissions,
         ).model_dump(),
         instance_id=instance.id,
@@ -99,10 +100,10 @@ def active_active_cluster_result(
     )
 
 
-def database_read_on(*, site: Site, record: SagaRecord) -> DatabaseFieldsSnapshot:
+def database_read_on(*, site: Site, record: SagaRecord) -> DatabaseFields:
     return record.result_of(
         key=site.keys.of(step_key=READ_DATABASE_STEP_KEY), result_type=DatabaseFieldsSnapshot
-    )
+    ).values
 
 
 def crdb_instance_of_cluster(

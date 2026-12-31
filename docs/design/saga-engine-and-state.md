@@ -48,7 +48,7 @@
 | צעד | `result` | `find_outcome` | `compensate` |
 |---|---|---|---|
 | `CreateResourceStep` (DB, ACL, role, user) | `CreatedResource`: `uid`, `name`, `action_uid`, ו-`fields` (התשובה בלי `secret_fields`). שדה שנשלח וחזר בלי ערך ⇐ `IncompleteClusterObjectError` אחרי שהתוצאה נשמרה, כך שהביטול מוחק גם אותו | יש תוצאה ⇐ קריאה מחדש לפי ה-uid והמתנה ל-`action_uid` השמור. אחרת חיפוש לפי שם (יותר מאחד ⇐ `DuplicateResourceNameError`), בלי `action_uid` להמתין לו | `DELETE`, והמתנה ל-`action_uid` אם יש. ב-DB המתנה ל-404 |
-| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד. שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`. ה-`PUT` עם `cluster-state-id`, ואחריו המתנה ל-`active` | שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית). סדר ברשימה נבדק, חוץ משדות ב-`ORDER_INSENSITIVE_DATABASE_FIELDS` (`consts/databases.py`) | `PUT` של ה-snapshot, אם ה-DB לא כבר בערכים הישנים. לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, `compensation_failed` |
+| `UpdateDatabaseStep` (היום: ההרשאות על ה-DB) | snapshot של השדות שמשתנים בלבד. שדה שלא מוגדר ב-DB ⇐ `UnrestorableFieldsError` לפני ה-`PUT`. ה-`PUT` עם `cluster-state-id`, ואחריו המתנה ל-`active` | שווים לחדשים ⇐ ה-`kept_result`. שווים ל-snapshot ⇐ לא בוצע. אף אחד ⇐ `UpdateOutcomeUnclearError` (התערבות ידנית). סדר ברשימה נבדק, חוץ מסדר ההרשאות ב-`roles_permissions` (`DatabaseFields.with_sorted_permissions`) | `PUT` של ה-snapshot, אם ה-DB לא כבר בערכים הישנים. לא בישנים ולא בחדשים ⇐ `UpdateOutcomeUnclearError`, `compensation_failed` |
 | `ReadDatabaseStep` (אחרון ביצירה) | ה-DB המלא בלי `secret_fields`, אחרי בדיקת השלמות (`creation.md` סעיף 3). ערך חסר ⇐ `IncompleteClusterObjectError`, הרשאות שלא ב-DB ⇐ `ValuesNotHeldError` | יש תוצאה ⇐ היא. אחרת קריאה ובדיקה כמו ב-`execute` | אין מה לבטל |
 
 ---
@@ -110,13 +110,13 @@
 - **שגיאות של ה-Redis של המצב הן לא שגיאות של הפרויקט.** הן לא נעטפות, כדי שהמנוע לא יבטל וישחרר נעילה כשהוא לא
   יכול לכתוב record. הן עולות, וה-Saga נעצר.
 
-**ניסיונות חוזרים** (`helm/files/service.yaml`): `step_retry` (3 ניסיונות) לצעדים, `compensation_retry` (5) לביטולים. בין ניסיון
-לניסיון יש המתנה של `backoff_step` (2) כפול מספר הניסיון שנכשל: בצעד 2 ואז 4 שניות, ובביטול 2, 4, 6 ו-8 שניות.
+**ניסיונות חוזרים** (`helm/files/service.yaml`): `step_retry` (6 ניסיונות) לצעדים, `compensation_retry` (5) לביטולים. בין ניסיון
+לניסיון יש המתנה של `backoff_step` (2) כפול מספר הניסיון שנכשל: בצעד 2, 4, 6, 8 ו-10 שניות (30 בסך הכול), ובביטול 2, 4, 6 ו-8 שניות.
 ביטול מנסה שוב רק על שגיאה זמנית או לא ידועה. ביטול שנכשל ⇐ `compensation_failed`, והמנוע ממשיך לבטל את השאר, כי כל
 ביטול שמצליח מצמצם את מה שנשאר. בסוף: `requires_manual_intervention` ולוג `CRITICAL`.
 
-**זמן מרבי של צעד:** כל ניסיון יכול לחכות ל-action, ואחריו `find_outcome` שגם הוא מחכה ועשוי לרוץ עד 3 פעמים על שגיאה
-זמנית. עם 3 ניסיונות: עד 12 המתנות.
+**זמן מרבי של צעד:** כל ניסיון יכול לחכות ל-action, ואחריו `find_outcome` שגם הוא מחכה ועשוי לרוץ עד 6 פעמים על שגיאה
+זמנית. עם 6 ניסיונות: עד 42 המתנות.
 
 ---
 

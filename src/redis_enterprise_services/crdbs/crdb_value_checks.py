@@ -6,6 +6,7 @@ from redis_enterprise_services.consts.crdbs import (
     ENCRYPTION_FIELD,
     INSTANCE_COMPRESSION_FIELD,
 )
+from redis_enterprise_services.databases.value_comparison import fields_not_holding
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.exceptions.cluster import IncompleteClusterObjectError, ValuesNotHeldError
@@ -31,9 +32,9 @@ def returned_setting[TValue](*, crdb: Crdb, name: str, value: TValue | None) -> 
 
 
 def config_fields_not_holding(*, stored: CrdbDatabaseConfig, expected: CrdbDatabaseConfig) -> list[str]:
-    held: CrdbDatabaseConfig = stored.without_system_tag_marks()
-    sent: CrdbDatabaseConfig = expected.without_system_tag_marks()
-    return [name for name in sent.filled_field_names() if getattr(held, name) != getattr(sent, name)]
+    return fields_not_holding(
+        current=stored.without_system_tag_marks(), expected=expected.without_system_tag_marks()
+    )
 
 
 def sync_settings_not_holding(*, crdb: Crdb, expected: CrdbCreationSettings) -> list[str]:

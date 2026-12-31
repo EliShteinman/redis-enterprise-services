@@ -1,6 +1,6 @@
 from functools import partial
 
-from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
 from redis_enterprise_services.dtos.steps.crdb_instances_snapshot import CrdbInstancesSnapshot
@@ -22,7 +22,6 @@ from redis_enterprise_services.planning.keys import (
 )
 from redis_enterprise_services.planning.planned import SiteUserResources
 from redis_enterprise_services.planning.site import Site
-from redis_enterprise_services.resources.creation_body_builder import CreationBodyBuilder
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
@@ -40,7 +39,7 @@ class ActiveActiveSteps:
         find_local_instance: SagaStep[FindLocalCrdbInstanceInput, LocalCrdbInstance],
         update_instances: SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot],
         read_crdb: SagaStep[ReadCrdbInput, CrdbConfigSnapshot],
-        database_body_builder: CreationBodyBuilder[DatabaseToCreate],
+        database_body_builder: DatabaseCreationBodyBuilder,
     ) -> None:
         self.create_crdb: SagaStep[CreateCrdbInput, CreatedCrdb] = create_crdb
         self.find_local_instance: SagaStep[FindLocalCrdbInstanceInput, LocalCrdbInstance] = (
@@ -48,7 +47,7 @@ class ActiveActiveSteps:
         )
         self.update_instances: SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot] = update_instances
         self.read_crdb: SagaStep[ReadCrdbInput, CrdbConfigSnapshot] = read_crdb
-        self.database_body_builder: CreationBodyBuilder[DatabaseToCreate] = database_body_builder
+        self.database_body_builder: DatabaseCreationBodyBuilder = database_body_builder
 
     def creation_step(self, *, crdb: CrdbToCreate) -> AnyPlannedStep:
         return PlannedStep(
@@ -88,8 +87,8 @@ class ActiveActiveSteps:
             build_input=partial(
                 read_crdb_input,
                 crdb=crdb,
-                expected_config=CrdbDatabaseConfig.model_validate(
-                    obj=self.database_body_builder(spec=crdb.database)
+                expected_config=CrdbDatabaseConfig.sent_in(
+                    body=self.database_body_builder(spec=crdb.database)
                 ),
             ),
         )
