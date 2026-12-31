@@ -9,6 +9,7 @@ from redis_enterprise_services.consts.api_paths import (
     DATABASE_CREATION_PATH,
     DATABASE_DELETION_PATH,
     DATABASE_PERMISSIONS_UPDATE_PATH,
+    DATABASE_SETTINGS_UPDATE_PATH,
     OPERATION_PATH,
 )
 
@@ -102,6 +103,21 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         ),
         HTTPStatus.INTERNAL_SERVER_ERROR: (
             "internal_error (a fixed message; the details are in the service log, by trace_id)."
+        ),
+    },
+    DATABASE_SETTINGS_UPDATE_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
+        HTTPStatus.UNPROCESSABLE_CONTENT: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error; also changes without a field, a field that is not edited here such "
+            "as name, version, sharding or shard_key_regex, or aof_policy or snapshot_policy sent with "
+            "another data_persistence), or no configured cluster has the FQDN of target.cluster "
+            "(no_matching_cluster)."
+        ),
+        HTTPStatus.INTERNAL_SERVER_ERROR: (
+            "configuration_error (the configured policy of a new data_persistence cannot be built, and the "
+            "message says what in the configuration is wrong) or internal_error (a fixed message; the "
+            "details are in the service log, by trace_id)."
         ),
     },
     CRDB_SITE_ADDITION_PATH: {
