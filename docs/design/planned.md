@@ -9,7 +9,6 @@
 | בחירת קלאסטר | ב-`generic`, בחירה בין כמה קלאסטרים לפי מקום |
 | הזדהות בטוקן | טוקן קצר במקום שם משתמש וסיסמה. היום HTTP Basic |
 | Active-Active | יישור של אתר שההגדרות שלו שונות (סעיף 5) |
-| Active-Active | הסרה של אתר שלא עונה, וניקוי שלו כשהוא חוזר (`unreachable-site.md`) |
 | עריכה | עריכה של `sharding` ו-`shard_key_regex` (עדכון ההרשאות בנוי: `permissions-update.md`; עדכון ההגדרות: `settings-update.md`, שדרוג גרסה: `version-upgrade.md`) |
 | קריאה ישירה לקלאסטר | route שמעביר בקשה כמו שהיא, בלי rollback |
 | `Location` בתשובת `202` | כותרת שמפנה לראוט הסטטוס. החלק הראשון (בסיס הכתובת, כפי שהיא נראית מאחורי ה-gateway) מהקונפיג, והחלק השני (`/v1/operations/{trace_id}`) מהשירות. היום שירות הביניים בונה את הכתובת לבד מה-`trace_id`. אין לזה סעיף עיצוב: זה כל השינוי |
@@ -40,7 +39,7 @@
 
 היצירה כבר בנויה, ב-route נפרד (`POST /v1/crdbs/create`), ולכן היא לא במסמך הזה: העיצוב ב-`docs/design/creation.md`, סעיף 5,
 והחוזה ב-`docs/contracts/service-api.md`, סעיף 3א. גם המחיקה (`deletion.md`), עדכון ההרשאות (`permissions-update.md`),
-עדכון ההגדרות (`settings-update.md`, סעיף 6) והוספה והסרה של אתר (`site-change.md`) בנויים.
+עדכון ההגדרות (`settings-update.md`, סעיף 6) והוספה והסרה של אתר (`site-change.md`, `unreachable-site.md`) בנויים.
 
 ## 4. עריכה: היעד וגילוי
 

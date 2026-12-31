@@ -7,6 +7,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_PERMISSIONS_UPDATE_PATH,
     CRDB_SETTINGS_UPDATE_PATH,
     CRDB_SITE_ADDITION_PATH,
+    CRDB_SITE_PURGE_PATH,
     CRDB_SITE_REMOVAL_PATH,
     CRDB_UPGRADE_PATH,
     DATABASE_CREATION_PATH,
@@ -188,6 +189,14 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
             "malformed (validation_error; also a cluster that is not a site or is the only one), no "
             "configured cluster has the FQDN of a site's cluster (no_matching_cluster), or two sites "
             "name the same cluster (duplicate_sites)."
+        ),
+    },
+    CRDB_SITE_PURGE_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
+        HTTPStatus.UNPROCESSABLE_CONTENT: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error), or no configured cluster has the FQDN of site.cluster "
+            "(no_matching_cluster)."
         ),
     },
     CRDB_SITE_REMOVAL_PATH: {
