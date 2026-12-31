@@ -14,6 +14,8 @@ DELETE_DATABASE_STEP_KEY: str = "delete-database"
 READ_CRDB_STEP_KEY: str = "read-crdb"
 READ_PERMISSIONS_STEP_KEY: str = "read-permissions"
 DELETE_CRDB_STEP_KEY: str = "delete-crdb"
+ADD_INSTANCE_STEP_KEY: str = "add-instance"
+REMOVE_INSTANCE_STEP_KEY: str = "remove-instance"
 
 
 def acl_step_key(*, user_name: str) -> str:

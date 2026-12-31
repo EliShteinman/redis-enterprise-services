@@ -1,7 +1,7 @@
 import logging
 from functools import partial
 
-from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.dtos.steps.crdb_instances_snapshot import CrdbInstancesSnapshot
 from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
 from redis_enterprise_services.planning.keys import PERMISSIONS_STEP_KEY, crdb_task_id, lock_keys
 from redis_enterprise_services.planning.site import Sites
@@ -17,8 +17,10 @@ from redis_enterprise_services.planning.update.permissions.single_site_permissio
     locked_user_names,
 )
 from redis_enterprise_services.planning.update.permissions.site_update import SiteUpdate, site_update
+from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
+from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -40,8 +42,8 @@ class ActiveActivePermissionsPlanner:
         ]
         role_permissions: list[AnyPlannedStep] = self._role_permissions_steps(
             saga_id=saga_id,
-            coordinator=sites.coordinator.address,
-            guid=str(tree.crdb_guid),
+            sites=sites,
+            tree=tree,
             sources_by_instance=changed_sources_by_instance(tree=tree, updates=updates, planned=planned),
         )
         steps: list[AnyPlannedStep] = self._steps_in_order(
@@ -77,25 +79,23 @@ class ActiveActivePermissionsPlanner:
         self,
         *,
         saga_id: str,
-        coordinator: ClusterAddress,
-        guid: str,
+        sites: Sites,
+        tree: CrdbTree,
         sources_by_instance: dict[int, list[PermissionSource]],
     ) -> list[AnyPlannedStep]:
         if not sources_by_instance:
             return []
-        return [
-            PlannedStep(
-                key=PERMISSIONS_STEP_KEY,
-                step=self._active_active_steps.update_instances,
-                build_input=partial(
-                    crdb_role_permissions_input,
-                    coordinator=coordinator,
-                    guid=guid,
-                    sources_by_instance=sources_by_instance,
-                    task_id=crdb_task_id(saga_id=saga_id, step_key=PERMISSIONS_STEP_KEY),
-                ),
-            )
-        ]
+        build_input: partial[UpdateCrdbInstancesInput] = partial(
+            crdb_role_permissions_input,
+            coordinator=sites.coordinator.address,
+            guid=str(tree.crdb_guid),
+            sources_by_instance=sources_by_instance,
+            task_id=crdb_task_id(saga_id=saga_id, step_key=PERMISSIONS_STEP_KEY),
+        )
+        update: SagaStep[UpdateCrdbInstancesInput, CrdbInstancesSnapshot] = (
+            self._active_active_steps.update_instances
+        )
+        return [PlannedStep(key=PERMISSIONS_STEP_KEY, step=update, build_input=build_input)]
 
 
 def permissions_lock_keys(
@@ -104,7 +104,9 @@ def permissions_lock_keys(
     return lock_keys(
         clusters=sites.clusters,
         database_name=database_name,
-        user_names=locked_user_names(trees=[update.tree for update in updates], users=users),
+        user_names=locked_user_names(
+            trees=[update.tree for update in updates], user_names=[user.name for user in users]
+        ),
     )
 
 
