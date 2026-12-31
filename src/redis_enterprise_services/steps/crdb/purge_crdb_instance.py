@@ -74,10 +74,7 @@ class PurgeCrdbInstanceStep(
         was_sent: bool = self._was_sent(step_input=step_input)
         if not self._is_purged(step_input=step_input):
             return None
-        result: RemovedInstance = RemovedInstance(
-            instance_id=step_input.instance_id, already_gone=not was_sent
-        )
-        return result
+        return RemovedInstance(instance_id=step_input.instance_id, already_gone=not was_sent)
 
     def _purge(self, *, step_input: PurgeCrdbInstanceInput) -> None:
         repository: RestCrdbRepository = self._crdbs.open(address=step_input.local_database.cluster)
