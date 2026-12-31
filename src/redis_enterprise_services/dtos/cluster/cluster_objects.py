@@ -17,3 +17,7 @@ class CreatedResource[TObject: NamedResource = Any](NamedResource, frozen=True):
 
 class ActionStarted(ClusterAnswer):
     action_uid: TextOrNone = None
+
+
+class AclRule(BaseModel):
+    acl: str
