@@ -13,7 +13,7 @@ from redis_enterprise_services.planning.active_active_inputs import (
     local_instance_input,
     read_crdb_input,
 )
-from redis_enterprise_services.planning.creation_steps import fixed_input
+from redis_enterprise_services.planning.creation_inputs import fixed_input
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     LOCAL_DATABASE_STEP_KEY,

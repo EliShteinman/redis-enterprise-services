@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 from redis_enterprise_services.enums.saga import SagaStatus, StepOutcome
 from redis_enterprise_services.saga.contract.saga_lock import SagaLock
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.contract.saga_record_writer import SagaRecordWriter
 from redis_enterprise_services.saga.engine.compensator import Compensator
 from redis_enterprise_services.saga.engine.point_of_no_return import (
@@ -12,7 +12,8 @@ from redis_enterprise_services.saga.engine.point_of_no_return import (
     has_passed_point_of_no_return,
 )
 from redis_enterprise_services.saga.engine.step_recorder import StepRecorder
-from redis_enterprise_services.saga.engine.step_runner import AnyPreparedStep, StepRunner
+from redis_enterprise_services.saga.engine.step_runner import StepRunner
+from redis_enterprise_services.saga.plan.prepared_saga_step import AnyPreparedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 
@@ -73,9 +74,7 @@ class SagaExecutor:
         step_results: StepResults = StepResults()
         prepared_steps: list[tuple[AnyPreparedStep, StepRecorder]] = []
         for position, (step, step_record) in enumerate(zip(plan.steps, record.steps, strict=True)):
-            recorder: StepRecorder = StepRecorder(
-                record_writer=self._record_writer, record=record, step_record=step_record
-            )
+            recorder: StepRecorder = self._recorder_of(record=record, step_record=step_record)
             outcome: StepOutcome
             prepared: AnyPreparedStep | None
             outcome, prepared = self._run_step(step=step, step_results=step_results, recorder=recorder)
@@ -100,6 +99,9 @@ class SagaExecutor:
         if prepared is None:
             return StepOutcome.FAILED, None
         return self._runner.run_to_outcome(step=prepared, recorder=recorder), prepared
+
+    def _recorder_of(self, *, record: SagaRecord, step_record: StepRecord) -> StepRecorder:
+        return StepRecorder(record_writer=self._record_writer, record=record, step_record=step_record)
 
     def _status_after_stop(
         self,
