@@ -58,8 +58,7 @@ class UpdateCrdbInstancesStep(ReturnedOutcomeStep[UpdateCrdbInstancesInput, Crdb
     ) -> None:
         keep_result(result=self._current(step_input=step_input))
         self._apply(
-            coordinator=step_input.coordinator,
-            guid=step_input.guid,
+            step_input=step_input,
             values_by_instance=step_input.values_by_instance,
             task_id=step_input.task_id,
         )
@@ -93,8 +92,7 @@ class UpdateCrdbInstancesStep(ReturnedOutcomeStep[UpdateCrdbInstancesInput, Crdb
                 logger.info(msg=f"CRDB {step_input.guid} already has its old instance values")
             case HeldValues.NEW:
                 self._apply(
-                    coordinator=step_input.coordinator,
-                    guid=step_input.guid,
+                    step_input=step_input,
                     values_by_instance=result.values_by_instance,
                     task_id=undo_task_id(task_id=step_input.task_id),
                 )
@@ -121,14 +119,14 @@ class UpdateCrdbInstancesStep(ReturnedOutcomeStep[UpdateCrdbInstancesInput, Crdb
         )
 
     def _apply(
-        self, *, coordinator: ClusterAddress, guid: str, values_by_instance: InstanceValues, task_id: str
+        self, *, step_input: UpdateCrdbInstancesInput, values_by_instance: InstanceValues, task_id: str
     ) -> None:
-        repository: RestCrdbRepository = self._crdbs.open(address=coordinator)
+        repository: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
         self._crdb_tasks.send_and_wait(
             send=lambda: repository.start_instances_update(
-                guid=guid, values_by_instance=values_by_instance, task_id=task_id
+                guid=step_input.guid, values_by_instance=values_by_instance, task_id=task_id
             ),
-            cluster=coordinator,
+            cluster=step_input.coordinator,
             task_id=task_id,
         )
 
