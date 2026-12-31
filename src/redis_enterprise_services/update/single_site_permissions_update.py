@@ -8,7 +8,6 @@ from redis_enterprise_services.commands.database_results import database_result
 from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
-from redis_enterprise_services.exceptions.planning import InvalidRequestValueError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
@@ -35,7 +34,7 @@ from redis_enterprise_services.planning.update.permissions.single_site_permissio
 from redis_enterprise_services.planning.update.permissions.site_update import SiteUpdate, site_update
 from redis_enterprise_services.planning.update.permissions.users_diff import (
     UsersDiff,
-    added_without_password,
+    reject_added_users_without_a_password,
     users_diff,
 )
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
@@ -178,14 +177,6 @@ class SingleSitePermissionsUpdate:
                 record=record, users=prepared.users, passwords_set=passwords_set, keys=update.site.keys
             ),
         )
-
-
-def reject_added_users_without_a_password(*, diff: UsersDiff) -> None:
-    missing: list[str] = added_without_password(diff=diff)
-    if missing:
-        message: str = f"users {missing} are added and have no password"
-        logger.warning(msg=message)
-        raise InvalidRequestValueError(message=message)
 
 
 type SingleSiteDatabasePermissionsUpdate = CommandStarter[
