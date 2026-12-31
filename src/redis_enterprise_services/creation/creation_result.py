@@ -16,7 +16,8 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabaseResult,
 )
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY
-from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, user_resources
+from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, resources_of_users
+from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
 from redis_enterprise_services.resources.models import NewAcl
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
@@ -76,11 +77,13 @@ def created_permissions(
         created_permission(
             record=record,
             user=user,
-            resources=user_resources(
-                resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name
-            ),
+            resources=resources,
         )
-        for user in spec.users
+        for user, resources in zip(
+            spec.users,
+            resources_of_users(resource_naming=resource_naming, spec=spec, keys=SINGLE_SITE_KEYS),
+            strict=True,
+        )
     ]
 
 

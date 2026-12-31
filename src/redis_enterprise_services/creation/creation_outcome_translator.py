@@ -18,8 +18,9 @@ from redis_enterprise_services.operations.results.database_result import Databas
 from redis_enterprise_services.planning.planned import (
     PlannedResource,
     UserResourceNaming,
-    planned_resources_by_step_key,
+    planned_single_site_creation,
 )
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -57,19 +58,23 @@ class CreationOutcomeTranslator:
     def remaining_resources(
         self, *, prepared_creation: PreparedCreation, record: SagaRecord
     ) -> list[RemainingResource]:
-        planned_by_step_key: dict[str, PlannedResource] = planned_resources_by_step_key(
-            spec=prepared_creation.spec, resource_naming=self._resource_naming
+        return remaining_of(
+            planned=planned_single_site_creation(
+                spec=prepared_creation.spec,
+                resource_naming=self._resource_naming,
+                site=Site.alone(cluster=prepared_creation.cluster),
+            ),
+            record=record,
         )
-        return [
-            remaining_resource(
-                cluster=prepared_creation.cluster,
-                planned=planned_by_step_key[step.key],
-                record=record,
-                step=step,
-            )
-            for step in record.not_rolled_back_steps()
-            if step.key in planned_by_step_key
-        ]
+
+
+def remaining_of(*, planned: list[PlannedResource], record: SagaRecord) -> list[RemainingResource]:
+    return [
+        remaining_resource(planned=resource, record=record, step=step)
+        for step in record.not_rolled_back_steps()
+        for resource in planned
+        if resource.step_key == step.key
+    ]
 
 
 def stopped_step_error(*, cluster: ConfiguredCluster, record: SagaRecord) -> PublicError:
@@ -90,10 +95,10 @@ def stopped_step_error(*, cluster: ConfiguredCluster, record: SagaRecord) -> Pub
 
 
 def remaining_resource(
-    *, cluster: ConfiguredCluster, planned: PlannedResource, record: SagaRecord, step: StepRecord
+    *, planned: PlannedResource, record: SagaRecord, step: StepRecord
 ) -> RemainingResource:
     return RemainingResource(
-        cluster_url=cluster.api_url,
+        cluster_url=planned.cluster_url,
         resource_type=planned.resource_type,
         name=planned.name,
         uid=created_uid_or_none(record=record, step_key=planned.uid_step_key),
