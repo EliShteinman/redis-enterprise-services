@@ -16,6 +16,7 @@ class PublicErrorCode(StrEnum):
     SITES_DIVERGED = "sites_diverged"
     INVALID_CHANGE = "invalid_change"
     ALREADY_HELD = "already_held"
+    RESOURCE_NOT_READY = "resource_not_ready"
     CLUSTER_UNAVAILABLE = "cluster_unavailable"
     CLUSTER_REQUEST_FAILED = "cluster_request_failed"
     CLUSTER_TIMEOUT = "cluster_timeout"

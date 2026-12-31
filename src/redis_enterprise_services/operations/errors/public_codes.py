@@ -38,6 +38,7 @@ from redis_enterprise_services.exceptions.planning import (
     NoMatchingClusterError,
     ResourceMismatchError,
     ResourceMissingError,
+    ResourceNotReadyError,
     SitesDivergedError,
     ValueAlreadyHeldError,
 )
@@ -56,6 +57,7 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     SitesDivergedError.code: PublicErrorCode.SITES_DIVERGED,
     InvalidChangeError.code: PublicErrorCode.INVALID_CHANGE,
     ValueAlreadyHeldError.code: PublicErrorCode.ALREADY_HELD,
+    ResourceNotReadyError.code: PublicErrorCode.RESOURCE_NOT_READY,
     InvalidNameError.code: PublicErrorCode.INVALID_NAME,
     NameTakenError.code: PublicErrorCode.NAME_TAKEN,
     InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,

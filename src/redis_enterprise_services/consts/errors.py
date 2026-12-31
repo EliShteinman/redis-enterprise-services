@@ -86,6 +86,11 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
         meaning="a requested value is already what the cluster holds",
     ),
+    PublicErrorCode.RESOURCE_NOT_READY: ErrorCodeRule(
+        kind=ErrorKind.KNOWN_FAILURE,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="the database is not active on the cluster, so the change did not start",
+    ),
     PublicErrorCode.CLUSTER_UNAVAILABLE: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,

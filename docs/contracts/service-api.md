@@ -699,6 +699,7 @@ instance שייך לאחד הענפים.
 | `sites_diverged` | `needs_investigation` | בסטטוס, `rejected` | בעדכון הגדרות ב-AA: האתרים לא מחזיקים את אותן הגדרות, או לא את אלה ששמורות ב-CRDB. `error.diverged_fields[]` מונה כל שדה עם הערך בכל אתר |
 | `invalid_change` | `customer_fixable` | בסטטוס, `rejected` | בעדכון הגדרות: ערך שאי אפשר להגיע אליו מהערך שבקלאסטר (סעיף 3ה). `error.fields[]` מונה כל שדה עם הערך הנוכחי והמבוקש |
 | `already_held` | `customer_fixable` | בסטטוס, `rejected` | בעדכון הגדרות: שדה שכבר מחזיק בקלאסטר את הערך המבוקש. `error.fields[]` מונה כל שדה כזה |
+| `resource_not_ready` | `known_failure` | בסטטוס, `rejected` | בשדרוג גרסה: ה-DB לא `active` באחד האתרים, ולכן השדרוג לא התחיל |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`) |
 | `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או cluster-client לא זמינים, או שהתשובה לא קריאה |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active`, או task של CRDB שעוד רץ (הוא עוד עלול להסתיים) |
