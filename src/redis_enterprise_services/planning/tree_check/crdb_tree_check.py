@@ -1,18 +1,14 @@
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
 from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.exceptions.base import (
-    RedisEnterpriseServicesError,
-    add_cluster_url_unless_known,
-)
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.tree_check.crdb_checks import (
     CheckedSite,
     Member,
     check_crdb,
     checked_sites,
+    crdb_if_present,
     members_of,
 )
 from redis_enterprise_services.planning.tree_check.database_checks import CrdbPresence
@@ -46,7 +42,9 @@ class CrdbTreeCheck:
     ) -> None:
         guid: str = str(tree.crdb_guid)
         members: list[Member] = members_of(sites=tree.sites, addresses=addresses)
-        crdbs: list[Crdb | None] = [self._read(address=site.address, guid=guid) for site in checked]
+        crdbs: list[Crdb | None] = [
+            crdb_if_present(crdbs=self._crdbs, address=site.address, guid=guid) for site in checked
+        ]
         crdb_presence: CrdbPresence = CrdbPresence(guid=guid, is_gone=not any(crdbs))
         findings: TreeFindings = TreeFindings(database_name=tree.name, crdb_guid=guid)
         if crdb_presence.is_gone:
@@ -91,10 +89,3 @@ class CrdbTreeCheck:
         self._database_tree_check.collect(
             findings=findings, address=site.address, tree=site.tree, crdb_presence=crdb_presence
         )
-
-    def _read(self, *, address: ClusterAddress, guid: str) -> Crdb | None:
-        try:
-            return none_if_not_found(call=lambda: self._crdbs.open(address=address).read(guid=guid))
-        except RedisEnterpriseServicesError as error:
-            add_cluster_url_unless_known(error=error, cluster_url=address.api_url)
-            raise

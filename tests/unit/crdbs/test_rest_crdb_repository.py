@@ -146,3 +146,11 @@ def test_a_forced_removal_asks_the_cluster_to_force_it() -> None:
         "/v1/crdbs/g/updates",
         {"remove_instances": {"instances": [2], "force_remove": True}},
     )
+
+
+def test_a_purge_names_the_instance_to_clean() -> None:
+    connection: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
+
+    repository_over(connection=connection).start_purge(guid="g", instance_id=2, task_id="t")
+
+    assert sent_by(connection=connection) == ("PUT", "/v1/crdbs/g/purge", {"instances": [2]})

@@ -3,8 +3,14 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.cluster.models import ClusterAddress
+from redis_enterprise_services.cluster.rejection_kind import none_if_not_found
+from redis_enterprise_services.crdbs.crdb_repository_opener import CrdbRepositoryOpener
 from redis_enterprise_services.dtos.cluster.crdb_bodies import Crdb, CrdbInstance
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
+from redis_enterprise_services.exceptions.base import (
+    RedisEnterpriseServicesError,
+    add_cluster_url_unless_known,
+)
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree, DatabaseTree, SiteTree
 from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.urls.url_format import comparable_url
@@ -26,6 +32,14 @@ class CheckedSite(BaseModel):
     @property
     def tree(self) -> DatabaseTree:
         return self.site.database_tree(name=self.database_name)
+
+
+def crdb_if_present(*, crdbs: CrdbRepositoryOpener, address: ClusterAddress, guid: str) -> Crdb | None:
+    try:
+        return none_if_not_found(call=lambda: crdbs.open(address=address).read(guid=guid))
+    except RedisEnterpriseServicesError as error:
+        add_cluster_url_unless_known(error=error, cluster_url=address.api_url)
+        raise
 
 
 def check_crdb(*, findings: TreeFindings, site: CheckedSite, crdb: Crdb, members: list[Member]) -> None:
