@@ -64,10 +64,7 @@ class ForceRemoveCrdbInstanceStep(
         was_sent: bool = self._was_sent(step_input=step_input)
         if self._is_member(step_input=step_input):
             return None
-        result: RemovedInstance = RemovedInstance(
-            instance_id=step_input.instance_id, already_gone=not was_sent
-        )
-        return result
+        return RemovedInstance(instance_id=step_input.instance_id, already_gone=not was_sent)
 
     def _remove(self, *, step_input: ForceRemoveCrdbInstanceInput) -> None:
         coordinator: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)

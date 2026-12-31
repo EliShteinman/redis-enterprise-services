@@ -62,5 +62,4 @@ class DeleteResourceStep[TSpec: NamedSpec](
         repository: RestResourceRepository[TSpec, Any] = self._repositories.open(address=step_input.cluster)
         if not is_gone(call=lambda: repository.read(uid=step_input.uid)):
             return None
-        found: DeletedResource = deleted_resource(step_input=step_input, already_gone=False)
-        return found
+        return deleted_resource(step_input=step_input, already_gone=False)
