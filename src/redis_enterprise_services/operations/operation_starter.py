@@ -8,6 +8,7 @@ from redis_enterprise_services.operations.errors.public_errors import internal_e
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.operation_store import OperationStore
 from redis_enterprise_services.operations.prepared_run import PreparedRun
+from redis_enterprise_services.telemetry.service_metrics import count_operation_never_run
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -63,6 +64,7 @@ class OperationStarter:
     def _reject_never_run(self, *, trace_id: str) -> None:
         self._store.save(operation=Operation.rejected(trace_id=trace_id, error=internal_error()))
         self._operation_heartbeats.stop_heartbeat(trace_id=trace_id)
+        count_operation_never_run()
 
 
 def log_existing_operation(*, operation: Operation) -> None:

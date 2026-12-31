@@ -149,6 +149,7 @@ environment, such as `prep-clusters.yaml`) and fill it in; files ending in `clus
 
 Traces and metrics are sent over OTLP when `telemetry.export_enabled` is true, to `telemetry.otlp_endpoint`: the
 collector's base URL, with no trailing slash and no `/v1/...` path. The service adds `/v1/traces` and `/v1/metrics`.
+The metrics, their attributes and what to alert on are in `docs/design/metrics.md`.
 
 Logs go to the console, as lines or JSON (`log.console_format`). With `log.file.enabled` they also go to a rotating
 file (`log.file`, JSON by default). Requests to `/health` are left out of the logs below

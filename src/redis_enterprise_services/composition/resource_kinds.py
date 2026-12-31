@@ -7,6 +7,7 @@ from redis_enterprise_services.dtos.cluster.stored_objects import (
     StoredRole,
     StoredUser,
 )
+from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.models.database_tag import DatabaseTag
 from redis_enterprise_services.resources.creation_body_builder import role_creation_body, spec_creation_body
 from redis_enterprise_services.resources.models import NewAcl, NewRole, NewUser
@@ -19,16 +20,17 @@ class ResourceKinds:
             default_tags=default_tags
         )
         self.database: ResourceKind[DatabaseToCreate, StoredDatabase] = ResourceKind(
+            name=ClusterResourceKind.DATABASE,
             api=DATABASE_API,
             build_body=self.database_body_builder,
             object_type=StoredDatabase,
         )
         self.acl: ResourceKind[NewAcl, StoredAcl] = ResourceKind(
-            api=ACL_API, build_body=spec_creation_body, object_type=StoredAcl
+            name=ClusterResourceKind.ACL, api=ACL_API, build_body=spec_creation_body, object_type=StoredAcl
         )
         self.role: ResourceKind[NewRole, StoredRole] = ResourceKind(
-            api=ROLE_API, build_body=role_creation_body, object_type=StoredRole
+            name=ClusterResourceKind.ROLE, api=ROLE_API, build_body=role_creation_body, object_type=StoredRole
         )
         self.user: ResourceKind[NewUser, StoredUser] = ResourceKind(
-            api=USER_API, build_body=spec_creation_body, object_type=StoredUser
+            name=ClusterResourceKind.USER, api=USER_API, build_body=spec_creation_body, object_type=StoredUser
         )

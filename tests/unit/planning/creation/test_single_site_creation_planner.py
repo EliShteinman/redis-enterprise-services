@@ -16,12 +16,12 @@ from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
 from redis_enterprise_services.planning.user_resources import UserResourceNaming
-from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.saga.contract.saga_step import KeepResult, SagaStep
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 
 
-class IdleStep[TInput: BaseModel, TResult: BaseModel]:
+class IdleStep[TInput: BaseModel, TResult: BaseModel](SagaStep[TInput, TResult]):
     @property
     def kind(self) -> StepKind:
         return StepKind.COMPENSATABLE

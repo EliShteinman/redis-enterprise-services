@@ -75,7 +75,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   בו נקרא מהקלאסטר, או קוד שגיאה ומה שלא בוטל.
 - **בטיחות** (`design/saga-engine-and-state.md`): נעילה ובדיקת שמות פנויים תחתיה, בדיקה בקלאסטר אחרי תוצאה לא ידועה,
   ביטול רק אחרי כישלון ודאי, heartbeat וסריקה שמסמנת פעולות של pod שנפל.
-- **תצפית** (`README.md`): traces ו-metrics ב-OpenTelemetry, לוג לקונסול ולקובץ JSON, `/health` בשקט.
+- **תצפית** (`README.md`, `design/metrics.md`): traces ו-metrics ב-OpenTelemetry, לוג לקונסול ולקובץ JSON, `/health` בשקט.
 
 **נבדק מול קלאסטר אמיתי** (2026-11): הצלחה עם הרשאות שנבדקו בחיבור ל-DB, כשל בחמישה מששת הצעדים (הקריאה האחרונה
 רק בטסטים) שהסתיים בביטול מלא, בקשות במקביל, אותו trace, וקריסה באמצע ריצה. Active-Active על שני אתרים ועל אתר

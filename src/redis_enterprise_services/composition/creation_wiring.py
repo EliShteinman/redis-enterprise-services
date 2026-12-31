@@ -12,6 +12,7 @@ from redis_enterprise_services.creation.single_site_creation import (
     SingleSiteCreation,
     SingleSiteDatabaseCreation,
 )
+from redis_enterprise_services.enums.operation_name import OperationName
 from redis_enterprise_services.models.name_limit import NameLimit
 from redis_enterprise_services.planning.creation.active_active_creation_planner import (
     ActiveActiveCreationPlanner,
@@ -29,6 +30,7 @@ class CreationWiring:
             resource_naming=parts.resource_naming, limits=parts.request_limits
         )
         self.database_creation: SingleSiteDatabaseCreation = starters.of(
+            name=OperationName.DATABASE_CREATION,
             kind=SingleSiteCreation(
                 spec_rules=spec_rules,
                 resource_naming=parts.resource_naming,
@@ -38,9 +40,10 @@ class CreationWiring:
                 planner=SingleSiteCreationPlanner(
                     resource_naming=parts.resource_naming, steps=parts.creation_steps
                 ),
-            )
+            ),
         )
         self.crdb_creation: ActiveActiveDatabaseCreation = starters.of(
+            name=OperationName.CRDB_CREATION,
             kind=ActiveActiveCreation(
                 spec_rules=spec_rules,
                 resource_naming=parts.resource_naming,
@@ -53,7 +56,7 @@ class CreationWiring:
                     steps=parts.creation_steps,
                     active_active_steps=parts.active_active_steps,
                 ),
-            )
+            ),
         )
 
 

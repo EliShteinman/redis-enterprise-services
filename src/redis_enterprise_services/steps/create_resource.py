@@ -37,6 +37,10 @@ class CreateResourceStep[TSpec: NamedSpec](SagaStep[CreateResourceInput[TSpec], 
     def kind(self) -> StepKind:
         return StepKind.COMPENSATABLE
 
+    @property
+    def name(self) -> str:
+        return f"{super().name}/{self._repositories.resource_kind}"
+
     def execute(
         self, *, step_input: CreateResourceInput[TSpec], keep_result: KeepResult[CreatedResource]
     ) -> None:
