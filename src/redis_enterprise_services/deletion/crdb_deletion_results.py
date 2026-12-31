@@ -16,7 +16,7 @@ def deleted_crdb_and_its_databases(
 
 def deleted_crdb(*, prepared: PreparedCrdbDeletion, crdb: DeletedCrdb) -> DeletedObject:
     return DeletedObject(
-        cluster_url=prepared.coordinator.api_url,
+        cluster_url=prepared.sites.coordinator.cluster.api_url,
         resource_type=ClusterResourceKind.CRDB,
         uid=None,
         crdb_guid=prepared.tree.crdb_guid,
@@ -66,7 +66,7 @@ def remaining_crdb_and_its_databases(
 
 def crdb_not_deleted(*, prepared: PreparedCrdbDeletion, last_error: str | None) -> RemainingResource:
     return RemainingResource(
-        cluster_url=prepared.coordinator.api_url,
+        cluster_url=prepared.sites.coordinator.cluster.api_url,
         resource_type=ClusterResourceKind.CRDB,
         name=prepared.tree.name,
         uid=None,

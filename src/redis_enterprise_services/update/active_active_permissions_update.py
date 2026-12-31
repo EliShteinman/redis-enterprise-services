@@ -5,8 +5,8 @@ from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.crdb_results import active_active_cluster_result, active_active_result
-from redis_enterprise_services.commands.database_results import site_cluster_result
-from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
+from redis_enterprise_services.commands.database_results import database_read, site_cluster_result
+from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot, CrdbInstanceSettings
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.enums.saga import SagaStatus
@@ -26,9 +26,11 @@ from redis_enterprise_services.planning.creation.name_availability import (
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.keys import READ_CRDB_STEP_KEY
 from redis_enterprise_services.planning.placement import distinct_clusters_named
-from redis_enterprise_services.planning.planned import UserResourceNaming
-from redis_enterprise_services.planning.planned_resource import PlannedDeletion
-from redis_enterprise_services.planning.site import PlacedSite, Sites
+from redis_enterprise_services.planning.planned_resource import (
+    PlannedDeletion,
+    planned_resources_of,
+)
+from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_tree import CrdbTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
@@ -38,6 +40,7 @@ from redis_enterprise_services.planning.update.permissions.active_active_permiss
 )
 from redis_enterprise_services.planning.update.permissions.changes_on_every_site import (
     crdb_role_permissions_change,
+    new_acl_rules_on_every_site,
     password_changes_on_every_site,
     reversible_changes_on_every_site,
 )
@@ -51,13 +54,12 @@ from redis_enterprise_services.planning.update.permissions.site_update import Si
 from redis_enterprise_services.planning.update.permissions.users_diff import (
     reject_added_users_without_a_password,
 )
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.update.permissions_update_result import (
-    changes_not_done,
-    changes_not_undone,
-    database_read,
     passwords_set_by_the_update,
+    remaining_not_undone,
     stopped_in_the_irreversible_part,
     updated_permissions,
 )
@@ -76,16 +78,8 @@ class PreparedCrdbPermissionsUpdate(BaseModel):
     users: list[DesiredUser]
 
     @property
-    def placed_sites(self) -> list[PlacedSite]:
-        return self.sites.placed(trees=self.tree.sites)
-
-    @property
-    def coordinator(self) -> ConfiguredCluster:
-        return self.sites.coordinator.cluster
-
-    @property
     def site_updates(self) -> list[SiteUpdate]:
-        return site_updates(sites=self.placed_sites, tree=self.tree, users=self.users)
+        return site_updates(sites=self.sites, tree=self.tree, users=self.users)
 
 
 class ActiveActivePermissionsUpdate:
@@ -133,7 +127,7 @@ class ActiveActivePermissionsUpdate:
 
     def plan(self, *, trace_id: str, prepared: PreparedCrdbPermissionsUpdate) -> SagaPlan:
         return self._planner.plan(
-            saga_id=trace_id, sites=prepared.placed_sites, tree=prepared.tree, users=prepared.users
+            saga_id=trace_id, sites=prepared.sites, tree=prepared.tree, users=prepared.users
         )
 
     def check_before_start(self, *, prepared: PreparedCrdbPermissionsUpdate) -> None:
@@ -159,7 +153,7 @@ class ActiveActivePermissionsUpdate:
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedCrdbPermissionsUpdate) -> str:
-        return prepared.coordinator.api_url
+        return prepared.sites.coordinator.cluster.api_url
 
     def succeeded_operation(
         self, *, trace_id: str, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
@@ -185,21 +179,26 @@ class ActiveActivePermissionsUpdate:
         return self._changes_not_undone(prepared=prepared, record=record)
 
     def _changes_not_done(self, *, updates: list[SiteUpdate], record: SagaRecord) -> list[RemainingResource]:
-        return changes_not_done(
-            changes=password_changes_on_every_site(updates=updates), record=record
-        ) + remaining_deletions(planned_deletions=self._removals(updates=updates), record=record)
+        return remaining_not_done(
+            planned=[
+                *password_changes_on_every_site(updates=updates),
+                *planned_resources_of(deletions=self._removals(updates=updates)),
+            ],
+            record=record,
+        )
 
     def _changes_not_undone(
         self, *, prepared: PreparedCrdbPermissionsUpdate, record: SagaRecord
     ) -> list[RemainingResource]:
         updates: list[SiteUpdate] = prepared.site_updates
-        return changes_not_undone(
+        return remaining_not_undone(
             changes=[
                 *reversible_changes_on_every_site(updates=updates, resource_naming=self._resource_naming),
                 *crdb_role_permissions_change(
-                    coordinator=prepared.coordinator, tree=prepared.tree, updates=updates
+                    coordinator=prepared.sites.coordinator.cluster, tree=prepared.tree, updates=updates
                 ),
             ],
+            new_acl_rules=new_acl_rules_on_every_site(updates=updates),
             record=record,
         )
 

@@ -5,9 +5,13 @@ from redis_enterprise_services.planning.creation.creation_inputs import created_
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.creation.database_to_create_on import database_to_create_on
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys
-from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, resources_of_users
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
+from redis_enterprise_services.planning.user_resources import (
+    UserResourceNaming,
+    UserResources,
+    resources_of_users,
+)
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 
 logger: logging.Logger = logging.getLogger(name=__name__)

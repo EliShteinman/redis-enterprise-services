@@ -1,18 +1,12 @@
 from redis_enterprise_services.commands.database_results import (
     created_resource,
-    created_uid_or_none,
+    database_read,
     database_result,
 )
-from redis_enterprise_services.commands.step_errors import public_code_and_message
-from redis_enterprise_services.creation.created_crdb_guid import created_crdb_guid_or_none
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
-from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
-from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.cluster.stored_objects import StoredAcl
 from redis_enterprise_services.enums.operation import OperationStatus
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
-from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
     AnyDatabaseResult,
 )
@@ -20,57 +14,43 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabasePermissionResult,
     DatabaseResult,
 )
-from redis_enterprise_services.planning.keys import (
-    READ_DATABASE_STEP_KEY,
-)
-from redis_enterprise_services.planning.planned import (
-    PlannedResource,
-    UserResourceNaming,
-    UserResources,
-    resources_of_users,
-)
-from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS, SiteKeys
+from redis_enterprise_services.planning.site import Site, SiteKeys
 from redis_enterprise_services.planning.spec.database_spec import (
     DatabaseSpec,
     DatabaseUserSpec,
 )
+from redis_enterprise_services.planning.user_resources import (
+    UserResourceNaming,
+    UserResources,
+    resources_of_users,
+)
 from redis_enterprise_services.resources.models import NewAcl
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 
 
 def created_database_result(
     *,
-    cluster: ConfiguredCluster,
+    site: Site,
     spec: DatabaseSpec,
     record: SagaRecord,
     resource_naming: UserResourceNaming,
 ) -> DatabaseResult:
     return database_result(
-        cluster=cluster,
-        database_fields=read_database_fields(record=record),
+        cluster=site.cluster,
+        database_fields=database_read(record=record, keys=site.keys),
         permissions=created_permissions(
-            record=record, spec=spec, resource_naming=resource_naming, keys=SINGLE_SITE_KEYS
+            record=record, spec=spec, resource_naming=resource_naming, keys=site.keys
         ),
     )
-
-
-def read_database_fields(*, record: SagaRecord) -> DatabaseFields:
-    return record.result_of(key=READ_DATABASE_STEP_KEY, result_type=DatabaseFieldsSnapshot).values
 
 
 def created_permissions(
     *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming, keys: SiteKeys
 ) -> list[DatabasePermissionResult]:
     return [
-        created_permission(
-            record=record,
-            user=user,
-            resources=resources,
-        )
+        created_permission(record=record, user=user, resources=resources)
         for user, resources in zip(
-            spec.users,
-            resources_of_users(resource_naming=resource_naming, spec=spec, keys=keys),
-            strict=True,
+            spec.users, resources_of_users(resource_naming=resource_naming, spec=spec, keys=keys), strict=True
         )
     ]
 
@@ -100,25 +80,3 @@ def acl_rule_of(*, created_acl: CreatedResource[StoredAcl]) -> str:
 
 def succeeded_creation(*, trace_id: str, database: AnyDatabaseResult) -> Operation:
     return Operation(trace_id=trace_id, status=OperationStatus.SUCCEEDED, database=database)
-
-
-def remaining_resources(*, planned: list[PlannedResource], record: SagaRecord) -> list[RemainingResource]:
-    return [
-        remaining_resource(planned=resource, record=record, step=step)
-        for step in record.not_rolled_back_steps()
-        for resource in planned
-        if resource.step_key == step.key
-    ]
-
-
-def remaining_resource(
-    *, planned: PlannedResource, record: SagaRecord, step: StepRecord
-) -> RemainingResource:
-    return RemainingResource(
-        cluster_url=planned.cluster_url,
-        resource_type=planned.resource_type,
-        name=planned.name,
-        uid=created_uid_or_none(record=record, step_key=planned.uid_step_key),
-        crdb_guid=created_crdb_guid_or_none(record=record, planned=planned),
-        last_error=public_code_and_message(error=step.last_error()),
-    )

@@ -9,9 +9,9 @@ from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbData
 from redis_enterprise_services.dtos.steps.crdb_instances_snapshot import InstanceValues
 from redis_enterprise_services.planning.creation.crdb_step_results import created_crdb_of, local_instance_id
 from redis_enterprise_services.planning.keys import CRDB_STEP_KEY, PERMISSIONS_STEP_KEY, crdb_task_id
-from redis_enterprise_services.planning.planned import SiteUserResources
 from redis_enterprise_services.planning.role_permissions import created_permission_fields
 from redis_enterprise_services.planning.site import Sites
+from redis_enterprise_services.planning.user_resources import SiteUserResources
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.crdb.create_crdb import CreateCrdbInput
 from redis_enterprise_services.steps.crdb.find_local_crdb_instance import FindLocalCrdbInstanceInput

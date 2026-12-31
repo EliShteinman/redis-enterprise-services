@@ -13,9 +13,9 @@ from redis_enterprise_services.planning.creation.creation_inputs import (
     user_input,
 )
 from redis_enterprise_services.planning.keys import DATABASE_STEP_KEY, PERMISSIONS_STEP_KEY
-from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
 from redis_enterprise_services.planning.step_inputs import fixed_input
+from redis_enterprise_services.planning.user_resources import UserResources
 from redis_enterprise_services.resources.models import CreateResourceInput, NewAcl, NewRole, NewUser
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep

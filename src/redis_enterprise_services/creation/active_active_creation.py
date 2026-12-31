@@ -5,8 +5,10 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.remaining_resources import remaining_not_rolled_back
 from redis_enterprise_services.creation.active_active_creation_result import created_active_active_result
-from redis_enterprise_services.creation.creation_result import remaining_resources, succeeded_creation
+from redis_enterprise_services.creation.created_crdb_guid import created_crdb_guid_or_none
+from redis_enterprise_services.creation.creation_result import succeeded_creation
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
 from redis_enterprise_services.databases.new_database import (
     DATA_PERSISTENCE_FIELD,
@@ -26,20 +28,17 @@ from redis_enterprise_services.planning.creation.active_active_creation_planner 
     ActiveActiveCreationPlanner,
 )
 from redis_enterprise_services.planning.creation.name_availability import NameAvailability, requested_names
+from redis_enterprise_services.planning.creation.planned_creation import planned_active_active_creation
 from redis_enterprise_services.planning.creation.request_rules import SpecRules
 from redis_enterprise_services.planning.placement import (
     SitePlacement,
     repeated_api_urls,
     resolve_cluster,
 )
-from redis_enterprise_services.planning.planned import (
-    PlannedResource,
-    UserResourceNaming,
-    planned_active_active_creation,
-)
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_spec import ActiveActiveSpec, CrdbSpec
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 
@@ -122,13 +121,14 @@ class ActiveActiveCreation:
     def remaining_resources(
         self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord
     ) -> list[RemainingResource]:
-        return remaining_resources(planned=self._planned_resources(prepared=prepared), record=record)
-
-    def _planned_resources(self, *, prepared: PreparedActiveActiveCreation) -> list[PlannedResource]:
-        return planned_active_active_creation(
-            spec=prepared.spec,
-            resource_naming=self._resource_naming,
-            sites=prepared.sites,
+        return remaining_not_rolled_back(
+            planned=planned_active_active_creation(
+                spec=prepared.spec,
+                resource_naming=self._resource_naming,
+                sites=prepared.sites,
+                crdb_guid=created_crdb_guid_or_none(record=record),
+            ),
+            record=record,
         )
 
     def database_after_failure(self, *, prepared: PreparedActiveActiveCreation, record: SagaRecord) -> None:

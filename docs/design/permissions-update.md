@@ -2,7 +2,7 @@
 
 העדכון מביא את היוזרים של DB לרשימה המלאה שבבקשה: מוסיף יוזר חדש (ACL, role ו-user), משנה כלל ACL של יוזר קיים,
 קובע סיסמה חדשה, ומסיר יוזר שלא ברשימה (user, role ו-ACL). החוזה: `docs/contracts/service-api.md`, סעיף 3ג. המסלול
-(`CommandStarter`, `CommandExecution`, `OutcomeTranslator`) משותף עם היצירה והמחיקה, ורק ה-kind שונה:
+(`CommandStarter`, `CommandExecution`) משותף עם היצירה והמחיקה, ורק ה-kind שונה:
 `SingleSitePermissionsUpdate` ו-`ActiveActivePermissionsUpdate` (`update/`).
 
 העובדות על הקלאסטר שהעיצוב נשען עליהן נבדקו במעבדה (2026-11-30, שני קלאסטרים 8.2.0-25), והן ב-

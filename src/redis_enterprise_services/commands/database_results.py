@@ -2,6 +2,7 @@ from pydantic import ValidationError
 
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
+from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.dtos.cluster.whole_database import WholeDatabase
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.models.stored_database_settings import StoredDatabaseSettings
@@ -13,6 +14,8 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabasePermissionResult,
     DatabaseResult,
 )
+from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY
+from redis_enterprise_services.planning.site import SiteKeys
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 
 
@@ -95,3 +98,9 @@ def site_cluster_result(
         read_database=whole_database(fields=database_fields),
         permissions=permissions,
     )
+
+
+def database_read(*, record: SagaRecord, keys: SiteKeys) -> DatabaseFields:
+    return record.result_of(
+        key=keys.of(step_key=READ_DATABASE_STEP_KEY), result_type=DatabaseFieldsSnapshot
+    ).values

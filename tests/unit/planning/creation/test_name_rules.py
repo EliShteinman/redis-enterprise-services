@@ -12,8 +12,8 @@ from redis_enterprise_services.planning.creation.name_rules import (
     ensure_valid_spec_user_names,
     name_violations,
 )
-from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 
 LIMIT: NameLimit = NameLimit(pattern=re.compile(r"^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$"), max_length=10)
 NAMING: UserResourceNaming = UserResourceNaming(

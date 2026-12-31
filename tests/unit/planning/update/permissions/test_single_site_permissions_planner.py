@@ -10,7 +10,6 @@ from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.deletion.single_site_deletion_planner import SingleSiteDeletionPlanner
-from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
@@ -18,6 +17,7 @@ from redis_enterprise_services.planning.update.permissions.permissions_steps imp
 from redis_enterprise_services.planning.update.permissions.single_site_permissions_planner import (
     SingleSitePermissionsPlanner,
 )
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
 from redis_enterprise_services.steps.create_resource import CreateResourceStep

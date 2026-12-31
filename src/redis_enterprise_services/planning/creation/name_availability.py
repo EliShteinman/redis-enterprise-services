@@ -13,9 +13,9 @@ from redis_enterprise_services.exceptions.base import (
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
-from redis_enterprise_services.planning.planned import UserResourceNaming, resources_of_named_users
 from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
+from redis_enterprise_services.planning.user_resources import UserResourceNaming, resources_of_named_users
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -140,21 +140,15 @@ def crdb_name_lister_of(*, crdbs: CrdbRepositoryOpener) -> ListNames:
     return list_names
 
 
-def name_listers_of(
-    *, repositories: dict[ClusterResourceKind, ResourceRepositoryOpener[Any, Any]]
-) -> dict[ClusterResourceKind, ListNames]:
-    return {
-        kind: name_lister_of(repositories=repository_opener)
-        for kind, repository_opener in repositories.items()
-    }
-
-
 def name_listers_counting_crdb_names(
     *,
     repositories: dict[ClusterResourceKind, ResourceRepositoryOpener[Any, Any]],
     crdbs: CrdbRepositoryOpener,
 ) -> dict[ClusterResourceKind, ListNames]:
-    name_listers: dict[ClusterResourceKind, ListNames] = name_listers_of(repositories=repositories)
+    name_listers: dict[ClusterResourceKind, ListNames] = {
+        kind: name_lister_of(repositories=repository_opener)
+        for kind, repository_opener in repositories.items()
+    }
     name_listers[ClusterResourceKind.DATABASE] = names_of_all(
         name_listers[ClusterResourceKind.DATABASE], crdb_name_lister_of(crdbs=crdbs)
     )

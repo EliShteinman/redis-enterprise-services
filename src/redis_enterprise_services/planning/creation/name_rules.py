@@ -3,9 +3,9 @@ import logging
 from redis_enterprise_services.consts.redis_names import ACL_AND_ROLE_NAME_LIMIT, USER_NAME_LIMIT
 from redis_enterprise_services.exceptions.planning import InvalidNameError
 from redis_enterprise_services.models.name_limit import NameLimit
-from redis_enterprise_services.planning.planned import UserResourceNaming, resources_of_named_users
 from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
+from redis_enterprise_services.planning.user_resources import UserResourceNaming, resources_of_named_users
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 

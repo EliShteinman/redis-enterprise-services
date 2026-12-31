@@ -13,7 +13,6 @@ from redis_enterprise_services.exceptions.base import (
     RedisEnterpriseServicesError,
     add_cluster_url_unless_known,
 )
-from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
 from redis_enterprise_services.planning.tree_check.acl_checks import check_acl_name
 from redis_enterprise_services.planning.tree_check.database_checks import (
@@ -29,6 +28,7 @@ from redis_enterprise_services.planning.tree_check.user_checks import (
     report_mismatched_users,
     report_missing_users,
 )
+from redis_enterprise_services.planning.user_resources import UserResourceNaming
 from redis_enterprise_services.resources.models import NewAcl, NewRole, NewUser
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 

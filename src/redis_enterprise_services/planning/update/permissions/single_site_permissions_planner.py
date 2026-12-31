@@ -12,11 +12,9 @@ from redis_enterprise_services.planning.keys import (
     READ_PERMISSIONS_STEP_KEY,
     lock_keys,
     password_step_key,
-    update_acl_step_key,
 )
-from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
-from redis_enterprise_services.planning.site import Site, SiteKeys
+from redis_enterprise_services.planning.site import Site
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.update.permissions.permission_sources import (
@@ -29,8 +27,13 @@ from redis_enterprise_services.planning.update.permissions.permissions_steps imp
     read_database_input,
     update_role_permissions_input,
 )
-from redis_enterprise_services.planning.update.permissions.site_update import SiteUpdate, site_update
+from redis_enterprise_services.planning.update.permissions.site_update import (
+    SiteUpdate,
+    site_update,
+    update_acl_key,
+)
 from redis_enterprise_services.planning.update.permissions.users_diff import KeptUser, as_new_user
+from redis_enterprise_services.planning.user_resources import UserResourceNaming, UserResources
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 from redis_enterprise_services.saga.plan.step_results import StepResults
@@ -106,13 +109,9 @@ class SingleSitePermissionsPlanner:
         )
 
     def removals(self, *, update: SiteUpdate) -> list[PlannedDeletion]:
-        return [
-            keyed_deletion(planned=planned, keys=update.site.keys)
-            for planned in self._deletion_planner.user_deletions(
-                cluster=update.site.cluster,
-                tree=update.tree.model_copy(update={"permissions": update.diff.removed}),
-            )
-        ]
+        return self._deletion_planner.user_deletions(
+            site=update.site, tree=update.tree.model_copy(update={"permissions": update.diff.removed})
+        )
 
     def _creations(
         self, *, update: SiteUpdate, resources_by_name: dict[str, UserResources]
@@ -146,7 +145,7 @@ class SingleSitePermissionsPlanner:
 
     def _acl_update(self, *, update: SiteUpdate, user: KeptUser) -> AnyPlannedStep:
         return self._permissions_steps.update_acl_step(
-            key=update.site.keys.of(step_key=update_acl_step_key(user_name=user.held.user_name)),
+            key=update_acl_key(update=update, user_name=user.held.user_name),
             step_input=UpdateAclInput(
                 cluster=update.site.address,
                 uid=user.held.acl_uid,
@@ -208,10 +207,6 @@ class SingleSitePermissionsPlanner:
             )
             for new in update.diff.new_passwords
         ]
-
-
-def keyed_deletion(*, planned: PlannedDeletion, keys: SiteKeys) -> PlannedDeletion:
-    return planned.model_copy(update={"step_key": keys.of(step_key=planned.step_key)})
 
 
 def fixed_uid(*, step_results: StepResults, uid: int) -> int:

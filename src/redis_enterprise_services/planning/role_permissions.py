@@ -1,7 +1,7 @@
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.models.role_permission import RolePermission
-from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.planning.step_inputs import uid_created_by_step
+from redis_enterprise_services.planning.user_resources import UserResources
 from redis_enterprise_services.saga.plan.step_results import StepResults
 
 

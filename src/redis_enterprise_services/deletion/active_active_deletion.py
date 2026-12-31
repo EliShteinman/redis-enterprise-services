@@ -2,7 +2,7 @@ import logging
 from operator import is_not_none
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
-from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
+from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.deletion.crdb_deletion_results import (
     deleted_crdb_and_its_databases,
@@ -22,7 +22,7 @@ from redis_enterprise_services.planning.deletion.active_active_deletion_planner 
 )
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY
 from redis_enterprise_services.planning.placement import distinct_clusters_named
-from redis_enterprise_services.planning.planned_resource import PlannedDeletion
+from redis_enterprise_services.planning.planned_resource import PlannedDeletion, planned_resources_of
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
@@ -58,7 +58,7 @@ class ActiveActiveDeletion:
         return f"deleting Active-Active {prepared.tree.name}"
 
     def plan(self, *, trace_id: str, prepared: PreparedCrdbDeletion) -> SagaPlan:
-        return self._planner.plan(saga_id=trace_id, sites=prepared.placed_sites, tree=prepared.tree)
+        return self._planner.plan(saga_id=trace_id, sites=prepared.sites, tree=prepared.tree)
 
     def check_before_start(self, *, prepared: PreparedCrdbDeletion) -> None:
         self._tree_check.ensure_exactly_the_tree(
@@ -67,7 +67,7 @@ class ActiveActiveDeletion:
         )
 
     def fallback_cluster_url(self, *, prepared: PreparedCrdbDeletion) -> str:
-        return prepared.coordinator.api_url
+        return prepared.sites.coordinator.cluster.api_url
 
     def succeeded_operation(
         self, *, trace_id: str, prepared: PreparedCrdbDeletion, record: SagaRecord
@@ -88,8 +88,8 @@ class ActiveActiveDeletion:
         remaining_crdb: list[RemainingResource] = self._remaining_of_the_crdb(
             prepared=prepared, crdb_step=record.step(key=DELETE_CRDB_STEP_KEY)
         )
-        return remaining_crdb + remaining_deletions(
-            planned_deletions=self._children(prepared=prepared), record=record
+        return remaining_crdb + remaining_not_done(
+            planned=planned_resources_of(deletions=self._children(prepared=prepared)), record=record
         )
 
     def _remaining_of_the_crdb(
@@ -111,7 +111,7 @@ class ActiveActiveDeletion:
         return prepared.sites.cluster_of_step(step_key=step_key)
 
     def _children(self, *, prepared: PreparedCrdbDeletion) -> list[PlannedDeletion]:
-        return self._planner.child_deletions(sites=prepared.placed_sites, tree=prepared.tree)
+        return self._planner.child_deletions(sites=prepared.sites, tree=prepared.tree)
 
 
 type ActiveActiveDatabaseDeletion = CommandStarter[DeleteCrdbRequest, PreparedCrdbDeletion]

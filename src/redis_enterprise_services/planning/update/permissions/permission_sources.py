@@ -2,11 +2,11 @@ from typing import ClassVar, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict
 
-from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.planning.spec.desired_user import DesiredUser
 from redis_enterprise_services.planning.step_inputs import uid_created_by_step
 from redis_enterprise_services.planning.update.permissions.site_update import SiteUpdate
 from redis_enterprise_services.planning.update.permissions.users_diff import KeptUser, UsersDiff
+from redis_enterprise_services.planning.user_resources import UserResources
 from redis_enterprise_services.resources.held_permission import WantedPermission
 from redis_enterprise_services.saga.plan.step_results import StepResults
 

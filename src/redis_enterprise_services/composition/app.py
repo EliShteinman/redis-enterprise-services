@@ -23,15 +23,8 @@ from redis_enterprise_services.api.rejections.error_handlers import (
     handle_service_error,
     handle_validation_error,
 )
-from redis_enterprise_services.api.routes import (
-    crdb_creation_route,
-    crdb_deletion_route,
-    crdb_permissions_update_route,
-    creation_route,
-    deletion_route,
-    operation_route,
-    permissions_update_route,
-)
+from redis_enterprise_services.api.routes import operation_route
+from redis_enterprise_services.api.routes.command_routes import COMMAND_ROUTERS
 from redis_enterprise_services.api.routes.liveness_route import liveness_router
 from redis_enterprise_services.composition.service_wiring import ServiceWiring
 from redis_enterprise_services.config.service.api_settings import ApiSettings
@@ -108,12 +101,8 @@ def require_authentication(*, app: FastAPI, liveness_path: str) -> None:
 def include_routes(*, app: FastAPI, liveness_path: str) -> None:
     declared_scheme: params.Security = Security(dependency=BASIC_SCHEME)
     app.include_router(router=liveness_router(path=liveness_path))
-    app.include_router(router=creation_route.router, dependencies=[declared_scheme])
-    app.include_router(router=crdb_creation_route.router, dependencies=[declared_scheme])
-    app.include_router(router=deletion_route.router, dependencies=[declared_scheme])
-    app.include_router(router=crdb_deletion_route.router, dependencies=[declared_scheme])
-    app.include_router(router=permissions_update_route.router, dependencies=[declared_scheme])
-    app.include_router(router=crdb_permissions_update_route.router, dependencies=[declared_scheme])
+    for command_router in COMMAND_ROUTERS:
+        app.include_router(router=command_router, dependencies=[declared_scheme])
     app.include_router(router=operation_route.router, dependencies=[declared_scheme])
 
 
