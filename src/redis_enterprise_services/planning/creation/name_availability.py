@@ -94,12 +94,20 @@ def grouped_by_kind(*, names: list[RequestedName]) -> dict[ClusterResourceKind, 
 
 
 def requested_names(*, spec: DatabaseSpec, resource_naming: UserResourceNaming) -> list[RequestedName]:
+    return requested_tree_names(
+        database_name=spec.database.name,
+        user_names=[user.name for user in spec.users],
+        resource_naming=resource_naming,
+    )
+
+
+def requested_tree_names(
+    *, database_name: str, user_names: list[str], resource_naming: UserResourceNaming
+) -> list[RequestedName]:
     return [
-        RequestedName(kind=ClusterResourceKind.DATABASE, name=spec.database.name),
+        RequestedName(kind=ClusterResourceKind.DATABASE, name=database_name),
         *requested_user_names(
-            database_name=spec.database.name,
-            user_names=[user.name for user in spec.users],
-            resource_naming=resource_naming,
+            database_name=database_name, user_names=user_names, resource_naming=resource_naming
         ),
     ]
 
