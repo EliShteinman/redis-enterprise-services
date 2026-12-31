@@ -1,9 +1,9 @@
 import logging
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.planning.creation_inputs import created_database_uid
-from redis_enterprise_services.planning.creation_steps import CreationSteps
-from redis_enterprise_services.planning.database_to_create_on import database_to_create
+from redis_enterprise_services.planning.creation.creation_inputs import created_database_uid
+from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
+from redis_enterprise_services.planning.creation.database_to_create_on import database_to_create_on
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys
 from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, resources_of_users
 from redis_enterprise_services.planning.site import Site
@@ -35,22 +35,25 @@ class SingleSiteCreationPlanner:
             ),
         )
 
+    def _database_step(self, *, site: Site, spec: DatabaseSpec) -> AnyPlannedStep:
+        return self._steps.database_step(
+            address=site.address,
+            database=database_to_create_on(cluster=site.cluster, database=spec.database),
+        )
+
     def _planned_steps(self, *, site: Site, spec: DatabaseSpec) -> list[AnyPlannedStep]:
-        address: ClusterAddress = site.address
         users_resources: list[UserResources] = resources_of_users(
             resource_naming=self._resource_naming, spec=spec, keys=site.keys
         )
         return [
-            self._steps.database_step(
-                address=address, database=database_to_create(cluster=site.cluster, database=spec.database)
-            ),
-            *self._users_steps(address=address, spec=spec, users_resources=users_resources),
+            self._database_step(site=site, spec=spec),
+            *self._users_steps(address=site.address, spec=spec, users_resources=users_resources),
             *self._steps.permissions_steps(
-                address=address, database_uid_of=created_database_uid, resources_of_users=users_resources
+                address=site.address, database_uid_of=created_database_uid, resources_of_users=users_resources
             ),
             self._steps.read_database_step(
                 key=READ_DATABASE_STEP_KEY,
-                address=address,
+                address=site.address,
                 database_uid_of=created_database_uid,
                 resources_of_users=users_resources,
             ),

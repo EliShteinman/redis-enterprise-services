@@ -2,13 +2,14 @@ import logging
 from operator import is_not_none
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.remaining_deletions import remaining_deletions
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.deletion.crdb_deletion_results import (
     deleted_crdb_and_its_databases,
     remaining_crdb_and_its_databases,
     remaining_local_databases,
 )
-from redis_enterprise_services.deletion.deletion_result import deleted_objects, remaining_deletions
+from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.prepared_crdb_deletion import PreparedCrdbDeletion
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.enums.operation import OperationStatus
@@ -16,12 +17,14 @@ from redis_enterprise_services.enums.saga import StepStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
-from redis_enterprise_services.planning.active_active_deletion_planner import ActiveActiveDeletionPlanner
-from redis_enterprise_services.planning.crdb_tree_check import CrdbTreeCheck
+from redis_enterprise_services.planning.deletion.active_active_deletion_planner import (
+    ActiveActiveDeletionPlanner,
+)
 from redis_enterprise_services.planning.keys import DELETE_CRDB_STEP_KEY
 from redis_enterprise_services.planning.placement import distinct_clusters_named
 from redis_enterprise_services.planning.planned_resource import PlannedDeletion
 from redis_enterprise_services.planning.site import Sites
+from redis_enterprise_services.planning.tree_check.crdb_tree_check import CrdbTreeCheck
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
 from redis_enterprise_services.steps.crdb.delete_crdb import DeletedCrdb

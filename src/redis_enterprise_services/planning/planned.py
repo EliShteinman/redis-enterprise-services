@@ -68,11 +68,22 @@ class PlannedResource(BaseModel):
 def resources_of_users(
     *, resource_naming: UserResourceNaming, spec: DatabaseSpec, keys: SiteKeys
 ) -> list[UserResources]:
+    return resources_of_named_users(
+        resource_naming=resource_naming,
+        database_name=spec.database.name,
+        user_names=[user.name for user in spec.users],
+        keys=keys,
+    )
+
+
+def resources_of_named_users(
+    *, resource_naming: UserResourceNaming, database_name: str, user_names: list[str], keys: SiteKeys
+) -> list[UserResources]:
     return [
         user_resources(
-            resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name, keys=keys
+            resource_naming=resource_naming, database_name=database_name, user_name=user_name, keys=keys
         )
-        for user in spec.users
+        for user_name in user_names
     ]
 
 

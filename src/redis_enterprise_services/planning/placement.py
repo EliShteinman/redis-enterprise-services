@@ -67,13 +67,15 @@ def fits_placement(*, cluster: ConfiguredCluster, placement: SitePlacement) -> b
     return at_site and cluster.type is not ClusterType.GENERIC and cluster.fqdn == placement.cluster
 
 
+def address_of(*, cluster: ConfiguredCluster) -> ClusterAddress:
+    return ClusterAddress(network=cluster.network, api_url=cluster.api_url)
+
+
 def distinct_clusters_named(
     *, clusters: list[ConfiguredCluster], fqdns: list[str]
 ) -> list[ConfiguredCluster]:
     named: list[ConfiguredCluster] = [cluster_named(clusters=clusters, fqdn=fqdn) for fqdn in fqdns]
-    repeated: set[str] = repeated_values(values=[cluster.api_url for cluster in named])
-    if repeated:
-        raise DuplicateSitesError(message=f"more than one site names the same cluster: {sorted(repeated)}")
+    reject_a_cluster_named_by_two_sites(clusters=named)
     return named
 
 
@@ -86,5 +88,11 @@ def cluster_named(*, clusters: list[ConfiguredCluster], fqdn: str) -> Configured
     raise NoMatchingClusterError(message=message)
 
 
-def address_of(*, cluster: ConfiguredCluster) -> ClusterAddress:
-    return ClusterAddress(network=cluster.network, api_url=cluster.api_url)
+def reject_a_cluster_named_by_two_sites(*, clusters: list[ConfiguredCluster]) -> None:
+    repeated: set[str] = repeated_api_urls(clusters=clusters)
+    if repeated:
+        raise DuplicateSitesError(message=f"more than one site names the same cluster: {sorted(repeated)}")
+
+
+def repeated_api_urls(*, clusters: list[ConfiguredCluster]) -> set[str]:
+    return repeated_values(values=[cluster.api_url for cluster in clusters])

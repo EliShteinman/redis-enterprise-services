@@ -23,12 +23,12 @@ from redis_enterprise_services.planning.tree_check.database_checks import (
     report_missing_database,
 )
 from redis_enterprise_services.planning.tree_check.role_checks import check_role
+from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 from redis_enterprise_services.planning.tree_check.user_checks import (
     report_foreign_users,
     report_mismatched_users,
     report_missing_users,
 )
-from redis_enterprise_services.planning.tree_findings import TreeFindings
 from redis_enterprise_services.resources.models import NewAcl, NewRole, NewUser
 from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 

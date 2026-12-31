@@ -1,5 +1,9 @@
 from pydantic import ValidationError
 
+from redis_enterprise_services.commands.database_results import (
+    database_cluster_result,
+    whole_database,
+)
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.creation.created_crdb_guid import created_crdb_guid_or_none
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
@@ -9,17 +13,12 @@ from redis_enterprise_services.dtos.cluster.stored_objects import StoredAcl
 from redis_enterprise_services.dtos.cluster.whole_database import WholeDatabase
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
-from redis_enterprise_services.models.stored_database_settings import StoredDatabaseSettings
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
     AnyDatabaseResult,
 )
 from redis_enterprise_services.operations.results.database_result import (
-    ClusterDatabaseResult,
-    DatabaseAccessResult,
-    DatabaseClusterResult,
-    DatabaseEndpointResult,
     DatabasePermissionResult,
     DatabaseResult,
 )
@@ -95,44 +94,6 @@ def created_permissions(
             strict=True,
         )
     ]
-
-
-def whole_database(*, fields: DatabaseFields) -> WholeDatabase:
-    return WholeDatabase.model_validate(obj=fields.model_dump())
-
-
-def database_cluster_result(
-    *,
-    cluster: ConfiguredCluster,
-    read_database: WholeDatabase,
-    permissions: list[DatabasePermissionResult],
-) -> DatabaseClusterResult:
-    return DatabaseClusterResult(
-        cluster=cluster.fqdn,
-        cluster_url=cluster.api_url,
-        network=cluster.network,
-        site=cluster.site,
-        environment=cluster.environment,
-        access=database_access(database=read_database),
-        db=ClusterDatabaseResult(
-            db_uid=read_database.uid,
-            settings=stored_settings(database=read_database),
-            permissions=permissions,
-        ),
-    )
-
-
-def database_access(*, database: WholeDatabase) -> DatabaseAccessResult:
-    return DatabaseAccessResult(
-        endpoints=[
-            DatabaseEndpointResult(dns_name=endpoint.dns_name, port=endpoint.port, addr=endpoint.addr)
-            for endpoint in database.endpoints
-        ]
-    )
-
-
-def stored_settings(*, database: WholeDatabase) -> StoredDatabaseSettings:
-    return StoredDatabaseSettings.model_validate(obj=database.model_dump())
 
 
 def created_permission(

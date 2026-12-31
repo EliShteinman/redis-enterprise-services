@@ -21,9 +21,11 @@ from redis_enterprise_services.inventory.configured_cluster import ClusterCreden
 from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.models.database_values import DatabaseValues
 from redis_enterprise_services.models.role_permission import RolePermission
-from redis_enterprise_services.planning.active_active_creation_planner import ActiveActiveCreationPlanner
-from redis_enterprise_services.planning.active_active_steps import ActiveActiveSteps
-from redis_enterprise_services.planning.creation_steps import CreationSteps
+from redis_enterprise_services.planning.creation.active_active_creation_planner import (
+    ActiveActiveCreationPlanner,
+)
+from redis_enterprise_services.planning.creation.active_active_steps import ActiveActiveSteps
+from redis_enterprise_services.planning.creation.creation_steps import CreationSteps
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.site import Sites
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults

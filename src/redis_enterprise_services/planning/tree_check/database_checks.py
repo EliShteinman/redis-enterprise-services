@@ -7,7 +7,7 @@ from redis_enterprise_services.dtos.cluster.stored_objects import StoredDatabase
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.models.role_permission import RolePermission
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree
-from redis_enterprise_services.planning.tree_findings import TreeFindings
+from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 
 
 class CrdbPresence(BaseModel):

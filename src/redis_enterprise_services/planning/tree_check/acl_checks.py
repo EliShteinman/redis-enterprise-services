@@ -1,7 +1,7 @@
 from operator import is_none
 
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
-from redis_enterprise_services.planning.tree_findings import TreeFindings
+from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 
 
 def check_acl_name(

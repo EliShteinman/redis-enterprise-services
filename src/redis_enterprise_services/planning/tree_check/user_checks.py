@@ -1,7 +1,7 @@
 from redis_enterprise_services.dtos.cluster.stored_objects import StoredUser
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, UserTree
-from redis_enterprise_services.planning.tree_findings import TreeFindings
+from redis_enterprise_services.planning.tree_check.tree_findings import TreeFindings
 
 
 def report_foreign_users(

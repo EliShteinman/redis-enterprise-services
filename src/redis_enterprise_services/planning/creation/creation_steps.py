@@ -5,9 +5,8 @@ from redis_enterprise_services.databases.database_to_create import DatabaseToCre
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.enums.cluster import RoleManagement
-from redis_enterprise_services.planning.creation_inputs import (
+from redis_enterprise_services.planning.creation.creation_inputs import (
     UidFromStepResults,
-    fixed_input,
     permissions_input,
     read_database_input,
     role_input,
@@ -16,6 +15,7 @@ from redis_enterprise_services.planning.creation_inputs import (
 from redis_enterprise_services.planning.keys import DATABASE_STEP_KEY, PERMISSIONS_STEP_KEY
 from redis_enterprise_services.planning.planned import UserResources
 from redis_enterprise_services.planning.spec.database_spec import DatabaseUserSpec
+from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.resources.models import CreateResourceInput, NewAcl, NewRole, NewUser
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep

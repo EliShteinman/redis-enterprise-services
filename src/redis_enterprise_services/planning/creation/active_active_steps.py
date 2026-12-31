@@ -6,14 +6,13 @@ from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfig
 from redis_enterprise_services.dtos.steps.crdb_instances_snapshot import CrdbInstancesSnapshot
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.dtos.steps.local_crdb_instance import LocalCrdbInstance
-from redis_enterprise_services.planning.active_active_inputs import (
+from redis_enterprise_services.planning.creation.active_active_inputs import (
     CrdbToCreate,
     crdb_permissions_input,
     creation_input,
     local_instance_input,
     read_crdb_input,
 )
-from redis_enterprise_services.planning.creation_inputs import fixed_input
 from redis_enterprise_services.planning.keys import (
     CRDB_STEP_KEY,
     LOCAL_DATABASE_STEP_KEY,
@@ -22,6 +21,7 @@ from redis_enterprise_services.planning.keys import (
 )
 from redis_enterprise_services.planning.planned import SiteUserResources
 from redis_enterprise_services.planning.site import Site
+from redis_enterprise_services.planning.step_inputs import fixed_input
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
