@@ -3,15 +3,13 @@ import logging
 from redis_enterprise_services.commands.command_starter import CommandStarter
 from redis_enterprise_services.commands.read_results import SitePasswords, active_active_read_result
 from redis_enterprise_services.commands.remaining_resources import remaining_not_rolled_back
-from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.planning.creation.name_availability import (
     NameAvailability,
-    RequestedName,
-    requested_user_names,
+    requested_tree_names,
 )
 from redis_enterprise_services.planning.creation.request_rules import DesiredUsersRules
 from redis_enterprise_services.planning.placement import (
@@ -78,14 +76,11 @@ class CrdbSiteAddition:
         self._tree_check.ensure_exactly_the_tree(tree=prepared.tree, addresses=prepared.sites.addresses)
         self._name_availability.ensure_free(
             clusters=[prepared.new_site.cluster],
-            names=[
-                RequestedName(kind=ClusterResourceKind.DATABASE, name=prepared.tree.name),
-                *requested_user_names(
-                    database_name=prepared.tree.name,
-                    user_names=[user.name for user in prepared.users],
-                    resource_naming=self._resource_naming,
-                ),
-            ],
+            names=requested_tree_names(
+                database_name=prepared.tree.name,
+                user_names=[user.name for user in prepared.users],
+                resource_naming=self._resource_naming,
+            ),
         )
 
     def fallback_cluster_url(self, *, prepared: SiteAddition) -> str:
