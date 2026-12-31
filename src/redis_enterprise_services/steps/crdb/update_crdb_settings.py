@@ -83,16 +83,20 @@ class UpdateCrdbSettingsStep(ReturnedOutcomeStep[UpdateCrdbSettingsInput, CrdbSe
 
     def compensate(self, *, step_input: UpdateCrdbSettingsInput, result: CrdbSettings) -> None:
         logger.info(msg=f"restoring the settings of CRDB {step_input.guid}")
-        undo_id: str = undo_task_id(task_id=step_input.task_id)
-        for sent_task_id in (step_input.task_id, undo_id):
-            self._crdb_tasks.wait_if_running(cluster=step_input.coordinator, task_id=sent_task_id)
+        self._crdb_tasks.wait_if_task_or_undo_is_running(
+            cluster=step_input.coordinator, task_id=step_input.task_id
+        )
         match self._held(step_input=step_input, old=result):
             case HeldValues.OLD | HeldValues.BOTH:
                 logger.info(msg=f"CRDB {step_input.guid} already has its old settings")
             case HeldValues.NEW:
-                self._apply(step_input=step_input, settings=result, task_id=undo_id)
+                self._apply(
+                    step_input=step_input,
+                    settings=result,
+                    task_id=undo_task_id(task_id=step_input.task_id),
+                )
             case HeldValues.NEITHER:
-                raise holds_neither_error(guid=step_input.guid)
+                raise changed_after_update_error(guid=step_input.guid)
         self._raise_if_a_site_is_not_restored(step_input=step_input, old=result)
 
     def _raise_if_a_site_is_not_restored(
@@ -134,3 +138,9 @@ class UpdateCrdbSettingsStep(ReturnedOutcomeStep[UpdateCrdbSettingsInput, CrdbSe
 
 def holds_neither_error(*, guid: str) -> UpdateOutcomeUnclearError:
     return UpdateOutcomeUnclearError(message=f"CRDB {guid} holds neither the old nor the new settings")
+
+
+def changed_after_update_error(*, guid: str) -> UpdateOutcomeUnclearError:
+    return UpdateOutcomeUnclearError(
+        message=f"CRDB {guid} changed after the update, not restored over that change"
+    )
