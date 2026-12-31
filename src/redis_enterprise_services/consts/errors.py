@@ -61,6 +61,16 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
         meaning="an object that is not in the request is attached to the database or to one of its objects",
     ),
+    PublicErrorCode.CRDB_MEMBERS_MISMATCH: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="the Active-Active database has other sites or instances than the request says",
+    ),
+    PublicErrorCode.LOCAL_DATABASE_MISSING: ErrorCodeRule(
+        kind=ErrorKind.NEEDS_INVESTIGATION,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="a site of the Active-Active database lost its local database, so a delete would hang",
+    ),
     PublicErrorCode.CLUSTER_UNAVAILABLE: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,

@@ -46,4 +46,5 @@ class StoredDatabase(NamedResource, frozen=True):
     default_user: bool | None = None
     tags: list[StoredTag] | None = None
     crdt: bool | None = None
+    crdt_guid: str | None = None
     roles_permissions: list[RolePermission] | None = None
