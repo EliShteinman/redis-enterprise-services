@@ -11,6 +11,7 @@ from redis_enterprise_services.operations.results.active_active_database_result 
     AnyDatabaseResult,
 )
 from redis_enterprise_services.operations.results.deleted_object import DeletedObject
+from redis_enterprise_services.operations.results.detached_site import DetachedSite
 
 CLEANLY_ENDED_STATUSES: frozenset[OperationStatus] = frozenset(
     {OperationStatus.SUCCEEDED, OperationStatus.REJECTED, OperationStatus.ROLLED_BACK}
@@ -44,6 +45,10 @@ class Operation(BaseModel):
     deleted: list[DeletedObject] | None = Field(default=None, exclude_if=is_none)
     """Only for a delete or a site removal that succeeded: every object it removed, or found already
     gone."""
+
+    detached_site: DetachedSite | None = Field(default=None, exclude_if=is_none)
+    """Only for a forced site removal that succeeded: what stayed on the cluster that did not answer, as the
+    request described it. Store it: the cleanup of the cluster needs it when the cluster is back."""
 
     error: PublicError | None = Field(default=None, exclude_if=is_none)
     """Why the operation did not succeed. Present for every status except running and succeeded."""
