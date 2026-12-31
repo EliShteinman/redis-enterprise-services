@@ -15,10 +15,19 @@ from redis_enterprise_services.operations.results.database_result import (
     DatabasePermissionResult,
     DatabaseResult,
 )
-from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY
-from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, resources_of_users
-from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS
-from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
+from redis_enterprise_services.planning.keys import (
+    READ_DATABASE_STEP_KEY,
+)
+from redis_enterprise_services.planning.planned import (
+    UserResourceNaming,
+    UserResources,
+    resources_of_users,
+)
+from redis_enterprise_services.planning.site import SINGLE_SITE_KEYS, SiteKeys
+from redis_enterprise_services.planning.spec.database_spec import (
+    DatabaseSpec,
+    DatabaseUserSpec,
+)
 from redis_enterprise_services.resources.models import NewAcl
 from redis_enterprise_services.saga.contract.saga_record import SagaRecord
 
@@ -42,7 +51,9 @@ def created_database_result(
     return database_result(
         cluster=cluster,
         database_fields=read_database_fields(record=record),
-        permissions=created_permissions(record=record, spec=spec, resource_naming=resource_naming),
+        permissions=created_permissions(
+            record=record, spec=spec, resource_naming=resource_naming, keys=SINGLE_SITE_KEYS
+        ),
     )
 
 
@@ -71,7 +82,7 @@ def database_result(
 
 
 def created_permissions(
-    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming
+    *, record: SagaRecord, spec: DatabaseSpec, resource_naming: UserResourceNaming, keys: SiteKeys
 ) -> list[DatabasePermissionResult]:
     return [
         created_permission(
@@ -81,7 +92,7 @@ def created_permissions(
         )
         for user, resources in zip(
             spec.users,
-            resources_of_users(resource_naming=resource_naming, spec=spec, keys=SINGLE_SITE_KEYS),
+            resources_of_users(resource_naming=resource_naming, spec=spec, keys=keys),
             strict=True,
         )
     ]
