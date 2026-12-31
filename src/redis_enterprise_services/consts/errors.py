@@ -71,6 +71,16 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
         meaning="a site of the Active-Active database lost its local database, so a delete would hang",
     ),
+    PublicErrorCode.INVALID_CHANGE: ErrorCodeRule(
+        kind=ErrorKind.CUSTOMER_FIXABLE,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="a requested value cannot be reached from the value the cluster holds",
+    ),
+    PublicErrorCode.ALREADY_HELD: ErrorCodeRule(
+        kind=ErrorKind.CUSTOMER_FIXABLE,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="a requested value is already what the cluster holds",
+    ),
     PublicErrorCode.CLUSTER_UNAVAILABLE: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,

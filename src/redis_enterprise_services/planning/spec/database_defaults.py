@@ -131,5 +131,5 @@ def fields_of_other_persistence_modes(*, values: DatabaseValues, mode: DataPersi
     ]
 
 
-def applies_to_persistence(*, field: str, mode: DataPersistence | None) -> bool:
+def applies_to_persistence(*, field: str, mode: str | None) -> bool:
     return field not in PERSISTENCE_MODE_BY_FIELD or PERSISTENCE_MODE_BY_FIELD[field] == mode

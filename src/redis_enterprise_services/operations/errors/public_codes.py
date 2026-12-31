@@ -28,6 +28,7 @@ from redis_enterprise_services.exceptions.planning import (
     CrdbMembersMismatchError,
     DuplicateSitesError,
     ForeignResourcesError,
+    InvalidChangeError,
     InvalidNameError,
     InvalidRequestValueError,
     LocalDatabaseMissingError,
@@ -36,6 +37,7 @@ from redis_enterprise_services.exceptions.planning import (
     NoMatchingClusterError,
     ResourceMismatchError,
     ResourceMissingError,
+    ValueAlreadyHeldError,
 )
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
 
@@ -49,6 +51,8 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     ForeignResourcesError.code: PublicErrorCode.FOREIGN_RESOURCES,
     CrdbMembersMismatchError.code: PublicErrorCode.CRDB_MEMBERS_MISMATCH,
     LocalDatabaseMissingError.code: PublicErrorCode.LOCAL_DATABASE_MISSING,
+    InvalidChangeError.code: PublicErrorCode.INVALID_CHANGE,
+    ValueAlreadyHeldError.code: PublicErrorCode.ALREADY_HELD,
     InvalidNameError.code: PublicErrorCode.INVALID_NAME,
     NameTakenError.code: PublicErrorCode.NAME_TAKEN,
     InvalidRequestValueError.code: ApiErrorCode.VALIDATION_ERROR,
