@@ -19,6 +19,8 @@ route:
     termination: edge
     insecureEdgeTerminationPolicy: Redirect
 
+publicUrl: ""
+
 clusterClient:
   url: ""
 

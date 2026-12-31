@@ -28,6 +28,10 @@ route:
   #   caCertificate: |
   #     -----BEGIN CERTIFICATE-----
 
+# Optional: the URL the adapter reaches the service at, without a slash at the end; behind a gateway, the gateway's
+# URL with its path. It starts the Location header of every accepted command. Empty: the header holds only the path.
+publicUrl: https://redis-enterprise-services.apps.prep.example.com
+
 clusterClient:
   # The URL of the proxy that every call to a cluster goes through.
   url: https://proxy.prep.example.com/

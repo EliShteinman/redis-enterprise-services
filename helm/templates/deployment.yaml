@@ -91,6 +91,10 @@ spec:
             {{- end }}
             - name: RES_CLUSTER_CLIENT__URL
               value: {{ required "clusterClient.url is required: the URL of the proxy that every call to a cluster goes through" .Values.clusterClient.url | quote }}
+            {{- with .Values.publicUrl }}
+            - name: RES_API__PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
             - name: RES_CONFIG_DIR
               value: {{ .Values.mounts.config | quote }}
             - name: RES_SERVER__PORT

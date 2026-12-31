@@ -85,7 +85,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
 
 ## 3. מה חסר
 
-בחירת קלאסטר, הזדהות בטוקן, קריאה ישירה לקלאסטר, `Location` בתשובת `202` וכלי
+בחירת קלאסטר, הזדהות בטוקן, קריאה ישירה לקלאסטר וכלי
 לטיפול ידני: הטבלה והעיצוב ב-`design/planned.md`.
 
 ---

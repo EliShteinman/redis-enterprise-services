@@ -92,6 +92,10 @@ example:
 RES_LOG__LEVEL=DEBUG
 ```
 
+`RES_API__PUBLIC_URL` (`api.public_url`; `publicUrl` in the Helm chart) is optional: the URL callers reach the service at, without a slash at the end,
+for example `https://gateway.example/redis`. It starts the `Location` header of every accepted command. Without it the
+header holds only the path, `/v1/operations/{trace_id}`.
+
 The service needs five environment variables: `RES_CLUSTER_CLIENT__URL`, the URL of the proxy, the access to the Redis
 that keeps the saga state, and the credentials its caller logs in with:
 
@@ -172,6 +176,7 @@ What to fill:
 | `imagePullSecrets` | the pull secrets of the namespace that open the registry (`- name: <secret>`); `[]` when none is needed |
 | `route.host` | the full host name the adapter calls the service at |
 | `route.tls.certificate`, `route.tls.key`, `route.tls.caCertificate` | optional: the Route's own certificate (PEM), its private key and its CA chain; without them the router's default certificate is used. `certificate` and `key` come together. Keep the key out of git, like the secrets |
+| `publicUrl` | optional: the URL the adapter reaches the service at, without a slash at the end; the service gets it as `RES_API__PUBLIC_URL` and starts the `Location` header with it. Empty: the header holds only the path |
 | `clusterClient.url` | the URL of the proxy; the service gets it as `RES_CLUSTER_CLIENT__URL` |
 | `files` | for each of the four files the service reads, the name of the file in `helm/files/` that is mounted under it |
 | `secret.RES_STATE__URL`, `secret.RES_STATE__KEY_PREFIX` | the access to the Redis that keeps the saga state |
