@@ -2,6 +2,7 @@ import logging
 from operator import is_not_none
 
 from redis_enterprise_services.commands.command_starter import CommandStarter
+from redis_enterprise_services.commands.deleted_objects import deleted_objects
 from redis_enterprise_services.commands.remaining_resources import remaining_not_done
 from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.deletion.crdb_deletion_results import (
@@ -9,7 +10,6 @@ from redis_enterprise_services.deletion.crdb_deletion_results import (
     remaining_crdb_and_its_databases,
     remaining_local_databases,
 )
-from redis_enterprise_services.deletion.deletion_result import deleted_objects
 from redis_enterprise_services.deletion.prepared_crdb_deletion import PreparedCrdbDeletion
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.enums.operation import OperationStatus
