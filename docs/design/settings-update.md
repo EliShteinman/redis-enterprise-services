@@ -33,8 +33,8 @@
 
 1. **בדיקת העץ** (`DatabaseTreeCheck.ensure_exactly_the_tree`): אותה בדיקה של המחיקה ועדכון ההרשאות. DB שנמחק ידנית
    ⇐ `resource_missing`; uid עם שם אחר ⇐ `resource_mismatch`; משתמש, role או ACL זר על ה-DB ⇐ `foreign_resources`.
-2. **קריאת הערכים הנוכחיים:** `GET /v1/bdbs/{db_uid}`, השדות שבבקשה ועוד `data_persistence` ו-
-   `shards_count` (`DatabaseSettingsCheck`, `planning/update/database_settings_check.py`).
+2. **קריאת הערכים הנוכחיים:** `GET /v1/bdbs/{db_uid}`, השדות שבבקשה ועוד `data_persistence`,
+   `sharding` ו-`shards_count` (`DatabaseSettingsCheck`, `planning/update/database_settings_check.py`).
 3. **הכללים על המיזוג** (`planning/update/settings_changes.py`), לפי הסדר. רק הממצא הראשון חוזר:
 
 | ממצא | קוד |

@@ -14,6 +14,7 @@ from redis_enterprise_services.planning.update.settings_changes import (
 SHARDED_AOF_VALUES: dict[str, JsonValue] = {
     "data_persistence": "aof",
     "aof_policy": "appendfsync-every-sec",
+    "sharding": True,
     "shards_count": 2,
     "eviction_policy": "volatile-lru",
     "memory_size": 1073741824,
@@ -39,6 +40,11 @@ def changes(**values: JsonValue) -> DatabaseChanges:
             current_settings(data_persistence="snapshot"),
             changes(aof_policy="appendfsync-always"),
             id="policy_of_another_persistence_mode",
+        ),
+        pytest.param(
+            current_settings(sharding=False, shards_count=1).model_copy(update={"can_become_sharded": False}),
+            changes(shards_count=2),
+            id="sharding_of_an_active_active_database_created_without_it",
         ),
     ],
 )
