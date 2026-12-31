@@ -52,10 +52,8 @@
 **עדכון ההגדרות באתר אחד** בנוי (`POST /v1/databases/settings/update`): העיצוב ב-`settings-update.md`, והחוזה
 ב-`docs/contracts/service-api.md`, סעיף 3ה. מה שלא בנוי:
 
-- **AA** (`POST /v1/crdbs/settings/update`): `PATCH /v1/crdbs/{guid}` אחד עם `default_db_config`, וההגדרות של ה-CRDB
-  עצמו (`causal_consistency`, `encryption`, `compression`, שלושתן הפיכות לפי המעבדה). לפני כן קוראים את כל האתרים,
-  ואתר ששונה מהאחרים בשדה כלשהו ⇐ `sites_diverged`, שום דבר לא משתנה. תיקון כפוי של אתר שונה הוא route נפרד, שרק
-  אדם מפעיל.
+- **AA** (`POST /v1/crdbs/settings/update`): העיצוב ב-`settings-update.md`, סעיף 6.
+- **יישור של אתר שונה** ב-CRDB, אחרי `sites_diverged`: route נפרד, שרק אדם מפעיל.
 - **שדרוג גרסה:** route נפרד.
 - **`sharding` ו-`shard_key_regex`:** לא בעריכה עד שייבדקו במעבדה על DB עם נתונים.
 - **הסיסמה של `default_user`:** `/v1/bdbs/{uid}/passwords` מוסיף, מחליף או מוחק סיסמה, ואפשר להחזיק שתיים במקביל בזמן
