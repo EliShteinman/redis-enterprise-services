@@ -107,6 +107,7 @@ x-target-cluster-state-id: 155          (אופציונלי)
 | `/v1/roles[/{uid}]` | GET, POST, DELETE | role או רשימה. ב-DELETE: `{action_uid}` |
 | `/v1/users[/{uid}]` | GET, POST, PUT, DELETE. PUT עם `{password}` בלבד | user או רשימה. ב-PUT: היוזר עם `action_uid`. ב-DELETE: `{action_uid}` |
 | `/v1/actions/{uid}` | GET | action |
+| `/v1/nodes` | GET | רשימת nodes, עם `supported_database_versions` |
 | `/v1/crdbs`, `/v1/crdbs/{guid}` | GET, POST, PATCH, DELETE | CRDB, או `{"crdbs": [...]}`. ב-POST, PATCH ו-DELETE: task |
 | `/v1/crdb_tasks/{id}` | GET | task, או `404` אחרי שהתוצאה פגה |
 | כל endpoint | כל שיטה | גוף שגיאה של הקלאסטר: `{error_code, description}` |
