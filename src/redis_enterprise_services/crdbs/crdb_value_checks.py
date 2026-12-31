@@ -15,14 +15,25 @@ from redis_enterprise_services.exceptions.cluster import IncompleteClusterObject
 def raise_if_crdb_differs(
     *,
     crdb: Crdb,
-    expected_config: CrdbDatabaseConfig,
-    expected_settings: CrdbCreationSettings,
+    expected_config: CrdbDatabaseConfig | None,
+    expected_settings: CrdbCreationSettings | None,
 ) -> None:
-    differing: list[str] = config_fields_not_holding(
-        stored=crdb.default_db_config, expected=expected_config
-    ) + sync_settings_not_holding(crdb=crdb, expected=expected_settings)
+    differing: list[str] = unmet_expectations(
+        crdb=crdb, expected_config=expected_config, expected_settings=expected_settings
+    )
     if differing:
         raise ValuesNotHeldError(message=f"CRDB {crdb.guid} does not hold what was sent for {differing}")
+
+
+def unmet_expectations(
+    *, crdb: Crdb, expected_config: CrdbDatabaseConfig | None, expected_settings: CrdbCreationSettings | None
+) -> list[str]:
+    found: list[str] = []
+    if expected_config:
+        found += config_fields_not_holding(stored=crdb.default_db_config, expected=expected_config)
+    if expected_settings:
+        found += sync_settings_not_holding(crdb=crdb, expected=expected_settings)
+    return found
 
 
 def returned_setting[TValue](*, crdb: Crdb, name: str, value: TValue | None) -> TValue:

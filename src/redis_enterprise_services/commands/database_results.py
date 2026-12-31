@@ -1,4 +1,6 @@
-from pydantic import ValidationError
+from typing import ClassVar
+
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
@@ -82,3 +84,11 @@ def created_uid_or_none(*, record: SagaRecord, step_key: str) -> int | None:
         return created_resource(record=record, step_key=step_key).uid
     except ValidationError:
         return None
+
+
+class SiteDatabase(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    cluster: ConfiguredCluster
+    database_fields: DatabaseFields
+    permissions: list[DatabasePermissionResult]

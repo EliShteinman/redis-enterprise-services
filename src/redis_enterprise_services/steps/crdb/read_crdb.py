@@ -22,8 +22,8 @@ class ReadCrdbInput(BaseModel):
 
     coordinator: ClusterAddress
     guid: str
-    expected_config: CrdbDatabaseConfig
-    expected_settings: CrdbCreationSettings
+    expected_config: CrdbDatabaseConfig | None = None
+    expected_settings: CrdbCreationSettings | None = None
 
 
 class ReadCrdbStep(ReadOnlyStep[ReadCrdbInput, CrdbConfigSnapshot]):

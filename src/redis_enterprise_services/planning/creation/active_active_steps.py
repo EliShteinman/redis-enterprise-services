@@ -1,5 +1,7 @@
 from functools import partial
+from uuid import UUID
 
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.dtos.cluster.crdb_database_config import CrdbDatabaseConfig
 from redis_enterprise_services.dtos.steps.crdb_config_snapshot import CrdbConfigSnapshot
@@ -90,5 +92,14 @@ class ActiveActiveSteps:
                 expected_config=CrdbDatabaseConfig.sent_in(
                     body=self.database_body_builder(spec=crdb.database)
                 ),
+            ),
+        )
+
+    def existing_crdb_read_step(self, *, coordinator: ClusterAddress, guid: UUID) -> AnyPlannedStep:
+        return PlannedStep(
+            key=READ_CRDB_STEP_KEY,
+            step=self.read_crdb,
+            build_input=partial(
+                fixed_input, step_input=ReadCrdbInput(coordinator=coordinator, guid=str(guid))
             ),
         )

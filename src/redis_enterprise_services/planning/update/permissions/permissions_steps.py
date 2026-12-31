@@ -14,6 +14,7 @@ from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
 from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep
 from redis_enterprise_services.saga.plan.step_results import StepResults
+from redis_enterprise_services.steps.crdb.update_crdb_instances import UpdateCrdbInstancesInput
 from redis_enterprise_services.steps.permissions.read_permissions import ReadPermissionsInput
 from redis_enterprise_services.steps.permissions.set_user_password import SetUserPasswordInput
 from redis_enterprise_services.steps.permissions.update_acl import UpdateAclInput
@@ -58,6 +59,25 @@ def read_permissions_input(
 ) -> ReadPermissionsInput:
     return ReadPermissionsInput(
         cluster=address, wanted=[source.wanted(step_results=step_results) for source in sources]
+    )
+
+
+def crdb_role_permissions_input(
+    *,
+    step_results: StepResults,
+    coordinator: ClusterAddress,
+    guid: str,
+    sources_by_instance: dict[int, list[PermissionSource]],
+    task_id: str,
+) -> UpdateCrdbInstancesInput:
+    return UpdateCrdbInstancesInput(
+        coordinator=coordinator,
+        guid=guid,
+        values_by_instance={
+            instance_id: planned_roles_permissions(step_results=step_results, sources=sources)
+            for instance_id, sources in sources_by_instance.items()
+        },
+        task_id=task_id,
     )
 
 
