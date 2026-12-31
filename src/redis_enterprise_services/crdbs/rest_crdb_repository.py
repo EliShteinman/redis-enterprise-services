@@ -6,6 +6,8 @@ from pydantic import BaseModel, JsonValue, TypeAdapter
 
 from redis_enterprise_services.cluster.bodies import parse_cluster_body
 from redis_enterprise_services.cluster.cluster_connection import ClusterConnection
+from redis_enterprise_services.cluster.cluster_connections import ClusterConnections
+from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.database_defaults_settings import CrdbCreationSettings
 from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTaskSettings
 from redis_enterprise_services.consts.crdbs import (
@@ -40,17 +42,19 @@ class RestCrdbRepository:
         self,
         *,
         connection: ClusterConnection,
+        connections: ClusterConnections,
         database_body_builder: CreationBodyBuilder[DatabaseToCreate],
         task_settings: CrdbTaskSettings,
     ) -> None:
         self._connection: ClusterConnection = connection
+        self._connections: ClusterConnections = connections
         self._database_body_builder: CreationBodyBuilder[DatabaseToCreate] = database_body_builder
         self._task_settings: CrdbTaskSettings = task_settings
 
     def start_creation(
         self,
         *,
-        members: list[ClusterConnection],
+        members: list[ClusterAddress],
         database: DatabaseToCreate,
         settings: CrdbCreationSettings,
         task_id: str,
@@ -58,14 +62,7 @@ class RestCrdbRepository:
         self._send_task(
             method=HTTPMethod.POST,
             path=CRDB_COLLECTION_PATH,
-            body=crdb_creation_body(
-                name=database.name,
-                default_db_config=CrdbDatabaseToCreate.model_validate(
-                    obj=self._database_body_builder(spec=database)
-                ),
-                members=[member.target for member in members],
-                settings=settings,
-            ).model_dump(mode="json", exclude_none=True),
+            body=self._creation_body(members=members, database=database, settings=settings),
             task_id=task_id,
         )
 
@@ -99,6 +96,18 @@ class RestCrdbRepository:
 
     def start_deletion(self, *, guid: str, task_id: str) -> None:
         self._send_task(method=HTTPMethod.DELETE, path=crdb_item_path(guid=guid), body=None, task_id=task_id)
+
+    def _creation_body(
+        self, *, members: list[ClusterAddress], database: DatabaseToCreate, settings: CrdbCreationSettings
+    ) -> JsonValue:
+        return crdb_creation_body(
+            name=database.name,
+            default_db_config=CrdbDatabaseToCreate.model_validate(
+                obj=self._database_body_builder(spec=database)
+            ),
+            members=[self._connections.open(address=member).target for member in members],
+            settings=settings,
+        ).model_dump(mode="json", exclude_none=True)
 
     def _send_task(self, *, method: HTTPMethod, path: str, body: JsonValue | None, task_id: str) -> None:
         logger.info(msg=f"{method} {path} on {self._connection.api_url} as CRDB task {task_id}")
