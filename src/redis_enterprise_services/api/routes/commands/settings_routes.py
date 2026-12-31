@@ -18,6 +18,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_SETTINGS_UPDATE_PATH,
     DATABASE_SETTINGS_UPDATE_PATH,
 )
+from redis_enterprise_services.enums.route_group import RouteGroup
 from redis_enterprise_services.update.active_active_settings_update import ActiveActiveDatabaseSettingsUpdate
 from redis_enterprise_services.update.requests.update_crdb_settings_request import UpdateCrdbSettingsRequest
 from redis_enterprise_services.update.requests.update_database_settings_request import (
@@ -50,10 +51,12 @@ def start_crdb_settings_update_once(
 
 SETTINGS_ROUTERS: list[APIRouter] = [
     command_router(
+        group=RouteGroup.DATABASES,
         path=DATABASE_SETTINGS_UPDATE_PATH,
         endpoint=start_database_settings_update_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_SETTINGS_UPDATE_PATH,
         endpoint=start_crdb_settings_update_once,
     ),

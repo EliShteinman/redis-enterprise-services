@@ -15,6 +15,7 @@ from redis_enterprise_services.api.request_examples.upgrade_database_request_exa
 from redis_enterprise_services.api.routes.accepted_operation import AcceptedOperation
 from redis_enterprise_services.api.routes.commands.command_router import command_router, start_once
 from redis_enterprise_services.consts.api_paths import CRDB_UPGRADE_PATH, DATABASE_UPGRADE_PATH
+from redis_enterprise_services.enums.route_group import RouteGroup
 from redis_enterprise_services.update.active_active_upgrade import ActiveActiveDatabaseUpgrade
 from redis_enterprise_services.update.requests.upgrade_crdb_request import UpgradeCrdbRequest
 from redis_enterprise_services.update.requests.upgrade_database_request import UpgradeDatabaseRequest
@@ -37,10 +38,12 @@ def start_crdb_upgrade_once(
 
 UPGRADE_ROUTERS: list[APIRouter] = [
     command_router(
+        group=RouteGroup.DATABASES,
         path=DATABASE_UPGRADE_PATH,
         endpoint=start_database_upgrade_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_UPGRADE_PATH,
         endpoint=start_crdb_upgrade_once,
     ),

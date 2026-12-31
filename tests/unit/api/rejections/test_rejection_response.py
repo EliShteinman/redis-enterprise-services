@@ -5,7 +5,7 @@ from fastapi.routing import APIRoute
 
 from redis_enterprise_services.api.rejections.rejection_error import RejectionError
 from redis_enterprise_services.api.rejections.rejection_response import rejection_response
-from redis_enterprise_services.api.routes.command_route_tag import COMMAND_ROUTE_TAG
+from redis_enterprise_services.api.routes.command_route import CommandRoute
 from redis_enterprise_services.enums.errors import ApiErrorCode, ErrorKind
 
 ERROR: RejectionError = RejectionError(
@@ -16,9 +16,7 @@ ERROR: RejectionError = RejectionError(
 def endpoint() -> None: ...
 
 
-COMMAND_ROUTE: APIRoute = APIRoute(
-    path="/command", endpoint=endpoint, methods=["POST"], tags=[COMMAND_ROUTE_TAG]
-)
+COMMAND_ROUTE: CommandRoute = CommandRoute(path="/command", endpoint=endpoint, methods=["POST"])
 
 
 def request_to(*, route: APIRoute | None, method: str) -> Request:

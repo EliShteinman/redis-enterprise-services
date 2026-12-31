@@ -19,6 +19,7 @@ from redis_enterprise_services.creation.active_active_creation import ActiveActi
 from redis_enterprise_services.creation.requests.create_crdb_request import CreateCrdbRequest
 from redis_enterprise_services.creation.requests.create_database_request import CreateDatabaseRequest
 from redis_enterprise_services.creation.single_site_creation import SingleSiteDatabaseCreation
+from redis_enterprise_services.enums.route_group import RouteGroup
 
 
 def start_database_creation_once(
@@ -37,10 +38,12 @@ def start_crdb_creation_once(
 
 CREATION_ROUTERS: list[APIRouter] = [
     command_router(
+        group=RouteGroup.DATABASES,
         path=DATABASE_CREATION_PATH,
         endpoint=start_database_creation_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_CREATION_PATH,
         endpoint=start_crdb_creation_once,
     ),

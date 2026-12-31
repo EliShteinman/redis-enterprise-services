@@ -15,6 +15,7 @@ from redis_enterprise_services.api.request_examples.remove_crdb_site_request_exa
 from redis_enterprise_services.api.routes.accepted_operation import AcceptedOperation
 from redis_enterprise_services.api.routes.commands.command_router import command_router, start_once
 from redis_enterprise_services.consts.api_paths import CRDB_SITE_ADDITION_PATH, CRDB_SITE_REMOVAL_PATH
+from redis_enterprise_services.enums.route_group import RouteGroup
 from redis_enterprise_services.site_change.crdb_site_addition import CrdbSiteAdditionStarter
 from redis_enterprise_services.site_change.crdb_site_removal import CrdbSiteRemovalStarter
 from redis_enterprise_services.site_change.requests.add_crdb_site_request import AddCrdbSiteRequest
@@ -37,10 +38,12 @@ def start_crdb_site_removal_once(
 
 SITE_ROUTERS: list[APIRouter] = [
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_SITE_ADDITION_PATH,
         endpoint=start_crdb_site_addition_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_SITE_REMOVAL_PATH,
         endpoint=start_crdb_site_removal_once,
     ),

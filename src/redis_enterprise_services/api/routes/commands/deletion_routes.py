@@ -19,6 +19,7 @@ from redis_enterprise_services.deletion.active_active_deletion import ActiveActi
 from redis_enterprise_services.deletion.requests.delete_crdb_request import DeleteCrdbRequest
 from redis_enterprise_services.deletion.requests.delete_database_request import DeleteDatabaseRequest
 from redis_enterprise_services.deletion.single_site_deletion import SingleSiteDatabaseDeletion
+from redis_enterprise_services.enums.route_group import RouteGroup
 
 
 def start_database_deletion_once(
@@ -37,10 +38,12 @@ def start_crdb_deletion_once(
 
 DELETION_ROUTERS: list[APIRouter] = [
     command_router(
+        group=RouteGroup.DATABASES,
         path=DATABASE_DELETION_PATH,
         endpoint=start_database_deletion_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_DELETION_PATH,
         endpoint=start_crdb_deletion_once,
     ),

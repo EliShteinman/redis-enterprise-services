@@ -18,6 +18,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_PERMISSIONS_UPDATE_PATH,
     DATABASE_PERMISSIONS_UPDATE_PATH,
 )
+from redis_enterprise_services.enums.route_group import RouteGroup
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
 )
@@ -56,10 +57,12 @@ def start_crdb_permissions_update_once(
 
 PERMISSIONS_ROUTERS: list[APIRouter] = [
     command_router(
+        group=RouteGroup.DATABASES,
         path=DATABASE_PERMISSIONS_UPDATE_PATH,
         endpoint=start_database_permissions_update_once,
     ),
     command_router(
+        group=RouteGroup.CRDBS,
         path=CRDB_PERMISSIONS_UPDATE_PATH,
         endpoint=start_crdb_permissions_update_once,
     ),

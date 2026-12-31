@@ -110,6 +110,22 @@ def test_a_refused_query_carries_the_trace_id_of_the_call(api_schema: BaseSchema
     assert response.json()["trace_id"] == TRACE_ID["trace_id"]
 
 
+def test_every_route_is_in_exactly_one_described_group(app_without_backends: FastAPI) -> None:
+    schema: dict[str, Any] = app_without_backends.openapi()
+    described: set[str] = {tag["name"] for tag in schema["tags"]}
+    groups_by_path: dict[str, list[str]] = {
+        path: operation.get("tags", [])
+        for path, item in schema["paths"].items()
+        for operation in item.values()
+    }
+
+    assert {
+        path: groups
+        for path, groups in groups_by_path.items()
+        if len(groups) != 1 or not described.issuperset(groups)
+    } == {}
+
+
 async def body_that_must_not_be_read() -> Message:
     raise AssertionError("the body was read before the authentication")
 
