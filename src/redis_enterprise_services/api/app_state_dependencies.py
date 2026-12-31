@@ -13,6 +13,7 @@ from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
 )
 from redis_enterprise_services.update.active_active_settings_update import ActiveActiveDatabaseSettingsUpdate
+from redis_enterprise_services.update.active_active_upgrade import ActiveActiveDatabaseUpgrade
 from redis_enterprise_services.update.single_site_permissions_update import (
     SingleSiteDatabasePermissionsUpdate,
 )
@@ -66,6 +67,10 @@ def crdb_settings_update_from_app_state(request: Request) -> ActiveActiveDatabas
 
 def database_upgrade_from_app_state(request: Request) -> SingleSiteDatabaseUpgrade:
     return cast(SingleSiteDatabaseUpgrade, request.app.state.wiring.upgrade.database_upgrade)
+
+
+def crdb_upgrade_from_app_state(request: Request) -> ActiveActiveDatabaseUpgrade:
+    return cast(ActiveActiveDatabaseUpgrade, request.app.state.wiring.upgrade.crdb_upgrade)
 
 
 def crdb_site_addition_from_app_state(request: Request) -> CrdbSiteAdditionStarter:
