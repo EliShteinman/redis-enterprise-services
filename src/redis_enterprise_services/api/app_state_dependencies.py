@@ -12,6 +12,7 @@ from redis_enterprise_services.site_change.crdb_site_removal import CrdbSiteRemo
 from redis_enterprise_services.update.active_active_permissions_update import (
     ActiveActiveDatabasePermissionsUpdate,
 )
+from redis_enterprise_services.update.active_active_settings_update import ActiveActiveDatabaseSettingsUpdate
 from redis_enterprise_services.update.single_site_permissions_update import (
     SingleSiteDatabasePermissionsUpdate,
 )
@@ -52,6 +53,13 @@ def database_settings_update_from_app_state(request: Request) -> SingleSiteDatab
     return cast(
         SingleSiteDatabaseSettingsUpdate,
         request.app.state.wiring.settings_update.database_settings_update,
+    )
+
+
+def crdb_settings_update_from_app_state(request: Request) -> ActiveActiveDatabaseSettingsUpdate:
+    return cast(
+        ActiveActiveDatabaseSettingsUpdate,
+        request.app.state.wiring.settings_update.crdb_settings_update,
     )
 
 

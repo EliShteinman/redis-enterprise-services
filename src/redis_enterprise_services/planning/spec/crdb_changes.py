@@ -8,6 +8,7 @@ from redis_enterprise_services.consts.redis_rules import (
     CRDB_COMPRESSION_MIN,
     SHARDS_COUNT_MAX,
 )
+from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.planning.spec.database_changes import DatabaseChanges
 
 
@@ -30,3 +31,7 @@ class CrdbChanges(DatabaseChanges):
     )
     """The compression level of the traffic between the sites, from 0 (none) to 6 (highest), one value for
     every site."""
+
+    @property
+    def crdb_values(self) -> CrdbValues:
+        return CrdbValues.model_validate(obj=self.model_dump(include=set(CrdbValues.model_fields)))

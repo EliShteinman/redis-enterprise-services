@@ -31,6 +31,7 @@
 | `POST /v1/crdbs/sites/add` | הוספה של קלאסטר ל-CRDB קיים (סעיף 3ד) |
 | `POST /v1/crdbs/sites/remove` | הסרה של קלאסטר מ-CRDB (סעיף 3ד) |
 | `POST /v1/databases/settings/update` | עדכון ההגדרות של DB באתר אחד (סעיף 3ה) |
+| `POST /v1/crdbs/settings/update` | אותו עדכון ב-Active-Active (סעיף 3ה) |
 | `GET /v1/operations/{trace_id}` | סטטוס ותוצאה של כל פעולה |
 | `GET /health` | `200 {"status": "ok"}`. בלי `traceparent` ובלי הזדהות |
 
@@ -378,6 +379,33 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 - **שדה ששונה ידנית ולא נשלח** לא נבדק: התוצאה מחזירה את הערך האמיתי שלו.
 - **הצלחה:** `database` בצורה של תוצאת היצירה, שנקרא מהקלאסטר בסוף העדכון (סעיף 4).
 
+### ב-Active-Active: `POST /v1/crdbs/settings/update`
+
+אותו עדכון, עם ערך אחד לכל האתרים. מה שלא כתוב כאן זהה לאתר אחד.
+
+```json
+{
+  "crdb": {
+    "crdb_guid": "d71cefce-4e31-41fd-b654-37cbb2f39a01",
+    "name": "orders",
+    "sites": [
+      {"cluster": "cluster-a.net-a", "instance_id": 1, "db_uid": 3, "permissions": []},
+      {"cluster": "cluster-b.net-a", "instance_id": 2, "db_uid": 5, "permissions": []}
+    ]
+  },
+  "changes": {"memory_size": 2147483648, "compression": 6, "shards_count": 4}
+}
+```
+
+- **`crdb`:** אותו עץ של המחיקה (סעיף 3ב). אין `target`.
+- **`changes`:** השדות של אתר אחד, ועוד `causal_consistency`, `encryption` ו-`compression` (0–6).
+- **נדחה מיד:** שני אתרים על אותו קלאסטר ⇐ `422 duplicate_sites`. מדיניות שמירה מהקונפיג ששונה בין האתרים ⇐ `500
+  configuration_error`. שליחה של המדיניות בבקשה מונעת את זה.
+- **נדחה, שום דבר לא השתנה** (`rejected`), לפי הסדר: בדיקת העץ של המחיקה ב-AA, אתרים שלא מחזיקים את אותן הגדרות
+  (`sites_diverged`, עם הערך בכל אתר ב-`error.diverged_fields[]`, סעיף 4), ואז `invalid_change` ו-`already_held`.
+- **`shards_count`** ב-CRDB שנוצר בלי Sharding ⇐ `invalid_change`: Redis לא מדליק Sharding ב-CRDB קיים.
+- **הצלחה:** `database` מסוג `active_active`, שנקרא מכל האתרים ומה-CRDB, עם `user_password: null`.
+
 ## 4. התשובה
 
 ### קבלה (`202`)
@@ -555,6 +583,21 @@ instance שייך לאחד הענפים.
 `field` (השם שלו ב-`changes`), `current` (הערך בקלאסטר) ו-`requested` (הערך שבבקשה). אלה הגדרות של ה-DB, בלי
 סודות.
 
+**`error.diverged_fields[]`:** רק ב-`sites_diverged`: לכל שדה שונה `field`, `stored` (הערך השמור ב-CRDB, או `null` כשאין
+שם ערך אחד) ו-`sites[]`, עם `cluster_url` ו-`value` לכל אתר, גם לאתרים שזהים לערך השמור. ב-`compression` ה-CRDB שומר ערך
+לכל אתר, ולכן `stored` הוא `null`, ו-`value` הוא הערך ששמור לאתר.
+
+```json
+{
+  "field": "eviction_policy",
+  "stored": "noeviction",
+  "sites": [
+    {"cluster_url": "https://cluster-a.net-a:9443", "value": "noeviction"},
+    {"cluster_url": "https://cluster-b.net-a:9443", "value": "allkeys-lru"}
+  ]
+}
+```
+
 **`error.kind`:** מה עושים עם השגיאה. כל קוד ממופה לסוג אחד (`ERROR_CODE_RULES` ב-`consts/errors.py`):
 
 | `kind` | משמעות |
@@ -639,7 +682,7 @@ instance שייך לאחד הענפים.
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB, או שם של יוזר שנוסף או של ה-ACL או ה-role שלו, לא עומד בכללי השמות |
 | `no_matching_cluster` | `customer_fixable` | מיד, `422` | אין קלאסטר שמתאים ליעד, או במחיקה, בעדכונים ובהוספה והסרה של אתר: אין קלאסטר עם ה-FQDN |
 | `mixed_networks` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`: אתרים ביותר מרשת אחת. ב-`POST /v1/crdbs/sites/add`: הקלאסטר החדש ברשת אחרת |
-| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update` ו-`POST /v1/crdbs/sites/remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
+| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update`, `POST /v1/crdbs/settings/update` ו-`POST /v1/crdbs/sites/remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
 | `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת, בבקשה עם הזדהות תקינה |
 | `operation_not_found` | `known_failure` | מיד, `404` | `trace_id` לא מוכר, או שהתוצאה שלו כבר פגה |
 | `method_not_allowed` | `needs_investigation` | מיד, `405` | method שהכתובת לא מקבלת. בכתובת שאינה פתוחה רק עם הזדהות תקינה, ואחרת `401` |
@@ -651,8 +694,9 @@ instance שייך לאחד הענפים.
 | `resource_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר: אובייקט של הבקשה מחזיק בקלאסטר שם או סוג אחר, זוג של יוזר בעץ חסר ב-`roles_permissions`, או ב-AA ה-CRDB שומר זוגות אחרים מהעץ |
 | `resource_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר: אובייקט של הבקשה (DB, CRDB, user, role או ACL) כבר לא בקלאסטר. `error.resources[]` מונה בדיוק מה חסר |
 | `foreign_resources` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר: אובייקט שלא בבקשה מחובר ל-DB או לאחד האובייקטים שלו, או role עם `resources` ריק |
-| `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר ב-AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
-| `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכון הרשאות ובהוספה והסרה של אתר ב-AA: ה-DB המקומי של אתר חסר כשה-CRDB קיים (מחיקת ה-CRDB הייתה נתקעת) |
+| `crdb_members_mismatch` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר ב-AA: ל-CRDB יש אתרים או instances אחרים מהבקשה |
+| `local_database_missing` | `needs_investigation` | בסטטוס, `rejected` | במחיקה, בעדכונים ובהוספה והסרה של אתר ב-AA: ה-DB המקומי של אתר חסר כשה-CRDB קיים (מחיקת ה-CRDB הייתה נתקעת) |
+| `sites_diverged` | `needs_investigation` | בסטטוס, `rejected` | בעדכון הגדרות ב-AA: האתרים לא מחזיקים את אותן הגדרות, או לא את אלה ששמורות ב-CRDB. `error.diverged_fields[]` מונה כל שדה עם הערך בכל אתר |
 | `invalid_change` | `customer_fixable` | בסטטוס, `rejected` | בעדכון הגדרות: ערך שאי אפשר להגיע אליו מהערך שבקלאסטר (סעיף 3ה). `error.fields[]` מונה כל שדה עם הערך הנוכחי והמבוקש |
 | `already_held` | `customer_fixable` | בסטטוס, `rejected` | בעדכון הגדרות: שדה שכבר מחזיק בקלאסטר את הערך המבוקש. `error.fields[]` מונה כל שדה כזה |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`) |

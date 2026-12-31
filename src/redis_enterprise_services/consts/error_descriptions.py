@@ -4,6 +4,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_CREATION_PATH,
     CRDB_DELETION_PATH,
     CRDB_PERMISSIONS_UPDATE_PATH,
+    CRDB_SETTINGS_UPDATE_PATH,
     CRDB_SITE_ADDITION_PATH,
     CRDB_SITE_REMOVAL_PATH,
     DATABASE_CREATION_PATH,
@@ -118,6 +119,22 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
             "configuration_error (the configured policy of a new data_persistence cannot be built, and the "
             "message says what in the configuration is wrong) or internal_error (a fixed message; the "
             "details are in the service log, by trace_id)."
+        ),
+    },
+    CRDB_SETTINGS_UPDATE_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
+        HTTPStatus.UNPROCESSABLE_CONTENT: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error; also changes without a field, a field that is not edited here such "
+            "as name, version, sharding or shard_key_regex, or aof_policy or snapshot_policy sent with "
+            "another data_persistence), no configured cluster has the FQDN of a site's cluster "
+            "(no_matching_cluster), or two sites name the same cluster (duplicate_sites)."
+        ),
+        HTTPStatus.INTERNAL_SERVER_ERROR: (
+            "configuration_error (the configured policy of a new data_persistence cannot be built or differs "
+            "between the sites, and the message says what in the configuration is wrong; sending the policy "
+            "in the request avoids a difference) or internal_error (a fixed message; the details are in the "
+            "service log, by trace_id)."
         ),
     },
     CRDB_SITE_ADDITION_PATH: {
