@@ -58,8 +58,7 @@ class UpdateCrdbInstancesStep(ReturnedOutcomeStep[UpdateCrdbInstancesInput, Crdb
     ) -> None:
         keep_result(result=self._current(step_input=step_input))
         self._apply(
-            coordinator=step_input.coordinator,
-            guid=step_input.guid,
+            step_input=step_input,
             values_by_instance=step_input.values_by_instance,
             task_id=step_input.task_id,
         )
@@ -84,9 +83,8 @@ class UpdateCrdbInstancesStep(ReturnedOutcomeStep[UpdateCrdbInstancesInput, Crdb
 
     def compensate(self, *, step_input: UpdateCrdbInstancesInput, result: CrdbInstancesSnapshot) -> None:
         logger.info(msg=f"restoring the instance values of CRDB {step_input.guid}")
-        undo_id: str = undo_task_id(task_id=step_input.task_id)
-        self._wait_for_running_update_and_undo(
-            coordinator=step_input.coordinator, task_id=step_input.task_id, undo_id=undo_id
+        self._crdb_tasks.wait_if_task_or_undo_is_running(
+            cluster=step_input.coordinator, task_id=step_input.task_id
         )
         crdb_holds: HeldValues = self._held(step_input=step_input, old=result)
         match crdb_holds:
@@ -94,19 +92,12 @@ class UpdateCrdbInstancesStep(ReturnedOutcomeStep[UpdateCrdbInstancesInput, Crdb
                 logger.info(msg=f"CRDB {step_input.guid} already has its old instance values")
             case HeldValues.NEW:
                 self._apply(
-                    coordinator=step_input.coordinator,
-                    guid=step_input.guid,
+                    step_input=step_input,
                     values_by_instance=result.values_by_instance,
-                    task_id=undo_id,
+                    task_id=undo_task_id(task_id=step_input.task_id),
                 )
             case HeldValues.NEITHER:
                 raise changed_after_update_error(guid=step_input.guid)
-
-    def _wait_for_running_update_and_undo(
-        self, *, coordinator: ClusterAddress, task_id: str, undo_id: str
-    ) -> None:
-        for sent_task_id in (task_id, undo_id):
-            self._crdb_tasks.wait_if_running(cluster=coordinator, task_id=sent_task_id)
 
     def _held(self, *, step_input: UpdateCrdbInstancesInput, old: CrdbInstancesSnapshot) -> HeldValues:
         current: CrdbInstancesSnapshot = self._current(step_input=step_input)
@@ -128,14 +119,14 @@ class UpdateCrdbInstancesStep(ReturnedOutcomeStep[UpdateCrdbInstancesInput, Crdb
         )
 
     def _apply(
-        self, *, coordinator: ClusterAddress, guid: str, values_by_instance: InstanceValues, task_id: str
+        self, *, step_input: UpdateCrdbInstancesInput, values_by_instance: InstanceValues, task_id: str
     ) -> None:
-        repository: RestCrdbRepository = self._crdbs.open(address=coordinator)
+        repository: RestCrdbRepository = self._crdbs.open(address=step_input.coordinator)
         self._crdb_tasks.send_and_wait(
             send=lambda: repository.start_instances_update(
-                guid=guid, values_by_instance=values_by_instance, task_id=task_id
+                guid=step_input.guid, values_by_instance=values_by_instance, task_id=task_id
             ),
-            cluster=coordinator,
+            cluster=step_input.coordinator,
             task_id=task_id,
         )
 
