@@ -14,14 +14,17 @@ from redis_enterprise_services.databases.database_to_create import DatabaseToCre
 from redis_enterprise_services.dtos.cluster.crdb_task import CrdbTask
 from redis_enterprise_services.dtos.steps.created_crdb import CreatedCrdb
 from redis_enterprise_services.enums.saga import StepKind
-from redis_enterprise_services.exceptions.base import RedisEnterpriseServicesError
 from redis_enterprise_services.exceptions.cluster import (
-    CrdbLeftoverUnknownError,
     CrdbTaskFailedError,
     UnreadableClusterResponseError,
 )
-from redis_enterprise_services.exceptions.saga import StepNeedsManualInterventionError
 from redis_enterprise_services.saga.contract.saga_step import KeepResult
+from redis_enterprise_services.steps.crdb.crdb_left_behind import (
+    SentCrdbCreation,
+    ensure_a_failed_send_left_no_crdb,
+    ensure_a_failed_task_left_no_crdb,
+    ensure_an_unknown_task_left_no_crdb,
+)
 from redis_enterprise_services.steps.returned_outcome_step import ReturnedOutcomeStep
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -42,6 +45,10 @@ class CreateCrdbInput(BaseModel):
             raise ValueError(f"the coordinator {self.coordinator.api_url} is not one of the CRDB members")
         return self
 
+    @property
+    def sent_creation(self) -> SentCrdbCreation:
+        return SentCrdbCreation(coordinator=self.coordinator, name=self.database.name, task_id=self.task_id)
+
 
 class CreateCrdbStep(ReturnedOutcomeStep[CreateCrdbInput, CreatedCrdb]):
     def __init__(
@@ -59,7 +66,9 @@ class CreateCrdbStep(ReturnedOutcomeStep[CreateCrdbInput, CreatedCrdb]):
         try:
             task: CrdbTask = self._send_creation_and_wait(step_input=step_input)
         except CrdbTaskFailedError as task_error:
-            self._reject_a_crdb_left_by_a_failed_send(step_input=step_input, task_error=task_error)
+            ensure_a_failed_send_left_no_crdb(
+                crdbs=self._crdbs, creation=step_input.sent_creation, task_error=task_error
+            )
             raise
         keep_result(result=created_crdb(task=task, task_id=step_input.task_id))
 
@@ -101,7 +110,7 @@ class CreateCrdbStep(ReturnedOutcomeStep[CreateCrdbInput, CreatedCrdb]):
     def _outcome_of_sent_task(self, *, step_input: CreateCrdbInput) -> CreatedCrdb | None:
         task: CrdbTask | None = self._finished_task_if_sent(step_input=step_input)
         if not task:
-            self._reject_a_crdb_left_behind(step_input=step_input, why="is unknown, perhaps expired")
+            ensure_an_unknown_task_left_no_crdb(crdbs=self._crdbs, creation=step_input.sent_creation)
             logger.info(msg=f"CRDB task {step_input.task_id} never ran, which leaves nothing behind")
             return None
         return created_crdb(task=task, task_id=step_input.task_id)
@@ -110,23 +119,8 @@ class CreateCrdbStep(ReturnedOutcomeStep[CreateCrdbInput, CreatedCrdb]):
         try:
             return self._crdb_tasks.finish_if_sent(cluster=step_input.coordinator, task_id=step_input.task_id)
         except CrdbTaskFailedError:
-            self._reject_a_crdb_left_behind(step_input=step_input, why="failed")
+            ensure_a_failed_task_left_no_crdb(crdbs=self._crdbs, creation=step_input.sent_creation)
             raise
-
-    def _reject_a_crdb_left_by_a_failed_send(
-        self, *, step_input: CreateCrdbInput, task_error: CrdbTaskFailedError
-    ) -> None:
-        try:
-            self._reject_a_crdb_left_behind(step_input=step_input, why="failed")
-        except StepNeedsManualInterventionError:
-            raise
-        except RedisEnterpriseServicesError as error:
-            raise leftover_unknown_error(task_error=task_error, error=error) from error
-
-    def _reject_a_crdb_left_behind(self, *, step_input: CreateCrdbInput, why: str) -> None:
-        name: str = step_input.database.name
-        if name in self._crdbs.open(address=step_input.coordinator).list_crdb_names():
-            raise left_behind_error(task_id=step_input.task_id, why=why, name=name)
 
     def _exists(self, *, coordinator: ClusterAddress, guid: str) -> bool:
         return not self._crdb_deletion.crdb_is_gone(coordinator=coordinator, guid=guid)
@@ -138,18 +132,3 @@ def created_crdb(*, task: CrdbTask, task_id: str) -> CreatedCrdb:
             message=f"CRDB task {task_id} finished without {CRDB_GUID_FIELD}"
         )
     return CreatedCrdb(guid=task.crdb_guid)
-
-
-def leftover_unknown_error(
-    *, task_error: CrdbTaskFailedError, error: RedisEnterpriseServicesError
-) -> CrdbLeftoverUnknownError:
-    return CrdbLeftoverUnknownError(
-        message=f"{task_error.message}, and whether it left a CRDB behind could not be read: {error.message}",
-        cluster=error.cluster,
-    )
-
-
-def left_behind_error(*, task_id: str, why: str, name: str) -> StepNeedsManualInterventionError:
-    return StepNeedsManualInterventionError(
-        message=f"CRDB task {task_id} {why}, but a CRDB named {name} exists, so it may be this creation's"
-    )
