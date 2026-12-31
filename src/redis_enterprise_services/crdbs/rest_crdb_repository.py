@@ -72,12 +72,7 @@ class RestCrdbRepository:
         self._send_task(
             method=HTTPMethod.POST,
             path=CRDB_COLLECTION_PATH,
-            body=crdb_creation_body(
-                name=database.name,
-                default_db_config=self._database_body_builder(spec=database),
-                members=[self._connections.open(address=member).target for member in members],
-                settings=settings,
-            ).model_dump(mode="json", by_alias=True, exclude_none=True),
+            body=self._creation_body(members=members, database=database, settings=settings),
             task_id=task_id,
         )
 
@@ -150,6 +145,16 @@ class RestCrdbRepository:
 
     def start_deletion(self, *, guid: str, task_id: str) -> None:
         self._send_task(method=HTTPMethod.DELETE, path=crdb_item_path(guid=guid), body=None, task_id=task_id)
+
+    def _creation_body(
+        self, *, members: list[ClusterAddress], database: DatabaseToCreate, settings: CrdbCreationSettings
+    ) -> JsonValue:
+        return crdb_creation_body(
+            name=database.name,
+            default_db_config=self._database_body_builder(spec=database),
+            members=[self._connections.open(address=member).target for member in members],
+            settings=settings,
+        ).model_dump(mode="json", by_alias=True, exclude_none=True)
 
     def _start_removal(self, *, guid: str, body: CrdbInstanceRemoval, task_id: str) -> None:
         self._send_task(

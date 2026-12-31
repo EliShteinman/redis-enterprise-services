@@ -91,8 +91,7 @@ class UpgradeCrdbStep(
             return kept_result
         if not self._ensure_upgraded_if_sent(step_input=step_input):
             return None
-        upgraded: UpgradedVersion = UpgradedVersion(version=step_input.version)
-        return upgraded
+        return UpgradedVersion(version=step_input.version)
 
     def _ensure_upgraded_if_sent(self, *, step_input: UpgradeCrdbInput) -> bool:
         failure: CrdbTaskFailedError | None = None
