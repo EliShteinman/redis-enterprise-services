@@ -6,4 +6,4 @@ from redis_enterprise_services.config.service.server_settings import ServerSetti
 
 def serve() -> None:
     server: ServerSettings = ServerSettings.load()
-    uvicorn.run(app=create_app(), host=server.host, port=server.port, log_config=None)
+    uvicorn.run(app=create_app(), host=server.host, port=server.port, log_config=None, ws="none")

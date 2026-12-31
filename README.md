@@ -99,7 +99,7 @@ that keeps the saga state, and the credentials its caller logs in with:
   `rediss://...`).
 - `RES_STATE__KEY_PREFIX`: the prefix of every key the service writes there (for example `res:`), the one its Redis
   user is allowed to use.
-- `RES_AUTH__USERNAME` and `RES_AUTH__PASSWORD`: the HTTP Basic credentials every `/v1/` request must carry. They are
+- `RES_AUTH__USERNAME` and `RES_AUTH__PASSWORD`: the HTTP Basic credentials every request must carry, except to `/health`, `/openapi.json` and `/docs`. Printable ASCII only, and no `:` in the username. They are
   read only from the environment: an `auth` key in a config file stops the service at start.
 
 Locally they can be kept in a `.env` file instead. It is read from the working directory, so run the service from the
@@ -175,7 +175,7 @@ What to fill:
 | `clusterClient.url` | the URL of the proxy; the service gets it as `RES_CLUSTER_CLIENT__URL` |
 | `files` | for each of the four files the service reads, the name of the file in `helm/files/` that is mounted under it |
 | `secret.RES_STATE__URL`, `secret.RES_STATE__KEY_PREFIX` | the access to the Redis that keeps the saga state |
-| `secret.RES_AUTH__USERNAME`, `secret.RES_AUTH__PASSWORD` | the HTTP Basic credentials the adapter sends on every `/v1/` request |
+| `secret.RES_AUTH__USERNAME`, `secret.RES_AUTH__PASSWORD` | the HTTP Basic credentials the adapter sends on every request |
 | `secret.ELASTIC_PASSWORD` | the password of the collector's Elasticsearch user, required when `collector.enabled` is true |
 | `collector.enabled`, `collector.elasticsearch` | the sidecar and the Elasticsearch it sends to (endpoint, username) |
 | `config` | non-secret `RES_*` overrides for the environment |
