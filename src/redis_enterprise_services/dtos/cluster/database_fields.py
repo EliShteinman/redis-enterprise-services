@@ -43,6 +43,9 @@ class DatabaseFields(BaseModel):
     def with_only_fields(self, *, names: list[str]) -> DatabaseFields:
         return DatabaseFields.model_validate(obj=self.model_dump(include=set(names)))
 
+    def without(self, *, names: list[str]) -> DatabaseFields:
+        return self.model_copy(update=dict.fromkeys(names))
+
     def with_missing_permissions_as_empty(self) -> DatabaseFields:
         return self.model_copy(update={"roles_permissions": self.roles_permissions or []})
 

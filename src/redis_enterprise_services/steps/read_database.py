@@ -13,6 +13,7 @@ from redis_enterprise_services.databases.database_value_checks import (
 from redis_enterprise_services.databases.rest_database_fields_repository import RestDatabaseFieldsRepository
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
+from redis_enterprise_services.enums.saga import StepKind
 from redis_enterprise_services.steps.read_only_step import ReadOnlyStep
 
 
@@ -38,3 +39,9 @@ class ReadDatabaseStep(ReadOnlyStep[ReadDatabaseInput, DatabaseFieldsSnapshot]):
             expected_values=step_input.expected_values,
         )
         return snapshot
+
+
+class ReadDatabaseAfterPivotStep(ReadDatabaseStep):
+    @property
+    def kind(self) -> StepKind:
+        return StepKind.RETRIABLE

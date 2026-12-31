@@ -6,12 +6,14 @@ from redis_enterprise_services.config.defaults.database_defaults_settings import
     DatabaseDefaultsSettings,
 )
 from redis_enterprise_services.databases.new_database import NewDatabase
+from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.enums.cluster import ClusterType, Environment
 from redis_enterprise_services.enums.database import DatabaseKind
 from redis_enterprise_services.exceptions.configuration import ConfigurationError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.models.crdb_values import CrdbValues
 from redis_enterprise_services.models.database_values import DatabaseValues, SnapshotRule
+from redis_enterprise_services.planning.spec.database_changes import DatabaseChanges
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
 from redis_enterprise_services.planning.spec.database_defaults_validation import (
     reject_invalid_defaults_on_any_cluster,
@@ -523,6 +525,40 @@ def test_a_crdb_field_left_out_of_the_request_comes_from_config() -> None:
     assert DEFAULTS.crdb_settings(
         cluster=cluster(crdb={"compression": 6}), requested=CrdbSpec(causal_consistency=True)
     ) == CrdbCreationSettings(causal_consistency=True, encryption=False, compression=6)
+
+
+@pytest.mark.parametrize(
+    argnames=("requested", "sent"),
+    argvalues=[
+        pytest.param(
+            {"data_persistence": "snapshot"},
+            {"data_persistence": "snapshot", "snapshot_policy": [{"secs": 3600, "writes": 1}]},
+            id="new_mode_gets_its_configured_policy",
+        ),
+        pytest.param(
+            {"data_persistence": "aof", "aof_policy": "appendfsync-always"},
+            {"data_persistence": "aof", "aof_policy": "appendfsync-always"},
+            id="policy_sent_with_the_mode_wins",
+        ),
+        pytest.param(
+            {"eviction_policy": "allkeys-lru"}, {"eviction_policy": "allkeys-lru"}, id="no_mode_change"
+        ),
+    ],
+)
+def test_changes_get_only_the_configured_policy_of_a_new_persistence_mode(
+    requested: dict[str, JsonValue], sent: dict[str, JsonValue]
+) -> None:
+    defaults: DatabaseDefaults = DatabaseDefaults(
+        settings=defaults_settings(database={"data_persistence": "aof"})
+    )
+
+    filled: DatabaseFields = defaults.fill_in_changes(
+        cluster=cluster(),
+        changes=DatabaseChanges.model_validate(obj=requested),
+        kind=DatabaseKind.SINGLE_SITE,
+    )
+
+    assert filled == DatabaseFields.model_validate(obj=sent)
 
 
 def test_persistence_values_that_name_another_mode_stop_the_startup() -> None:
