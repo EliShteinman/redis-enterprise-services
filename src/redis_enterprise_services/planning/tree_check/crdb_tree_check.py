@@ -31,8 +31,20 @@ class CrdbTreeCheck:
         self._database_tree_check: DatabaseTreeCheck = database_tree_check
 
     def ensure_exactly_the_tree(self, *, tree: CrdbTree, addresses: list[ClusterAddress]) -> None:
+        self._ensure_on(tree=tree, addresses=addresses, checked=checked_sites(tree=tree, addresses=addresses))
+
+    def ensure_the_tree_except_on(
+        self, *, unread_index: int, tree: CrdbTree, addresses: list[ClusterAddress]
+    ) -> None:
+        sites: list[CheckedSite] = checked_sites(tree=tree, addresses=addresses)
+        self._ensure_on(
+            tree=tree, addresses=addresses, checked=sites[:unread_index] + sites[unread_index + 1 :]
+        )
+
+    def _ensure_on(
+        self, *, tree: CrdbTree, addresses: list[ClusterAddress], checked: list[CheckedSite]
+    ) -> None:
         guid: str = str(tree.crdb_guid)
-        checked: list[CheckedSite] = checked_sites(tree=tree, addresses=addresses)
         members: list[Member] = members_of(sites=tree.sites, addresses=addresses)
         crdbs: list[Crdb | None] = [self._read(address=site.address, guid=guid) for site in checked]
         crdb_presence: CrdbPresence = CrdbPresence(guid=guid, is_gone=not any(crdbs))

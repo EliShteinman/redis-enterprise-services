@@ -91,6 +91,11 @@ ERROR_CODE_RULES: dict[ErrorCode, ErrorCodeRule] = {
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
         meaning="the database is not active on the cluster, so the change did not start",
     ),
+    PublicErrorCode.SITE_STILL_ANSWERS: ErrorCodeRule(
+        kind=ErrorKind.KNOWN_FAILURE,
+        http_status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        meaning="the site to remove by force answers, even if with an error",
+    ),
     PublicErrorCode.CLUSTER_UNAVAILABLE: ErrorCodeRule(
         kind=ErrorKind.KNOWN_FAILURE,
         http_status=HTTPStatus.INTERNAL_SERVER_ERROR,

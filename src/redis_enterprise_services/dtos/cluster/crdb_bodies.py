@@ -48,6 +48,9 @@ class Crdb(BaseModel):
     featureset_version: int | None = None
     protocol_version: int | None = None
 
+    def has_instance(self, *, instance_id: int) -> bool:
+        return instance_id in {instance.id for instance in self.instances}
+
     def instance_on(self, *, api_url: str) -> CrdbInstance | None:
         return next(
             (
@@ -110,6 +113,7 @@ class CrdbInstanceAddition(BaseModel):
 
 class InstancesToRemove(BaseModel):
     instances: list[int]
+    force_remove: bool | None = None
 
 
 class CrdbInstanceRemoval(BaseModel):

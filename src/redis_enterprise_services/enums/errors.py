@@ -17,6 +17,7 @@ class PublicErrorCode(StrEnum):
     INVALID_CHANGE = "invalid_change"
     ALREADY_HELD = "already_held"
     RESOURCE_NOT_READY = "resource_not_ready"
+    SITE_STILL_ANSWERS = "site_still_answers"
     CLUSTER_UNAVAILABLE = "cluster_unavailable"
     CLUSTER_REQUEST_FAILED = "cluster_request_failed"
     CLUSTER_TIMEOUT = "cluster_timeout"

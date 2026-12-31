@@ -1,5 +1,6 @@
 from redis_enterprise_services.exceptions.base import ClusterErrorDetails, DivergedField, SiteValue
 from redis_enterprise_services.exceptions.cluster import ClusterRejectedRequestError
+from redis_enterprise_services.exceptions.cluster_client import ClusterClientTimeoutError
 from redis_enterprise_services.exceptions.planning import NameTakenError, SitesDivergedError
 from redis_enterprise_services.exceptions.saga import InvalidPlanError
 from redis_enterprise_services.operations.errors.public_error import PublicError
@@ -18,6 +19,10 @@ def test_an_error_is_published_with_the_public_code_and_kind_of_its_exception() 
     published: PublicError = public_error_of(error=REJECTED)
 
     assert (published.code, published.kind) == ("cluster_request_failed", "known_failure")
+
+
+def test_a_cluster_that_did_not_answer_in_time_is_unavailable() -> None:
+    assert public_error_of(error=ClusterClientTimeoutError(message="m")).code == "cluster_unavailable"
 
 
 def test_only_a_code_that_shows_cluster_details_names_the_cluster() -> None:

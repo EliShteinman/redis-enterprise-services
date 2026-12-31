@@ -11,6 +11,7 @@ from redis_enterprise_services.config.redis_api.redis_api_settings import CrdbTa
 from redis_enterprise_services.crdbs.rest_crdb_repository import RestCrdbRepository
 from redis_enterprise_services.databases.creation_body import DatabaseCreationBodyBuilder
 from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
+from redis_enterprise_services.dtos.cluster.cluster_messages import ClusterCall
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
 from redis_enterprise_services.exceptions.cluster import (
     CrdbTaskIdMismatchError,
@@ -110,3 +111,38 @@ def test_a_creation_sends_the_database_as_a_single_site_creation_does() -> None:
         "tags": [],
         "authentication_redis_pass": "s3cret",
     }
+
+
+def repository_over(*, connection: MagicMock) -> RestCrdbRepository:
+    connection.send.return_value = SuccessfulClusterResponse(body={"id": "t"}, cluster_state_id=None)
+    return RestCrdbRepository(
+        connection=connection,
+        connections=create_autospec(spec=ClusterConnections, instance=True),
+        database_body_builder=DatabaseCreationBodyBuilder(default_tags=[]),
+        task_settings=CrdbTaskSettings(),
+    )
+
+
+def sent_by(*, connection: MagicMock) -> tuple[str, str, JsonValue]:
+    call: ClusterCall = connection.send.call_args.kwargs["call"]
+    return call.method, call.path, call.body
+
+
+def test_a_regular_removal_does_not_mention_force() -> None:
+    connection: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
+
+    repository_over(connection=connection).start_instance_removal(guid="g", instance_id=2, task_id="t")
+
+    assert "force_remove" not in str(sent_by(connection=connection))
+
+
+def test_a_forced_removal_asks_the_cluster_to_force_it() -> None:
+    connection: MagicMock = create_autospec(spec=ClusterConnection, instance=True)
+
+    repository_over(connection=connection).start_forced_instance_removal(guid="g", instance_id=2, task_id="t")
+
+    assert sent_by(connection=connection) == (
+        "POST",
+        "/v1/crdbs/g/updates",
+        {"remove_instances": {"instances": [2], "force_remove": True}},
+    )

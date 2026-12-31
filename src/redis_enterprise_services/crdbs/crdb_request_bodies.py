@@ -54,3 +54,7 @@ def instance_addition_body(*, member: ClusterTarget, compression: int) -> CrdbIn
 
 def instance_removal_body(*, instance_id: int) -> CrdbInstanceRemoval:
     return CrdbInstanceRemoval(remove_instances=InstancesToRemove(instances=[instance_id]))
+
+
+def forced_instance_removal_body(*, instance_id: int) -> CrdbInstanceRemoval:
+    return CrdbInstanceRemoval(remove_instances=InstancesToRemove(instances=[instance_id], force_remove=True))
