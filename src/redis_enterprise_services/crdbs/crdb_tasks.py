@@ -85,6 +85,10 @@ class CrdbTasks:
         logger.info(msg=f"waiting for CRDB task {task_id} to end before deciding")
         self._wait_ignoring_failure(cluster=cluster, task_id=task_id)
 
+    def wait_if_task_or_undo_is_running(self, *, cluster: ClusterAddress, task_id: str) -> None:
+        for sent_task_id in (task_id, undo_task_id(task_id=task_id)):
+            self.wait_if_running(cluster=cluster, task_id=sent_task_id)
+
     def _read_task(self, *, cluster: ClusterAddress, task_id: str) -> CrdbTask:
         return read_crdb_task(connection=self._connections.open(address=cluster), task_id=task_id)
 
