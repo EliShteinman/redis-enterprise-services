@@ -12,6 +12,7 @@ CRDB_STEP_KEY: str = "crdb"
 LOCAL_DATABASE_STEP_KEY: str = "local-database"
 DELETE_DATABASE_STEP_KEY: str = "delete-database"
 READ_CRDB_STEP_KEY: str = "read-crdb"
+DELETE_CRDB_STEP_KEY: str = "delete-crdb"
 
 
 def acl_step_key(*, user_name: str) -> str:

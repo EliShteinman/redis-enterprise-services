@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
+from redis_enterprise_services.planning.spec.database_tree import SiteTree
 
 SITE_KEY_SEPARATOR: str = "/"
 
@@ -43,6 +44,13 @@ class Site(BaseModel):
         return address_of(cluster=self.cluster)
 
 
+class PlacedSite(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    site: Site
+    tree: SiteTree
+
+
 class Sites(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
@@ -63,6 +71,9 @@ class Sites(BaseModel):
     @property
     def addresses(self) -> list[ClusterAddress]:
         return [site.address for site in self.members]
+
+    def placed(self, *, trees: list[SiteTree]) -> list[PlacedSite]:
+        return [PlacedSite(site=site, tree=tree) for site, tree in zip(self.members, trees, strict=True)]
 
     def cluster_of_step(self, *, step_key: str) -> ConfiguredCluster:
         for site in self.members:

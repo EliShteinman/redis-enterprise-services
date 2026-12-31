@@ -13,7 +13,7 @@ from redis_enterprise_services.planning.spec.database_tree import DatabaseTree, 
 from redis_enterprise_services.resources.models import DeletedResource, DeleteResourceInput
 from redis_enterprise_services.saga.contract.saga_step import SagaStep
 from redis_enterprise_services.saga.plan.planned_step import PlannedStep
-from redis_enterprise_services.saga.plan.saga_plan import SagaPlan
+from redis_enterprise_services.saga.plan.saga_plan import AnyPlannedStep, SagaPlan
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -42,14 +42,7 @@ class SingleSiteDeletionPlanner:
         deletions: list[PlannedDeletion] = self.planned_deletions(cluster=cluster, tree=tree)
         logger.info(msg=f"deleting {tree.name} on {cluster.fqdn} plans {len(deletions)} steps")
         return SagaPlan(
-            steps=[
-                PlannedStep(
-                    key=planned.step_key,
-                    step=self._step_by_type[planned.resource_type],
-                    build_input=partial(fixed_input, step_input=planned.deletion),
-                )
-                for planned in deletions
-            ],
+            steps=[self.planned_step(planned=planned) for planned in deletions],
             lock_keys=lock_keys(
                 clusters=[cluster],
                 database_name=tree.name,
@@ -57,21 +50,30 @@ class SingleSiteDeletionPlanner:
             ),
         )
 
+    def planned_step(self, *, planned: PlannedDeletion) -> AnyPlannedStep:
+        return PlannedStep(
+            key=planned.step_key,
+            step=self._step_by_type[planned.resource_type],
+            build_input=partial(fixed_input, step_input=planned.deletion),
+        )
+
     def planned_deletions(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> list[PlannedDeletion]:
-        address: ClusterAddress = address_of(cluster=cluster)
         database_deletion: PlannedDeletion = planned_deletion(
             step_key=DELETE_DATABASE_STEP_KEY,
             resource_type=ClusterResourceKind.DATABASE,
-            address=address,
+            address=address_of(cluster=cluster),
             uid=tree.db_uid,
             name=tree.name,
         )
-        user_deletions: list[PlannedDeletion] = [
+        return [database_deletion, *self.user_deletions(cluster=cluster, tree=tree)]
+
+    def user_deletions(self, *, cluster: ConfiguredCluster, tree: DatabaseTree) -> list[PlannedDeletion]:
+        address: ClusterAddress = address_of(cluster=cluster)
+        return [
             deletion
             for user in tree.permissions
             for deletion in self._deletions_of_user(address=address, database_name=tree.name, user=user)
         ]
-        return [database_deletion, *user_deletions]
 
     def _deletions_of_user(
         self, *, address: ClusterAddress, database_name: str, user: UserTree
