@@ -78,8 +78,8 @@ cluster-client. מה בנוי ומה מתוכנן: `creation.md`, `planned.md`. 
 
 - יצירה: `POST /v1/bdbs` מחזיר את ה-bdb המלא עם `uid`, `status: pending` ו-`action_uid`.
 - **התשובות ליצירה, ל-`GET` המלא ולמחיקה כוללות `authentication_redis_pass`, `authentication_admin_pass` ו-
-  `authentication_sasl_pass` בטקסט גלוי.** לכן השירות מוחק אותם (`DATABASE_API.secret_fields` ב-`consts/resource_apis.py`) מכל אובייקט לפני שהוא נשמר,
-  אחרי בדיקת השלמות.
+  `authentication_sasl_pass` בטקסט גלוי.** השירות קורא ושומר רק את הראשון, כי הוא חוזר בתוצאה (`default-user-password.md`). השניים האחרים לא
+  נקראים לשום מודל.
 - `default_user: true` עם `authentication_redis_pass` ⇐ חיבור בלי סיסמה נדחה (`NOAUTH`), ועם הסיסמה עובד. בלי
   סיסמה, כל אחד מתחבר.
 - **החלפת הסיסמה של `default_user`** (`/v1/bdbs/{uid}/passwords`, גוף `{"password"}`; נבדק ב-8.2.0-25, 2026-12-23). לכל DB כמה

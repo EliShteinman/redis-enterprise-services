@@ -131,6 +131,6 @@ x-target-cluster-state-id: 155          (אופציונלי)
 |---|---|---|
 | C12 | cluster-client לא רושם ללוג את `x-target-authorization` | |
 | C13 | cluster-client לא רושם ללוג סודות מתוך גוף התשובה, גם ב-failure log | תשובות bdb ו-crdb כוללות `authentication_admin_pass` ו-`authentication_redis_pass` בטקסט גלוי. תשובת crdb כוללת גם `instances[].cluster.credentials.password` (בבדיקה ריק, אבל נמחק כמו סוד) |
-| C14 | cluster-client לא רושם ללוג את גוף הבקשה של `POST /v1/bdbs`, `POST /v1/users`, `PUT /v1/users` ו-`POST /v1/crdbs`, ובהמשך גם של `/v1/users/password` | הם כוללים סיסמאות. ב-`POST /v1/bdbs`: הסיסמה של `default_user` (`authentication_redis_pass`). ב-`POST /v1/crdbs`: אותה סיסמה, ופרטי הגישה של admin לכל קלאסטר |
+| C14 | cluster-client לא רושם ללוג את גוף הבקשה של `POST /v1/bdbs`, `POST /v1/users`, `PUT /v1/users`, `PUT /v1/bdbs/{uid}`, `POST /v1/crdbs` ו-`PATCH /v1/crdbs/{guid}`, ובהמשך גם של `/v1/users/password` | הם כוללים סיסמאות. ב-`POST /v1/bdbs`: הסיסמה של `default_user` (`authentication_redis_pass`), וכך גם ב-`PUT /v1/bdbs/{uid}` וב-`PATCH /v1/crdbs/{guid}` כשמחליפים אותה. ב-`POST /v1/crdbs`: אותה סיסמה, ופרטי הגישה של admin לכל קלאסטר |
 
 הדרישות חלות על כל רמות הלוג חוץ מ-DEBUG.

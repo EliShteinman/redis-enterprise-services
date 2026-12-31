@@ -17,7 +17,7 @@
 | מזהה בקשה | header `traceparent` בפורמט W3C, חובה ב-routes של `/v1/`. חסר או לא תקין ⇐ `422 validation_error` על `header.traceparent`. ה-`trace_id` של הפעולה הוא ה-trace id שבו (32 תווי hex) |
 | אסינכרוני | פקודה מחזירה מיד `202` עם `trace_id` בלבד. המצב והתוצאה רק בשאילתת הסטטוס (סעיף 5) |
 | IDs | ביצירה לא שולחים IDs. הם חוזרים בתוצאה, ובמחיקה ובעדכונים שולחים אותם מהתוצאה האחרונה (של היצירה או של עדכון קודם) |
-| סיסמאות | סיסמה של יוזר נשלחת בבקשה וחוזרת בתוצאה (הקלאסטר לא מחזיר סיסמאות, ולכן חוזרת זו שהוא קיבל). בעדכון ההרשאות היא חוזרת רק כשהעדכון קבע אותה, ואחרת `null`. סיסמאות פנימיות של ה-DB ושל הקלאסטר לא חוזרות ולא נשמרות |
+| סיסמאות | סיסמה של יוזר נשלחת בבקשה וחוזרת בתוצאה (הקלאסטר לא מחזיר סיסמאות, ולכן חוזרת זו שהוא קיבל). בעדכון ההרשאות היא חוזרת רק כשהעדכון קבע אותה, ואחרת `null`. הסיסמה של `default_user` חוזרת לכל DB ב-`db.default_user_password`, כפי שהקלאסטר מחזיר אותה: היא פותחת את כל ה-DB, ולכן מוצגת רק למנהלים. שאר הסיסמאות הפנימיות של ה-DB ושל הקלאסטר לא חוזרות ולא נשמרות |
 | הזדהות | `Authorization: Basic` עם שם המשתמש והסיסמה של שירות הביניים, חובה בכל כתובת חוץ מהפתוחות. חסר, לא קריא או שגוי ⇐ `401 unauthenticated` עם `WWW-Authenticate: Basic realm="redis-enterprise-services"` (סעיף 8). ההזדהות נבדקת לפני הכול: לפני בחירת ה-route, לפני `traceparent` ולפני קריאת הגוף. פתוחים רק `/health`, `/openapi.json` ו-`/docs`, בדיוק. כתובת לא מוכרת בלי הזדהות ⇐ `401`, ולא `404` |
 
 | route | |
@@ -36,6 +36,8 @@
 | `POST /v1/crdbs/settings/update` | אותו עדכון ב-Active-Active (סעיף 3ה) |
 | `POST /v1/databases/upgrade` | שדרוג גרסת Redis של DB באתר אחד (סעיף 3ו) |
 | `POST /v1/crdbs/upgrade` | אותו שדרוג ב-Active-Active (סעיף 3ו) |
+| `POST /v1/databases/default-user-password/update` | החלפת הסיסמה של `default_user` ב-DB באתר אחד (סעיף 3ז) |
+| `POST /v1/crdbs/default-user-password/update` | אותה החלפה ב-Active-Active (סעיף 3ז) |
 | `GET /v1/operations/{trace_id}` | סטטוס ותוצאה של כל פעולה |
 | `GET /health` | `200 {"status": "ok"}`. בלי `traceparent` ובלי הזדהות |
 
@@ -488,6 +490,37 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
   הבקשה, או כשאי אפשר לקרוא את הגרסה אחרי השדרוג.
 - **הצלחה:** `database` מסוג `active_active`, שנקרא מכל האתרים ומה-CRDB, עם `user_password: null`.
 
+## 3ז. הסיסמה של `default_user`: `POST /v1/databases/default-user-password/update`
+
+מחליף את הסיסמה של `default_user` ב-DB קיים. הגוף הוא אותו עץ ואותו `target` של עדכון ההגדרות (סעיף 3ה), ועוד `password`. מה שלא
+כתוב כאן זהה לעדכון ההגדרות. העיצוב: `docs/design/default-user-password.md`.
+
+```json
+{
+  "target": {"cluster": "cluster-a.net-a"},
+  "database": {"db_uid": 7, "name": "orders", "permissions": []},
+  "password": "N3w-Default-Passw0rd"
+}
+```
+
+- **`password`** חובה. 8 תווים לפחות, ועד `request_limits.default_user_password_max_length` (50). אחרת ⇐ `422 validation_error`.
+- **ההחלפה מיידית:** החדשה נכנסת, וכל סיסמה קודמת מפסיקה לעבוד. חיבור פתוח לא מתנתק. היוזרים של ה-DB לא מושפעים.
+- **אותה סיסמה שוב** לא נדחית: אחרי הבקשה רק היא עובדת, גם אם מישהו הוסיף עוד סיסמה ידנית.
+- **נדחה, שום דבר לא השתנה** (`rejected`): בדיקת העץ של המחיקה.
+- **נכשל** ⇐ `rolled_back`, והסיסמה הקודמת מוחזרת, גם אם מישהו החליף אותה ב-DB ידנית בזמן הפעולה. סיסמה נוספת שהוסיפו ידנית לא מוחזרת.
+  כשאי אפשר לקבוע אם צעד הצליח, או כשגם ההחזרה נכשלה ⇐ `requires_manual_intervention`, וייתכן שהחדשה בתוקף.
+- **הצלחה:** `database` בצורה של תוצאת היצירה, עם הסיסמה שנקראה מהקלאסטר ב-`db.default_user_password`.
+
+הקונפיג (`default_user_password` ב-`clusters.yaml`) לא משתנה, והוא קובע רק את הסיסמה של DB חדש.
+
+### ב-Active-Active: `POST /v1/crdbs/default-user-password/update`
+
+בקשה אחת מחליפה בכל האתרים. הגוף: `crdb`, אותו עץ של עדכון ההגדרות, ו-`password`. אין `target`.
+
+- **נדחה מיד:** שני אתרים על אותו קלאסטר ⇐ `422 duplicate_sites`.
+- **אתר שהסיסמה שלו שונתה ידנית** לא נדחה: גם הוא מקבל את החדשה. בביטול כל אתר מקבל בחזרה את הסיסמה שהייתה לו.
+- **הצלחה:** `database` מסוג `active_active`, עם הסיסמה שנקראה מכל אתר. אתר שיתווסף אחר כך מקבל את הסיסמה של ה-CRDB.
+
 ## 4. התשובה
 
 ### קבלה (`202`)
@@ -514,6 +547,7 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
       },
       "db": {
         "db_uid": 7,
+        "default_user_password": "D3fault-Passw0rd",
         "settings": {"name": "orders", "memory_size": 1073741824, "version": "8.4.0", "replication": true,
                      "data_persistence": "aof", "aof_policy": "appendfsync-every-sec", "…": "…"},
         "permissions": [
@@ -526,7 +560,7 @@ CRDB אחד עם DB מקומי בכל אתר, היוזרים, ה-ACLs וה-roles
 }
 ```
 
-כל ערך של ה-DB, של היוזר, של ה-ACL ושל ה-role נקרא מהקלאסטר. אין ערך שמגיע מהבקשה, חוץ מהסיסמה: הקלאסטר אף פעם לא מחזיר סיסמה,
+כל ערך של ה-DB, של היוזר, של ה-ACL ושל ה-role נקרא מהקלאסטר. אין ערך שמגיע מהבקשה, חוץ מסיסמת היוזר: הקלאסטר אף פעם לא מחזיר אותה,
 ולכן חוזרת הסיסמה שהקלאסטר קיבל כשיצר את היוזר. `cluster` (ה-FQDN של הקלאסטר), `cluster_url`, `environment`, `network` ו-`site` מגיעים
 מהקונפיג. ביצירה באתר אחד `kind` הוא תמיד `single_site`. `settings` מחזיק תמיד את כל שדות היצירה, וכל שדה והטיפוס שלו מפורטים ב-`/openapi.json`.
 
@@ -775,7 +809,7 @@ instance שייך לאחד הענפים.
 | `invalid_name` | `customer_fixable` | מיד, `422` | שם ה-DB, או שם של יוזר שנוסף או של ה-ACL או ה-role שלו, לא עומד בכללי השמות |
 | `no_matching_cluster` | `customer_fixable` | מיד, `422`. בניקוי גם בסטטוס, `rejected` | אין קלאסטר שמתאים ליעד, או במחיקה, בעדכונים ובהוספה והסרה של אתר: אין קלאסטר עם ה-FQDN. בניקוי גם: חבר אחר של ה-CRDB לא בקונפיג |
 | `mixed_networks` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`: אתרים ביותר מרשת אחת. ב-`POST /v1/crdbs/sites/add`: הקלאסטר החדש ברשת אחרת |
-| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update`, `POST /v1/crdbs/settings/update`, `POST /v1/crdbs/upgrade`, `POST /v1/crdbs/sites/remove` ו-`POST /v1/crdbs/sites/force-remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
+| `duplicate_sites` | `customer_fixable` | מיד, `422` | ב-`POST /v1/crdbs/create`, `POST /v1/crdbs/delete`, `POST /v1/crdbs/permissions/update`, `POST /v1/crdbs/settings/update`, `POST /v1/crdbs/upgrade`, `POST /v1/crdbs/default-user-password/update`, `POST /v1/crdbs/sites/remove` ו-`POST /v1/crdbs/sites/force-remove`: שני אתרים שמתורגמים לאותו קלאסטר. ב-`POST /v1/crdbs/sites/add` גם קלאסטר שכבר אתר |
 | `not_found` | `needs_investigation` | מיד, `404` | כתובת לא קיימת, בבקשה עם הזדהות תקינה |
 | `operation_not_found` | `known_failure` | מיד, `404` | `trace_id` לא מוכר, או שהתוצאה שלו כבר פגה |
 | `method_not_allowed` | `needs_investigation` | מיד, `405` | method שהכתובת לא מקבלת. בכתובת שאינה פתוחה רק עם הזדהות תקינה, ואחרת `401` |
@@ -795,7 +829,7 @@ instance שייך לאחד הענפים.
 | `resource_not_ready` | `known_failure` | בסטטוס, `rejected` | בשדרוג גרסה: ה-DB לא `active` באחד האתרים, ולכן השדרוג לא התחיל |
 | `site_still_answers` | `known_failure` | בסטטוס, `rejected` | הסרה בכוח של אתר שעונה, גם אם בשגיאה. שום דבר לא השתנה. לאתר תקין מתאים `POST /v1/crdbs/sites/remove` |
 | `cluster_request_failed` | `known_failure` | בסטטוס | הקלאסטר דחה בקשה, DB הגיע ל-`creation-failed`, פעולה בקלאסטר הסתיימה ב-`failed`, `cancelled` או `aborted`, task של CRDB הסתיים ב-`failed` או `canceled` (ההודעה מונה כל אתר שנכשל לפי ה-`cluster_name` שבשגיאות ה-task, או `an unnamed cluster` (`UNNAMED_CLUSTER_MESSAGE` ב-`consts/errors.py`) בלעדיו, עם קוד השגיאה שלו; `cluster_url` הוא הקלאסטר המתאם, ו-`cluster_error_code` מופיע רק כשהמתאם עצמו נכשל בקוד אחד), או אובייקט שנקרא מהקלאסטר לא מחזיק את מה שנשלח או נקבע (`incomplete_cluster_object`, `values_not_held`), או שינוי שנשלח ואי אפשר היה לקרוא מה הוא שינה (`update_unconfirmed`, תמיד עם `requires_manual_intervention`) |
-| `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או cluster-client לא זמינים, או שהתשובה לא קריאה |
+| `cluster_unavailable` | `known_failure` | בסטטוס | הקלאסטר או cluster-client לא זמינים, או שהתשובה לא קריאה. בהחלפת הסיסמה של `default_user` לאותה סיסמה, גם 5xx של הקלאסטר בכל הניסיונות |
 | `cluster_timeout` | `known_failure` | בסטטוס | הקלאסטר לא סיים פעולה בזמן, למשל DB שלא הגיע ל-`active`, או task של CRDB שעוד רץ (הוא עוד עלול להסתיים) |
 
 ה-`message` של `internal_error`:

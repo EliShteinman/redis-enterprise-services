@@ -53,7 +53,8 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   `POST /v1/crdbs/sites/force-remove` מסיר בכוח קלאסטר שלא עונה, ו-`POST /v1/crdbs/sites/purge` מנקה
   אותו כשהוא חוזר.
   `POST /v1/databases/settings/update` ו-`POST /v1/crdbs/settings/update` משנים את השדות שב-`changes`, לפי אותו עץ.
-  `POST /v1/databases/upgrade` ו-`POST /v1/crdbs/upgrade` משדרגים את גרסת Redis, לפי אותו עץ. כל
+  `POST /v1/databases/upgrade` ו-`POST /v1/crdbs/upgrade` משדרגים את גרסת Redis, לפי אותו עץ.
+  `POST /v1/databases/default-user-password/update` ו-`POST /v1/crdbs/default-user-password/update` מחליפים את הסיסמה של `default_user`. כל
   כתובת דורשת HTTP Basic של שירות הביניים, חוץ מ-`/health`, `/openapi.json` ו-`/docs` (`contracts/service-api.md` סעיף 8).
 - **מחיקה** (`design/deletion.md`): בדיקה שבקלאסטר יש בדיוק את העץ של הבקשה ושום דבר זר, ואז ה-DB או ה-CRDB
   (pivot) ואחריו היוזרים, ה-roles וה-ACLs בכל אתר. אובייקט של הבקשה שכבר לא קיים ⇐ `resource_missing`, לפני
@@ -68,6 +69,7 @@ UI + company service -> adapter service -> redis-enterprise-services -> NGINX ->
   (pivot) וקריאה חוזרת.
 - **שדרוג גרסה** (`design/version-upgrade.md`): בדיקה של כל העץ, של הגרסה הנוכחית, של הגרסאות שהקלאסטר תומך בהן
   ושה-DB `active`; ואז השדרוג (pivot) וקריאה חוזרת.
+- **הסיסמה של `default_user`** (`design/default-user-password.md`): בדיקה של כל העץ, ואז ההחלפה, הפיכה, וקריאה חוזרת.
 - **הכנה, צעדים ותוצאה** (`design/creation.md`): בדיקות בלי הקלאסטר, הקלאסטר מהקונפיג, ברירות מחדל לפי מקום ולפי
   סוג; DB (או CRDB אחד), יוזרים בכל אתר, הרשאות וקריאה אחרונה; עץ ה-DB (`single_site` או `active_active`) שכל ערך
   בו נקרא מהקלאסטר, או קוד שגיאה ומה שלא בוטל.

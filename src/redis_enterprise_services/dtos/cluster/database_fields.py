@@ -1,7 +1,7 @@
 from operator import attrgetter, is_not_none
-from typing import ClassVar
+from typing import ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.models.database_values import ShardKeyRegex, SnapshotRule
 from redis_enterprise_services.models.role_permission import RolePermission
@@ -37,6 +37,7 @@ class DatabaseFields(BaseModel):
     shards_placement: str | None = None
     proxy_policy: str | None = None
     slave_ha: bool | None = None
+    authentication_redis_pass: str | None = Field(default=None, repr=False)
 
     def filled_field_names(self) -> list[str]:
         return [name for name, value in self if is_not_none(value)]
@@ -47,7 +48,7 @@ class DatabaseFields(BaseModel):
     def completed_by(self, *, other: DatabaseFields) -> DatabaseFields:
         return other.model_copy(update={name: getattr(self, name) for name in self.filled_field_names()})
 
-    def without(self, *, names: list[str]) -> DatabaseFields:
+    def without(self, *, names: list[str]) -> Self:
         return self.model_copy(update=dict.fromkeys(names))
 
     def with_missing_permissions_as_empty(self) -> DatabaseFields:

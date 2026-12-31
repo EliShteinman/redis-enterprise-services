@@ -2,6 +2,7 @@ from http import HTTPStatus
 
 from redis_enterprise_services.consts.api_paths import (
     CRDB_CREATION_PATH,
+    CRDB_DEFAULT_USER_UPDATE_PATH,
     CRDB_DELETION_PATH,
     CRDB_FORCED_SITE_REMOVAL_PATH,
     CRDB_PERMISSIONS_UPDATE_PATH,
@@ -11,6 +12,7 @@ from redis_enterprise_services.consts.api_paths import (
     CRDB_SITE_REMOVAL_PATH,
     CRDB_UPGRADE_PATH,
     DATABASE_CREATION_PATH,
+    DATABASE_DEFAULT_USER_UPDATE_PATH,
     DATABASE_DELETION_PATH,
     DATABASE_PERMISSIONS_UPDATE_PATH,
     DATABASE_SETTINGS_UPDATE_PATH,
@@ -163,6 +165,31 @@ ROUTE_REJECTION_DESCRIPTIONS: dict[str, dict[HTTPStatus, str]] = {
         HTTPStatus.UNPROCESSABLE_CONTENT: (
             "The request does not match the contract or the traceparent header is missing or "
             "malformed (validation_error; also a version that is not major.minor), no configured cluster "
+            "has the FQDN of a site's cluster (no_matching_cluster), or two sites name the same cluster "
+            "(duplicate_sites)."
+        ),
+        HTTPStatus.INTERNAL_SERVER_ERROR: (
+            "internal_error (a fixed message; the details are in the service log, by trace_id)."
+        ),
+    },
+    DATABASE_DEFAULT_USER_UPDATE_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
+        HTTPStatus.UNPROCESSABLE_CONTENT: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error; also a password shorter than 8 characters or above "
+            "the configured length), or no configured cluster "
+            "has the FQDN of target.cluster (no_matching_cluster)."
+        ),
+        HTTPStatus.INTERNAL_SERVER_ERROR: (
+            "internal_error (a fixed message; the details are in the service log, by trace_id)."
+        ),
+    },
+    CRDB_DEFAULT_USER_UPDATE_PATH: {
+        HTTPStatus.UNAUTHORIZED: UNAUTHENTICATED_DESCRIPTION,
+        HTTPStatus.UNPROCESSABLE_CONTENT: (
+            "The request does not match the contract or the traceparent header is missing or "
+            "malformed (validation_error; also a password shorter than 8 characters or above "
+            "the configured length), no configured cluster "
             "has the FQDN of a site's cluster (no_matching_cluster), or two sites name the same cluster "
             "(duplicate_sites)."
         ),

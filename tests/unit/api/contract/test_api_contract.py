@@ -284,7 +284,9 @@ def test_the_contract_shows_the_request_limits(app_without_backends: FastAPI) ->
         maximum_of(field=models["DatabaseChanges"]["properties"]["memory_size"]),
         acl_rule["maxLength"],
         [bool(re.search(rule["pattern"], "+get|x")) for rule in acl_rule["allOf"]],
-    ) == (50, 805306368000, 256, [False])
+        models["UpdateDatabasePasswordRequest"]["properties"]["password"]["maxLength"],
+        models["UpdateCrdbPasswordRequest"]["properties"]["password"]["maxLength"],
+    ) == (50, 805306368000, 256, [False], 50, 50)
 
 
 def maximum_of(*, field: dict[str, Any]) -> int:

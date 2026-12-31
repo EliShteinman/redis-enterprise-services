@@ -21,6 +21,7 @@ PURGE_INSTANCE_STEP_KEY: str = "purge-instance"
 SETTINGS_STEP_KEY: str = "settings"
 IRREVERSIBLE_SETTINGS_STEP_KEY: str = "irreversible-settings"
 UPGRADE_STEP_KEY: str = "upgrade"
+SITE_VALUES_STEP_KEY: str = "site-values"
 
 
 def acl_step_key(*, user_name: str) -> str:

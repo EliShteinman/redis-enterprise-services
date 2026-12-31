@@ -62,6 +62,11 @@ class ClusterDatabaseResult(BaseModel):
     db_uid: int = Field(examples=[7])
     """The database uid on this cluster."""
 
+    default_user_password: str | None = Field(default=None, repr=False, examples=["D3fault-Passw0rd"])
+    """The password of the database's default user on this cluster, as the cluster returned it. It opens the
+    whole database, so show it to administrators only. Empty when the database is open without a password.
+    Null when the cluster did not return one."""
+
     settings: StoredDatabaseSettings
     """Every field of the creation model (spec.database), as the database stored it on this cluster, read
     back after it became active."""

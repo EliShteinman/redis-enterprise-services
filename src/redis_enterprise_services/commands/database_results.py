@@ -55,11 +55,18 @@ def database_cluster_result(
         site=cluster.site,
         environment=cluster.environment,
         access=database_access(database=read_database),
-        db=ClusterDatabaseResult(
-            db_uid=read_database.uid,
-            settings=stored_settings(database=read_database),
-            permissions=permissions,
-        ),
+        db=cluster_database_result(read_database=read_database, permissions=permissions),
+    )
+
+
+def cluster_database_result(
+    *, read_database: WholeDatabase, permissions: list[DatabasePermissionResult]
+) -> ClusterDatabaseResult:
+    return ClusterDatabaseResult(
+        db_uid=read_database.uid,
+        default_user_password=read_database.authentication_redis_pass,
+        settings=stored_settings(database=read_database),
+        permissions=permissions,
     )
 
 

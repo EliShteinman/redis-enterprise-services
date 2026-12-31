@@ -27,6 +27,10 @@ class UpdateOutcomeUnclearError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "update_outcome_unclear"
 
 
+class SamePasswordUnconfirmedError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "same_password_unconfirmed"
+
+
 class UpdateUnconfirmedError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "update_unconfirmed"
 

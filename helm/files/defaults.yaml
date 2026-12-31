@@ -49,6 +49,7 @@ request_limits:
   acl_rule_symbols: "+-@~%&*.:_{}"
   shards_count_max: 50
   memory_size_max: 805306368000
+  default_user_password_max_length: 50
 
 user_resources:
   acl_name_template: "{database}-{user}-acl"
