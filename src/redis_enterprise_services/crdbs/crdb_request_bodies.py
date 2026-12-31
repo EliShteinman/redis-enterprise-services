@@ -6,7 +6,10 @@ from redis_enterprise_services.dtos.cluster.crdb_bodies import (
     CrdbClusterCredentials,
     CrdbClusterInfo,
     CrdbCreationBody,
+    CrdbInstanceAddition,
     CrdbInstanceInfo,
+    CrdbInstanceRemoval,
+    InstancesToRemove,
 )
 from redis_enterprise_services.dtos.cluster.database_creation_body import DatabaseCreationBody
 
@@ -43,3 +46,11 @@ def crdb_instance_info(*, member: ClusterTarget, compression: int) -> CrdbInstan
 def cluster_fqdn(*, api_url: str) -> str:
     hostname: str | None = urlsplit(api_url).hostname
     return hostname if hostname else ""
+
+
+def instance_addition_body(*, member: ClusterTarget, compression: int) -> CrdbInstanceAddition:
+    return CrdbInstanceAddition(add_instances=[crdb_instance_info(member=member, compression=compression)])
+
+
+def instance_removal_body(*, instance_id: int) -> CrdbInstanceRemoval:
+    return CrdbInstanceRemoval(remove_instances=InstancesToRemove(instances=[instance_id]))
