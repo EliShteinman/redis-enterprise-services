@@ -1,5 +1,6 @@
 from pydantic import ValidationError
 
+from redis_enterprise_services.commands.step_errors import public_code_and_message
 from redis_enterprise_services.creation.created_crdb_guid import created_crdb_guid_or_none
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields import DatabaseFields
@@ -9,7 +10,6 @@ from redis_enterprise_services.dtos.cluster.whole_database import WholeDatabase
 from redis_enterprise_services.enums.operation import OperationStatus
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.models.stored_database_settings import StoredDatabaseSettings
-from redis_enterprise_services.operations.errors.public_errors import public_code_of
 from redis_enterprise_services.operations.operation import Operation
 from redis_enterprise_services.operations.remaining_resource import RemainingResource
 from redis_enterprise_services.operations.results.active_active_database_result import (
@@ -38,7 +38,7 @@ from redis_enterprise_services.planning.spec.database_spec import (
     DatabaseUserSpec,
 )
 from redis_enterprise_services.resources.models import NewAcl
-from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepError, StepRecord
+from redis_enterprise_services.saga.contract.saga_record import SagaRecord, StepRecord
 
 
 def created_database_result(
@@ -193,7 +193,3 @@ def remaining_resource(
         crdb_guid=created_crdb_guid_or_none(record=record, planned=planned),
         last_error=public_code_and_message(error=step.last_error()),
     )
-
-
-def public_code_and_message(*, error: StepError | None) -> str | None:
-    return f"{public_code_of(internal_code=error.code)}: {error.message}" if error else None

@@ -29,6 +29,7 @@ class StoredTag(BaseModel, frozen=True):
 
 
 class StoredDatabase(NamedResource, frozen=True):
+    status: str | None = None
     memory_size: int | None = None
     version: str | None = None
     replication: bool | None = None

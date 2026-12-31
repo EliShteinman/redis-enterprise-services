@@ -1,4 +1,5 @@
 # The field docstrings below are the field descriptions in the OpenAPI contract.
+from operator import is_none
 from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -9,6 +10,7 @@ from redis_enterprise_services.operations.remaining_resource import RemainingRes
 from redis_enterprise_services.operations.results.active_active_database_result import (
     AnyDatabaseResult,
 )
+from redis_enterprise_services.operations.results.deleted_object import DeletedObject
 
 CLEANLY_ENDED_STATUSES: frozenset[OperationStatus] = frozenset(
     {OperationStatus.SUCCEEDED, OperationStatus.REJECTED, OperationStatus.ROLLED_BACK}
@@ -27,19 +29,21 @@ class Operation(BaseModel):
     """running: still running. succeeded: done. rejected: refused before anything changed. rolled_back:
     failed, and everything was undone. requires_manual_intervention: failed, and not everything was undone
     (see not_rolled_back, which is missing when the service stopped mid-run: then an operator checks what
-    was left), or the pod stopped after the run succeeded and before it saved the operation (the database
-    exists, but database is null)."""
+    was left), or the pod stopped after the run succeeded and before it saved the operation (a creation:
+    the database exists, but database is null; a delete: the objects are gone, but deleted is missing)."""
 
     database: AnyDatabaseResult | None = Field(default=None, discriminator="kind")
     """The database as the cluster reported it when the operation ended, when it succeeded. Otherwise null."""
 
-    error: PublicError | None = Field(default=None, exclude_if=lambda value: value is None)
+    deleted: list[DeletedObject] | None = Field(default=None, exclude_if=is_none)
+    """Only for a delete that succeeded: every object the delete removed, or found already gone."""
+
+    error: PublicError | None = Field(default=None, exclude_if=is_none)
     """Why the operation did not succeed. Present for every status except running and succeeded."""
 
-    not_rolled_back: list[RemainingResource] | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    """What stayed on the clusters when the operation did not succeed. Empty when everything was undone."""
+    not_rolled_back: list[RemainingResource] | None = Field(default=None, exclude_if=is_none)
+    """What stayed on the clusters when the operation did not succeed: for a creation what it created and
+    did not undo, for a delete what it did not delete. Empty when everything was undone or nothing changed."""
 
     def has_ended_cleanly(self) -> bool:
         return self.status in CLEANLY_ENDED_STATUSES
