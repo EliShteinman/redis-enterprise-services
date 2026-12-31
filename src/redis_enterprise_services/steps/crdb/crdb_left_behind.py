@@ -17,7 +17,7 @@ class SentCrdbCreation(BaseModel):
     task_id: str
 
 
-def ensure_a_failed_send_left_no_crdb(
+def ensure_a_failed_task_surely_left_no_crdb(
     *, crdbs: CrdbRepositoryOpener, creation: SentCrdbCreation, task_error: CrdbTaskFailedError
 ) -> None:
     try:
