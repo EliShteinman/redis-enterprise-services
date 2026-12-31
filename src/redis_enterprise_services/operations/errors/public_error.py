@@ -5,7 +5,7 @@ from typing import ClassVar, Self
 from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.enums.errors import ErrorKind, PublicErrorCode
-from redis_enterprise_services.exceptions.base import ErrorField, ErrorResource
+from redis_enterprise_services.exceptions.base import DivergedField, ErrorField, ErrorResource
 
 
 class PublicError(BaseModel):
@@ -38,6 +38,10 @@ class PublicError(BaseModel):
     fields: list[ErrorField] | None = Field(default=None, exclude_if=is_none)
     """The fields the error is about, when it is about the values of fields: each with the value the cluster
     holds and the value the request asks for."""
+
+    diverged_fields: list[DivergedField] | None = Field(default=None, exclude_if=is_none)
+    """The fields that differ between the sites of an Active-Active database, when the error is about such a
+    difference: each with the stored value and the value on every site."""
 
     def needing_investigation(self) -> Self:
         return self.model_copy(update={"kind": ErrorKind.NEEDS_INVESTIGATION})

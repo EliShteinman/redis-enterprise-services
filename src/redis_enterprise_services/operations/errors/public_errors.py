@@ -7,7 +7,12 @@ from redis_enterprise_services.enums.errors import (
     PublicErrorCode,
     operation_error_code,
 )
-from redis_enterprise_services.exceptions.base import ErrorField, ErrorResource, RedisEnterpriseServicesError
+from redis_enterprise_services.exceptions.base import (
+    DivergedField,
+    ErrorField,
+    ErrorResource,
+    RedisEnterpriseServicesError,
+)
 from redis_enterprise_services.models.error_code_rule import ErrorCodeRule
 from redis_enterprise_services.operations.errors.public_codes import public_code_of
 from redis_enterprise_services.operations.errors.public_error import PublicError
@@ -21,18 +26,18 @@ def public_error(
     cluster_error_code: str | None = None,
     resources: list[ErrorResource] | None = None,
     fields: list[ErrorField] | None = None,
+    diverged_fields: list[DivergedField] | None = None,
 ) -> PublicError:
     rule: ErrorCodeRule = ERROR_CODE_RULES[code]
-    if not rule.shows_cluster_details:
-        return PublicError(code=code, kind=rule.kind, message=message, resources=resources, fields=fields)
     return PublicError(
         code=code,
         kind=rule.kind,
         message=message,
-        cluster_url=cluster_url,
-        cluster_error_code=cluster_error_code,
+        cluster_url=cluster_url if rule.shows_cluster_details else None,
+        cluster_error_code=cluster_error_code if rule.shows_cluster_details else None,
         resources=resources,
         fields=fields,
+        diverged_fields=diverged_fields,
     )
 
 
@@ -46,6 +51,7 @@ def public_error_of(
         cluster_error_code=error.cluster.error_code if error.cluster else None,
         resources=error.resources,
         fields=error.fields,
+        diverged_fields=error.diverged_fields,
     )
 
 

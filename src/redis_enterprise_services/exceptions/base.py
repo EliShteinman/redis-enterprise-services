@@ -49,6 +49,29 @@ class ErrorField(BaseModel):
     """The value the request asks for."""
 
 
+class SiteValue(BaseModel):
+    model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
+
+    cluster_url: str = Field(examples=["https://cluster-a.net-a:9443"])
+    """The cluster of the site."""
+
+    value: JsonValue = Field(examples=["allkeys-lru"])
+    """The value of the site: what its local database holds, or the compression stored for the site."""
+
+
+class DivergedField(BaseModel):
+    model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
+
+    field: str = Field(examples=["eviction_policy"])
+    """The field that does not hold one value everywhere."""
+
+    stored: JsonValue = Field(examples=["noeviction"])
+    """The one value stored in the Active-Active database itself; null when it stores no single value."""
+
+    sites: list[SiteValue]
+    """The value on every site, also on the sites that hold the stored one."""
+
+
 class RedisEnterpriseServicesError(Exception):
     code: ClassVar[str] = "internal_error"
 
@@ -59,12 +82,14 @@ class RedisEnterpriseServicesError(Exception):
         cluster: ClusterErrorDetails | None = None,
         resources: list[ErrorResource] | None = None,
         fields: list[ErrorField] | None = None,
+        diverged_fields: list[DivergedField] | None = None,
     ) -> None:
         super().__init__(message)
         self.message: str = message
         self.cluster: ClusterErrorDetails | None = cluster
         self.resources: list[ErrorResource] | None = resources
         self.fields: list[ErrorField] | None = fields
+        self.diverged_fields: list[DivergedField] | None = diverged_fields
 
     def coded_message(self) -> str:
         return f"{self.code}: {self.message}"

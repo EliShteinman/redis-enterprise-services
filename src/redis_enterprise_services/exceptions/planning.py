@@ -53,3 +53,7 @@ class InvalidChangeError(RedisEnterpriseServicesError):
 
 class ValueAlreadyHeldError(RedisEnterpriseServicesError):
     code: ClassVar[str] = "already_held"
+
+
+class SitesDivergedError(RedisEnterpriseServicesError):
+    code: ClassVar[str] = "sites_diverged"

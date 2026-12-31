@@ -37,6 +37,7 @@ from redis_enterprise_services.exceptions.planning import (
     NoMatchingClusterError,
     ResourceMismatchError,
     ResourceMissingError,
+    SitesDivergedError,
     ValueAlreadyHeldError,
 )
 from redis_enterprise_services.exceptions.saga import ResourcesLockedError
@@ -51,6 +52,7 @@ PUBLIC_CODE_BY_INTERNAL_CODE: dict[str, ErrorCode] = {
     ForeignResourcesError.code: PublicErrorCode.FOREIGN_RESOURCES,
     CrdbMembersMismatchError.code: PublicErrorCode.CRDB_MEMBERS_MISMATCH,
     LocalDatabaseMissingError.code: PublicErrorCode.LOCAL_DATABASE_MISSING,
+    SitesDivergedError.code: PublicErrorCode.SITES_DIVERGED,
     InvalidChangeError.code: PublicErrorCode.INVALID_CHANGE,
     ValueAlreadyHeldError.code: PublicErrorCode.ALREADY_HELD,
     InvalidNameError.code: PublicErrorCode.INVALID_NAME,
