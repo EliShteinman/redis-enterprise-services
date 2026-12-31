@@ -63,8 +63,7 @@ class DeleteDatabaseStep(
         )
         if not is_gone(call=lambda: repository.read(uid=step_input.uid)):
             return None
-        found: DeletedResource = deleted_resource(step_input=step_input, already_gone=False)
-        return found
+        return deleted_resource(step_input=step_input, already_gone=False)
 
     def _wait_until_gone(self, *, step_input: DeleteResourceInput) -> None:
         self._deletion_waiter.wait_for_pending_deletion(
