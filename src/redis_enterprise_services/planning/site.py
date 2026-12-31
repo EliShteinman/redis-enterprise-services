@@ -1,10 +1,12 @@
 from typing import ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.placement import address_of
+
+SITE_KEY_SEPARATOR: str = "/"
 
 
 class SiteKeys(BaseModel):
@@ -29,6 +31,32 @@ class Site(BaseModel):
     def alone(cls, *, cluster: ConfiguredCluster) -> Self:
         return cls(cluster=cluster)
 
+    @classmethod
+    def of_crdb(cls, *, cluster: ConfiguredCluster) -> Self:
+        return cls(cluster=cluster, keys=SiteKeys(prefix=f"{cluster.fqdn}{SITE_KEY_SEPARATOR}"))
+
     @property
     def address(self) -> ClusterAddress:
         return address_of(cluster=self.cluster)
+
+
+class Sites(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    members: list[Site] = Field(min_length=1)
+
+    @classmethod
+    def of_crdb(cls, *, clusters: list[ConfiguredCluster]) -> Self:
+        return cls(members=[Site.of_crdb(cluster=cluster) for cluster in clusters])
+
+    @property
+    def coordinator(self) -> Site:
+        return self.members[0]
+
+    @property
+    def clusters(self) -> list[ConfiguredCluster]:
+        return [site.cluster for site in self.members]
+
+    @property
+    def addresses(self) -> list[ClusterAddress]:
+        return [site.address for site in self.members]

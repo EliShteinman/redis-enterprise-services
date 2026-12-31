@@ -1,13 +1,11 @@
 import logging
 
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.databases.database_to_create import DatabaseToCreate
-from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.creation_steps import (
     CreationSteps,
     created_database_uid,
 )
+from redis_enterprise_services.planning.database_to_create_on import database_to_create
 from redis_enterprise_services.planning.keys import READ_DATABASE_STEP_KEY, lock_keys
 from redis_enterprise_services.planning.planned import UserResourceNaming, UserResources, resources_of_users
 from redis_enterprise_services.planning.site import Site
@@ -70,9 +68,3 @@ class SingleSiteCreationPlanner:
                 address=address, user=user, resources=resources, database_uid_of=created_database_uid
             )
         ]
-
-
-def database_to_create(*, cluster: ConfiguredCluster, database: NewDatabase) -> DatabaseToCreate:
-    return DatabaseToCreate(
-        **database.model_dump(), default_user_password=cluster.default_user_password.get_secret_value()
-    )

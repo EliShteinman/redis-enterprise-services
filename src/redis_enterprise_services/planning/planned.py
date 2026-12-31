@@ -6,13 +6,14 @@ from redis_enterprise_services.config.defaults.user_resources_settings import Us
 from redis_enterprise_services.enums.cluster import ClusterResourceKind
 from redis_enterprise_services.inventory.configured_cluster import ConfiguredCluster
 from redis_enterprise_services.planning.keys import (
+    CRDB_STEP_KEY,
     DATABASE_STEP_KEY,
     PERMISSIONS_STEP_KEY,
     acl_step_key,
     role_step_key,
     user_step_key,
 )
-from redis_enterprise_services.planning.site import Site, SiteKeys
+from redis_enterprise_services.planning.site import Site, SiteKeys, Sites
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec
 
 
@@ -47,6 +48,13 @@ class UserResources(BaseModel):
         return [self.acl, self.role, self.user]
 
 
+class SiteUserResources(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    site: Site
+    resources_of_users: list[UserResources]
+
+
 class PlannedResource(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
@@ -65,6 +73,18 @@ def resources_of_users(
             resource_naming=resource_naming, database_name=spec.database.name, user_name=user.name, keys=keys
         )
         for user in spec.users
+    ]
+
+
+def user_resources_on_every_site(
+    *, resource_naming: UserResourceNaming, spec: DatabaseSpec, sites: Sites
+) -> list[SiteUserResources]:
+    return [
+        SiteUserResources(
+            site=site,
+            resources_of_users=resources_of_users(resource_naming=resource_naming, spec=spec, keys=site.keys),
+        )
+        for site in sites.members
     ]
 
 
@@ -100,6 +120,17 @@ def planned_single_site_creation(
     ]
 
 
+def planned_active_active_creation(
+    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, sites: Sites
+) -> list[PlannedResource]:
+    coordinator: ConfiguredCluster = sites.coordinator.cluster
+    return [
+        planned_crdb(spec=spec, coordinator=coordinator),
+        *planned_users_on_every_site(spec=spec, resource_naming=resource_naming, sites=sites),
+        *planned_permissions(spec=spec, cluster=coordinator, uid_step_key=CRDB_STEP_KEY),
+    ]
+
+
 def planned_database(*, spec: DatabaseSpec, cluster: ConfiguredCluster) -> PlannedResource:
     return PlannedResource(
         step_key=DATABASE_STEP_KEY,
@@ -108,6 +139,26 @@ def planned_database(*, spec: DatabaseSpec, cluster: ConfiguredCluster) -> Plann
         name=spec.database.name,
         uid_step_key=DATABASE_STEP_KEY,
     )
+
+
+def planned_crdb(*, spec: DatabaseSpec, coordinator: ConfiguredCluster) -> PlannedResource:
+    return PlannedResource(
+        step_key=CRDB_STEP_KEY,
+        cluster_url=coordinator.api_url,
+        resource_type=ClusterResourceKind.CRDB,
+        name=spec.database.name,
+        uid_step_key=CRDB_STEP_KEY,
+    )
+
+
+def planned_users_on_every_site(
+    *, spec: DatabaseSpec, resource_naming: UserResourceNaming, sites: Sites
+) -> list[PlannedResource]:
+    return [
+        planned
+        for site in sites.members
+        for planned in planned_users(spec=spec, resource_naming=resource_naming, site=site)
+    ]
 
 
 def planned_users(

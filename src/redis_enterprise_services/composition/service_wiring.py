@@ -46,7 +46,7 @@ from redis_enterprise_services.liveness.in_process_operation_heartbeats import I
 from redis_enterprise_services.models.name_limit import NameLimit
 from redis_enterprise_services.operations.operation_starter import OperationStarter
 from redis_enterprise_services.planning.creation_steps import CreationSteps
-from redis_enterprise_services.planning.name_availability import NameAvailability
+from redis_enterprise_services.planning.name_availability import NameAvailability, name_listers_of
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.single_site_creation_planner import SingleSiteCreationPlanner
 from redis_enterprise_services.planning.spec.database_defaults import DatabaseDefaults
@@ -240,7 +240,9 @@ class ServiceWiring:
         steps: CreationSteps,
     ) -> CreationExecution:
         return CreationExecution(
-            name_availability=NameAvailability(repositories=repositories.by_cluster_resource_kind),
+            name_availability=NameAvailability(
+                list_names_by_kind=name_listers_of(repositories=repositories.by_cluster_resource_kind)
+            ),
             resource_naming=resource_naming,
             planner=SingleSiteCreationPlanner(resource_naming=resource_naming, steps=steps),
             saga_executor=self._saga_executor,

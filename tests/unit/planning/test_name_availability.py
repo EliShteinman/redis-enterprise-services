@@ -1,19 +1,17 @@
-from typing import Any
-from unittest.mock import MagicMock, create_autospec
-
 import pytest
 from pydantic import SecretStr
 
 from redis_enterprise_services.cluster.models import ClusterAddress
 from redis_enterprise_services.config.defaults.user_resources_settings import UserResourcesSettings
 from redis_enterprise_services.databases.new_database import NewDatabase
-from redis_enterprise_services.dtos.cluster.cluster_objects import ClusterObject
 from redis_enterprise_services.enums.cluster import (
     ClusterResourceKind,
     ClusterType,
     Environment,
     RoleManagement,
 )
+from redis_enterprise_services.exceptions.base import ClusterErrorDetails
+from redis_enterprise_services.exceptions.cluster import UnreadableClusterResponseError
 from redis_enterprise_services.exceptions.planning import NameTakenError
 from redis_enterprise_services.inventory.configured_cluster import ClusterCredentials, ConfiguredCluster
 from redis_enterprise_services.planning.name_availability import (
@@ -23,7 +21,6 @@ from redis_enterprise_services.planning.name_availability import (
 )
 from redis_enterprise_services.planning.planned import UserResourceNaming
 from redis_enterprise_services.planning.spec.database_spec import DatabaseSpec, DatabaseUserSpec
-from redis_enterprise_services.resources.resource_repository_opener import ResourceRepositoryOpener
 
 
 class CountingLister:
@@ -31,13 +28,16 @@ class CountingLister:
         self._url_name_pairs: set[tuple[str, str]] = url_name_pairs
         self.calls: int = 0
 
-    def list_objects_on(self, *, address: ClusterAddress) -> list[ClusterObject]:
+    def names(self, *, address: ClusterAddress) -> set[str]:
         self.calls += 1
-        return [
-            ClusterObject(uid=1, name=name, fields={"uid": 1, "name": name})
-            for url, name in sorted(self._url_name_pairs)
-            if url == address.api_url
-        ]
+        return {name for url, name in self._url_name_pairs if url == address.api_url}
+
+
+class UnreadableOnC2Lister(CountingLister):
+    def names(self, *, address: ClusterAddress) -> set[str]:
+        if address.api_url == "https://c2":
+            raise UnreadableClusterResponseError(message="the list came back unreadable")
+        return super().names(address=address)
 
 
 ADMIN: ClusterCredentials = ClusterCredentials(username="admin", password=SecretStr("secret"))
@@ -65,35 +65,16 @@ NAMES: list[RequestedName] = [
 ]
 
 
-def repositories_listing(
-    *, lister_by_kind: dict[ClusterResourceKind, CountingLister]
-) -> dict[ClusterResourceKind, ResourceRepositoryOpener[Any]]:
-    return {kind: opener_listing(lister=lister) for kind, lister in lister_by_kind.items()}
-
-
-def opener_listing(*, lister: CountingLister) -> MagicMock:
-    def opened(*, address: ClusterAddress) -> MagicMock:
-        repository: MagicMock = MagicMock()
-        repository.list_objects.side_effect = lambda: lister.list_objects_on(address=address)
-        return repository
-
-    opener: MagicMock = create_autospec(spec=ResourceRepositoryOpener, instance=True)
-    opener.open.side_effect = opened
-    return opener
-
-
 def availability(
     *, database_url_name_pairs: set[tuple[str, str]], user_lister: CountingLister
 ) -> NameAvailability:
     return NameAvailability(
-        repositories=repositories_listing(
-            lister_by_kind={
-                ClusterResourceKind.DATABASE: CountingLister(url_name_pairs=database_url_name_pairs),
-                ClusterResourceKind.ACL: CountingLister(url_name_pairs=set()),
-                ClusterResourceKind.ROLE: CountingLister(url_name_pairs=set()),
-                ClusterResourceKind.USER: user_lister,
-            }
-        ),
+        list_names_by_kind={
+            ClusterResourceKind.DATABASE: CountingLister(url_name_pairs=database_url_name_pairs).names,
+            ClusterResourceKind.ACL: CountingLister(url_name_pairs=set()).names,
+            ClusterResourceKind.ROLE: CountingLister(url_name_pairs=set()).names,
+            ClusterResourceKind.USER: user_lister.names,
+        },
     )
 
 
@@ -166,3 +147,12 @@ def test_the_requested_names_are_the_database_then_each_users_acl_role_and_user(
         ("role", "orders-app-role"),
         ("user", "app"),
     ]
+
+
+def test_a_lookup_that_fails_on_one_site_names_that_site() -> None:
+    with pytest.raises(expected_exception=UnreadableClusterResponseError) as failure:
+        availability(
+            database_url_name_pairs=set(), user_lister=UnreadableOnC2Lister(url_name_pairs=set())
+        ).ensure_free(clusters=[C1, C2], requested_names=NAMES)
+
+    assert (failure.value.cluster or ClusterErrorDetails()).url == C2.api_url
