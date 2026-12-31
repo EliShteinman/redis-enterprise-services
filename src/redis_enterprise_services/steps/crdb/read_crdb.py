@@ -34,7 +34,6 @@ class ReadCrdbStep(ReadOnlyStep[ReadCrdbInput, CrdbConfigSnapshot]):
     def read(self, *, step_input: ReadCrdbInput) -> CrdbConfigSnapshot:
         crdb: Crdb = self._crdbs.open(address=step_input.coordinator).read(guid=step_input.guid)
         raise_if_crdb_differs(
-            guid=step_input.guid,
             crdb=crdb,
             expected_config=step_input.expected_config,
             expected_settings=step_input.expected_settings,
