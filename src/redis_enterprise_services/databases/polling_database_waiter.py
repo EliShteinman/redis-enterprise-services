@@ -1,5 +1,5 @@
 from redis_enterprise_services.cluster.models import ClusterAddress
-from redis_enterprise_services.cluster.rejection_kind import is_not_found
+from redis_enterprise_services.cluster.rejection_kind import is_gone
 from redis_enterprise_services.cluster.waiting.read_again_polling import ReadAgainPolling
 from redis_enterprise_services.cluster.waiting.status_polling import StatusPolling
 from redis_enterprise_services.config.redis_api.redis_api_settings import DatabaseSettings
@@ -12,7 +12,6 @@ from redis_enterprise_services.databases.watched_database import WatchedDatabase
 from redis_enterprise_services.dtos.cluster.cluster_objects import CreatedResource
 from redis_enterprise_services.dtos.cluster.database_fields_snapshot import DatabaseFieldsSnapshot
 from redis_enterprise_services.exceptions.cluster import (
-    ClusterRejectedRequestError,
     DatabaseDeletionTimeoutError,
 )
 from redis_enterprise_services.resources.resource_completion_waiter import ResourceCompletionWaiter
@@ -58,10 +57,4 @@ class PollingDatabaseWaiter(ResourceCompletionWaiter, DatabaseActivationWaiter):
 
 
 def is_deleted(*, fields_reader: RestDatabaseFieldsRepository, uid: int) -> bool:
-    try:
-        fields_reader.read(uid=uid)
-    except ClusterRejectedRequestError as error:
-        if is_not_found(error=error):
-            return True
-        raise
-    return False
+    return is_gone(call=lambda: fields_reader.read(uid=uid))
